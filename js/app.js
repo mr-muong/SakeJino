@@ -305,6 +305,7 @@ function renderMap() {
             <a class="btn small switch-kid" href="#/ai-choi" title="${t('switchKid')}">👥<span class="t-name"> ${t('switchKidShort')}</span></a>
             <a class="btn ghost small" href="#/ba-me">🔒<span class="t-name"> ${t('parents')}</span></a>` })}
   <main class="map-page">
+    ${state.name ? `<h2 class="map-hello">${t('helloName', { name: esc(state.name) })}</h2>` : ''}
     <section class="island">
       ${art.islandMap()}
       ${ZONES.map((z, i) => {

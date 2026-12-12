@@ -34,7 +34,7 @@ export const home = stage => current().home(stage);
 
 // ── Island map: positions of the 6 zones ──
 export const ZONE_POS = [
-  { x: 18, y: 70 }, { x: 38, y: 46 }, { x: 22, y: 26 }, { x: 56, y: 22 }, { x: 78, y: 40 }, { x: 74, y: 70 },
+  { x: 22, y: 76 }, { x: 33, y: 50 }, { x: 22, y: 24 }, { x: 64, y: 17 }, { x: 78, y: 43 }, { x: 70, y: 74 },
 ];
 
 export const islandMap = () => `

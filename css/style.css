@@ -560,3 +560,29 @@ a.brand { color: inherit; text-decoration: none; }
   .topbar .btn.lang { min-width: 40px; }
   .topbar .hero-btn { width: 42px; height: 42px; }
 }
+/* Greeting: in the top bar on wide screens, on its own line on phones (the bar is full of buttons there) */
+.map-hello { display: none; margin: 0; font-size: 1.3rem; text-align: center; }
+@media (max-width: 520px) {
+  .topbar:has(.switch-kid) .top-title { display: none; }
+  .map-hello { display: block; }
+  .topbar:has(.switch-kid) .top-right { margin-left: auto; }
+}
+/* Map labels keep their own width (a pin near the edge must not squeeze its label into 3 lines) */
+.zone-pin { width: max-content; }
+.pin-label { width: max-content; }
+@media (max-width: 520px) {
+  .pin-dot { width: 2.5rem; height: 2.5rem; font-size: 1.1rem; }
+  .zone-pin.locked .pin-dot { font-size: .85rem; }
+  .pin-label { max-width: 6.2rem; padding: .1em .4em; margin-top: .2rem; }
+  .pin-label b { font-size: .7rem; }
+  .map-bip { left: 3%; top: 80%; width: 11%; }
+}
+@media (max-width: 520px) {
+  .island { aspect-ratio: 3 / 4; } /* taller island on phones: more room between zone labels */
+}
+@media (max-width: 359px) {
+  .map-page { padding: .6rem; }
+  .pin-dot { width: 2.2rem; height: 2.2rem; }
+  .pin-label { max-width: 5.6rem; }
+  .pin-label b { font-size: .62rem; }
+}

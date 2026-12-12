@@ -139,7 +139,6 @@ const S = {
     bad_username: ['Tên đăng nhập 3–32 ký tự: chữ không dấu, số, dấu . _ -', 'Username: 3–32 letters, digits, . _ -'],
     bad_password: ['Mật khẩu cần ít nhất 8 ký tự.', 'Password needs at least 8 characters.'],
     pw_mismatch: ['Hai mật khẩu chưa giống nhau.', 'The passwords don\'t match.'],
-    slow_down: ['Thử sai nhiều quá. Đợi 15 phút rồi thử lại.', 'Too many tries. Wait 15 minutes and try again.'],
     offline: ['Cần có mạng để làm việc này.', 'This needs a network connection.'],
     server: ['Máy chủ đang gặp lỗi, thử lại sau nhé.', 'Server problem, please try again later.'],
     bad_pin: ['Chưa đúng mã hình.', 'Wrong picture code.'],

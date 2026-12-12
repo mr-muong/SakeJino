@@ -90,10 +90,11 @@ try {
   ok((await fetch(base + '/server/api.mjs')).status === 404 && (await fetch(base + '/data/dkp.db')).status === 404, 'không tải được mã máy chủ và dữ liệu');
   ok((await fetch(base + '/')).status === 200, 'trang chủ vẫn chạy');
 
-  // Rate limit on logins
-  const e = client(); let last = 0;
-  for (let i = 0; i < 12; i++) last = (await e('POST', '/api/login', { username: 'nha-an', password: 'sai' + i })).status;
-  ok(last === 429, 'đoán mật khẩu nhiều lần bị chặn tạm');
+  // No lock-out: many wrong tries, then the right password still works at once
+  const e = client(); let wrong = 0;
+  for (let i = 0; i < 12; i++) if ((await e('POST', '/api/login', { username: 'nha-an', password: 'sai' + i })).status === 401) wrong++;
+  for (let i = 0; i < 12; i++) await e('POST', '/api/login', { username: 'nha-an', password: 'matkhau123' });
+  ok(wrong === 12 && (await e('POST', '/api/login', { username: 'nha-an', password: 'matkhau123' })).status === 200, 'sai nhiều lần hay đăng nhập nhiều lần vẫn không bị khóa');
 
   ok(readdirSync(join(dataDir, 'backups')).length === 1, 'có bản sao lưu dữ liệu trong ngày');
 

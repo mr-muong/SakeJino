@@ -1,6 +1,6 @@
 // JSON API under /api/ : family accounts (invite code), kid profiles, progress sync.
 // Security: scrypt password hashes, random session tokens (only their SHA-256 is stored),
-// HttpOnly SameSite cookies, Origin check on writes, rate limits on password and PIN checks.
+// HttpOnly SameSite cookies, Origin check on writes, a short pause after each wrong password or PIN.
 // Parent-only actions need a fresh password check ("parent unlock", 15 minutes).
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { mergeProgress } from './merge.mjs';
@@ -30,25 +30,14 @@ function sameText(a, b) {
 }
 const pinHash = (kidId, pin) => (pin ? sha(`dkp-pin:${kidId}:${pin}`) : '');
 
-// Simple in-memory limiter: `max` tries per `ms` per key.
-function limiter(max, ms) {
-  const hits = new Map();
-  return key => {
-    const now = Date.now();
-    const h = hits.get(key);
-    if (!h || h.reset < now) { hits.set(key, { n: 1, reset: now + ms }); return true; }
-    h.n++;
-    if (hits.size > 5000) for (const [k, v] of hits) if (v.reset < now) hits.delete(k);
-    return h.n <= max;
-  };
-}
+// A wrong password, invite or picture code answers after a short pause: no lock-out, but guessing by script is slow.
+const WRONG_PAUSE_MS = 800;
+const pause = () => new Promise(r => setTimeout(r, WRONG_PAUSE_MS));
 
 class HttpError extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
 const fail = (status, code) => { throw new HttpError(status, code); };
 
 export function createApi({ db, config, now = () => Date.now() }) {
-  const authLimit = limiter(10, 15 * 60000);
-  const pinLimit = limiter(20, 15 * 60000);
 
   const q = {
     familyByName: db.prepare('SELECT * FROM families WHERE username = ?'),
@@ -71,7 +60,6 @@ export function createApi({ db, config, now = () => Date.now() }) {
   };
 
   // ── helpers ──
-  const ipOf = req => String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '');
   const secure = req => req.headers['x-forwarded-proto'] === 'https' || !!req.socket.encrypted;
   function cookies(req) {
     const out = {};
@@ -128,9 +116,8 @@ export function createApi({ db, config, now = () => Date.now() }) {
   // ── routes ──
   const routes = {
     'POST /api/register': async (req, res) => {
-      if (!authLimit(ipOf(req))) fail(429, 'slow_down');
       const b = await body(req);
-      if (!config.inviteCode || !sameText(String(b.invite || '').trim().toLowerCase(), String(config.inviteCode).toLowerCase())) fail(403, 'bad_invite');
+      if (!config.inviteCode || !sameText(String(b.invite || '').trim().toLowerCase(), String(config.inviteCode).toLowerCase())) { await pause(); fail(403, 'bad_invite'); }
       const u = username(b.username), p = password(b.password);
       if (q.familyByName.get(u)) fail(409, 'taken');
       const r = q.addFamily.run(u, hashPassword(p), now());
@@ -138,10 +125,9 @@ export function createApi({ db, config, now = () => Date.now() }) {
       return { ok: true };
     },
     'POST /api/login': async (req, res) => {
-      if (!authLimit(ipOf(req))) fail(429, 'slow_down');
       const b = await body(req);
       const f = q.familyByName.get(String(b.username || '').trim().toLowerCase());
-      if (!f || !checkPassword(String(b.password || ''), f.pass)) fail(401, 'bad_login');
+      if (!f || !checkPassword(String(b.password || ''), f.pass)) { await pause(); fail(401, 'bad_login'); }
       q.cleanSessions.run(now());
       startSession(res, req, f.id);
       return { ok: true };
@@ -155,10 +141,9 @@ export function createApi({ db, config, now = () => Date.now() }) {
     'GET /api/me': async req => me(auth(req)),
     'POST /api/parent': async req => {
       const s = auth(req);
-      if (!authLimit(ipOf(req))) fail(429, 'slow_down');
       const b = await body(req);
       const f = q.familyByName.get(s.username);
-      if (!checkPassword(String(b.password || ''), f.pass)) fail(401, 'bad_password');
+      if (!checkPassword(String(b.password || ''), f.pass)) { await pause(); fail(401, 'bad_password'); }
       const until = now() + PARENT_MS;
       q.unlock.run(until, s.tokenHash);
       return { ok: true, parentUntil: until };
@@ -206,8 +191,7 @@ export function createApi({ db, config, now = () => Date.now() }) {
     if (action === 'enter' && m === 'POST') {
       const b = await body(req);
       if (k.pin) {
-        if (!pinLimit(`${ipOf(req)}:${k.id}`)) fail(429, 'slow_down');
-        if (!sameText(pinHash(k.id, pinText(b.pin)), k.pin)) fail(401, 'bad_pin');
+        if (!sameText(pinHash(k.id, pinText(b.pin)), k.pin)) { await pause(); fail(401, 'bad_pin'); }
       }
       q.unlock.run(0, s.tokenHash); // a child is playing now: parent corner needs the password again
       return { kid: kidView(k), data: JSON.parse(k.data), updated: k.updated };

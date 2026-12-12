@@ -91,6 +91,7 @@ const S = {
   patNo: ['Chưa đúng. Đọc lại chuỗi từ đầu xem đoạn nào lặp lại.', 'Not that one. Read from the start: which part repeats?'],
   patNumNo: ['Chưa đúng. Mỗi bước cộng thêm bao nhiêu?', 'Not that one. How much is added each step?'],
   patDone: ['Đúng rồi! Đoạn lặp lại giống như một khối ⭐ được dùng nhiều lần.', 'Yes! The repeating part is like a ⭐ block used again and again.'],
+  patDoneLoop: ['Đúng rồi! Chuỗi hạt làm đi làm lại một đoạn, giống như khối Lặp.', 'Yes! The beads do one part again and again, just like a Repeat block.'],
   patNumDone: ['Đúng rồi! Mỗi bước là +{k}.', 'Yes! Each step is +{k}.'],
   ruleNo: ['{a} {r} không ra {b}. Thử luật khác nhé.', '{a} {r} does not give {b}. Try another rule.'],
   ruleYes: ['Đúng, luật của máy là {r}! Giờ tính số cuối cùng.', 'Yes, the rule is {r}! Now work out the last number.'],

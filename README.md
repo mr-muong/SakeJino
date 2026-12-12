@@ -43,6 +43,7 @@ Màn sửa lỗi có `bugged` (chương trình sai nạp sẵn) và `fixes` (s�
 Lời thoại dùng từ thay thế như `{hero}`, `{item}`, `{Rock}` để đọc đúng với mọi nhân vật (danh sách ở đầu `js/levels.js`).
 
 Màn có `gen` được sinh mới mỗi lần chơi (`js/gen.js`), có nút 🔄 Bài khác:
+- Stars are saved by level id. Once kids play a zone, keep its ids: give a new level the next free id (e.g. `1-17`) and place it anywhere in the list; the number shown is the position. A zone or level the kid already has stars in stays open.
 - `spell` 🔤 Đường chữ cái: nhặt chữ theo thứ tự để ghép từ tiếng Anh (`js/words.js`, 8 Unit theo sách lớp 2; Ba Mẹ chọn Unit đang học).
 - `hundred` 🔢 Bảng 100: → +1, ← −1, ↓ +10, ↑ −10; cộng trừ trong phạm vi 100.
 - `predict` 🔮 Đoán đích: đọc chương trình có sẵn, chạm vào ô / số nhân vật sẽ dừng (`fn: true`: chương trình có khối ⭐).

@@ -22,8 +22,8 @@ Quần đảo có **5 hòn đảo**, mỗi đảo ứng với một độ tuổi
 
 | Vùng | Kỹ năng | Con làm gì | Giai đoạn |
 |---|---|---|---|
-| 1. Bãi Biển Khởi Đầu | **Tuần tự** | 12 màn trộn: dẫn đường, 🔤 ghép chữ tiếng Anh, 🔢 Bảng 100 (cộng), 🔮 đoán đích | ✅ Bản thử |
-| 2. Rừng Lặp Lại | **Vòng lặp** | 12 màn trộn: dẫn đường có Lặp, Bảng 100 cộng/trừ bằng Lặp, ghép từ dài hơn, đoán đích có Lặp, cộng trừ nhẩm | ✅ Bản thử |
+| 1. Bãi Biển Khởi Đầu | **Tuần tự** | 16 màn trộn: dẫn đường, 🔤 ghép chữ tiếng Anh, 🔢 Bảng 100 (cộng), 🔮 đoán đích; thêm 4 trò kéo thả dễ để làm quen: 🗂️ xếp các bước, 🎧 nghe và chọn, 🔤 đoán chữ còn thiếu, 🧩 ghép hình phép cộng | ✅ Bản thử |
+| 2. Rừng Lặp Lại | **Vòng lặp** | 16 màn trộn: dẫn đường có Lặp, Bảng 100 cộng/trừ bằng Lặp, ghép từ dài hơn, đoán đích có Lặp, cộng trừ nhẩm; thêm 4 trò kéo thả: 📿 chuỗi hạt lặp lại, 📿 nhảy cách đều (2, 5, 10), 📦 xếp vào hộp (cộng lặp lại), 🔤 chữ bị xáo trộn | ✅ Bản thử |
 | 3. Hang Gỡ Lỗi | **Sửa lỗi** | 12 màn, 4 màn mũi tên (sửa chương trình, tìm khối sai, sai số lần, thử thách) + 8 màn kéo thả: 🗂️ sửa thứ tự các bước / dãy số, 🔤 đoán chữ thiếu, chữ viết sai, chữ xáo trộn, 🧩 ghép hình phép cộng / cộng trừ, 🧮 bài toán có bọ | 🧪 Chờ duyệt |
 | 4. Chợ Điều Kiện | **Nếu – thì** | 12 màn, 4 màn mũi tên (khối Nếu 🟥 / 🟦, đoán đích có Nếu, thử thách) + 8 màn kéo thả: 🧺 phân loại theo luật (con vật, phép tính bằng k, chữ cái đầu tiếng Anh), 🚦 băng chuyền tự viết luật Nếu – thì – còn lại, 💵 trả tiền và thối tiền, 🎧 nghe và chọn hình | 🧪 Chờ duyệt |
 | 5. Xưởng Hàm | **Chia nhỏ vấn đề** | 12 màn trộn: 4 màn tự làm khối ⭐ (5-1, 5-5 phép nhân, 5-9, 5-12) và 8 trò kéo thả: máy ⭐ cộng số, đoán luật của máy, chuỗi hạt lặp lại, đếm cách đều (+2, +3, +5, +10), xếp vào hộp (nhân), chia đều (chia), ghép từ tiếng Anh (sun + flower), ghép hình tiếng Anh | 🧪 Đã đưa lên web để thử |

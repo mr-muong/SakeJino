@@ -475,8 +475,9 @@ function pattern(def, lv, H) {
     if (filled.size === lv.gaps.length) {
       if (lv.expr) H.logResult('m', lv.expr, mistakes === 0);
       const html = lv.numbers ? `<p class="equation">${lv.seq.join(', ')}</p><p>${H.t('patNumDone', { k: lv.step })}</p>`
-        : `<p class="big-emoji">⭐ = ${lv.unit.join('')}</p><p>${H.t('patDone')}</p>`;
-      H.win(def, starsFrom(mistakes), mistakes, html, H.t(lv.numbers ? 'patNumDone' : 'patDone', { k: lv.step }));
+        : lv.star ? `<p class="big-emoji">⭐ = ${lv.unit.join('')}</p><p>${H.t('patDone')}</p>`
+          : `<p class="big-emoji">🔁 ${lv.unit.join('')}</p><p>${H.t('patDoneLoop')}</p>`;
+      H.win(def, starsFrom(mistakes), mistakes, html, H.t(lv.numbers ? 'patNumDone' : lv.star ? 'patDone' : 'patDoneLoop', { k: lv.step }));
     }
   });
   return stop;

@@ -364,18 +364,22 @@ function genListen(def, r, opts) {
 const SHAPES = ['🔴', '🔵', '🟡', '🟢', '🔺', '⭐', '🌸', '🍀', '🟣', '🔶'];
 function genPattern(def, r) {
   const g = def.gen;
+  const star = def.zone >= 5; // before the workshop the kid knows the Repeat block, not ⭐
   if (g.mode === 'numbers') { // skip counting
     const step = r.pick(g.steps || [2, 5, 10]);
     const len = 7;
-    const a = r.int(g.min ?? 0, 100 - step * (len - 1));
+    const top = 100 - step * (len - 1);
+    const a = g.round ? step * r.int(0, Math.floor(top / step)) : r.int(g.min ?? 0, top); // round: 0, 10, 20… or 0, 5, 10…
     const seq = Array.from({ length: len }, (_, i) => a + step * i);
     const gaps = r.shuffle([2, 3, 4, 5, 6]).slice(0, g.gaps || 2).sort((x, y) => x - y);
     const tray = r.shuffle([...new Set([...gaps.map(i => seq[i]), seq[gaps[0]] + 1, seq[gaps[0]] - 1, seq[gaps[gaps.length - 1]] + step])].filter(x => !seq.includes(x) || gaps.some(i => seq[i] === x)));
     const v = { k: step, a: seq[0], b: seq[1] };
     return {
-      kind: 'pattern', numbers: true, seq: seq.map(String), gaps, tray: tray.map(String), step, expr: `+${step}: ${seq.join(', ')}`,
-      say: pair('Dãy số này cứ cộng thêm một số giống nhau (như một khối ⭐ chạy lặp lại). Kéo số đúng vào ô trống.',
-        'This number line keeps adding the same number (like a ⭐ block run again and again). Drag the right numbers into the gaps.', v),
+      kind: 'pattern', numbers: true, star, seq: seq.map(String), gaps, tray: tray.map(String), step, expr: `+${step}: ${seq.join(', ')}`,
+      say: star ? pair('Dãy số này cứ cộng thêm một số giống nhau (như một khối ⭐ chạy lặp lại). Kéo số đúng vào ô trống.',
+        'This number line keeps adding the same number (like a ⭐ block run again and again). Drag the right numbers into the gaps.', v)
+        : pair('Dãy số này cứ nhảy thêm một số giống nhau, như khối Lặp. Kéo số đúng vào ô trống.',
+          'This number line keeps jumping by the same number, like a Repeat block. Drag the right numbers into the gaps.', v),
       hints: [pair('Từ [a] tới [b] là cộng mấy?', 'From [a] to [b], what is added?', v), pair('Mỗi bước là +[k].', 'Each step is +[k].', v)],
     };
   }
@@ -390,10 +394,11 @@ function genPattern(def, r) {
   const tray = r.shuffle([...new Set([...unit, r.pick(SHAPES.filter(x => !unit.includes(x)))])]);
   const v = { u: unit.join(''), n: reps };
   return {
-    kind: 'pattern', seq, gaps: [...new Set(gaps)].sort((a, b) => a - b), tray, unit, expr: null,
+    kind: 'pattern', star, seq, gaps: [...new Set(gaps)].sort((a, b) => a - b), tray, unit, expr: null,
     say: pair('Chuỗi hạt có một đoạn lặp đi lặp lại. Tìm đoạn đó rồi kéo hạt đúng vào ô trống.', 'The bead string repeats one part again and again. Find it and drag the right beads into the gaps.'),
     hints: [pair('Đọc to từ đầu: chỗ nào bắt đầu lặp lại?', 'Read it from the start: where does it start again?', v),
-      pair('Đoạn lặp lại là [u] (như khối ⭐ = [u]).', 'The repeating part is [u] (like ⭐ = [u]).', v)],
+      star ? pair('Đoạn lặp lại là [u] (như khối ⭐ = [u]).', 'The repeating part is [u] (like ⭐ = [u]).', v)
+        : pair('Đoạn lặp lại là [u].', 'The repeating part is [u].', v)],
   };
 }
 

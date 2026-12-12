@@ -30,13 +30,14 @@ const zoneDone = z => levelsOfZone(z).every(l => state.stars[l.id]);
 function zoneOpen(z) {
   const zone = zoneById(z);
   if (!zone?.ready) return false;
-  return state.unlockAll || z === 1 || zoneDone(z - 1);
+  // a zone the kid already played in stays open when new levels are added to the zone before it
+  return state.unlockAll || z === 1 || zoneDone(z - 1) || levelsOfZone(z).some(l => state.stars[l.id]);
 }
 function levelOpen(lv) {
   if (!zoneOpen(lv.zone)) return false;
   const list = levelsOfZone(lv.zone);
   const i = list.indexOf(lv);
-  return state.unlockAll || i === 0 || !!state.stars[list[i - 1].id];
+  return state.unlockAll || i === 0 || !!state.stars[list[i - 1].id] || !!state.stars[lv.id];
 }
 const zoneStars = z => levelsOfZone(z).reduce((a, l) => a + (state.stars[l.id] || 0), 0);
 const starRow = n => `<span class="stars" aria-label="${n}/3">${[1, 2, 3].map(i => `<i class="${i <= n ? 'on' : ''}">★</i>`).join('')}</span>`;

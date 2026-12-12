@@ -1,0 +1,182 @@
+// Family account on the server (sakejino.com/api) + the kid who plays now.
+// Works offline: progress is saved on the device first and sent to the server when the network is back.
+import { state, useKid, noKid, kidData, localKid, storeKid, forgetKids, setSaver, currentKid, legacyProgress, clearLegacy } from './store.js';
+
+const ACCT = 'dkp.acct';   // cached { user, kids, kidId } so the game opens without network
+export const acct = { user: null, kids: [], kidId: null, parentUntil: 0, online: false, syncedAt: 0, pending: false };
+
+const read = () => { try { return JSON.parse(localStorage.getItem(ACCT)) || {}; } catch { return {}; } };
+const keep = () => { try { localStorage.setItem(ACCT, JSON.stringify({ user: acct.user, kids: acct.kids, kidId: acct.kidId })); } catch { /* ignore */ } };
+
+export class ApiError extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
+
+async function api(method, path, body) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  let r;
+  try {
+    r = await fetch(`/api${path}`, {
+      method, credentials: 'same-origin', signal: ctrl.signal,
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    acct.online = false;
+    throw new ApiError(0, 'offline');
+  } finally { clearTimeout(timer); }
+  acct.online = true;
+  let json = {};
+  try { json = await r.json(); } catch { /* empty */ }
+  if (!r.ok) throw new ApiError(r.status, json.error || 'server');
+  return json;
+}
+
+function applyMe(me) {
+  acct.user = me.user;
+  acct.kids = me.kids;
+  acct.parentUntil = me.parentUntil || 0;
+  if (!acct.kids.some(k => k.id === acct.kidId)) acct.kidId = null;
+  keep();
+}
+
+function signedOut() {
+  Object.assign(acct, { user: null, kids: [], kidId: null, parentUntil: 0 });
+  forgetKids(); keep(); noKid();
+}
+
+// Called once when the page opens.
+export async function init() {
+  Object.assign(acct, read());
+  try {
+    applyMe(await api('GET', '/me'));
+  } catch (e) {
+    if (e.status === 401) { signedOut(); return; }
+    // offline: keep playing with the cached account and the kid's local copy
+  }
+  if (acct.kidId != null) {
+    const local = localKid(acct.kidId);
+    const kid = acct.kids.find(k => k.id === acct.kidId);
+    if (local && kid) { useKid(kid.id, local.data, kid.name); sync(); }
+    else acct.kidId = null;
+  }
+}
+
+export async function login(username, password) {
+  await api('POST', '/login', { username, password });
+  applyMe(await api('GET', '/me'));
+}
+export async function register(invite, username, password) {
+  await api('POST', '/register', { invite, username, password });
+  applyMe(await api('GET', '/me'));
+}
+export async function logout() {
+  await flush();
+  try { await api('POST', '/logout', {}); } catch { /* still forget locally */ }
+  signedOut();
+}
+export async function refresh() { applyMe(await api('GET', '/me')); }
+
+// ── Parent unlock (password checked by the server, valid 15 minutes) ──
+export const isParent = () => acct.parentUntil > Date.now() + 5000;
+export async function unlockParent(password) {
+  const r = await api('POST', '/parent', { password });
+  acct.parentUntil = r.parentUntil;
+}
+export async function changePassword(password) { await api('POST', '/password', { password }); }
+
+// ── Kids ──
+export async function addKid({ name, age, hero, pin, lang }) {
+  const first = acct.kids.length === 0;
+  const old = first ? legacyProgress() : null;     // progress from before accounts: give it to the first kid
+  const data = { ...(old || {}), lang, age, hero, name, settingsAt: Date.now() };
+  const kid = await api('POST', '/kids', { name, age, hero, pin, data });
+  if (old) clearLegacy();
+  await refresh();
+  return kid;
+}
+export async function editKid(id, fields) {
+  await api('PATCH', `/kids/${id}`, fields);
+  await refresh();
+  // keep the playing kid's look in step with the profile
+  if (id === currentKid()) {
+    if (fields.hero) state.hero = fields.hero;
+    if (fields.age) state.age = fields.age;
+    if (fields.name) state.name = fields.name;
+  }
+}
+export async function deleteKid(id) {
+  await api('DELETE', `/kids/${id}`);
+  localStorage.removeItem(`dkp.kid.${id}`);
+  if (id === currentKid()) leaveKid();
+  await refresh();
+}
+
+// Start playing as a kid. Online: the server checks the picture PIN and returns the newest progress.
+export async function enterKid(id, pin = '') {
+  const kid = acct.kids.find(k => k.id === id);
+  const local = localKid(id);
+  try {
+    const r = await api('POST', `/kids/${id}/enter`, { pin });
+    let data = r.data;
+    if (local?.dirty) data = (await api('PUT', `/kids/${id}/data`, { data: local.data })).data;
+    storeKid(id, data, false);
+    useKid(id, data, r.kid.name);
+    acct.syncedAt = Date.now(); acct.pending = false;
+  } catch (e) {
+    if (e.status !== 0 || !local) throw e;
+    useKid(id, local.data, kid?.name);   // offline: play from the copy on this device
+    acct.pending = !!local.dirty;
+  }
+  acct.kidId = id; keep();
+}
+
+export function leaveKid() {
+  flush();
+  acct.kidId = null; keep();
+  noKid();
+}
+
+// Parent "erase progress": replaces the server copy instead of merging.
+export async function resetKidOnServer() {
+  const id = currentKid();
+  if (id == null) return;
+  const r = await api('PUT', `/kids/${id}/data`, { data: kidData(), replace: true });
+  storeKid(id, r.data, false);
+}
+
+// ── Sync: a few seconds after each save, and when the network comes back ──
+let timer = null, busy = false, again = false;
+function schedule() { acct.pending = true; clearTimeout(timer); timer = setTimeout(sync, 3000); }
+export async function sync() {
+  const id = currentKid();
+  if (id == null || !acct.user) return;
+  const local = localKid(id);
+  if (!local?.dirty) { acct.pending = false; return; }
+  if (busy) { again = true; return; }
+  busy = true;
+  const sent = JSON.stringify(local.data);
+  try {
+    const r = await api('PUT', `/kids/${id}/data`, { data: local.data });
+    if (currentKid() === id) {
+      const changedMeanwhile = JSON.stringify(localKid(id)?.data) !== sent;
+      // server copy may hold more stars from another device: take them in
+      for (const k of ['stars', 'best', 'stats', 'log', 'play']) state[k] = r.data[k] ?? state[k];
+      storeKid(id, kidData(), changedMeanwhile);
+      acct.pending = changedMeanwhile;
+    }
+    acct.syncedAt = Date.now();
+  } catch (e) {
+    if (e.status === 401) signedOut();
+  } finally {
+    busy = false;
+    if (again) { again = false; schedule(); }
+  }
+}
+function flush() { clearTimeout(timer); return sync(); }
+
+setSaver(schedule);
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => sync());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+  setInterval(() => sync(), 60000);
+}

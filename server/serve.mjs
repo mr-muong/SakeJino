@@ -1,16 +1,15 @@
-// Máy chủ web tĩnh cho Đảo Khám Phá (không cần cài thêm gì ngoài Node.js).
-//   Thử trên máy:   node tools/serve.mjs                  → http://localhost:5173
-//   Trên mini PC:   node serve.mjs 8080 C:\DaoKhamPha\site  (do deploy/cai-dat.ps1 tự cài)
-// Mặc định chỉ nghe 127.0.0.1: chỉ Cloudflare Tunnel trên cùng máy mới vào được, không lộ ra mạng ngoài.
+// Web server for Discovery Isle: static files + the account API (/api/). Needs only Node.js 22.13+.
+//   On this PC:   node server/serve.mjs [port]                                -> http://localhost:5173, data in ./data
+//   On mini PC:   node serve.mjs 8080 C:\DaoKhamPha\site C:\DaoKhamPha\data  (set up by deploy/cai-dat.ps1)
+// Listens on 127.0.0.1 only: just the Cloudflare Tunnel on the same machine can reach it.
+// Invite code for new family accounts: <data>/config.json (made on first start).
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-
-const port = +(process.argv[2] || process.env.PORT || 5173);
-const root = resolve(process.argv[3] || process.env.SITE_ROOT || join(dirname(fileURLToPath(import.meta.url)), '..'));
-const host = process.env.HOST || '127.0.0.1';
+import { openDb, loadConfig, backupDaily } from './db.mjs';
+import { createApi } from './api.mjs';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -18,7 +17,7 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json; charset=utf-8', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8',
 };
 const COMPRESS = new Set(['.html', '.js', '.mjs', '.css', '.svg', '.json', '.webmanifest', '.txt']);
-const HIDDEN = /(^|[\\/])(\.|tools|deploy|node_modules)/; // không phục vụ file ẩn và thư mục công cụ
+const HIDDEN = /(^|[\\/])(\.|tools|deploy|server|data|node_modules)/; // never serve hidden files, tools, server code or data
 
 const SECURITY = {
   'X-Content-Type-Options': 'nosniff',
@@ -28,10 +27,21 @@ const SECURITY = {
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
 };
 
-createServer(async (req, res) => {
+export function start({ port = 5173, root, dataDir, host = '127.0.0.1', quiet = false } = {}) {
+  root = resolve(root);
+  const db = openDb(dataDir);
+  const config = loadConfig(dataDir);
+  const api = createApi({ db, config });
+  const backup = () => { try { backupDaily(db, dataDir); } catch (e) { console.error('Backup failed:', e.message); } };
+  backup();
+  const timer = setInterval(backup, 6 * 3600000); timer.unref();
+
+  const server = createServer(async (req, res) => {
   const t0 = Date.now();
   let status = 200;
   try {
+    for (const [k, v] of Object.entries(SECURITY)) res.setHeader(k, v);
+    if (await api(req, res)) { status = res.statusCode; return; }
     if (req.method !== 'GET' && req.method !== 'HEAD') { status = 405; res.writeHead(405, { Allow: 'GET, HEAD' }); return res.end(); }
     let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     if (p.endsWith('/')) p += 'index.html';
@@ -66,4 +76,21 @@ createServer(async (req, res) => {
   } finally {
     if (process.env.LOG) console.log(`${new Date().toISOString()} ${status} ${req.method} ${req.url} ${Date.now() - t0}ms`);
   }
-}).listen(port, host, () => console.log(`Đảo Khám Phá: http://${host === '0.0.0.0' ? 'localhost' : host}:${port}  (thư mục: ${root})`));
+  });
+  server.on('close', () => { clearInterval(timer); db.close(); });
+  return new Promise(ok => server.listen(port, host, () => {
+    if (!quiet) console.log(`Discovery Isle: http://${host === '0.0.0.0' ? 'localhost' : host}:${server.address().port}  (site: ${root}, data: ${resolve(dataDir)})`);
+    ok(server);
+  }));
+}
+
+// Run directly: node serve.mjs [port] [siteRoot] [dataDir]
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const here = dirname(fileURLToPath(import.meta.url));
+  start({
+    port: +(process.argv[2] || process.env.PORT || 5173),
+    root: process.argv[3] || process.env.SITE_ROOT || join(here, '..'),
+    dataDir: process.argv[4] || process.env.DATA_DIR || join(here, '..', 'data'),
+    host: process.env.HOST || '127.0.0.1',
+  });
+}

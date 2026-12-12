@@ -5,10 +5,13 @@
 #   .\cai-dat.ps1 -RepoUrl https://github.com/TEN-BAN/dao-kham-pha.git
 #
 # Thêm -TunnelToken "eyJ..." khi đã tạo Cloudflare Tunnel (xem deploy\HUONG-DAN.md) để đưa lên sakejino.com.
+# Thêm -InviteCode "ma-moi-cua-ban" để tự đặt mã mời tạo tài khoản gia đình (bỏ trống: máy tự tạo một mã).
+# Mã mời và dữ liệu nằm ở $Root\data (không bao giờ đưa lên GitHub).
 # Chạy lại script bao nhiêu lần cũng được: bước nào xong rồi sẽ được bỏ qua.
 param(
   [Parameter(Mandatory = $true)][string]$RepoUrl,
   [string]$TunnelToken = '',
+  [string]$InviteCode = '',
   [string]$Root = 'C:\DaoKhamPha',
   [string]$Branch = 'main',
   [int]$Port = 8080,
@@ -52,7 +55,16 @@ $git  = (Get-Command git  -ErrorAction SilentlyContinue).Source; if (-not $git) 
 $node = (Get-Command node -ErrorAction SilentlyContinue).Source; if (-not $node) { $node = 'C:\Program Files\nodejs\node.exe' }
 
 Step "2/7  Lấy mã nguồn từ GitHub về $Root\repo"
-New-Item -ItemType Directory -Force -Path $Root, "$Root\site", "$Root\server", "$Root\logs" | Out-Null
+New-Item -ItemType Directory -Force -Path $Root, "$Root\site", "$Root\server", "$Root\logs", "$Root\data" | Out-Null
+# Data folder (accounts database, invite code, backups): only administrators and SYSTEM may read it
+& icacls "$Root\data" /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+$configFile = "$Root\data\config.json"
+if ($InviteCode) {
+  $cfg = if (Test-Path $configFile) { Get-Content $configFile -Raw | ConvertFrom-Json } else { New-Object PSObject }
+  $cfg | Add-Member -NotePropertyName inviteCode -NotePropertyValue $InviteCode -Force
+  [System.IO.File]::WriteAllText($configFile, ($cfg | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
+  Ok 'đã lưu mã mời'
+}
 $repo = Join-Path $Root 'repo'
 if (Test-Path (Join-Path $repo '.git')) {
   & $git -C $repo remote set-url origin $RepoUrl
@@ -67,7 +79,7 @@ $safe = $repo -replace '\\', '/'
 $existing = @(& $git config --system --get-all safe.directory 2>$null)
 if ($existing -notcontains $safe) { & $git config --system --add safe.directory $safe }
 
-Step '3/7  Đưa bản đầu tiên lên (chạy kiểm tra 20 màn)'
+Step '3/7  Đưa bản đầu tiên lên (chạy kiểm tra màn chơi và tài khoản)'
 $update = Join-Path $repo 'deploy\cap-nhat.ps1'
 & powershell -NoProfile -ExecutionPolicy Bypass -File $update -Root $Root -Branch $Branch -Force
 if (-not (Test-Path "$Root\site\index.html")) { throw "Chưa đưa được bản đầu tiên lên. Xem $Root\logs\cap-nhat.log" }
@@ -77,7 +89,7 @@ Step "4/7  Tác vụ máy chủ web (tự chạy khi bật máy, cổng $Port)"
 $common = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
             -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
 $system = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
-$webAction = New-ScheduledTaskAction -Execute $node -Argument "`"$Root\server\serve.mjs`" $Port `"$Root\site`"" -WorkingDirectory "$Root\server"
+$webAction = New-ScheduledTaskAction -Execute $node -Argument "`"$Root\server\serve.mjs`" $Port `"$Root\site`" `"$Root\data`"" -WorkingDirectory "$Root\server"
 Register-ScheduledTask -TaskName 'DaoKhamPha-Web' -Action $webAction -Trigger (New-ScheduledTaskTrigger -AtStartup) `
   -Settings $common -Principal $system -Description 'Đảo Khám Phá - máy chủ web (sakejino.com)' -Force | Out-Null
 Stop-ScheduledTask -TaskName 'DaoKhamPha-Web' -ErrorAction SilentlyContinue
@@ -125,3 +137,11 @@ if ($KeepAwake) {
 
 Write-Host "`nXONG! Từ giờ chỉ cần đẩy code lên GitHub (nhánh $Branch), khoảng $EveryMinutes phút sau sakejino.com tự cập nhật." -ForegroundColor Green
 Write-Host "Nhật ký cập nhật: $Root\logs\cap-nhat.log"
+Start-Sleep -Seconds 2
+if (Test-Path $configFile) {
+  $code = (Get-Content $configFile -Raw | ConvertFrom-Json).inviteCode
+  Write-Host "`nMÃ MỜI tạo tài khoản gia đình: $code" -ForegroundColor Yellow
+  Write-Host "(lưu trong $configFile - chỉ đưa cho người nhà, không đưa lên GitHub)"
+}
+Write-Host "Dữ liệu các bé và bản sao lưu hằng ngày: $Root\data"
+

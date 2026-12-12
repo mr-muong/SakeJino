@@ -70,16 +70,22 @@ sakejino/
 │   ├── engine.js           Bộ máy: chạy chương trình của con trên lưới (dùng được cả để kiểm thử)
 │   ├── levels.js           Dữ liệu các vùng và màn chơi
 │   ├── i18n.js             Chữ tiếng Việt / English
-│   ├── store.js            Lưu tiến độ, giờ chơi trên máy
+│   ├── store.js            Tiến độ, cài đặt, giờ chơi của bé đang chơi (bản trên máy)
+│   ├── account.js          Tài khoản gia đình, chọn bé, đồng bộ với máy chủ (chơi được khi mất mạng)
 │   ├── art.js              Hình vẽ SVG: Bíp, pin, đá, nước, cây, đảo
 │   └── sound.js            Âm thanh hiệu ứng + giọng đọc tiếng Việt
 ├── icons/                  Biểu tượng ứng dụng
+├── server/
+│   ├── serve.mjs           Máy chủ web (file tĩnh + /api), dùng cả khi thử lẫn khi chạy thật
+│   ├── api.mjs             Đăng ký bằng mã mời, đăng nhập, hồ sơ bé, đồng bộ
+│   ├── db.mjs              SQLite (node:sqlite), mã mời trong data/config.json, sao lưu hằng ngày
+│   └── merge.mjs           Gộp tiến độ từ nhiều máy, không mất sao
 ├── tools/kiem-tra-man.mjs  Kiểm tra tự động: mọi màn đều giải được, số sao hợp lý
-├── tools/serve.mjs         Máy chủ web tĩnh (Node.js) dùng cả khi thử lẫn khi chạy thật
+├── tools/kiem-tra-api.mjs  Kiểm tra tự động phần tài khoản
 └── deploy/                 Cài đặt Windows + tự cập nhật từ GitHub + Cloudflare Tunnel
 ```
 
-Toàn bộ là file tĩnh (khoảng vài trăm KB), không cơ sở dữ liệu, không tài khoản, không quảng cáo.
+Giao diện là file tĩnh (khoảng vài trăm KB). Máy chủ Node lưu tài khoản gia đình và tiến độ từng bé trong SQLite ở `data/` (không lên git). Không quảng cáo.
 
 ---
 
@@ -99,7 +105,7 @@ Toàn bộ là file tĩnh (khoảng vài trăm KB), không cơ sở dữ liệu,
 
 | Giai đoạn | Nội dung | Thời gian |
 |---|---|---|
-| **1. Bản thử** | Bản đồ, Vùng 1–2 (20 màn), sao, nhà Bíp, gợi ý, chọn nhân vật (robot Bíp, khủng long Rex, cá mập Sharky), Góc Ba Mẹ, ngoại tuyến, VI/EN, 5 giao diện theo tuổi, cảm ứng, tự cập nhật | ✅ xong |
+| **1. Bản thử** | Bản đồ, Vùng 1–2 (24 màn), tài khoản gia đình + hồ sơ từng bé (mã mời), sao, nhà Bíp, gợi ý, chọn nhân vật (robot Bíp, khủng long Rex, cá mập Sharky), Góc Ba Mẹ, ngoại tuyến, VI/EN, 5 giao diện theo tuổi, cảm ứng, tự cập nhật | ✅ xong |
 | 2 | Vùng 3–4, phiếu in chơi ngoài màn hình | 2–3 ngày |
 | 3 | Vùng 5–6 (con tự thiết kế màn), giọng đọc thu sẵn | 3–4 ngày |
 | 4 | Đảo Mầm (cho em nhỏ hơn hoặc bạn bè) | 2–3 ngày |

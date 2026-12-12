@@ -5,7 +5,7 @@ Khoảng 2 phút sau sakejino.com tự cập nhật, không phải làm gì trê
 
 ```
 Máy bạn ──git push──▶ GitHub ◀──mỗi 2 phút kiểm tra── Mini PC (Windows 10)
-                         │                              ├─ chạy kiểm tra 20 màn
+                         │                              ├─ kiểm tra màn+tài khoản
                    GitHub Actions                       ├─ đạt → thay bản đang chạy
                    (cũng kiểm tra)                      └─ lỗi → giữ bản cũ, ghi nhật ký
                                                                 │
@@ -36,13 +36,17 @@ Lần đầu `git push` sẽ mở cửa sổ đăng nhập GitHub, bạn tự đ
 
 ## Bước 2. Tạo Cloudflare Tunnel cho sakejino.com
 
-1. Vào https://dash.cloudflare.com → **Zero Trust** (hoặc **Cloudflare One**) → **Networks** → **Tunnels** → **Create a tunnel**.
+1. Vào https://dash.cloudflare.com → **Networking** → **Tunnels** → **Create a tunnel**
+   (giao diện cũ: **Zero Trust** → **Networks** → **Tunnels**).
 2. Chọn **Cloudflared** → đặt tên `mini-pc` → **Save**.
 3. Ở màn chọn hệ điều hành, chọn **Windows**. Trong lệnh hiện ra có một chuỗi dài bắt đầu bằng `eyJ...`.
-   Đó là **token**: chép lại, giữ kín như mật khẩu, không đưa lên GitHub. Bấm **Next**.
-4. Thêm **Public hostname**:
+   Đó là **token**: chép lại, giữ kín như mật khẩu, không đưa lên GitHub.
+   Lỡ đóng màn này: bấm tên tunnel → nút thêm connector / replica (hoặc **⋯** → **Configure**) để xem lại lệnh có token.
+4. Thêm đường vào trang (giao diện cũ gọi là **Public hostname**, giao diện mới gọi là **Route** / **Published application**):
+   bấm tên tunnel `mini-pc` → mục **Routes** → **Add route** → **Published application**:
    - Subdomain: *(để trống)* · Domain: `sakejino.com` · Service: **HTTP** · URL: `localhost:8080`
-   - Thêm một dòng nữa cho `www` · `sakejino.com` → **HTTP** `localhost:8080` (tùy chọn)
+   - Thêm một route nữa cho `www` · `sakejino.com` → **HTTP** `localhost:8080` (tùy chọn)
+   Tunnel hiện **Inactive** cho tới khi chạy `cai-dat.ps1 -TunnelToken ...` trên mini PC; thêm route trước vẫn được.
 5. Nếu Cloudflare báo đã có bản ghi DNS cho `sakejino.com`, vào **DNS → Records**, xóa bản ghi A/CNAME cũ của `sakejino.com` rồi thử lại.
 
 ---

@@ -3,7 +3,8 @@ import { DIRS, parseGrid, simulate, countBlocks, starsFor, parBlocks, referenceS
 import { materialize } from './gen.js';
 import { UNITS } from './words.js';
 import { ZONES, LEVELS, ISLANDS, levelById, levelsOfZone, zoneById } from './levels.js';
-import { state, save, recordWin, bump, totalStars, addPlay, minutesLeft, addBonus, playToday, resetProgress } from './store.js';
+import { state, save, recordWin, bump, totalStars, addPlay, minutesLeft, addBonus, playToday, resetProgress, logResult } from './store.js';
+import { acct, init, login, register, logout, isParent, unlockParent, changePassword, addKid, editKid, deleteKid, enterKid, leaveKid, resetKidOnServer, refresh } from './account.js';
 import { t, tr, fill, AGES, THEMES } from './i18n.js';
 import { CHARACTERS, characterById } from './characters.js';
 import { sfx, speak, speakEn, stopSpeaking, hasVoice } from './sound.js';
@@ -41,7 +42,7 @@ const starRow = n => `<span class="stars" aria-label="${n}/3">${[1, 2, 3].map(i 
 // ───────────────────────── Thành phần chung ─────────────────────────
 function topbar({ back = null, title = '', extra = '' } = {}) {
   return `<header class="topbar">
-    ${back ? `<a class="btn icon" href="${back}" aria-label="${t('back')}">‹</a>` : `<div class="brand">${art.hero('mini')}<span>${t('appName')}</span></div>`}
+    ${back ? `<a class="btn icon" href="${back}" aria-label="${t('back')}">‹</a>` : `<a class="brand" href="#/ai-choi" title="${t('switchKid')}">${art.hero('mini')}<span>${t('appName')}</span></a>`}
     <h1 class="top-title">${title}</h1>
     <div class="top-right">
       ${extra}
@@ -75,26 +76,34 @@ function closeModal() {
   const cb = w._onClose; w.remove(); cb && cb();
 }
 
-// Câu hỏi khóa cho Ba Mẹ
+// Error text for an API failure
+const errText = e => t(`err.${e?.code}`) === `err.${e?.code}` ? t('err.server') : t(`err.${e?.code}`);
+
+// Parent check: the family password, verified by the server (valid 15 minutes).
 function parentGate(onOk, onCancel) {
-  const a = 6 + Math.floor(Math.random() * 4), b = 6 + Math.floor(Math.random() * 4);
   const w = modal(`<h2>🔒 ${t('gateTitle')}</h2>
-    <p class="gate-q">${t('gateQ', { a, b })}</p>
-    <form class="gate-form"><input id="gate-in" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="${t('gateTitle')}">
+    <p>${t('gatePw')}</p>
+    <form class="gate-form"><input id="gate-in" type="password" autocomplete="current-password" aria-label="${t('password')}">
     <button class="btn primary">${t('gateOk')}</button></form>
     <p class="gate-err muted"></p>
     ${onCancel ? `<button class="btn ghost small" id="gate-cancel">${t('back')}</button>` : ''}`, { cls: onCancel ? 'locked' : '' });
   if (onCancel) $('#gate-cancel', w).onclick = () => { closeModal(); onCancel(); };
   const inp = $('#gate-in', w); setTimeout(() => inp.focus(), 50);
-  $('form', w).onsubmit = e => {
+  $('form', w).onsubmit = async e => {
     e.preventDefault();
-    if (+inp.value === a * b) { closeModal(); onOk(); }
-    else { $('.gate-err', w).textContent = t('gateWrong'); inp.value = ''; sfx.oops(); }
+    try { await unlockParent(inp.value); closeModal(); onOk(); }
+    catch (err) { $('.gate-err', w).textContent = err.code === 'bad_password' ? t('gateWrong') : errText(err); inp.value = ''; sfx.oops(); }
   };
 }
 
+// Show a page only to a parent; others see the password box first.
+function requireParent(show) {
+  if (isParent()) return show();
+  if (state.setup) renderMap(); else renderWho();
+  parentGate(() => route(), () => { location.hash = state.setup ? '#/' : '#/ai-choi'; });
+}
+
 // ───────────────────────── Điều hướng ─────────────────────────
-let parentOk = false;
 let cleanup = null;
 
 function route() {
@@ -109,14 +118,14 @@ function render() {
   applyLook();
   const h = location.hash.replace(/^#\/?/, '');
   const [page, arg] = h.split('/');
-  if (!state.setup) return renderSetup();
+  if (!acct.user) return renderAuth();
+  if (page === 'ai-choi') { if (state.setup) leaveKid(); return renderWho(); }
+  if (page === 'be-moi') return requireParent(() => renderKidForm(null));
+  if (page === 'be' && arg) return requireParent(() => renderKidForm(+arg));
+  if (!state.setup) return renderWho();
   if (page === 'vung' && zoneById(+arg)) return renderZone(+arg);
   if (page === 'man' && levelById(arg)) return renderLevel(levelById(arg));
-  if (page === 'ba-me') {
-    if (parentOk) return renderParent();
-    renderMap();
-    return parentGate(() => { parentOk = true; route(); });
-  }
+  if (page === 'ba-me') return requireParent(renderParent);
   renderMap();
 }
 
@@ -127,39 +136,161 @@ document.addEventListener('click', e => {
   route();
 });
 
-// ───────────────────────── Màn chào hỏi lần đầu ─────────────────────────
-function renderSetup() {
+const go = hash => { if (location.hash === hash) route(); else location.hash = hash; };
+const langChips = () => `<div class="chips" data-group="lang">
+  <button class="chip ${state.lang === 'vi' ? 'on' : ''}" data-val="vi">🇻🇳 Tiếng Việt</button>
+  <button class="chip ${state.lang === 'en' ? 'on' : ''}" data-val="en">🇬🇧 English</button></div>`;
+
+// ───────────────────────── Sign in / create a family account ─────────────────────────
+let authMode = 'login';
+function renderAuth() {
+  const reg = authMode === 'register';
   app.innerHTML = `<main class="setup">
-    <div class="setup-card">
+    <div class="setup-card auth">
       <div class="setup-bip">${art.hero('wave')}</div>
-      <h1>${t('hello')}</h1>
-      <p class="muted">${t('tagline')}</p>
-      <h2>${t('chooseLang')}</h2>
-      <div class="chips" data-group="lang">
-        <button class="chip ${state.lang === 'vi' ? 'on' : ''}" data-val="vi">🇻🇳 Tiếng Việt</button>
-        <button class="chip ${state.lang === 'en' ? 'on' : ''}" data-val="en">🇬🇧 English</button>
+      <h1>${t('appName')}</h1>
+      <p class="muted">${t('authLead')}</p>
+      ${langChips()}
+      <div class="chips tabs">
+        <button class="chip ${reg ? '' : 'on'}" data-mode="login">${t('login')}</button>
+        <button class="chip ${reg ? 'on' : ''}" data-mode="register">${t('register')}</button>
       </div>
-      <h2>${t('chooseAge')}</h2>
-      <div class="chips" data-group="age">
-        ${AGES.map(a => `<button class="chip ${state.age === a.id ? 'on' : ''}" data-val="${a.id}">${a.label} ${t('years')}</button>`).join('')}
-      </div>
-      <p class="muted small">${t('ageNote')}</p>
-      <h2>${t('chooseHero')}</h2>
-      ${heroCards()}
-      <label class="field"><span>${t('yourName')}</span><input id="name" maxlength="20" value="${esc(state.name)}"></label>
-      <button class="btn primary big" id="go">${t('start')} →</button>
+      <form id="auth-form" autocomplete="on">
+        ${reg ? `<label class="field"><span>${t('invite')}</span><input id="invite" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>` : ''}
+        <label class="field"><span>${t('username')}</span><input id="user" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
+        <label class="field"><span>${t('password')}</span><input id="pass" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required></label>
+        ${reg ? `<label class="field"><span>${t('password2')}</span><input id="pass2" type="password" autocomplete="new-password" required></label>` : ''}
+        <button class="btn primary big">${reg ? t('register') : t('login')} →</button>
+        <p class="auth-err feedback bad" aria-live="polite"></p>
+      </form>
+      <p class="muted small">${reg ? t('inviteNote') : t('loginNote')}</p>
     </div>
   </main>`;
-  $$('.chips button').forEach(b => b.onclick = () => {
-    const g = b.parentElement.dataset.group;
-    state[g] = b.dataset.val; save(); sfx.tap();
-    const name = $('#name').value; route(); $('#name').value = name;
-  });
-  bindHeroCards(app, () => { const name = $('#name').value; route(); $('#name').value = name; });
-  $('#go').onclick = () => {
-    state.name = $('#name').value.trim(); state.setup = true; save(); sfx.win();
-    location.hash = '#/'; route();
+  $$('[data-group="lang"] button').forEach(b => b.onclick = () => { state.lang = b.dataset.val; save(); sfx.tap(); route(); });
+  $$('[data-mode]').forEach(b => b.onclick = () => { authMode = b.dataset.mode; sfx.tap(); route(); });
+  const err = $('.auth-err');
+  $('#auth-form').onsubmit = async e => {
+    e.preventDefault();
+    const user = $('#user').value.trim(), pass = $('#pass').value;
+    err.textContent = '';
+    try {
+      if (reg) {
+        if (pass.length < 8) throw { code: 'bad_password' };
+        if (pass !== $('#pass2').value) throw { code: 'pw_mismatch' };
+        await register($('#invite').value.trim(), user, pass);
+      } else await login(user, pass);
+      sfx.win(); go('#/ai-choi');
+    } catch (ex) { err.textContent = errText(ex); sfx.oops(); }
   };
+}
+
+// ───────────────────────── Who is playing? ─────────────────────────
+const PIN_EMOJI = ['🍎', '🐶', '⭐', '🚗', '🌈', '🐟', '🎈', '🌙', '🍦'];
+
+// Picture PIN pad: tap 3 pictures. Calls done(pin) with digits like '052'.
+function pinPad(title, done) {
+  let pin = '';
+  const w = modal(`<h2>${title}</h2>
+    <div class="pin-slots">${[0, 1, 2].map(() => '<i></i>').join('')}</div>
+    <div class="pin-pad">${PIN_EMOJI.map((e, i) => `<button class="pin-key" data-i="${i}" aria-label="${i + 1}">${e}</button>`).join('')}</div>
+    <div class="row"><button class="btn ghost" data-m="close">${t('cancel')}</button></div>`, { cls: 'pin-modal' });
+  const slots = $$('.pin-slots i', w);
+  const reset = () => { pin = ''; slots.forEach(s => (s.textContent = '')); };
+  $$('.pin-key', w).forEach(b => b.onclick = async () => {
+    if (pin.length >= 3) return;
+    sfx.tap();
+    slots[pin.length].textContent = PIN_EMOJI[+b.dataset.i];
+    pin += b.dataset.i;
+    if (pin.length === 3) {
+      const ok = await done(pin);
+      if (ok === false) { w.querySelector('.pin-slots').classList.add('shake'); sfx.oops(); setTimeout(() => { w.querySelector('.pin-slots')?.classList.remove('shake'); reset(); }, 500); }
+    }
+  });
+  $('[data-m="close"]', w).onclick = closeModal;
+}
+
+function renderWho() {
+  const kids = acct.kids;
+  const ageLabel = id => AGES.find(a => a.id === id)?.label || '';
+  app.innerHTML = `<main class="setup">
+    <div class="setup-card who">
+      <h1>${kids.length ? t('whoPlays') : t('welcomeFamily')}</h1>
+      ${kids.length ? `<div class="hero-cards">${kids.map(k => `<button class="hero-card" data-kid="${k.id}">
+          ${art.hero('idle', characterById(k.hero))}<b>${esc(k.name)}</b><small>${k.hasPin ? '🔒 ' : ''}${ageLabel(k.age)} ${t('years')}</small></button>`).join('')}</div>`
+        : `<p class="muted">${t('noKids')}</p>`}
+      <a class="btn ${kids.length ? 'ghost' : 'primary big'}" href="#/be-moi">＋ ${t('addKid')}</a>
+      ${acct.online ? '' : `<p class="muted small">📴 ${t('offlineMode')}</p>`}
+      <p class="muted small who-foot">${t('signedInAs', { u: esc(acct.user.username) })} · <button class="linkish" data-act="logout">${t('logout')}</button></p>
+    </div>
+  </main>`;
+  const enter = async (id, pin) => {
+    try { await enterKid(id, pin); closeModal(); sfx.win(); go('#/'); return true; }
+    catch (e) { if (e.code === 'bad_pin') return false; closeModal(); toast(errText(e)); return true; }
+  };
+  $$('[data-kid]').forEach(b => b.onclick = () => {
+    const k = kids.find(x => x.id === +b.dataset.kid);
+    sfx.tap();
+    if (k.hasPin && acct.online) pinPad(`${esc(k.name)} · ${t('pinEnter')}`, pin => enter(k.id, pin));
+    else enter(k.id, '');
+  });
+  $('[data-act="logout"]').onclick = () => requireLogout();
+}
+
+function requireLogout() {
+  const out = async () => { await logout(); sfx.tap(); go('#/'); };
+  if (isParent()) { if (confirm(t('logoutConfirm'))) out(); }
+  else parentGate(() => { if (confirm(t('logoutConfirm'))) out(); }, () => route());
+}
+
+// ───────────────────────── Kid profile (add / edit), parents only ─────────────────────────
+function renderKidForm(id) {
+  const kid = id ? acct.kids.find(k => k.id === id) : null;
+  if (id && !kid) { go('#/ba-me'); return; }
+  const f = { name: kid?.name || '', age: kid?.age || 'choi', hero: kid?.hero || 'bip', lang: state.lang, pin: null };
+  const back = kid ? '#/ba-me' : (state.setup ? '#/ba-me' : '#/ai-choi');
+  const draw = () => {
+    const hasPin = f.pin === null ? !!kid?.hasPin : !!f.pin;
+    app.innerHTML = `${topbar({ back, title: kid ? t('editKid') : t('addKid') })}
+    <main class="setup"><div class="setup-card kid-form">
+      <label class="field"><span>${t('kidName')}</span><input id="kname" maxlength="24" value="${esc(f.name)}" required></label>
+      <h2>${t('chooseAge')}</h2>
+      <div class="chips" data-group="age">${AGES.map(a => `<button class="chip ${f.age === a.id ? 'on' : ''}" data-val="${a.id}">${a.label} ${t('years')}</button>`).join('')}</div>
+      <h2>${t('chooseHero')}</h2>
+      ${heroCards(f.hero)}
+      ${kid ? '' : `<h2>${t('chooseLang')}</h2>${langChips()}`}
+      <h2>${t('pinTitle')}</h2>
+      <p class="muted small">${t('pinNote')}</p>
+      <div class="row">
+        <span class="pill">${hasPin ? (f.pin ? [...f.pin].map(i => PIN_EMOJI[+i]).join(' ') : '🔒 ' + t('pinOn')) : t('pinOff')}</span>
+        <button class="btn small" data-act="setpin">${t('pinSet')}</button>
+        ${hasPin ? `<button class="btn ghost small" data-act="nopin">${t('pinRemove')}</button>` : ''}
+      </div>
+      <p class="feedback bad kid-err" aria-live="polite"></p>
+      <div class="row"><a class="btn ghost" href="${back}">${t('cancel')}</a><button class="btn primary big" data-act="savekid">${t('save')}</button></div>
+    </div></main>`;
+    const keepName = () => { f.name = $('#kname').value; };
+    $$('[data-group="age"] button').forEach(b => b.onclick = () => { keepName(); f.age = b.dataset.val; sfx.tap(); draw(); });
+    $$('[data-group="lang"] button').forEach(b => b.onclick = () => { keepName(); f.lang = b.dataset.val; state.lang = f.lang; save(); sfx.tap(); draw(); });
+    bindHeroCards(app, h => { keepName(); f.hero = h; draw(); });
+    $('[data-act="setpin"]').onclick = () => { keepName(); pinPad(t('pinChoose'), pin => { f.pin = pin; closeModal(); draw(); return true; }); };
+    const np = $('[data-act="nopin"]'); if (np) np.onclick = () => { keepName(); f.pin = ''; draw(); };
+    $('[data-act="savekid"]').onclick = async () => {
+      keepName();
+      const name = f.name.trim();
+      if (!name) { $('.kid-err').textContent = t('err.bad_name'); sfx.oops(); return; }
+      try {
+        if (kid) {
+          await editKid(kid.id, { name, age: f.age, hero: f.hero, ...(f.pin === null ? {} : { pin: f.pin }) });
+          sfx.collect(); go('#/ba-me');
+        } else {
+          const k = await addKid({ name, age: f.age, hero: f.hero, pin: f.pin || '', lang: f.lang });
+          await enterKid(k.id, f.pin || '');
+          sfx.win(); go('#/');
+        }
+      } catch (e) { $('.kid-err').textContent = errText(e); sfx.oops(); }
+    };
+  };
+  draw();
 }
 
 // ───────────────────────── Bản đồ đảo ─────────────────────────
@@ -209,11 +340,11 @@ function renderMap() {
 }
 
 // ───────────────────────── Character picker ─────────────────────────
-function heroCards() {
+function heroCards(selected = state.hero) {
   const stars = totalStars();
   return `<div class="hero-cards">${CHARACTERS.map(c => {
     const locked = stars < (c.unlockStars || 0) && !state.unlockAll;
-    return `<button class="hero-card ${state.hero === c.id ? 'on' : ''} ${locked ? 'locked' : ''}" data-hero="${c.id}" ${locked ? 'aria-disabled="true"' : ''}>
+    return `<button class="hero-card ${selected === c.id ? 'on' : ''} ${locked ? 'locked' : ''}" data-hero="${c.id}" ${locked ? 'aria-disabled="true"' : ''}>
       ${art.hero('idle', c)}
       <b>${tr(c.name)}</b>
       <small>${locked ? '🔒 ' + t('needStars', { n: c.unlockStars }) : fill(tr(c.about), c)}</small>
@@ -221,11 +352,11 @@ function heroCards() {
   }).join('')}</div>`;
 }
 
-function bindHeroCards(root, after) {
-  $$('.hero-card', root).forEach(b => b.onclick = () => {
+function bindHeroCards(root, onPick) {
+  $$('.hero-card[data-hero]', root).forEach(b => b.onclick = () => {
     if (b.classList.contains('locked')) { sfx.oops(); return; }
-    state.hero = b.dataset.hero; save(); sfx.collect();
-    after();
+    sfx.collect();
+    onPick(b.dataset.hero);
   });
 }
 
@@ -233,7 +364,7 @@ function heroPicker() {
   sfx.tap();
   const w = modal(`<h2>${t('chooseHero')}</h2>${heroCards()}<p class="muted small">${t('heroNote')}</p>
     <div class="row"><button class="btn primary" data-m="close">${t('close')}</button></div>`, { cls: 'hero-modal' });
-  bindHeroCards(w, () => { closeModal(); route(); speak(tr(characterById(state.hero).name) + '!'); });
+  bindHeroCards(w, h => { state.hero = h; save(); closeModal(); route(); speak(tr(characterById(state.hero).name) + '!'); });
   $('[data-m="close"]', w).onclick = closeModal;
 }
 
@@ -585,12 +716,15 @@ function renderLevel(def) {
     if (sim.result === 'crash') {
       fb.className = 'feedback bad';
       const need = sim.steps[sim.steps.length - 1].need;
+      if (sim.crash === 'letter') logResult('w', lv.word, false);
+      if (lv.equation) logResult('m', lv.equation, false);
       const line = sim.crash === 'letter' ? t('wrongLetter', { L: (need || '').toUpperCase() }) : tr(art.current().crash[sim.crash]);
       fb.innerHTML = `${line} ${t('fixIt')}`;
       speak(line);
     } else {
       fb.className = 'feedback warn';
       const left = lv.word ? t('incompleteWord', { n: sim.remaining }) : lv.goal ? t('incompleteNum', { n: lv.goal }) : t('incomplete', { n: sim.remaining });
+      if (lv.equation) logResult('m', lv.equation, false);
       fb.innerHTML = `${left} ${t('addMore')}`;
       sfx.oops();
     }
@@ -623,6 +757,8 @@ function renderLevel(def) {
     const par = parBlocks(lv);
     const rate = stars === 3 ? t('win3') : t('winMore', { n: par });
     let top = '', msg;
+    if (lv.word) logResult('w', lv.word, true);
+    if (lv.equation) logResult('m', lv.equation, true);
     if (lv.word) {
       const w = lv.wordInfo;
       top = `<p class="equation">${w.emoji} ${w.en.toUpperCase()}</p><p class="muted">${w.en} = ${w.vi}</p>`;
@@ -763,6 +899,7 @@ function renderPredict(def, lv) {
     if (px === x && py === y) {
       const miss = predictMiss[def.id] || 0;
       predictMiss[def.id] = 0;
+      if (lv.expr) logResult('m', lv.expr, true);
       const stars = Math.max(1, 3 - miss);
       robot.classList.add('happy');
       const where = lv.board === 'hundred' ? t('predictNum', { n: lv.answer }) : '';
@@ -771,6 +908,7 @@ function renderPredict(def, lv) {
       return;
     }
     predictMiss[def.id] = (predictMiss[def.id] || 0) + 1;
+    if (lv.expr) logResult('m', lv.expr, false);
     $(`.cell[data-k="${key(x, y)}"]`, board).classList.add('truth');
     robot.classList.add('sad');
     fb.className = 'feedback bad';
@@ -833,6 +971,24 @@ function renderParent() {
     </section>
 
     <section class="card">
+      <h2>${t('mistakes')} · ${esc(state.name)}</h2>
+      ${mistakesHtml()}
+    </section>
+
+    <section class="card family">
+      <h2>${t('family')} · ${esc(acct.user.username)}</h2>
+      <ul class="kid-list">${acct.kids.map(k => `<li>${art.hero('mini', characterById(k.hero))}<b>${esc(k.name)}</b>
+        ${k.hasPin ? '<span class="pill">🔒</span>' : ''}
+        <a class="btn small" href="#/be/${k.id}">${t('editKid')}</a>
+        <button class="btn ghost small danger" data-del-kid="${k.id}">${t('deleteKid')}</button></li>`).join('')}</ul>
+      <a class="btn" href="#/be-moi">＋ ${t('addKid')}</a>
+      <p class="muted small">${acct.pending ? '⏳ ' + t('syncPending') : '☁️ ' + t('syncOk')}</p>
+      <form class="pw-form row"><input id="newpw" type="password" autocomplete="new-password" placeholder="${t('newPassword')}" aria-label="${t('newPassword')}">
+        <button class="btn small">${t('changePassword')}</button></form>
+      <button class="btn ghost" data-act="logout">${t('logout')}</button>
+    </section>
+
+    <section class="card">
       <h2>${t('aboutTitle')}</h2>
       <p>${t('about')}</p>
       <button class="btn ghost danger" id="reset">${t('resetAll')}</button>
@@ -848,8 +1004,33 @@ function renderParent() {
   on('s-voice', el => state.voice = el.checked);
   on('s-sound', el => state.sound = el.checked);
   on('s-unlock', el => state.unlockAll = el.checked);
-  $('#reset').onclick = () => { if (confirm(t('resetConfirm'))) { resetProgress(); route(); } };
   const ins = $('#install'); if (ins) ins.onclick = async () => { installEvt.prompt(); installEvt = null; };
+  $('#reset').onclick = async () => {
+    if (!confirm(t('resetConfirm', { name: state.name }))) return;
+    resetProgress();
+    try { await resetKidOnServer(); } catch (e) { toast(errText(e)); }
+    route();
+  };
+  $$('[data-del-kid]').forEach(b => b.onclick = async () => {
+    const k = acct.kids.find(x => x.id === +b.dataset.delKid);
+    if (!confirm(t('deleteConfirm', { name: k.name }))) return;
+    try { await deleteKid(k.id); sfx.trash(); route(); } catch (e) { toast(errText(e)); }
+  });
+  $('.pw-form').onsubmit = async e => {
+    e.preventDefault();
+    const pw = $('#newpw').value;
+    try { if (pw.length < 8) throw { code: 'bad_password' }; await changePassword(pw); $('#newpw').value = ''; toast(t('passwordChanged')); }
+    catch (err) { toast(errText(err)); }
+  };
+  $('.family [data-act="logout"]').onclick = () => requireLogout();
+}
+
+function mistakesHtml() {
+  const top = (book, fmt) => Object.entries(book || {}).filter(([, v]) => v[1] > 0).sort((a, b) => b[1][1] - a[1][1]).slice(0, 8)
+    .map(([k, v]) => `<li><b>${fmt(k)}</b> <span class="muted small">✗ ${v[1]} · ✓ ${v[0]}</span></li>`).join('');
+  const words = top(state.log.w, k => esc(k)), sums = top(state.log.m, k => esc(k));
+  if (!words && !sums) return `<p class="muted">${t('mistakesNone')}</p>`;
+  return `${words ? `<h3>🔤 ${t('mWords')}</h3><ul class="miss">${words}</ul>` : ''}${sums ? `<h3>🔢 ${t('mSums')}</h3><ul class="miss">${sums}</ul>` : ''}`;
 }
 
 // ───────────────────────── Giờ chơi mỗi ngày ─────────────────────────
@@ -878,4 +1059,4 @@ if ('serviceWorker' in navigator && isSecureContext) {
 }
 
 window.addEventListener('hashchange', route);
-route();
+init().finally(route);

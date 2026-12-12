@@ -1,42 +1,107 @@
-// Lưu tiến độ và cài đặt ngay trên máy (localStorage). Không gửi đi đâu cả.
-const KEY = 'dkp.v1';
+// State of the kid who is playing now. Kept in localStorage per kid (works offline) and
+// synced to the server by account.js (setSaver). Before a kid is chosen, only the device language is kept.
+const LEGACY = 'dkp.v1';          // progress saved before accounts existed
+const DEVICE = 'dkp.device';      // { lang } for login / kid picker screens
+const kidKey = id => `dkp.kid.${id}`;
 
 const DEFAULTS = {
-  setup: false,          // đã qua màn chào hỏi lần đầu chưa
+  setup: false,          // true while a kid is selected
   name: '',
   lang: 'vi',            // 'vi' | 'en'
   age: 'choi',           // mam | choi | la | cay | teen -> picks the look
   hero: 'bip',           // bip | rex | shark (characters.js)
   enUnit: 0,             // English unit studied at school (words.js), 0 = all
-  theme: 'auto',         // 'auto' = theo tuổi, hoặc chọn riêng
+  theme: 'auto',         // 'auto' = follow age, or a fixed look
   voice: true,
   sound: true,
   speed: 'normal',       // slow | normal | fast
-  limit: 0,              // phút chơi mỗi ngày, 0 = không giới hạn
+  limit: 0,              // minutes per day, 0 = no limit
   unlockAll: false,
   stars: {},             // { '1-1': 3 }
-  best: {},              // số khối ít nhất đã dùng
+  best: {},              // fewest blocks used
   stats: {},             // { '1-1': { runs, hints } }
+  log: { w: {}, m: {} }, // English words / maths: { key: [right, wrong] }
   play: { date: '', ms: 0, bonus: 0 },
+  settingsAt: 0,         // when a setting last changed (sync keeps the newest)
 };
+const SETTINGS = ['lang', 'age', 'theme', 'voice', 'sound', 'speed', 'limit', 'enUnit', 'hero', 'unlockAll'];
 
-function load() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(KEY) || '{}');
-    return { ...structuredClone(DEFAULTS), ...raw, play: { ...DEFAULTS.play, ...(raw.play || {}) } };
-  } catch {
-    return structuredClone(DEFAULTS);
-  }
+const read = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or private mode */ } };
+
+export const state = structuredClone(DEFAULTS);
+state.lang = read(DEVICE, {}).lang || 'vi';
+
+let current = null;       // kid id
+let saver = null;         // called after each save (account sync)
+let lastSettings = '';
+const settingsOf = () => JSON.stringify(SETTINGS.map(k => state[k]));
+
+export function setSaver(fn) { saver = fn; }
+export const currentKid = () => current;
+
+// Switch to a kid. `data` is that kid's progress (from the server or the local copy).
+export function useKid(id, data = {}, name = '') {
+  const lang = state.lang;
+  for (const k of Object.keys(state)) delete state[k];
+  Object.assign(state, structuredClone(DEFAULTS), { lang }, data, { setup: true, name: name || data.name || '' });
+  state.log = { w: {}, m: {}, ...(data.log || {}) };
+  state.play = { ...DEFAULTS.play, ...(data.play || {}) };
+  current = id;
+  lastSettings = settingsOf();
 }
 
-export const state = load();
+export function noKid() {
+  const lang = state.lang;
+  for (const k of Object.keys(state)) delete state[k];
+  Object.assign(state, structuredClone(DEFAULTS), { lang });
+  current = null;
+}
+
+// Progress blob sent to the server (everything except screen flags).
+export function kidData() {
+  const { setup, ...rest } = state;
+  return structuredClone(rest);
+}
+
+// Local copy of each kid: { data, dirty } (dirty = not yet on the server)
+export const localKid = id => read(kidKey(id), null);
+export const storeKid = (id, data, dirty) => write(kidKey(id), { data, dirty });
+export function forgetKids() {
+  for (const k of Object.keys(localStorage)) if (k.startsWith('dkp.kid.')) localStorage.removeItem(k);
+}
 
 export function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* bộ nhớ đầy hoặc chế độ riêng tư */ }
+  write(DEVICE, { lang: state.lang });
+  if (current == null) return;
+  const now = settingsOf();
+  if (now !== lastSettings) { state.settingsAt = Date.now(); lastSettings = now; }
+  storeKid(current, kidData(), true);
+  if (saver) saver();
 }
 
+// Progress from before accounts existed, to hand over to the first kid profile.
+export function legacyProgress() {
+  const old = read(LEGACY, null);
+  if (!old || !old.stars || !Object.keys(old.stars).length) return null;
+  const { setup, ...rest } = old;
+  return rest;
+}
+export const clearLegacy = () => localStorage.removeItem(LEGACY);
+
 export function resetProgress() {
-  state.stars = {}; state.best = {}; state.stats = {};
+  state.stars = {}; state.best = {}; state.stats = {}; state.log = { w: {}, m: {} };
+  save();
+}
+
+// Count right / wrong answers per English word ('w') or maths question ('m') for the parents' report.
+export function logResult(kind, key, right) {
+  if (!key) return;
+  const book = state.log[kind] || (state.log[kind] = {});
+  const e = book[key] || (book[key] = [0, 0]);
+  e[right ? 0 : 1]++;
+  const keys = Object.keys(book);
+  if (keys.length > 300) delete book[keys[0]];
   save();
 }
 

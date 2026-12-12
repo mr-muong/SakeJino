@@ -523,3 +523,29 @@ main { padding-bottom: env(safe-area-inset-bottom); }
 .pickup.letter.got span { animation: collect .45s forwards; }
 .pickup.got .num { opacity: 0; transition: opacity .3s; }
 .blk .arr { display: block; font-size: .6em; line-height: 1; opacity: .8; }
+
+/* ═════════ Accounts: sign in, who plays, picture PIN, family ═════════ */
+.setup-card .tabs { justify-content: center; }
+.setup-card form { display: grid; gap: .6rem; text-align: left; }
+.auth-err:empty, .kid-err:empty { display: none; }
+.who .hero-cards { margin: 1rem 0; }
+.who-foot { margin-top: 1rem; }
+.linkish { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+.pin-slots { display: flex; justify-content: center; gap: .6rem; margin: .6rem 0 1rem; }
+.pin-slots i { font-style: normal; width: 3rem; height: 3rem; display: grid; place-items: center; font-size: 1.8rem;
+  border: 3px dashed var(--line); border-radius: 14px; }
+.pin-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; max-width: 280px; margin: 0 auto 1rem; }
+.pin-key { font-size: 2rem; min-height: 64px; border-radius: 16px; border: var(--bw, 3px) solid var(--line); background: var(--card); cursor: pointer; }
+.pin-key:active { transform: scale(.94); }
+.shake { animation: shake .4s; }
+@keyframes shake { 20%, 60% { translate: -8px 0; } 40%, 80% { translate: 8px 0; } }
+.kid-form h2 { margin-top: 1rem; }
+.kid-form .row { gap: .5rem; flex-wrap: wrap; align-items: center; }
+.kid-list { list-style: none; padding: 0; margin: 0 0 .8rem; display: grid; gap: .5rem; }
+.kid-list li { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.kid-list li b { flex: 1; }
+.kid-list .hero { width: 40px; height: 40px; }
+.pw-form { gap: .5rem; margin: .8rem 0; }
+.pw-form input { flex: 1; min-width: 10rem; font: inherit; padding: .5rem .7rem; border-radius: 10px; border: 2px solid var(--line); }
+ul.miss { margin: .2rem 0 .8rem; padding-left: 1.2rem; }
+a.brand { color: inherit; text-decoration: none; }

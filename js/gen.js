@@ -173,9 +173,13 @@ function genPredict(def, r) {
   const end = endPoint({ grid }, program);
   if (end.crash || end.x !== x || end.y !== y - ra) return null;
   const labels = board === 'hundred' ? HUNDRED_LABELS : null;
+  // Maths sentence for the parents' report, e.g. "31 + 1 + 20 − 1 = 51"
+  const STEP = { right: 1, left: -1, down: 10, up: -10 };
+  const terms = program.map(b => (b.t === 'loop' ? b.n * b.body.reduce((a, c) => a + STEP[c.t], 0) : STEP[b.t]));
+  const expr = board === 'hundred' ? `${start}${terms.map(v => ` ${v < 0 ? '−' : '+'} ${Math.abs(v)}`).join('')} = ${answer}` : null;
   const v = { s: start, prog: describe(program, 'Lặp', labels), progEn: describe(program, 'Repeat', labels) };
   return {
-    kind: 'predict', board, grid, first, labels, program, start, answer, end: { x, y: y - ra },
+    kind: 'predict', board, grid, first, labels, program, start, answer, expr, end: { x, y: y - ra },
     say: board === 'hundred'
       ? pair('Bắt đầu ở số [s]. Chạy xong chương trình thì {hero} dừng ở số mấy? Chạm vào số đó.',
         'Start at [s]. Where does {hero} stop after the program? Tap that number.', v)

@@ -1,4 +1,4 @@
-name: Kiểm tra màn chơi
+﻿name: Kiểm tra màn chơi
 
 on:
   push:
@@ -11,8 +11,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - name: Mọi màn đều giải được, lời giải mẫu thắng
         run: node tools/kiem-tra-man.mjs
+      - name: Tài khoản, đăng nhập, đồng bộ
+        run: node tools/kiem-tra-api.mjs
       - name: Cú pháp JavaScript
-        run: for f in js/*.js sw.js tools/*.mjs; do node --check "$f"; done
+        run: for f in js/*.js sw.js tools/*.mjs server/*.mjs; do node --check "$f"; done

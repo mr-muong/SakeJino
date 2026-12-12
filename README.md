@@ -6,26 +6,30 @@ Con dẫn robot **Bíp** đi nhặt pin bằng các khối lệnh: tuần tự, 
 - 🇻🇳 Tiếng Việt / 🇬🇧 English, đổi bất cứ lúc nào (nút VI/EN)
 - 5 giao diện theo tuổi: **Kẹo ngọt** (5–6) · **Hoạt hình** (7–8) · **Phiêu lưu** (9–10) · **Hiện đại** (11–12) · **Đêm công nghệ** (13+)
 - Dùng tốt trên điện thoại, iPad, tablet: kéo thả bằng ngón tay, nút to, rung phản hồi, cài lên màn hình chính
-- Chơi ngoại tuyến, không quảng cáo, không tài khoản, tiến độ lưu trên máy
-- Góc Ba Mẹ: tiến độ theo kỹ năng, giới hạn phút chơi mỗi ngày
+- Tài khoản gia đình (cần **mã mời** để tạo), mỗi bé một hồ sơ riêng, mã hình 3 hình tùy chọn; dữ liệu lưu trên mini PC (SQLite), sao lưu hằng ngày
+- Chơi ngoại tuyến rồi tự đồng bộ khi có mạng, gộp tiến độ không mất sao; không quảng cáo
+- Góc Ba Mẹ (mật khẩu gia đình): tiến độ theo kỹ năng, từ / phép tính bé hay sai, giới hạn phút chơi, quản lý hồ sơ bé
 
 ## Thử trên máy
 
-Cần [Node.js](https://nodejs.org). Trong thư mục này chạy:
+Cần [Node.js](https://nodejs.org) 22.13 trở lên (dùng `node:sqlite` có sẵn, không cần cài gói). Trong thư mục này chạy:
 
 ```powershell
-node tools/serve.mjs
+node server/serve.mjs
 ```
 
-Rồi mở http://localhost:5173
+Rồi mở http://localhost:5173. Lần đầu máy chủ tạo thư mục `data/` (không đưa lên git) và in **mã mời** ra màn hình;
+mã cũng nằm trong `data/config.json`.
 
 ## Kiểm tra màn chơi
 
 ```powershell
 node tools/kiem-tra-man.mjs
+node tools/kiem-tra-api.mjs
 ```
 
-Script kiểm tra mọi màn đều giải được, lời giải mẫu thắng, và các màn vòng lặp bắt buộc phải dùng khối Lặp.
+`kiem-tra-api.mjs` chạy máy chủ thật với thư mục dữ liệu tạm: đăng ký bằng mã mời, đăng nhập, hồ sơ bé, mã hình, đồng bộ, chặn đoán mật khẩu.
+`kiem-tra-man.mjs` kiểm tra mọi màn đều giải được, lời giải mẫu thắng, và các màn vòng lặp bắt buộc phải dùng khối Lặp.
 Mini PC và GitHub Actions đều chạy kiểm tra này trước khi đưa bản mới lên.
 
 ## Thêm màn chơi

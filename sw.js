@@ -4,7 +4,7 @@
 const VERSION = 'dkp-v1';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
-  './js/app.js', './js/engine.js', './js/characters.js', './js/gen.js', './js/words.js', './js/levels.js', './js/store.js', './js/i18n.js', './js/sound.js', './js/art.js',
+  './js/app.js', './js/account.js', './js/engine.js', './js/characters.js', './js/gen.js', './js/words.js', './js/levels.js', './js/store.js', './js/i18n.js', './js/sound.js', './js/art.js',
   './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];
 
@@ -42,7 +42,7 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const req = event.request;
   const url = new URL(req.url);
-  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return; // account data: always live
   event.respondWith((async () => {
     const cache = await caches.open(VERSION);
     const slot = req.mode === 'navigate' ? './index.html' : req;

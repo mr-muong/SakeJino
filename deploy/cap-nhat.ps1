@@ -2,7 +2,8 @@
 # Task Scheduler chạy file này mỗi 2 phút (do cai-dat.ps1 đăng ký). Có thể chạy tay để cập nhật ngay:
 #   powershell -ExecutionPolicy Bypass -File C:\DaoKhamPha\repo\deploy\cap-nhat.ps1
 #
-# Quy trình: lấy bản mới trên GitHub -> chạy kiểm tra 20 màn -> đạt thì chép sang thư mục đang chạy.
+# Quy trình: lấy bản mới trên GitHub -> chạy kiểm tra màn chơi + tài khoản -> đạt thì chép sang thư mục đang chạy.
+# Dữ liệu tài khoản ở $Root\data không bao giờ bị đụng tới.
 # Kiểm tra không đạt thì GIỮ NGUYÊN bản cũ và ghi lỗi vào C:\DaoKhamPha\logs\cap-nhat.log.
 param(
   [string]$Root = 'C:\DaoKhamPha',
@@ -68,6 +69,7 @@ try {
 
   # 1) Kiểm tra mọi màn chơi trước khi đưa lên
   $r = Invoke-Tool $node @((Join-Path $repo 'tools\kiem-tra-man.mjs'))
+  if ($r.Code -eq 0) { $r = Invoke-Tool $node @((Join-Path $repo 'tools\kiem-tra-api.mjs')) }
   if ($r.Code -ne 0) {
     Write-Log "KIỂM TRA KHÔNG ĐẠT - giữ nguyên bản cũ. Chi tiết:`r`n$($r.Out)"
     Set-Content -Path $deployedFile -Value "FAILED:$remote" -Encoding ASCII
@@ -76,7 +78,7 @@ try {
 
   # 2) Chép sang thư mục đang chạy (bỏ các file chỉ dùng khi phát triển)
   $null = & robocopy $repo $site /MIR /NFL /NDL /NJH /NJS /NP /R:2 /W:1 `
-            /XD .git .github .claude tools deploy node_modules `
+            /XD .git .github .claude tools deploy server data node_modules `
             /XF *.md package.json package-lock.json .gitignore .gitattributes
   if ($LASTEXITCODE -ge 8) { Write-Log "LỖI chép file (robocopy mã $LASTEXITCODE)"; exit 1 }
 
@@ -88,17 +90,21 @@ try {
     [System.IO.File]::WriteAllText($sw, $text, (New-Object System.Text.UTF8Encoding($false)))
   }
 
-  # 4) Máy chủ web: nếu serve.mjs đổi thì cập nhật và khởi động lại
-  $newServe = Join-Path $repo 'tools\serve.mjs'
-  $curServe = Join-Path $server 'serve.mjs'
-  $changed = -not (Test-Path $curServe) -or ((Get-FileHash $newServe).Hash -ne (Get-FileHash $curServe).Hash)
+  # 4) Máy chủ web: nếu mã trong thư mục server đổi thì chép sang và khởi động lại
+  $changed = $false
+  foreach ($f in Get-ChildItem (Join-Path $repo 'server') -Filter *.mjs) {
+    $cur = Join-Path $server $f.Name
+    if (-not (Test-Path $cur) -or ((Get-FileHash $f.FullName).Hash -ne (Get-FileHash $cur).Hash)) {
+      Copy-Item $f.FullName $cur -Force
+      $changed = $true
+    }
+  }
   if ($changed) {
-    Copy-Item $newServe $curServe -Force
     if (Get-ScheduledTask -TaskName $WebTask -ErrorAction SilentlyContinue) {
       Stop-ScheduledTask -TaskName $WebTask -ErrorAction SilentlyContinue
       Start-Sleep -Seconds 1
       Start-ScheduledTask -TaskName $WebTask
-      Write-Log 'Đã khởi động lại máy chủ web (serve.mjs thay đổi).'
+      Write-Log 'Đã khởi động lại máy chủ web (mã máy chủ thay đổi).'
     }
   }
 

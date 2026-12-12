@@ -1,7 +1,7 @@
 // Merge a kid's progress from two places (server copy + a device that played offline).
 // Progress never goes backwards: best stars, fewest blocks, largest counters win.
 // Settings follow whichever side changed them last (settingsAt).
-const SETTINGS = ['lang', 'age', 'theme', 'voice', 'sound', 'speed', 'limit', 'enUnit', 'hero', 'name'];
+const SETTINGS = ['lang', 'age', 'theme', 'voice', 'sound', 'speed', 'limit', 'enUnit', 'hero', 'name', 'unlockAll'];
 const MAX_KEYS = 500;
 
 const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -35,5 +35,13 @@ export function mergeProgress(server, client) {
     : (String(cp.date || '') > String(sp.date || '') ? cp : sp);
   const sl = obj(s.log), cl = obj(c.log);
   out.log = { w: mergeMap(sl.w, cl.w, maxPair), m: mergeMap(sl.m, cl.m, maxPair) };
+  // Levels the kid designed: union by id; the newer copy (or a deleted mark) wins. At most 40 kept.
+  const byId = new Map();
+  for (const it of [...(Array.isArray(s.custom) ? s.custom : []), ...(Array.isArray(c.custom) ? c.custom : [])]) {
+    if (!it || typeof it !== 'object' || !Number.isFinite(it.id)) continue;
+    const old = byId.get(it.id);
+    if (!old || num(it.at) > num(old.at) || (it.deleted && !old.deleted)) byId.set(it.id, it);
+  }
+  out.custom = [...byId.values()].sort((a, b) => a.id - b.id).slice(-40);
   return out;
 }

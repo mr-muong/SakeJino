@@ -187,7 +187,7 @@ export const CHARACTERS = [
     sideView: false, unlockStars: 0,
     svg: bipSvg, item: batterySvg, home: bipHome,
     tiles: { '#': () => rockArt('var(--rock)', 'var(--rock-dark)'), '~': riverSvg, T: { beach: palmSvg, forest: pineSvg } },
-    ground: { beach: ['var(--ground-beach)', 'var(--ground-beach2)'], forest: ['var(--ground-forest)', 'var(--ground-forest2)'], cave: ['var(--ground-cave)', 'var(--ground-cave2)'], market: ['var(--ground-market)', 'var(--ground-market2)'], workshop: ['var(--ground-shop)', 'var(--ground-shop2)'] },
+    ground: { beach: ['var(--ground-beach)', 'var(--ground-beach2)'], forest: ['var(--ground-forest)', 'var(--ground-forest2)'], cave: ['var(--ground-cave)', 'var(--ground-cave2)'], market: ['var(--ground-market)', 'var(--ground-market2)'], workshop: ['var(--ground-shop)', 'var(--ground-shop2)'], peak: ['var(--ground-peak)', 'var(--ground-peak2)'] },
     homeStages: [['Bãi đất trống', 'Empty lot'], ['Nền móng', 'Foundation'], ['Tường nhà', 'Walls'], ['Mái nhà', 'Roof'], ['Pin mặt trời', 'Solar panel'], ['Vườn và lá cờ', 'Garden & flag']],
     vocab: [
       { hero: 'Bíp', go: 'đi', item: 'cục pin', items: 'cục pin', itemS: 'pin', rock: 'tảng đá', rockS: 'đá', water: 'con sông', waterS: 'sông', lake: 'hồ', tree: 'cây dừa', grove: 'Rặng dừa', place1: 'bãi biển', place2: 'khu rừng', dive: 'Xuống thung lũng', climbTitle: 'Leo núi', climb: 'leo', home: 'Nhà của Bíp', tired: 'Bíp cần sạc pin rồi!',
@@ -207,7 +207,7 @@ export const CHARACTERS = [
     sideView: true, unlockStars: 0,
     svg: rexSvg, item: eggSvg, home: rexHome,
     tiles: { '#': () => rockArt('#b49b7a', '#6e5a40'), '~': swampSvg, T: fernSvg },
-    ground: { beach: ['#ead9a8', '#e0cd98'], forest: ['#a6d98a', '#98cc7c'], cave: ['#cbbfa8', '#c0b39a'], market: ['#f2dcb0', '#ead09e'], workshop: ['#cfd6cf', '#c3cbc3'] },
+    ground: { beach: ['#ead9a8', '#e0cd98'], forest: ['#a6d98a', '#98cc7c'], cave: ['#cbbfa8', '#c0b39a'], market: ['#f2dcb0', '#ead09e'], workshop: ['#cfd6cf', '#c3cbc3'], peak: ['var(--ground-peak)', 'var(--ground-peak2)'] },
     homeStages: [['Một quả trứng', 'One egg'], ['Tổ bằng cành cây', 'Twig nest'], ['Tổ đầy trứng', 'Nest full of eggs'], ['Hang đá', 'Rock cave'], ['Núi lửa xa xa', 'Distant volcano'], ['Hoa và lá cờ', 'Flowers & flag']],
     vocab: [
       { hero: 'Rex', go: 'đi', item: 'quả trứng', items: 'quả trứng', itemS: 'trứng', rock: 'tảng đá', rockS: 'đá', water: 'đầm lầy', waterS: 'đầm lầy', lake: 'đầm lầy', tree: 'cây dương xỉ', grove: 'Rừng dương xỉ', place1: 'thung lũng', place2: 'rừng rậm', dive: 'Xuống hẻm núi', climbTitle: 'Leo đồi đá', climb: 'leo', home: 'Tổ của Rex', tired: 'Rex buồn ngủ rồi!',
@@ -227,7 +227,7 @@ export const CHARACTERS = [
     sideView: true, unlockStars: 0,
     svg: sharkSvg, item: fishSvg, home: sharkHome,
     tiles: { '#': () => rockArt('#5b6b7f', '#2e3a4a'), '~': netSvg, T: coralSvg },
-    ground: { beach: ['#67b9e8', '#5dafdf'], forest: ['#3a86c4', '#347bb6'], cave: ['#2f5f8a', '#2a5680'], market: ['#4aa3c9', '#4397bd'], workshop: ['#3f7fa8', '#39749b'] },
+    ground: { beach: ['#67b9e8', '#5dafdf'], forest: ['#3a86c4', '#347bb6'], cave: ['#2f5f8a', '#2a5680'], market: ['#4aa3c9', '#4397bd'], workshop: ['#3f7fa8', '#39749b'], peak: ['var(--ground-peak)', 'var(--ground-peak2)'] },
     homeStages: [['Vỏ sò nhỏ', 'Little shell'], ['Đá ngầm', 'Reef rocks'], ['Vườn san hô', 'Coral garden'], ['Lâu đài', 'Castle'], ['Rương báu', 'Treasure chest'], ['Cờ và bạn cá', 'Flags & fish friends']],
     vocab: [
       { hero: 'Sharky', go: 'bơi', item: 'con cá', items: 'con cá', itemS: 'cá', rock: 'đá ngầm', rockS: 'đá ngầm', water: 'lưới đánh cá', waterS: 'lưới', lake: 'bãi lưới', tree: 'san hô', grove: 'Rặng san hô', place1: 'rạn san hô', place2: 'biển sâu', dive: 'Lặn xuống sâu', climbTitle: 'Bơi lên mặt nước', climb: 'bơi', home: 'Lâu đài của Sharky', tired: 'Sharky cần nghỉ ngơi rồi!',

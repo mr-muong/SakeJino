@@ -103,6 +103,8 @@ try {
     { stars: { a: 1, b: 2 }, best: { a: 6, b: 9 }, lang: 'en', settingsAt: 3, log: { w: { cat: [1, 4] } } });
   ok(m.stars.a === 3 && m.stars.b === 2 && m.best.a === 4 && m.best.b === 9, 'gộp: sao cao nhất, ít khối nhất');
   ok(m.lang === 'vi' && m.log.w.cat[0] === 2 && m.log.w.cat[1] === 4, 'gộp: cài đặt theo lần đổi mới nhất, đếm lỗi lấy lớn nhất');
+  const u = mergeProgress({ unlockAll: false, settingsAt: 5 }, { unlockAll: true, settingsAt: 9 });
+  ok(u.unlockAll === true && mergeProgress(u, { unlockAll: false, settingsAt: 7 }).unlockAll === true, 'gộp: "mở khóa mọi vùng" đồng bộ giữa các máy');
 } finally {
   await new Promise(r => server.close(r));
   rmSync(dataDir, { recursive: true, force: true });

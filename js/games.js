@@ -1,6 +1,7 @@
 // Mini-game screens: drag and drop with a finger (or tap a card, then tap where it goes).
 // Data comes from mini.js; app.js passes its shared helpers in `H`.
 import { NOTES, beltOk, runBelt, minSwaps } from './mini.js';
+import { shortestPath } from './engine.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -102,7 +103,7 @@ function frame(def, lv, H, body, { hintCount = 2 } = {}) {
 const starsFrom = mistakes => Math.max(1, 3 - mistakes);
 
 export function renderGame(def, lv, H) {
-  const R = { order, guess, jigsaw, fixsum, sort, rules, pay, listen, pattern, machine, group, compound }[lv.kind];
+  const R = { order, guess, jigsaw, fixsum, sort, rules, pay, listen, pattern, machine, group, compound, pyramid, sudoku, balance, crossword, cipher, builder }[lv.kind];
   const stop = R(def, lv, H);
   return stop;
 }
@@ -604,4 +605,201 @@ function compound(def, lv, H) {
     }
   });
   return stop;
+}
+
+// ═════════ Zone 6 ═════════
+
+// ───────── Number pyramid ─────────
+function pyramid(def, lv, H) {
+  let mistakes = 0, left = lv.holes.length;
+  const isHole = (i, j) => lv.holes.some(([a, b]) => a === i && b === j);
+  const rowsTop = [...lv.rows.keys()].reverse();
+  const { game, say, nope } = frame(def, lv, H, `
+    <div class="pyr">${rowsTop.map(i => `<div class="pyr-row">${lv.rows[i].map((v, j) => (isHole(i, j)
+      ? `<span class="brick hole" data-drop="${i},${j}">?</span>` : `<span class="brick">${v}</span>`)).join('')}</div>`).join('')}</div>
+    <div class="tray">${lv.tray.map((n, k) => `<span class="chip-num" data-drag="${k}">${n}</span>`).join('')}</div>`);
+  return dragDrop(game, (el, tgt) => {
+    const [i, j] = tgt.dataset.drop.split(',').map(Number), n = lv.tray[+el.dataset.drag];
+    const want = lv.rows[i][j];
+    if (n !== want) {
+      mistakes++; nope(tgt);
+      const below = i > 0 ? `${lv.rows[i - 1][j]} + ${lv.rows[i - 1][j + 1]}` : null;
+      say(H.t('pyrNo', { n }) + (below && !isHole(i - 1, j) && !isHole(i - 1, j + 1) ? ` ${below} = ?` : ''));
+      H.logResult('m', below ? `${below} = ${want}` : lv.expr, false);
+      return;
+    }
+    tgt.textContent = n; tgt.classList.remove('hole'); tgt.classList.add('right'); tgt.removeAttribute('data-drop'); el.remove(); H.sfx.collect(); say('', 'good', false);
+    if (--left === 0) {
+      H.logResult('m', lv.expr, mistakes === 0);
+      H.win(def, starsFrom(mistakes), mistakes, `<p>${H.t('pyrDone', { top: lv.rows.at(-1)[0] })}</p>`, H.t('pyrDone', { top: lv.rows.at(-1)[0] }));
+    }
+  });
+}
+
+// ───────── Sudoku 4×4 ─────────
+function sudoku(def, lv, H) {
+  let mistakes = 0, left = lv.blanks;
+  const { game, say, nope } = frame(def, lv, H, `
+    <div class="sudo">${lv.puzzle.map((row, y) => row.map((v, x) => `<span class="scell ${x % 2 ? 'r' : ''} ${y % 2 ? 'b' : ''} ${v == null ? 'empty' : 'given'}" ${v == null ? `data-drop="${y},${x}"` : ''}>${v == null ? '' : lv.set[v]}</span>`).join('')).join('')}</div>
+    <div class="tray">${lv.set.map((e, k) => `<span class="tile pic" data-drag="${k}">${e}</span>`).join('')}</div>`);
+  return dragDrop(game, (el, tgt) => {
+    const [y, x] = tgt.dataset.drop.split(',').map(Number), v = +el.dataset.drag;
+    if (lv.sol[y][x] !== v) {
+      mistakes++; nope(tgt);
+      const row = lv.puzzle[y].includes(v) || $$('.scell', game).slice(y * 4, y * 4 + 4).some(c => c.textContent === lv.set[v]);
+      say(H.t(row ? 'sudoRow' : 'sudoNo', { e: lv.set[v] }));
+      return;
+    }
+    tgt.textContent = lv.set[v]; tgt.classList.remove('empty'); tgt.classList.add('right'); tgt.removeAttribute('data-drop'); H.sfx.collect(); say('', 'good', false);
+    if (--left === 0) H.win(def, starsFrom(mistakes), mistakes, `<p>${H.t('sudoDone')}</p>`, H.t('sudoDone'));
+  });
+}
+
+// ───────── Balance scales ─────────
+function balance(def, lv, H) {
+  let mistakes = 0, round = 0;
+  const { game, say, nope } = frame(def, lv, H, `<div class="scale-wrap"></div><div class="tray"></div><p class="center muted round-n"></p>`);
+  const draw = (tilt = 1) => {
+    const r = lv.rounds[round];
+    $('.scale-wrap', game).innerHTML = `
+      <div class="scale" style="--tilt:${tilt}">
+        <div class="beam"><div class="pan l">${r.left.map(w => `<span class="wt">${w}</span>`).join('')}</div>
+          <div class="pan r" data-drop="pan"><span class="wt">${r.known}</span><span class="wt q">?</span></div></div>
+        <div class="post"></div>
+      </div>`;
+    $('.tray', game).innerHTML = r.choices.map(n => `<span class="chip-num wt-chip" data-drag="${n}">${n}</span>`).join('');
+    $('.round-n', game).textContent = `${round + 1} / ${lv.rounds.length}`;
+  };
+  draw();
+  return dragDrop(game, (el, tgt) => {
+    if (tgt.dataset.drop !== 'pan') return;
+    const r = lv.rounds[round], n = +el.dataset.drag;
+    if (n !== r.answer) {
+      mistakes++; nope(tgt); H.logResult('m', r.expr, false);
+      const total = r.known + n;
+      $('.scale', game).style.setProperty('--tilt', total > r.sum ? -1 : 1);
+      say(H.t(total > r.sum ? 'balHeavy' : 'balLight', { l: r.sum, r: total }));
+      return;
+    }
+    H.logResult('m', r.expr, true);
+    $('.wt.q', game).textContent = n; $('.wt.q', game).classList.add('right');
+    $('.scale', game).style.setProperty('--tilt', 0); H.sfx.collect();
+    say(`${r.left.join(' + ')} = ${r.known} + ${n} = ${r.sum} ⚖️`, 'good', false);
+    el.remove();
+    round++;
+    if (round === lv.rounds.length) { H.win(def, starsFrom(mistakes), mistakes, `<p class="equation">${r.expr}</p><p>${H.t('balDone')}</p>`, H.t('balDone')); return; }
+    setTimeout(() => { if (game.isConnected) draw(); }, 1300);
+  });
+}
+
+// ───────── Crossword ─────────
+function crossword(def, lv, H) {
+  let mistakes = 0;
+  const cell = (x, y) => { const k = `${x},${y}`; const c = lv.cells[k]; if (!c) return '<span class="xc void"></span>';
+    if (lv.shown.includes(k)) return `<span class="xc given">${c.toUpperCase()}</span>`;
+    const clue = k === `${lv.across.x},${lv.across.y}` ? `<i class="clue">1</i>` : k === `${lv.down.x},${lv.down.y}` ? `<i class="clue">2</i>` : '';
+    return `<span class="xc" data-drop="${k}">${clue}</span>`; };
+  const { game, say, nope } = frame(def, lv, H, `
+    <div class="xclues"><button class="btn small" data-w="a">1 ➡️ ${lv.across.emoji}</button><button class="btn small" data-w="d">2 ⬇️ ${lv.down.emoji}</button></div>
+    <div class="xgrid" style="--w:${lv.w}">${Array.from({ length: lv.h }, (_, y) => Array.from({ length: lv.w }, (_, x) => cell(x, y)).join('')).join('')}</div>
+    <div class="tray">${lv.tray.map((c, k) => `<span class="tile" data-drag="${k}">${c.toUpperCase()}</span>`).join('')}</div>`);
+  $$('[data-w]', game).forEach(b => b.onclick = () => { const w = b.dataset.w === 'a' ? lv.across : lv.down; if (!H.speakEn(w.en, { force: true })) H.toast(w.vi); });
+  let left = $$('[data-drop]', game).length;
+  const wordDone = w => [...w.en].every((_, i) => { const k = w === lv.across ? `${w.x + i},${w.y}` : `${w.x},${w.y + i}`; return lv.shown.includes(k) || $(`[data-k="${k}"]`, game); });
+  return dragDrop(game, (el, tgt) => {
+    const k = tgt.dataset.drop, ch = lv.tray[+el.dataset.drag];
+    if (lv.cells[k] !== ch) { mistakes++; nope(tgt); say(H.t('xNo', { c: ch.toUpperCase() })); return; }
+    tgt.innerHTML = ch.toUpperCase(); tgt.classList.add('right'); tgt.removeAttribute('data-drop'); tgt.dataset.k = k; el.remove(); H.sfx.collect(); say('', 'good', false);
+    for (const w of [lv.across, lv.down]) if (!w.done && wordDone(w)) { w.done = true; H.speakEn(w.en); H.logResult('w', w.en, mistakes === 0); say(`${w.emoji} ${w.en.toUpperCase()} = ${w.vi}`, 'good', false); }
+    if (--left === 0) H.win(def, starsFrom(mistakes), mistakes, `<p>${lv.across.emoji} <b>${lv.across.en}</b> · ${lv.down.emoji} <b>${lv.down.en}</b></p>`, H.t('xDone'));
+  });
+}
+
+// ───────── Secret message ─────────
+function cipher(def, lv, H) {
+  let mistakes = 0, left = lv.code.length;
+  const { game, say, nope } = frame(def, lv, H, `
+    <div class="ckey">${lv.key.map(k => `<span class="ck"><b>${k.n}</b><i>${k.c.toUpperCase()}</i></span>`).join('')}</div>
+    <div class="ccode">${lv.code.map((c, i) => `<div class="cc"><small>${c.sum}</small><span class="cslot" data-drop="${i}">?</span></div>`).join('')}</div>
+    <div class="tray">${lv.tray.map((c, k) => `<span class="tile" data-drag="${k}">${c.toUpperCase()}</span>`).join('')}</div>`);
+  return dragDrop(game, (el, tgt) => {
+    const i = +tgt.dataset.drop, ch = lv.tray[+el.dataset.drag], want = lv.code[i];
+    if (ch !== want.c) {
+      mistakes++; nope(tgt); H.logResult('m', `${want.sum} = ${want.n}`, false);
+      const k = lv.key.find(x => x.c === ch);
+      say(H.t('cipNo', { c: ch.toUpperCase(), n: k.n, s: want.sum }));
+      return;
+    }
+    H.logResult('m', `${want.sum} = ${want.n}`, true);
+    tgt.textContent = ch.toUpperCase(); tgt.classList.add('right'); tgt.removeAttribute('data-drop'); H.sfx.collect(); say('', 'good', false);
+    if (--left === 0) {
+      H.speakEn(lv.word); H.logResult('w', lv.word, mistakes === 0);
+      H.win(def, starsFrom(mistakes), mistakes, `<p class="big-emoji">${lv.wordInfo.emoji}</p><p><b>${lv.word.toUpperCase()}</b> = ${lv.wordInfo.vi}</p>`, H.t('cipDone'));
+    }
+  });
+}
+
+// ───────── Level builder ─────────
+const TOOLS = [['S', '🚩'], ['B', null], ['#', '🪨'], ['~', '💧'], ['.', '🧽']];
+function builder(def, lv, H) {
+  const grid = Array.from({ length: lv.h }, () => Array(lv.w).fill('.'));
+  let tool = 'S';
+  const face = c => (c === 'S' ? '🚩' : c === 'B' ? H.itemArt() : c === '#' ? '🪨' : c === '~' ? '💧' : '');
+  const { game, say } = frame(def, lv, H, `
+    <div class="bgrid" style="--w:${lv.w};--h:${lv.h}">${grid.map((row, y) => row.map((_, x) => `<button class="bc" data-x="${x}" data-y="${y}"></button>`).join('')).join('')}</div>
+    <div class="tools">${TOOLS.map(([c, e]) => `<button class="tool ${c === tool ? 'on' : ''}" data-tool="${c}">${e || H.itemArt()}<small>${H.t('tool_' + ({ S: 'start', B: 'item', '#': 'rock', '~': 'water', '.': 'erase' })[c])}</small></button>`).join('')}</div>
+    <div class="bstatus"></div>
+    <div class="row center"><button class="btn" data-b="clear">🗑 ${H.t('clearAll')}</button><button class="btn primary" data-b="check">✅ ${H.t(lv.mode === 'challenge' ? 'tryMine' : 'checkMine')}</button></div>`, { hintCount: 2 });
+  const cells = $$('.bc', game);
+  const rows = () => grid.map(r => r.join(''));
+  const stats = () => {
+    const flat = grid.flat();
+    const starts = flat.filter(c => c === 'S').length, items = flat.filter(c => c === 'B').length;
+    const walls = flat.filter(c => c === '#' || c === '~').length;
+    const path = starts === 1 && items ? shortestPath({ grid: rows(), tokens: {} }) : null;
+    return { starts, items, walls, path };
+  };
+  const draw = () => {
+    cells.forEach(b => { const c = grid[b.dataset.y][b.dataset.x]; b.innerHTML = face(c); b.className = `bc t-${c === '#' ? 'rock' : c === '~' ? 'water' : c === '.' ? 'empty' : c}`; });
+    const s = stats();
+    $('.bstatus', game).innerHTML = [
+      `<span class="${s.starts === 1 ? 'ok' : ''}">🚩 ${s.starts}/1</span>`,
+      `<span class="${s.items >= lv.items ? 'ok' : ''}">${H.itemArt()} ${s.items}/${lv.items}+</span>`,
+      `<span class="${s.path && s.path.length >= lv.minPath ? 'ok' : ''}">👣 ${s.path ? s.path.length : '–'}/${lv.minPath}+</span>`,
+    ].join('');
+  };
+  $$('.tool', game).forEach(b => b.onclick = () => { tool = b.dataset.tool; $$('.tool', game).forEach(x => x.classList.toggle('on', x === b)); H.sfx.tap(); });
+  let painting = false;
+  const paint = b => {
+    if (!b) return;
+    const x = +b.dataset.x, y = +b.dataset.y;
+    if (grid[y][x] === tool) return;
+    if (tool === 'S') grid.forEach(r => r.forEach((c, i) => { if (c === 'S') r[i] = '.'; }));
+    if (tool === 'B' && grid.flat().filter(c => c === 'B').length >= 6) { say(H.t('tooManyItems'), 'warn'); return; }
+    grid[y][x] = tool; H.sfx.drop(); draw();
+  };
+  const bg = $('.bgrid', game);
+  bg.addEventListener('pointerdown', e => { const b = e.target.closest('.bc'); if (!b) return; painting = true; paint(b); });
+  bg.addEventListener('pointermove', e => { if (!painting || tool === 'S') return; e.preventDefault(); paint(document.elementFromPoint(e.clientX, e.clientY)?.closest('.bc')); });
+  const stopPaint = () => { painting = false; };
+  window.addEventListener('pointerup', stopPaint);
+  $('[data-b="clear"]', game).onclick = () => { grid.forEach(r => r.fill('.')); draw(); say('', 'good', false); };
+  $('[data-b="check"]', game).onclick = () => {
+    const s = stats();
+    if (s.starts !== 1) return say(H.t('needStart'), 'warn');
+    if (s.items < lv.items) return say(H.t('needItems', { n: lv.items }), 'warn');
+    if (!s.path) return say(H.t('cantReach'), 'warn');
+    if (s.path.length < lv.minPath) return say(H.t('tooShort', { n: s.path.length, m: lv.minPath }), 'warn');
+    const turns = s.path.filter((m, i) => i && m !== s.path[i - 1]).length;
+    const stars = s.path.length >= lv.minPath + 4 && s.walls >= 4 && turns >= 4 ? 3 : s.walls >= 2 ? 2 : 1;
+    const id = H.saveCustom({ grid: rows(), from: lv.mode === 'challenge' ? def.id : null, stars });
+    if (lv.mode === 'challenge') {
+      H.toast(H.t('nowSolve'));
+      location.hash = `#/tu-lam/${id}`;
+      return;
+    }
+    H.win(def, stars, 0, `<p>${H.t('designDone', { n: s.path.length })}</p><a class="btn" href="#/tu-lam/${id}">▶ ${H.t('playMine')}</a>`, H.t('designDone', { n: s.path.length }));
+  };
+  draw();
+  return () => window.removeEventListener('pointerup', stopPaint);
 }

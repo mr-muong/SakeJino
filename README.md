@@ -66,6 +66,11 @@ Trò chơi không dùng bản đồ (`js/mini.js` sinh đề, `js/games.js` vẽ
 - `pattern` 📿 Chuỗi hạt lặp lại, hoặc dãy số đếm cách đều; kéo vào ô trống.
 - `group` 📦 Xếp đồ vào các hộp bằng nhau (nhân) hoặc chia đều (chia), rồi trả lời.
 - `compound` 🧱 Ghép hai từ tiếng Anh nhỏ thành từ lớn (sun + flower = sunflower).
+- Zones 3–6 use a more grown-up look over the 5–8 cartoon looks: `<html data-scene="cave|market|workshop|peak">` (the zone's theme) picks the colours and the scene picture (css/style.css, "Zones 3–6" block). Zone 6 (`theme: 'peak'`):
+  `pyramid` 🔺 tháp số, `sudoku` 🔲 ô số 4×4 bằng hình, `balance` ⚖️ cân thăng bằng, `crossword` ✏️ ô chữ tiếng Anh,
+  `cipher` 🔐 mật thư (phép tính → số → chữ), `builder` 🛠️ bé tự thiết kế màn (`mode: 'challenge'` = Đố Ba Mẹ: bé phải tự giải trước).
+  Hand levels with `paint: true` 🎨 colour every cell the hero walks on. Kid-made levels live in `state.custom` (route `#/tu-lam/<id>`,
+  merged on the server by id in `server/merge.mjs`).
 - `jigsaw` với `mode: 'words'`: ghép hình bằng từ tiếng Anh thay cho phép tính.
 - Thêm `bug: n` vào bất kỳ loại nào để có màn sửa lỗi: chương trình đúng bị làm sai n chỗ (màn ⭐ thì sai trong khối ⭐).
 Script kiểm tra chạy 150 bài sinh ngẫu nhiên cho mỗi màn loại này.

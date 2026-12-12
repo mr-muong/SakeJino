@@ -1,6 +1,6 @@
 // Family account on the server (sakejino.com/api) + the kid who plays now.
 // Works offline: progress is saved on the device first and sent to the server when the network is back.
-import { state, useKid, noKid, kidData, localKid, storeKid, forgetKids, setSaver, currentKid, legacyProgress, clearLegacy } from './store.js';
+import { state, useKid, noKid, kidData, adopt, localKid, storeKid, forgetKids, setSaver, currentKid, legacyProgress, clearLegacy } from './store.js';
 
 const ACCT = 'dkp.acct';   // cached { user, kids, kidId } so the game opens without network
 export const acct = { user: null, kids: [], kidId: null, parentUntil: 0, online: false, syncedAt: 0, pending: false };
@@ -156,18 +156,20 @@ export async function sync() {
   const id = currentKid();
   if (id == null || !acct.user) return;
   const local = localKid(id);
-  if (!local?.dirty) { acct.pending = false; return; }
   if (busy) { again = true; return; }
   busy = true;
-  const sent = JSON.stringify(local.data);
+  const dirty = !!local?.dirty;
+  const sent = JSON.stringify(local?.data);
   try {
-    const r = await api('PUT', `/kids/${id}/data`, { data: local.data });
+    // Nothing new here: still fetch, so stars and settings from another device arrive.
+    const r = dirty ? await api('PUT', `/kids/${id}/data`, { data: local.data }) : await api('GET', `/kids/${id}/data`);
     if (currentKid() === id) {
       const changedMeanwhile = JSON.stringify(localKid(id)?.data) !== sent;
-      // server copy may hold more stars from another device: take them in
-      for (const k of ['stars', 'best', 'stats', 'log', 'play']) state[k] = r.data[k] ?? state[k];
-      storeKid(id, kidData(), changedMeanwhile);
-      acct.pending = changedMeanwhile;
+      if (changedMeanwhile) { again = true; return; } // the kid played meanwhile: send that first
+      const changed = adopt(r.data);
+      storeKid(id, kidData(), false);
+      acct.pending = false;
+      if (changed) window.dispatchEvent(new Event('dkp:synced'));
     }
     acct.syncedAt = Date.now();
   } catch (e) {
@@ -182,6 +184,6 @@ function flush() { clearTimeout(timer); return sync(); }
 setSaver(schedule);
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => sync());
-  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else sync(); });
   setInterval(() => sync(), 60000);
 }

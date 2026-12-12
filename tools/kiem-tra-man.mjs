@@ -3,7 +3,7 @@
 import { LEVELS, ZONES } from '../js/levels.js';
 import { parseGrid, simulate, shortestPath, countBlocks, describe, referenceSolution, endPoint, editDistance, loopOnlyCost, fixCount } from '../js/engine.js';
 import { materialize } from '../js/gen.js';
-import { MINI_KINDS, beltOk, minSwaps, fewestNotes } from '../js/mini.js';
+import { MINI_KINDS, beltOk, minSwaps, fewestNotes, pyramidSolve, sudokuCount } from '../js/mini.js';
 import { CHARACTERS } from '../js/characters.js';
 
 let fail = 0;
@@ -109,6 +109,44 @@ function checkMini(lv, id) {
       if (new Set(lv.tray).size !== lv.tray.length) return bad(id, 'nửa từ trùng');
       return `ghép từ: ${lv.rounds.map(r => `${r.a}+${r.b}`).join(', ')}`;
     }
+    case 'pyramid': {
+      for (let i = 1; i < lv.rows.length; i++) lv.rows[i].forEach((v, j) => { if (v !== lv.rows[i - 1][j] + lv.rows[i - 1][j + 1]) throw new Error('tháp cộng sai'); });
+      if (lv.rows.flat().some(v => !inRange(v) || v <= 0)) return bad(id, 'số ngoài 1–100');
+      if (!pyramidSolve(lv.rows, lv.holes)) return bad(id, 'tháp không suy ra được');
+      if (lv.holes.some(([i, j]) => !lv.tray.includes(lv.rows[i][j]))) return bad(id, 'thiếu thẻ');
+      return `tháp: ${[...lv.rows].reverse().map(r => r.join(' ')).join(' / ')}  trống ${lv.holes.length}`;
+    }
+    case 'sudoku': {
+      const ok = g => g.every(r => new Set(r).size === 4) && [0, 1, 2, 3].every(x => new Set(g.map(r => r[x])).size === 4)
+        && [0, 2].every(by => [0, 2].every(bx => new Set([g[by][bx], g[by][bx + 1], g[by + 1][bx], g[by + 1][bx + 1]]).size === 4));
+      if (!ok(lv.sol)) return bad(id, 'lời giải sai luật');
+      if (sudokuCount(lv.puzzle) !== 1) return bad(id, 'không duy nhất một lời giải');
+      return `ô số 4×4: ${lv.blanks} ô trống`;
+    }
+    case 'balance': {
+      for (const r of lv.rounds) {
+        const sum = r.left.reduce((a, b) => a + b, 0);
+        if (sum !== r.known + r.answer || r.answer <= 0 || sum > 100 || !r.choices.includes(r.answer) || new Set(r.choices).size !== r.choices.length) return bad(id, `cân sai ${r.expr}`);
+      }
+      return `cân: ${lv.rounds.map(r => r.expr).join(' | ')}`;
+    }
+    case 'crossword': {
+      const { across: a, down: d, cells } = lv;
+      if ([...a.en].some((c, i) => cells[`${a.x + i},${a.y}`] !== c) || [...d.en].some((c, i) => cells[`${d.x},${d.y + i}`] !== c)) return bad(id, 'ô chữ lệch');
+      const need = Object.keys(cells).filter(k => !lv.shown.includes(k)).map(k => cells[k]);
+      const tray = [...lv.tray];
+      for (const c of need) { const i = tray.indexOf(c); if (i < 0) return bad(id, 'thiếu chữ'); tray.splice(i, 1); }
+      return `ô chữ: ${a.en} / ${d.en}`;
+    }
+    case 'cipher': {
+      for (const c of lv.code) {
+        if (evalSum(c.sum) !== c.n || lv.key.find(k => k.n === c.n)?.c !== c.c) return bad(id, `mật mã sai ${c.sum}`);
+      }
+      if (new Set(lv.key.map(k => k.n)).size !== lv.key.length || new Set(lv.key.map(k => k.c)).size !== lv.key.length) return bad(id, 'bảng mã trùng');
+      if (lv.code.map(c => c.c).join('') !== lv.word) return bad(id, 'từ sai');
+      return `mật thư: ${lv.word} (${lv.code.map(c => c.sum).join(', ')})`;
+    }
+    case 'builder': return `tự thiết kế ${lv.w}×${lv.h}, cần ${lv.items} món, đường ≥ ${lv.minPath}`;
     case 'listen': {
       for (const r of lv.rounds) {
         if (r.choices.filter(c => c.en === r.word.en).length !== 1) return bad(id, 'đáp án nghe không duy nhất');
@@ -143,10 +181,12 @@ function check(lv, id) {
     return `tìm bọ ở khối ${lv.bugPath}: ${describe(lv.program, 'Lặp', lv.labels)}`;
   }
   if (!map.batteries.length && !lv.word && !map.picks.length && !lv.price) return bad(id, 'không có vật phẩm');
-  const sp = shortestPath(lv);
-  if (!sp) return bad(id, 'KHÔNG GIẢI ĐƯỢC');
+  // Big paint pictures (> 18 cells) are too many for the exact search: use the moves of the model answer instead.
+  const big = map.batteries.length > 18;
   const ref = referenceSolution(lv);
   const run = simulate(lv, ref, { fn: lv.solutionFn });
+  const sp = big ? (run.result === 'win' ? run.steps.map(st => st.cmd) : null) : shortestPath(lv);
+  if (!sp) return bad(id, 'KHÔNG GIẢI ĐƯỢC');
   if (run.result !== 'win') return bad(id, `lời giải mẫu không thắng (${run.result}, còn ${run.remaining})`);
   for (const k of usedKinds([...ref, ...(lv.solutionFn || [])])) if (!palette.includes(k)) return bad(id, `lời giải dùng khối ${k} không có trong bảng khối`);
   const blocks = run.blocks;

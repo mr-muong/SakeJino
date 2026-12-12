@@ -27,7 +27,7 @@ Quần đảo có **5 hòn đảo**, mỗi đảo ứng với một độ tuổi
 | 3. Hang Gỡ Lỗi | **Sửa lỗi** | 12 màn, 4 màn mũi tên (sửa chương trình, tìm khối sai, sai số lần, thử thách) + 8 màn kéo thả: 🗂️ sửa thứ tự các bước / dãy số, 🔤 đoán chữ thiếu, chữ viết sai, chữ xáo trộn, 🧩 ghép hình phép cộng / cộng trừ, 🧮 bài toán có bọ | 🧪 Chờ duyệt |
 | 4. Chợ Điều Kiện | **Nếu – thì** | 12 màn, 4 màn mũi tên (khối Nếu 🟥 / 🟦, đoán đích có Nếu, thử thách) + 8 màn kéo thả: 🧺 phân loại theo luật (con vật, phép tính bằng k, chữ cái đầu tiếng Anh), 🚦 băng chuyền tự viết luật Nếu – thì – còn lại, 💵 trả tiền và thối tiền, 🎧 nghe và chọn hình | 🧪 Chờ duyệt |
 | 5. Xưởng Hàm | **Chia nhỏ vấn đề** | 12 màn trộn: 4 màn tự làm khối ⭐ (5-1, 5-5 phép nhân, 5-9, 5-12) và 8 trò kéo thả: máy ⭐ cộng số, đoán luật của máy, chuỗi hạt lặp lại, đếm cách đều (+2, +3, +5, +10), xếp vào hộp (nhân), chia đều (chia), ghép từ tiếng Anh (sun + flower), ghép hình tiếng Anh | 🧪 Đã đưa lên web để thử |
-| 6. Đỉnh Núi Sáng Tạo | **Tự thiết kế** | Tự làm màn chơi rồi đố Ba Mẹ | Giai đoạn 3 |
+| 6. Đỉnh Núi Sáng Tạo | **Tự thiết kế** | 12 màn, giao diện riêng người lớn hơn (trời hoàng hôn chuyển động, thẻ kính mờ, nét mảnh): 🎨 vẽ bằng lệnh (khung tranh, ngọn núi, ba ngọn tháp với ⭐), 🔺 tháp số 3 và 4 tầng, 🔲 ô số bí ẩn 4×4 (sudoku hình), ⚖️ cân thăng bằng, ✏️ ô chữ tiếng Anh, 🔐 mật thư (tính phép tính để giải mã), 🛠️ tự thiết kế màn và Đố Ba Mẹ (màn bé làm được lưu, đồng bộ, chơi lại ở mục "Màn bé tự làm") | 🧪 Chờ duyệt |
 
 ---
 

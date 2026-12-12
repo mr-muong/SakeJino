@@ -121,6 +121,10 @@ function render() {
   applyLook();
   const h = location.hash.replace(/^#\/?/, '');
   const [page, arg] = h.split('/');
+  // Zones 3–6 get the grown-up scene look (cave, market, workshop, peak)
+  const zn = page === 'vung' ? +arg : page === 'man' ? levelById(arg)?.zone : page === 'tu-lam' ? 6 : 0;
+  const scene = zn >= 3 ? zoneById(zn)?.theme : null;
+  if (scene) document.documentElement.dataset.scene = scene; else delete document.documentElement.dataset.scene;
   if (!acct.user) return renderAuth();
   if (page === 'ai-choi') { if (state.setup) leaveKid(); return renderWho(); }
   if (page === 'be-moi') return requireParent(() => renderKidForm(null));
@@ -129,6 +133,7 @@ function render() {
   if (page !== 'ba-me') lockParent(); // back in the game: the parent corner locks again
   if (page === 'vung' && zoneById(+arg)) return renderZone(+arg);
   if (page === 'man' && levelById(arg)) return renderLevel(levelById(arg));
+  if (page === 'tu-lam' && customDef(arg)) return renderLevel(customDef(arg));
   if (page === 'ba-me') return requireParent(renderParent);
   renderMap();
 }
@@ -396,15 +401,46 @@ function renderZone(z) {
         </a>`;
       }).join('')}
     </section>
+    ${z === 6 ? `<section class="my-levels card">
+      <h2>🛠️ ${t('myLevels')}</h2>
+      ${myLevels().length ? `<div class="my-list">${myLevels().map((c, i) => `<div class="my-item">
+        <a class="my-thumb" href="#/tu-lam/${c.id}" style="--w:${c.grid[0].length}">${c.grid.join('').split('').map(ch => `<i class="m-${ch === '#' ? 'rock' : ch === '~' ? 'water' : ch === '.' ? 'e' : ch}"></i>`).join('')}</a>
+        <div class="my-meta"><b>${t('myLevelN', { n: i + 1 })}</b>${c.from ? `<small>🏔️ ${t('forParents')}</small>` : ''}
+          <div class="row"><a class="btn small primary" href="#/tu-lam/${c.id}">▶ ${t('play')}</a><button class="btn small ghost" data-del="${c.id}" aria-label="${t('deleteLevel')}">🗑</button></div></div>
+      </div>`).join('')}</div>` : `<p class="muted">${t('noMyLevels')}</p>`}
+    </section>` : ''}
   </main>`;
+  $$('[data-del]').forEach(b => b.onclick = () => { if (confirm(t('deleteLevelQ'))) { deleteCustom(+b.dataset.del); route(); } });
   $('[data-act="say"]').onclick = () => { if (!speak(tr(zone.intro), { force: true })) toast(t('noVoice')); };
   $$('.level-card.locked').forEach(a => a.onclick = e => { e.preventDefault(); sfx.oops(); });
 }
 
 // ───────────────────────── Màn chơi ─────────────────────────
 const SPEED = { slow: 700, normal: 430, fast: 220 };
-const levelIcon = l => (l.gen?.bug || l.bugged ? '🐞' : l.kind === 'predict' ? '🔮' : KIND_ICON[l.gen?.kind] || (l.ifs ? '🚦' : l.fnLevel ? '⭐' : ''));
-const KIND_ICON = { spell: '🔤', hundred: '🔢', predict: '🔮', findbug: '🐞', shop: '💰', pick: '🧺', times: '✖️', pattern: '📿', machine: '⚙️', group: '📦', compound: '🧱', order: '🗂️', guess: '🔤', jigsaw: '🧩', fixsum: '🧮', sort: '🧺', rules: '🚦', pay: '💵', listen: '🎧' };
+const levelIcon = l => (l.paint ? '🎨' : l.gen?.bug || l.bugged ? '🐞' : l.kind === 'predict' ? '🔮' : KIND_ICON[l.gen?.kind] || (l.ifs ? '🚦' : l.fnLevel ? '⭐' : ''));
+const KIND_ICON = { pyramid: '🔺', sudoku: '🔲', balance: '⚖️', crossword: '✏️', cipher: '🔐', builder: '🛠️', spell: '🔤', hundred: '🔢', predict: '🔮', findbug: '🐞', shop: '💰', pick: '🧺', times: '✖️', pattern: '📿', machine: '⚙️', group: '📦', compound: '🧱', order: '🗂️', guess: '🔤', jigsaw: '🧩', fixsum: '🧮', sort: '🧺', rules: '🚦', pay: '💵', listen: '🎧' };
+
+// ── Levels the kid designed (zone 6 builder). state.custom = [{ id, grid, from, stars, at, deleted? }] ──
+const myLevels = () => (state.custom || []).filter(c => !c.deleted);
+function customDef(id) {
+  const c = myLevels().find(x => String(x.id) === String(id));
+  if (!c) return null;
+  const n = myLevels().indexOf(c) + 1;
+  return { id: `c-${c.id}`, cid: c.id, zone: 6, custom: true, from: c.from, title: [`Màn tự làm số ${n}`, `My level ${n}`],
+    loops: true, blocks: ['up', 'right', 'down', 'left', 'loop'], grid: c.grid,
+    say: ['Màn này do bé tự thiết kế! Viết chương trình để nhặt hết các món nhé.', 'You designed this level! Write a program to collect everything.'],
+    hints: [['Dùng khối Lặp khi có đoạn đường thẳng dài.', 'Use Repeat for long straight runs.'], ['Đi tới món gần nhất trước.', 'Go to the nearest item first.']] };
+}
+function saveCustom({ grid, from, stars }) {
+  const id = Date.now();
+  state.custom = [...(state.custom || []), { id, grid, from, stars, at: id }].slice(-30);
+  save();
+  return id;
+}
+function deleteCustom(id) {
+  state.custom = (state.custom || []).map(c => (c.id === id ? { id, deleted: true, at: Date.now() } : c));
+  save();
+}
 
 // Generated levels keep their puzzle until it is solved or the child asks for a new one.
 const genSeeds = {};
@@ -432,7 +468,7 @@ function boardHtml(lv, zone, map) {
     const face = tk.coin ? `<span class="coin-face"><b>${tk.coin}</b><small>${t('thousandShort')}</small></span>` : `<span class="emo">${tk.emoji}</span>`;
     return `<div class="pickup token ${tk.coin ? 'coin' : 'thing'} ${extra}" data-k="${key(p.x, p.y)}" style="--x:${p.x};--y:${p.y}">${face}</div>`;
   };
-  return `<div class="board hero-${art.current().id} ${numbers ? 'numbers' : ''} ${lv.kind === 'predict' ? 'pickable' : ''}"
+  return `<div class="board hero-${art.current().id} ${lv.paint ? 'paint' : ''} ${numbers ? 'numbers' : ''} ${lv.kind === 'predict' ? 'pickable' : ''}"
       style="--w:${map.w};--h:${map.h};--g1:${art.ground(zone.theme)[0]};--g2:${art.ground(zone.theme)[1]}">
     ${lv.grid.map((row, y) => [...row].map((c, x) => `<div class="cell c-${cls(c)}" data-k="${key(x, y)}">${inner(c, x, y)}</div>`).join('')).join('')}
     ${map.batteries.map(b => `<div class="pickup" data-k="${key(b.x, b.y)}" style="--x:${b.x};--y:${b.y}">${art.item()}${numbers ? `<span class="num">${numAt(lv, b.x, b.y)}</span>` : ''}</div>`).join('')}
@@ -462,6 +498,19 @@ function progView(lv, prog, prefix = '', tap = false) {
 
 // Win dialog shared by every kind of level.
 function winDialog(def, stars, blocks, html, sayText, onAgain) {
+  if (def.custom) { // a level the kid made: solving a challenge level earns the zone level it came from
+    const c = myLevels().find(x => x.id === def.cid);
+    if (c?.from && levelById(c.from)) recordWin(c.from, Math.min(stars, c.stars || 3), 0);
+    sfx.win(); speak(`${t('winTitle')} ${sayText}`);
+    setTimeout(() => {
+      modal(`<div class="win"><div class="win-bip">${art.hero('happy')}</div><h2>${t('winTitle')}</h2>
+        <div class="big-stars">${starRow(stars)}</div>${html}
+        ${c?.from ? `<p class="zone-done">🏔️ ${t('challengeReady')}</p>` : ''}
+        <div class="row"><button class="btn" data-m="again">↺ ${t('again')}</button><a class="btn primary" href="#/vung/6">${t('toZone')}</a></div></div>`, { cls: 'win-modal' });
+      $('[data-m="again"]').onclick = () => { closeModal(); onAgain(); };
+    }, 500);
+    return;
+  }
   const list = levelsOfZone(def.zone);
   const firstZoneClear = !zoneDone(def.zone);
   recordWin(def.id, stars, blocks);
@@ -513,10 +562,11 @@ const gameHelpers = () => ({
   shuffle: arr => { const b = [...arr]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; },
   speedMs: () => SPEED[state.speed] + 150,
   win: (def, stars, n, html, sayText) => winDialog(def, stars, n, html, sayText, () => {}),
+  itemArt: () => art.item(), saveCustom,
 });
 
 function renderLevel(def) {
-  if (!levelOpen(def)) { location.hash = `#/vung/${def.zone}`; return; }
+  if (!def.custom && !levelOpen(def)) { location.hash = `#/vung/${def.zone}`; return; }
   const lv = materialize(def, seedFor(def.id), { unit: state.enUnit });
   if (lv.kind === 'predict') return renderPredict(def, lv);
   if (lv.kind === 'findbug') return renderFindBug(def, lv);
@@ -539,7 +589,7 @@ function renderLevel(def) {
     return '';
   })();
 
-  app.innerHTML = `${topbar({ back: `#/vung/${lv.zone}`, title: `${lv.zone}-${num}<span class="t-name"> · ${tr(lv.title)}</span>`,
+  app.innerHTML = `${topbar({ back: `#/vung/${lv.zone}`, title: `${def.custom ? '🛠️' : `${lv.zone}-${num}`}<span class="t-name"> · ${tr(lv.title)}</span>`,
     extra: `${def.gen ? `<button class="btn icon" data-act="new" aria-label="${t('newPuzzle')}" title="${t('newPuzzle')}">🔄</button>` : ''}<button class="btn icon" data-act="hint" aria-label="${t('hint')}">💡</button><button class="btn icon" data-act="say" aria-label="${t('listen')}">🔊</button>` })}
   <main class="level-page theme-${zone.theme}">
     <section class="stage">
@@ -679,6 +729,7 @@ function renderLevel(def) {
     placeRobot(map.start.x, map.start.y);
     robot.className = 'robot';
     $$('.pickup', board).forEach(p => p.classList.remove('got', 'bad'));
+    if (lv.paint) { $$('.cell.painted', board).forEach(c => c.classList.remove('painted')); $(`.cell[data-k="${key(map.start.x, map.start.y)}"]`, board).classList.add('painted'); }
     $$('.slots i', app).forEach(i => i.classList.remove('on'));
     $$('.running,.bad,.active,.checked-yes,.checked-no', app).forEach(e => e.classList.remove('running', 'bad', 'active', 'checked-yes', 'checked-no'));
     $$('.round', editor).forEach(r => r.textContent = '');
@@ -858,6 +909,7 @@ function renderLevel(def) {
     if (s.cmd === 'right') robot.classList.remove('face-left');
     placeRobot(s.x, s.y);
     robot.classList.remove('hop'); void robot.offsetWidth; robot.classList.add('hop');
+    if (lv.paint) $(`.cell[data-k="${key(s.x, s.y)}"]`, board)?.classList.add('painted');
     if (s.event === 'collect' || s.event === 'letter' || s.event === 'coin') { $(`.pickup[data-k="${key(s.x, s.y)}"]`, board).classList.add('got'); sfx.collect(); }
     else sfx.move();
     if (s.event === 'letter') $$('.slots i', app)[s.spelled - 1]?.classList.add('on');
@@ -928,7 +980,7 @@ function renderLevel(def) {
     } else {
       stars = starsFor(lv, sim.blocks);
       rate = stars === 3 ? t('win3') : t('winMore', { n: parBlocks(lv) });
-      msg = `${t('winMsg', { n: sim.blocks })} ${rate}`;
+      msg = `${t(lv.paint ? 'paintDone' : 'winMsg', { n: sim.blocks })} ${rate}`;
     }
     if (lv.word) {
       logResult('w', lv.word, true);
@@ -1349,4 +1401,9 @@ if ('serviceWorker' in navigator && isSecureContext) {
 }
 
 window.addEventListener('hashchange', route);
+// New stars or settings from another device: redraw the map or a zone page (never a level being played).
+window.addEventListener('dkp:synced', () => {
+  const page = location.hash.replace(/^#\/?/, '').split('/')[0];
+  if (state.setup && (page === '' || page === 'vung') && !document.querySelector('.modal')) route();
+});
 init().finally(route);

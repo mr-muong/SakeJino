@@ -21,6 +21,7 @@ const DEFAULTS = {
   best: {},              // fewest blocks used
   stats: {},             // { '1-1': { runs, hints } }
   log: { w: {}, m: {} }, // English words / maths: { key: [right, wrong] }
+  custom: [],            // levels the kid designed (zone 6): [{ id, grid, from, stars, at, deleted? }]
   play: { date: '', ms: 0, bonus: 0 },
   settingsAt: 0,         // when a setting last changed (sync keeps the newest)
 };
@@ -56,6 +57,20 @@ export function noKid() {
   for (const k of Object.keys(state)) delete state[k];
   Object.assign(state, structuredClone(DEFAULTS), { lang });
   current = null;
+}
+
+// Take in the server copy (it may hold stars or settings from another device).
+// Settings only when the server's are newer. Returns true if anything changed.
+export function adopt(data) {
+  if (!data || typeof data !== 'object') return false;
+  const before = JSON.stringify(kidData());
+  for (const k of ['stars', 'best', 'stats', 'log', 'play', 'custom']) if (data[k] != null) state[k] = data[k];
+  if ((data.settingsAt || 0) > (state.settingsAt || 0)) {
+    for (const k of SETTINGS) if (k in data) state[k] = data[k];
+    state.settingsAt = data.settingsAt;
+    lastSettings = settingsOf();
+  }
+  return JSON.stringify(kidData()) !== before;
 }
 
 // Progress blob sent to the server (everything except screen flags).

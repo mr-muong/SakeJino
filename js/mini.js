@@ -483,7 +483,191 @@ function genCompound(def, r) {
   };
 }
 
-export const MINI_GENS = { pattern: genPattern, machine: genMachine, group: genGroup, compound: genCompound, order: genOrder, guess: genGuess, jigsaw: genJigsaw, fixsum: genFixSum, sort: genSort, rules: genRules, pay: genPay, listen: genListen };
+// ═════════ Zone 6 (Creator Peak) ═════════
+
+// ───────── pyramid: each brick is the sum of the two under it ─────────
+// rows[0] is the bottom row. `holes` are [row, col] to fill. Always solvable step by step (unique).
+export function pyramidSolve(rows, holes) {
+  const known = rows.map((r, i) => r.map((_, j) => !holes.some(([a, b]) => a === i && b === j)));
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < rows[i + 1].length; j++) {
+      const k = [known[i][j], known[i][j + 1], known[i + 1][j]];
+      if (k.filter(Boolean).length === 2) { known[i][j] = known[i][j + 1] = known[i + 1][j] = true; changed = true; }
+    }
+  }
+  return known.every(r => r.every(Boolean));
+}
+function genPyramid(def, r) {
+  const g = def.gen, n = g.rows || 3;
+  const bottom = Array.from({ length: n }, () => r.int(g.lo || 2, g.hi || 15));
+  const rows = [bottom];
+  while (rows.at(-1).length > 1) { const p = rows.at(-1); rows.push(p.slice(1).map((v, i) => p[i] + v)); }
+  if (rows.at(-1)[0] > 100) return null;
+  const cells = rows.flatMap((row, i) => row.map((_, j) => [i, j]));
+  const holes = r.shuffle(cells.filter(([i]) => g.bottomHoles || i > 0)).slice(0, g.holes || 3);
+  if (!pyramidSolve(rows, holes)) return null;
+  const vals = holes.map(([i, j]) => rows[i][j]);
+  const decoys = r.shuffle([vals[0] + 1, vals[0] - 1, vals.at(-1) + 10, vals.at(-1) - 2].filter(v => v > 0 && !vals.includes(v))).slice(0, 2);
+  const v = { a: rows[0][0], b: rows[0][1], c: rows[0][0] + rows[0][1] };
+  return {
+    kind: 'pyramid', rows, holes, tray: r.shuffle([...vals, ...decoys]), expr: `pyramid ${rows.map(x => x.join(' ')).join(' / ')}`,
+    say: pair('Tháp số: mỗi viên gạch bằng TỔNG hai viên ngay dưới nó. Kéo số đúng vào các viên còn trống.',
+      'Number pyramid: each brick is the SUM of the two bricks under it. Drag the right numbers into the empty bricks.', v),
+    hints: [pair('Ví dụ: hai viên dưới là [a] và [b] thì viên trên là [a] + [b] = [c].', 'For example: [a] and [b] under it make [a] + [b] = [c].', v),
+      pair('Nếu biết viên trên và một viên dưới, lấy viên trên trừ đi viên dưới.', 'If you know the top brick and one under it, take the top minus the one you know.', v)],
+  };
+}
+
+// ───────── sudoku 4×4 with pictures ─────────
+const SUDO_SETS = [['🍎', '🍌', '🍇', '🍊'], ['🐶', '🐱', '🐰', '🐻'], ['🔴', '🔵', '🟡', '🟢'], ['🚗', '🚲', '✈️', '🚀'], ['☀️', '🌙', '⭐', '☁️']];
+export function sudokuCount(grid, limit = 2) { // number of solutions (stops at limit); grid cells 0..3 or null
+  const g = grid.map(r => [...r]);
+  let count = 0;
+  const ok = (y, x, v) => {
+    for (let i = 0; i < 4; i++) if (g[y][i] === v || g[i][x] === v) return false;
+    const by = y - (y % 2), bx = x - (x % 2);
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) if (g[by + i][bx + j] === v) return false;
+    return true;
+  };
+  const go = () => {
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+      if (g[y][x] != null) continue;
+      for (let v = 0; v < 4; v++) if (ok(y, x, v)) { g[y][x] = v; go(); g[y][x] = null; if (count >= limit) return; }
+      return;
+    }
+    count++;
+  };
+  go();
+  return count;
+}
+function genSudoku(def, r) {
+  const g = def.gen;
+  const base = [[0, 1, 2, 3], [2, 3, 0, 1], [1, 0, 3, 2], [3, 2, 1, 0]];
+  const sym = r.shuffle([0, 1, 2, 3]);
+  const band = r.shuffle([0, 1]), stack = r.shuffle([0, 1]);
+  const rowOrder = band.flatMap(b => r.shuffle([b * 2, b * 2 + 1])), colOrder = stack.flatMap(b => r.shuffle([b * 2, b * 2 + 1]));
+  const sol = rowOrder.map(y => colOrder.map(x => sym[base[y][x]]));
+  const puzzle = sol.map(row => [...row]);
+  let blanks = 0;
+  for (const [y, x] of r.shuffle(sol.flatMap((row, y) => row.map((_, x) => [y, x])))) {
+    if (blanks >= (g.blanks || 6)) break;
+    const keep = puzzle[y][x];
+    puzzle[y][x] = null;
+    if (sudokuCount(puzzle) === 1) blanks++; else puzzle[y][x] = keep;
+  }
+  if (blanks < (g.blanks || 6)) return null;
+  const set = r.pick(SUDO_SETS);
+  return {
+    kind: 'sudoku', sol, puzzle, set, blanks,
+    say: pair('Ô số bí ẩn 4×4: mỗi HÀNG, mỗi CỘT và mỗi Ô VUÔNG 2×2 phải có đủ 4 hình, không hình nào lặp lại. Kéo hình vào ô trống.',
+      'Mystery square 4×4: every ROW, every COLUMN and every 2×2 BOX must have all 4 pictures, none repeated. Drag pictures into the empty cells.'),
+    hints: [pair('Tìm hàng hoặc cột chỉ còn thiếu MỘT hình: đó là hình chưa có mặt.', 'Find a row or column missing just ONE picture: it is the one not there yet.'),
+      pair('Một ô phải khác mọi hình trong hàng, cột và ô vuông 2×2 của nó.', 'A cell must differ from everything in its row, column and 2×2 box.')],
+  };
+}
+
+// ───────── balance: make both pans weigh the same ─────────
+function genBalance(def, r) {
+  const g = def.gen;
+  const rounds = [];
+  for (let k = 0; k < (g.rounds || 3); k++) {
+    for (let tries = 0; tries < 50; tries++) {
+      const left = Array.from({ length: r.int(2, g.maxLeft || 3) }, () => r.int(3, 35));
+      const sum = left.reduce((a, b) => a + b, 0);
+      if (sum > 90) continue;
+      const known = r.int(2, sum - 2);
+      const ans = sum - known;
+      const choices = r.shuffle([...new Set([ans, ans + 1, ans - 1, ans + 10, ans - 10].filter(x => x > 0))]).slice(0, 4);
+      if (!choices.includes(ans)) choices[0] = ans;
+      rounds.push({ left, known, answer: ans, sum, choices: r.shuffle(choices), expr: `${left.join(' + ')} = ${known} + ${ans}` });
+      break;
+    }
+  }
+  if (rounds.length < (g.rounds || 3)) return null;
+  return {
+    kind: 'balance', rounds,
+    say: pair('Cân thăng bằng: kéo quả cân đúng sang đĩa bên phải để hai bên nặng BẰNG nhau.',
+      'Balance the scales: drag the right weight onto the right pan so both sides weigh the SAME.'),
+    hints: [pair('Cộng hết bên trái trước. Bên phải còn thiếu bao nhiêu nữa?', 'Add up the left side first. How much is the right side still missing?'),
+      pair('Lấy tổng bên trái trừ đi quả cân đã có bên phải.', 'Take the left total minus the weight already on the right.')],
+  };
+}
+
+// ───────── crossword: two English words that share a letter ─────────
+function genCrossword(def, r, opts) {
+  const pool = [...new Map(wordPool(opts.unit || 0).filter(w => /^[a-z]{3,6}$/.test(w.en)).map(w => [w.en, w])).values()];
+  const pool2 = [...new Map(wordPool(0).filter(w => /^[a-z]{3,6}$/.test(w.en)).map(w => [w.en, w])).values()];
+  const a = r.pick(pool);
+  const cands = r.shuffle(pool2.filter(b => b.emoji !== a.emoji && !a.en.includes(b.en) && !b.en.includes(a.en)));
+  for (const b of cands) {
+    const pairs = [];
+    [...a.en].forEach((c, i) => [...b.en].forEach((d, j) => { if (c === d) pairs.push([i, j]); }));
+    if (!pairs.length) continue;
+    const [i, j] = r.pick(pairs);
+    // a across at row j, starting col 0; b down at col i, starting row 0
+    const w = Math.max(a.en.length, i + 1), h = b.en.length;
+    const cells = {};
+    [...a.en].forEach((c, x) => { cells[`${x},${j}`] = c; });
+    [...b.en].forEach((c, y) => { cells[`${i},${y}`] = c; });
+    const keys = Object.keys(cells);
+    const shown = [`${i},${j}`]; // the shared letter is given
+    const need = keys.filter(k => !shown.includes(k)).map(k => cells[k]);
+    const decoys = r.shuffle([...'abcdefghijklmnopqrstuvwxyz'].filter(c => !need.includes(c))).slice(0, 2);
+    return {
+      kind: 'crossword', w, h, cells, shown, across: { ...a, x: 0, y: j }, down: { ...b, x: i, y: 0 },
+      tray: r.shuffle([...need, ...decoys]),
+      say: pair('Ô chữ tiếng Anh: một từ đi NGANG, một từ đi DỌC, hai từ chung một chữ cái. Nhìn hình gợi ý rồi kéo chữ vào ô.',
+        'English crossword: one word goes ACROSS, one goes DOWN, and they share one letter. Look at the picture clues and drag letters into the boxes.'),
+      hints: [pair('Ngang: [a] = [av]. Dọc: [b] = [bv].', 'Across: [a] = [av]. Down: [b] = [bv].', { a: a.emoji, av: a.vi, b: b.emoji, bv: b.vi }),
+        pair('Hai từ là [A] và [B].', 'The words are [A] and [B].', { A: a.en.toUpperCase(), B: b.en.toUpperCase() })],
+    };
+  }
+  return null;
+}
+
+// ───────── cipher: work out each sum, look up the letter, read the secret word ─────────
+function genCipher(def, r, opts) {
+  const pool = [...new Map(wordPool(opts.unit || 0).filter(w => /^[a-z]{3,5}$/.test(w.en) && new Set(w.en).size === w.en.length).map(w => [w.en, w])).values()];
+  if (!pool.length) return null;
+  const w = r.pick(pool);
+  const letters = [...w.en];
+  const extra = r.shuffle([...'abcdefghijklmnopqrstuvwxyz'].filter(c => !letters.includes(c))).slice(0, 8 - letters.length);
+  const keyLetters = r.shuffle([...letters, ...extra]);
+  const nums = r.shuffle(Array.from({ length: 80 }, (_, i) => i + 12)).slice(0, keyLetters.length);
+  const key = keyLetters.map((c, i) => ({ c, n: nums[i] }));
+  const code = letters.map(c => {
+    const n = key.find(k => k.c === c).n;
+    if (r() < 0.5) { const b = r.int(2, n - 5); return { c, n, sum: `${n - b} + ${b}` }; }
+    const b = r.int(2, 100 - n); return { c, n, sum: `${n + b} − ${b}` };
+  });
+  return {
+    kind: 'cipher', word: w.en, wordInfo: w, key: [...key].sort((a, b) => a.n - b.n), code, tray: r.shuffle(keyLetters),
+    expr: code.map(x => `${x.sum} = ${x.n}`).join(', '),
+    say: pair('Mật thư! Tính từng phép tính, tìm số đó trong bảng mật mã để biết chữ cái, rồi kéo chữ vào ô. Ghép lại thành một từ tiếng Anh.',
+      'Secret message! Work out each sum, find that number in the code table to get the letter, then drag it into the box. Together they spell an English word.'),
+    hints: [pair('Phép đầu tiên: [s] = [n], trong bảng [n] là chữ [C].', 'First one: [s] = [n], and [n] in the table is [C].', { s: code[0].sum, n: code[0].n, C: code[0].c.toUpperCase() }),
+      pair('Từ bí mật có nghĩa là "[vi]".', 'The secret word means "[vi]" in Vietnamese.', { vi: w.vi })],
+  };
+}
+
+// ───────── builder: the kid designs a level ─────────
+function genBuilder(def, r) {
+  const g = def.gen;
+  return {
+    kind: 'builder', w: g.w || 6, h: g.h || 5, items: g.items || 3, minPath: g.minPath || 8, mode: g.mode || 'design',
+    say: g.mode === 'challenge'
+      ? pair('Đố Ba Mẹ! Thiết kế một màn thật khó: đặt điểm xuất phát 🚩, ít nhất [n] món cần nhặt và chướng ngại. Rồi bé phải tự giải được màn đó trước khi đố Ba Mẹ.',
+        'Challenge your parents! Design a tricky level: a start 🚩, at least [n] things to collect and obstacles. You must solve it yourself before you can challenge them.', { n: g.items || 3 })
+      : pair('Bé là người thiết kế! Chọn một loại ô ở dưới rồi chạm vào lưới để đặt: điểm xuất phát 🚩, ít nhất [n] món cần nhặt, đá và nước để chắn đường.',
+        'You are the designer! Pick a tile below, then tap the grid to place it: a start 🚩, at least [n] things to collect, and rocks and water in the way.', { n: g.items || 3 }),
+    hints: [pair('Đường đi phải dài ít nhất [m] bước, và phải đi tới được mọi món.', 'The path must be at least [m] steps long, and every item must be reachable.', { m: g.minPath || 8 }),
+      pair('Đặt đá thành bức tường để đường đi phải vòng qua.', 'Put rocks in a wall so the path has to go around.')],
+  };
+}
+
+export const MINI_GENS = { pyramid: genPyramid, sudoku: genSudoku, balance: genBalance, crossword: genCrossword, cipher: genCipher, builder: genBuilder, pattern: genPattern, machine: genMachine, group: genGroup, compound: genCompound, order: genOrder, guess: genGuess, jigsaw: genJigsaw, fixsum: genFixSum, sort: genSort, rules: genRules, pay: genPay, listen: genListen };
 export const MINI_KINDS = new Set(Object.keys(MINI_GENS));
 
 // Runs a conveyor program: rules [{ c: emoji, d: dir }], otherwise dir (or null). Returns where each item goes.

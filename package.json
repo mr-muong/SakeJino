@@ -1,0 +1,11 @@
+{
+  "name": "dao-kham-pha",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Đảo Khám Phá — học lập trình qua trò chơi (sakejino.com)",
+  "scripts": {
+    "test": "node tools/kiem-tra-man.mjs",
+    "start": "node tools/serve.mjs"
+  }
+}

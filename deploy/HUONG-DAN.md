@@ -1,0 +1,133 @@
+# Đưa Đảo Khám Phá lên sakejino.com (mini PC Windows 10 Pro)
+
+Sau khi làm xong một lần, mỗi lần có bản mới bạn **chỉ cần đẩy code lên GitHub**.
+Khoảng 2 phút sau sakejino.com tự cập nhật, không phải làm gì trên mini PC.
+
+```
+Máy bạn ──git push──▶ GitHub ◀──mỗi 2 phút kiểm tra── Mini PC (Windows 10)
+                         │                              ├─ chạy kiểm tra 20 màn
+                   GitHub Actions                       ├─ đạt → thay bản đang chạy
+                   (cũng kiểm tra)                      └─ lỗi → giữ bản cũ, ghi nhật ký
+                                                                │
+Điện thoại, iPad ──https──▶ Cloudflare ──Tunnel (không mở cổng)──┘  http://127.0.0.1:8080
+```
+
+---
+
+## Bước 1. Đưa mã nguồn lên GitHub (làm trên máy bạn đang dùng)
+
+1. Tạo tài khoản ở https://github.com (nếu chưa có).
+2. Bấm **New repository** → đặt tên `dao-kham-pha` → chọn **Public** → **Create repository**.
+   *Vì sao Public: mã không chứa mật khẩu hay dữ liệu riêng nào, và mini PC tải về không cần đăng nhập.
+   Nếu muốn Private, xem mục "Kho riêng tư" ở cuối.*
+3. Mở PowerShell trong thư mục `sakejino` rồi chạy (thay `TEN-BAN` bằng tên GitHub của bạn):
+
+```powershell
+git init -b main
+git add -A
+git commit -m "Đảo Khám Phá - bản đầu tiên"
+git remote add origin https://github.com/TEN-BAN/dao-kham-pha.git
+git push -u origin main
+```
+
+Lần đầu `git push` sẽ mở cửa sổ đăng nhập GitHub, bạn tự đăng nhập. Muốn bấm chuột thay vì gõ lệnh thì dùng **GitHub Desktop**.
+
+---
+
+## Bước 2. Tạo Cloudflare Tunnel cho sakejino.com
+
+1. Vào https://dash.cloudflare.com → **Zero Trust** (hoặc **Cloudflare One**) → **Networks** → **Tunnels** → **Create a tunnel**.
+2. Chọn **Cloudflared** → đặt tên `mini-pc` → **Save**.
+3. Ở màn chọn hệ điều hành, chọn **Windows**. Trong lệnh hiện ra có một chuỗi dài bắt đầu bằng `eyJ...`.
+   Đó là **token**: chép lại, giữ kín như mật khẩu, không đưa lên GitHub. Bấm **Next**.
+4. Thêm **Public hostname**:
+   - Subdomain: *(để trống)* · Domain: `sakejino.com` · Service: **HTTP** · URL: `localhost:8080`
+   - Thêm một dòng nữa cho `www` · `sakejino.com` → **HTTP** `localhost:8080` (tùy chọn)
+5. Nếu Cloudflare báo đã có bản ghi DNS cho `sakejino.com`, vào **DNS → Records**, xóa bản ghi A/CNAME cũ của `sakejino.com` rồi thử lại.
+
+---
+
+## Bước 3. Cài đặt trên mini PC (một lần, khoảng 5–10 phút)
+
+1. Trên mini PC, tải file `deploy\cai-dat.ps1` từ kho GitHub của bạn (mở file trên GitHub → **Download raw file**), lưu vào `Downloads`.
+2. Bấm chuột phải nút Start → **Windows PowerShell (Admin)** hoặc **Terminal (Admin)**.
+3. Chạy (thay `TEN-BAN` và dán token ở Bước 2):
+
+```powershell
+cd $HOME\Downloads
+Set-ExecutionPolicy -Scope Process Bypass -Force
+.\cai-dat.ps1 -RepoUrl https://github.com/TEN-BAN/dao-kham-pha.git -TunnelToken "eyJ...token..." -KeepAwake
+```
+
+Script sẽ tự:
+
+| Bước | Làm gì |
+|---|---|
+| 1 | Cài **Git** và **Node.js** bằng `winget` nếu máy chưa có |
+| 2 | Tải mã nguồn về `C:\DaoKhamPha\repo` |
+| 3 | Chạy kiểm tra 20 màn rồi đưa bản đầu tiên vào `C:\DaoKhamPha\site` |
+| 4 | Tạo tác vụ **DaoKhamPha-Web**: máy chủ web tự chạy khi bật máy, tự khởi động lại nếu bị tắt |
+| 5 | Tạo tác vụ **DaoKhamPha-CapNhat**: mỗi 2 phút kiểm tra GitHub |
+| 6 | Mở thử `http://localhost:8080` |
+| 7 | Cài **cloudflared** thành dịch vụ Windows, nối với sakejino.com |
+| `-KeepAwake` | Tắt chế độ ngủ khi cắm điện, để trang không bị tắt giữa chừng |
+
+Chưa có token thì bỏ `-TunnelToken ...` đi: trang vẫn chạy ở `http://localhost:8080` trên mini PC để bạn thử trước.
+Khi có token, chạy lại đúng lệnh trên kèm `-TunnelToken`. Chạy lại bao nhiêu lần cũng an toàn.
+
+4. Mở https://sakejino.com trên điện thoại. Xong!
+
+---
+
+## Hằng ngày: cập nhật trang
+
+```powershell
+git add -A
+git commit -m "Thêm vùng Hang Gỡ Lỗi"
+git push
+```
+
+Khoảng 2 phút sau sakejino.com có bản mới. Không cần đụng vào mini PC.
+
+- **Nếu bản mới làm hỏng một màn chơi:** mini PC từ chối cập nhật và giữ bản cũ. Trên GitHub, tab **Actions** cũng hiện dấu ✗ đỏ.
+  Sửa lỗi rồi `git push` lần nữa là xong.
+- **Máy của con:** khi có mạng sẽ tự lấy bản mới. Khi không có mạng vẫn chơi được bằng bản đã lưu.
+- **Muốn cập nhật ngay, không chờ 2 phút:** trên mini PC chạy
+  `powershell -ExecutionPolicy Bypass -File C:\DaoKhamPha\repo\deploy\cap-nhat.ps1`
+
+---
+
+## Xem tình trạng và sửa sự cố
+
+| Muốn biết | Làm thế nào |
+|---|---|
+| Đang chạy bản nào | Mở `C:\DaoKhamPha\deployed.txt` (mã commit trên GitHub) |
+| Lịch sử cập nhật, lỗi | Mở `C:\DaoKhamPha\logs\cap-nhat.log` |
+| Máy chủ web có chạy không | Mở `http://localhost:8080` trên mini PC |
+| Các tác vụ | Mở **Task Scheduler** → **DaoKhamPha-Web**, **DaoKhamPha-CapNhat** |
+| Tunnel có chạy không | **Services** → **Cloudflared agent**; hoặc trên Cloudflare, tunnel hiện **Healthy** |
+
+Sự cố thường gặp:
+
+- **sakejino.com báo lỗi 502 / 1033:** mini PC đang tắt, mất mạng, hoặc tác vụ DaoKhamPha-Web không chạy.
+  Mở Task Scheduler → chuột phải **DaoKhamPha-Web** → **Run**.
+- **Log ghi "Không kết nối được GitHub":** mạng chập chờn. Tác vụ tự thử lại sau 2 phút.
+- **Đổi cổng 8080:** chạy lại `cai-dat.ps1 ... -Port 9090`, và sửa URL trong Public hostname trên Cloudflare.
+
+## Gỡ bỏ
+
+```powershell
+Unregister-ScheduledTask DaoKhamPha-Web -Confirm:$false
+Unregister-ScheduledTask DaoKhamPha-CapNhat -Confirm:$false
+cloudflared service uninstall
+Remove-Item -Recurse -Force C:\DaoKhamPha
+```
+
+## Kho riêng tư (Private), tùy chọn
+
+Nếu để kho Private, mini PC cần quyền đọc:
+
+1. GitHub → **Settings → Developer settings → Fine-grained tokens** → tạo token chỉ cho kho `dao-kham-pha`, quyền **Contents: Read-only**.
+2. Lúc cài, dùng địa chỉ `-RepoUrl https://TOKEN@github.com/TEN-BAN/dao-kham-pha.git`.
+
+Token này được lưu trong `C:\DaoKhamPha\repo\.git\config` trên mini PC. Nó chỉ đọc được đúng một kho này.

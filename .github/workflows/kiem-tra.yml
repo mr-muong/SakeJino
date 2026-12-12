@@ -1,0 +1,18 @@
+name: Kiểm tra màn chơi
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  kiem-tra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Mọi màn đều giải được, lời giải mẫu thắng
+        run: node tools/kiem-tra-man.mjs
+      - name: Cú pháp JavaScript
+        run: for f in js/*.js sw.js tools/*.mjs; do node --check "$f"; done

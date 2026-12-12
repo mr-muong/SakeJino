@@ -1,0 +1,115 @@
+# Đảo Khám Phá — sakejino.com
+
+Trang học lập trình và tư duy dạng trò chơi, tiếng Việt, lớn dần theo tuổi của bé.
+Con dẫn robot **Bíp** đi khắp quần đảo, mỗi vùng đất dạy một kỹ năng tư duy.
+
+---
+
+## 1. Lộ trình theo độ tuổi
+
+Quần đảo có **5 hòn đảo**, mỗi đảo ứng với một độ tuổi. Đảo sau mở ra khi con đã vững đảo trước
+(Ba Mẹ có thể mở sớm trong Góc Ba Mẹ). Cách điều khiển và độ khó tăng dần theo khả năng đọc, viết và trừu tượng hóa.
+
+| Đảo | Tuổi | Cách lập trình | Kỹ năng chính | STEM lồng vào |
+|---|---|---|---|---|
+| 🌱 **Đảo Mầm** | 5–6 | Chỉ hình ảnh, không chữ, có giọng đọc. Chạm mũi tên | Nhận biết hướng, đếm bước, thứ tự trước–sau | Đếm đến 10, trái/phải, hình cơ bản |
+| 🌿 **Đảo Chồi** *(bé đang ở đây)* | 7–8 | Khối lệnh hình mũi tên, khối "Lặp" | Tuần tự, vòng lặp, gỡ lỗi, nếu–thì, chia nhỏ vấn đề | Cộng trừ, phép nhân là cộng lặp, tiền Việt, hình học |
+| 🍃 **Đảo Lá** | 9–10 | Khối lệnh có chữ (kiểu Scratch): rẽ trái/phải, biến, sự kiện | Biến số, điều kiện lồng nhau, hàm có tham số, sự kiện | Đo lường, phân số, tọa độ, vẽ hình bằng lệnh |
+| 🌳 **Đảo Cây** | 11–12 | Gõ lệnh đơn giản bằng tiếng Việt/tiếng Anh, xem song song khối ⇄ chữ | Thuật toán: tìm kiếm, sắp xếp, đệ quy nhẹ; làm game nhỏ | Thống kê, xác suất, mô phỏng vật lý đơn giản |
+| 🏝️ **Đảo Rừng Già** | 13+ | Python/JavaScript thật chạy ngay trên trình duyệt | Lập trình thật, dữ liệu, AI cơ bản, mạch điện mô phỏng | Toán, khoa học dữ liệu, điện tử |
+
+### Chi tiết Đảo Chồi (7–8 tuổi) — 6 vùng
+
+| Vùng | Kỹ năng | Con làm gì | Giai đoạn |
+|---|---|---|---|
+| 1. Bãi Biển Khởi Đầu | **Tuần tự** | 12 màn trộn: dẫn đường, 🔤 ghép chữ tiếng Anh, 🔢 Bảng 100 (cộng), 🔮 đoán đích | ✅ Bản thử |
+| 2. Rừng Lặp Lại | **Vòng lặp** | 12 màn trộn: dẫn đường có Lặp, Bảng 100 cộng/trừ bằng Lặp, ghép từ dài hơn, đoán đích có Lặp, cộng trừ nhẩm | ✅ Bản thử |
+| 3. Hang Gỡ Lỗi | **Sửa lỗi** | Bíp có sẵn chương trình sai, con tìm và sửa | Giai đoạn 2 |
+| 4. Chợ Điều Kiện | **Nếu – thì** | "Nếu gặp xoài thì nhặt", tính tiền, thối tiền | Giai đoạn 2 |
+| 5. Xưởng Hàm | **Chia nhỏ vấn đề** | Tự tạo khối riêng và dùng lại, vẽ hình | Giai đoạn 3 |
+| 6. Đỉnh Núi Sáng Tạo | **Tự thiết kế** | Tự làm màn chơi rồi đố Ba Mẹ | Giai đoạn 3 |
+
+---
+
+## 2. Cấu trúc trang
+
+```
+sakejino.com/
+├── #/                 Bản đồ quần đảo: các vùng, nhà của Bíp lớn dần theo số sao
+├── #/vung/1           Danh sách màn của một vùng (sao đạt được, màn khóa/mở)
+├── #/man/1-3          Màn chơi: lưới + bảng lệnh + Chạy / Từng bước / Gợi ý
+└── #/ba-me            Góc Ba Mẹ (có câu hỏi khóa): tiến độ, giới hạn giờ chơi, ngôn ngữ, độ tuổi, giao diện
+```
+
+Lần đầu mở trang: chọn **ngôn ngữ (VI/EN)** và **độ tuổi**, rồi giao diện tự đổi theo tuổi:
+
+| Tuổi | Giao diện | Cảm giác |
+|---|---|---|
+| 5–6 | Kẹo ngọt | Rất tròn, chữ to, màu kẹo, nảy nhiều |
+| 7–8 | Hoạt hình | Màu tươi, viền đậm kiểu truyện tranh |
+| 9–10 | Phiêu lưu | Màu thiên nhiên, gọn hơn |
+| 11–12 | Hiện đại | Phẳng, sạch, ít hiệu ứng |
+| 13+ | Đêm công nghệ | Nền tối, neon, chữ kiểu lập trình viên |
+
+**Thiết bị cảm ứng:**
+- Kéo thả khối bằng ngón tay, kể cả vào trong khối Lặp. Kéo khối ra ngoài là xóa. Chạm cũng dùng được.
+- Điện thoại dọc: thanh lệnh và nút Chạy dính ở đáy, trong tầm ngón cái.
+- Điện thoại ngang, iPad và tablet ngang: hai cột, vừa khít một màn hình.
+- Rung phản hồi (Android), không phóng to nhầm khi chạm đúp, tôn trọng vùng tai thỏ, cài lên màn hình chính.
+
+### Cấu trúc thư mục mã nguồn
+
+```
+sakejino/
+├── index.html              Khung trang duy nhất
+├── manifest.webmanifest    Cài như ứng dụng
+├── sw.js                   Chạy ngoại tuyến
+├── css/style.css           Giao diện
+├── js/
+│   ├── app.js              Điều hướng giữa các màn hình
+│   ├── engine.js           Bộ máy: chạy chương trình của con trên lưới (dùng được cả để kiểm thử)
+│   ├── levels.js           Dữ liệu các vùng và màn chơi
+│   ├── i18n.js             Chữ tiếng Việt / English
+│   ├── store.js            Lưu tiến độ, giờ chơi trên máy
+│   ├── art.js              Hình vẽ SVG: Bíp, pin, đá, nước, cây, đảo
+│   └── sound.js            Âm thanh hiệu ứng + giọng đọc tiếng Việt
+├── icons/                  Biểu tượng ứng dụng
+├── tools/kiem-tra-man.mjs  Kiểm tra tự động: mọi màn đều giải được, số sao hợp lý
+├── tools/serve.mjs         Máy chủ web tĩnh (Node.js) dùng cả khi thử lẫn khi chạy thật
+└── deploy/                 Cài đặt Windows + tự cập nhật từ GitHub + Cloudflare Tunnel
+```
+
+Toàn bộ là file tĩnh (khoảng vài trăm KB), không cơ sở dữ liệu, không tài khoản, không quảng cáo.
+
+---
+
+## 3. Cơ chế chung của mọi đảo
+
+- **3 sao mỗi màn:** xong màn = 1 sao; dùng ít khối = 2 sao; lời giải gọn nhất = 3 sao.
+- **Không phạt khi sai:** Bíp đụng đá chỉ lắc đầu, con sửa rồi chạy lại.
+- **Chạy từng bước:** xem Bíp đi qua từng lệnh để tự tìm chỗ sai.
+- **Gợi ý 3 bậc:** nhắc nhẹ → chỉ hướng → cho xem phần đầu lời giải.
+- **Nhà của Bíp:** sao kiếm được dùng để xây nhà cho Bíp trên bản đồ.
+- **Góc Ba Mẹ:** tiến độ theo kỹ năng, giới hạn phút chơi mỗi ngày, mở khóa vùng.
+- **Ngoại tuyến:** mở một lần khi có mạng là chơi được khi mất mạng.
+
+---
+
+## 4. Các giai đoạn
+
+| Giai đoạn | Nội dung | Thời gian |
+|---|---|---|
+| **1. Bản thử** | Bản đồ, Vùng 1–2 (20 màn), sao, nhà Bíp, gợi ý, chọn nhân vật (robot Bíp, khủng long Rex, cá mập Sharky), Góc Ba Mẹ, ngoại tuyến, VI/EN, 5 giao diện theo tuổi, cảm ứng, tự cập nhật | ✅ xong |
+| 2 | Vùng 3–4, phiếu in chơi ngoài màn hình | 2–3 ngày |
+| 3 | Vùng 5–6 (con tự thiết kế màn), giọng đọc thu sẵn | 3–4 ngày |
+| 4 | Đảo Mầm (cho em nhỏ hơn hoặc bạn bè) | 2–3 ngày |
+| 5+ | Đảo Lá, Đảo Cây… mở dần khi bé lớn | theo năm học |
+
+---
+
+## Kết hợp Toán và Tiếng Anh (quyết định 2026-12-12)
+
+Lập trình là xương sống; Toán và Tiếng Anh nằm trong cách chơi, bám theo chương trình lớp 2 trên lớp (chỉ bám chủ đề, nội dung tự soạn).
+- **Toán:** cộng trừ phạm vi 100, chục và đơn vị (Bảng 100), cộng trừ nhẩm (đoán đích trên bảng số). Đề sinh ngẫu nhiên.
+- **Tiếng Anh:** 8 Unit (party/p, backyard/k, seaside/s, countryside/r, classroom/qu, farm/x, kitchen/j, village/v), ghép chữ theo thứ tự, máy đọc từ.
+- **Đã làm:** Bảng 100, Đường chữ cái, Đoán đích. **Tiếp theo:** Cổng phép tính, Vẽ hình (đường gấp khúc, tứ giác), Ban nhạc (vòng lặp nhịp), Nghe và tìm, Chợ (tiền, Vùng 4), câu đố tư duy, màn trùm cuối vùng.

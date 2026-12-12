@@ -163,6 +163,12 @@ export function createApi({ db, config, now = () => Date.now() }) {
       q.unlock.run(until, s.tokenHash);
       return { ok: true, parentUntil: until };
     },
+    // Lock the parent corner again (a child starts playing, or the parent leaves the corner)
+    'POST /api/parent/lock': async req => {
+      const s = auth(req);
+      q.unlock.run(0, s.tokenHash);
+      return { ok: true };
+    },
     'POST /api/password': async req => {
       const s = auth(req); parent(s);
       const b = await body(req);
@@ -203,6 +209,7 @@ export function createApi({ db, config, now = () => Date.now() }) {
         if (!pinLimit(`${ipOf(req)}:${k.id}`)) fail(429, 'slow_down');
         if (!sameText(pinHash(k.id, pinText(b.pin)), k.pin)) fail(401, 'bad_pin');
       }
+      q.unlock.run(0, s.tokenHash); // a child is playing now: parent corner needs the password again
       return { kid: kidView(k), data: JSON.parse(k.data), updated: k.updated };
     }
     if (action === 'data' && m === 'GET') return { data: JSON.parse(k.data), updated: k.updated };

@@ -4,7 +4,7 @@ import { materialize } from './gen.js';
 import { UNITS } from './words.js';
 import { ZONES, LEVELS, ISLANDS, levelById, levelsOfZone, zoneById } from './levels.js';
 import { state, save, recordWin, bump, totalStars, addPlay, minutesLeft, addBonus, playToday, resetProgress, logResult } from './store.js';
-import { acct, init, login, register, logout, isParent, unlockParent, changePassword, addKid, editKid, deleteKid, enterKid, leaveKid, resetKidOnServer, refresh } from './account.js';
+import { acct, init, login, register, logout, isParent, unlockParent, changePassword, addKid, editKid, deleteKid, enterKid, leaveKid, resetKidOnServer, refresh, lockParent } from './account.js';
 import { t, tr, fill, AGES, THEMES } from './i18n.js';
 import { CHARACTERS, characterById } from './characters.js';
 import { sfx, speak, speakEn, stopSpeaking, hasVoice } from './sound.js';
@@ -123,6 +123,7 @@ function render() {
   if (page === 'be-moi') return requireParent(() => renderKidForm(null));
   if (page === 'be' && arg) return requireParent(() => renderKidForm(+arg));
   if (!state.setup) return renderWho();
+  if (page !== 'ba-me') lockParent(); // back in the game: the parent corner locks again
   if (page === 'vung' && zoneById(+arg)) return renderZone(+arg);
   if (page === 'man' && levelById(arg)) return renderLevel(levelById(arg));
   if (page === 'ba-me') return requireParent(renderParent);
@@ -301,6 +302,7 @@ function renderMap() {
   const stageNames = art.current().homeStages;
   app.innerHTML = `${topbar({ title: state.name ? t('helloName', { name: esc(state.name) }) : '',
     extra: `<button class="btn icon hero-btn" data-act="hero" aria-label="${t('changeHero')}" title="${t('changeHero')}">${art.hero('mini')}</button>
+            <a class="btn small switch-kid" href="#/ai-choi" title="${t('switchKid')}">👥<span class="t-name"> ${t('switchKidShort')}</span></a>
             <a class="btn ghost small" href="#/ba-me">🔒<span class="t-name"> ${t('parents')}</span></a>` })}
   <main class="map-page">
     <section class="island">

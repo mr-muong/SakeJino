@@ -549,3 +549,14 @@ main { padding-bottom: env(safe-area-inset-bottom); }
 .pw-form input { flex: 1; min-width: 10rem; font: inherit; padding: .5rem .7rem; border-radius: 10px; border: 2px solid var(--line); }
 ul.miss { margin: .2rem 0 .8rem; padding-left: 1.2rem; }
 a.brand { color: inherit; text-decoration: none; }
+/* "Switch kid" keeps its word on phones: an icon alone is not clear to a child */
+.topbar .switch-kid .t-name { display: inline; }
+.topbar .switch-kid { white-space: nowrap; }
+@media (max-width: 520px) {
+  /* phones: the map bar holds hero, switch, parents, stars and language without overflowing */
+  .topbar:has(.switch-kid) .brand { display: none; }
+  .topbar .top-right { gap: .3rem; }
+  .topbar .top-right .btn.small, .topbar .btn.lang { padding: .3em .55em; }
+  .topbar .btn.lang { min-width: 40px; }
+  .topbar .hero-btn { width: 42px; height: 42px; }
+}

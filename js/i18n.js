@@ -90,6 +90,7 @@ const S = {
 
   // Accounts
   switchKid: ['Đổi người chơi', 'Switch player'],
+  switchKidShort: ['Đổi bé', 'Switch'],
   authLead: ['Đăng nhập tài khoản gia đình để lưu sao và tiến độ của từng bé.', 'Sign in with your family account to save each child\'s stars and progress.'],
   login: ['Đăng nhập', 'Sign in'],
   register: ['Tạo tài khoản gia đình', 'Create family account'],

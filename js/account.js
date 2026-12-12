@@ -82,6 +82,11 @@ export async function unlockParent(password) {
   const r = await api('POST', '/parent', { password });
   acct.parentUntil = r.parentUntil;
 }
+export function lockParent() {
+  if (!acct.parentUntil) return;
+  acct.parentUntil = 0;
+  api('POST', '/parent/lock', {}).catch(() => { /* offline: server unlock ends by itself in 15 min */ });
+}
 export async function changePassword(password) { await api('POST', '/password', { password }); }
 
 // ── Kids ──
@@ -127,7 +132,7 @@ export async function enterKid(id, pin = '') {
     useKid(id, local.data, kid?.name);   // offline: play from the copy on this device
     acct.pending = !!local.dirty;
   }
-  acct.kidId = id; keep();
+  acct.kidId = id; acct.parentUntil = 0; keep();
 }
 
 export function leaveKid() {

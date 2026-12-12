@@ -51,6 +51,7 @@ try {
   ok((await a('POST', `/api/kids/${k1.json.id}/enter`, { pin: '000' })).status === 401, 'sai mã hình không vào được');
   const enter = await a('POST', `/api/kids/${k1.json.id}/enter`, { pin: '125' });
   ok(enter.status === 200 && enter.json.data.stars['1-1'] === 2, 'đúng mã hình thì vào được, có dữ liệu cũ');
+  ok((await a('POST', '/api/kids', { name: 'Lén' })).status === 403, 'bé vào chơi thì Góc Ba Mẹ khóa lại (cần mật khẩu)');
 
   // Sync: offline device sends older and newer bits, server keeps the best of both
   const put = await a('PUT', `/api/kids/${k1.json.id}/data`, { data: { stars: { '1-1': 1, '1-2': 3 }, best: { '1-2': 5 }, hero: 'bip', settingsAt: 10, play: { date: '2026-12-12', ms: 5000, bonus: 0 } } });
@@ -76,6 +77,8 @@ try {
   ok(rep.status === 200 && !Object.keys(rep.json.data.stars).length, 'Ba Mẹ xóa tiến độ (ghi đè, không gộp)');
   ok((await d('DELETE', `/api/kids/${k2.json.id}`)).status === 200, 'Ba Mẹ xóa hồ sơ bé');
   ok((await d('GET', '/api/me')).json.kids.length === 1, 'còn 1 bé sau khi xóa');
+  await d('POST', '/api/parent/lock', {});
+  ok((await d('PATCH', `/api/kids/${k1.json.id}`, { name: 'X' })).status === 403, 'rời Góc Ba Mẹ thì khóa lại');
 
   ok((await a('POST', '/api/kids', { name: 'X' }, { Origin: 'https://evil.example' })).status === 403, 'trang lạ (Origin khác) không ghi được');
   ok((await a('PUT', `/api/kids/${k1.json.id}/data`, 'x', { 'Content-Type': 'text/plain' })).status === 415, 'chỉ nhận JSON');

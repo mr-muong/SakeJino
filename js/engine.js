@@ -1,7 +1,19 @@
 // Game engine: reads a map, runs the child's program, scores stars.
 // No browser dependency, so it can be tested with Node.
-// Spelling levels (level.word): lower-case letters on the map must be collected in word order;
-// stepping on any other uncollected letter is a mistake (crash 'letter').
+//
+// Map cells: . empty · S start · B collectible · # rock · ~ water · T tree · a-z letter tile
+//            R red pad · U blue pad (walkable; "If" blocks test the pad under the hero)
+//            1-9 token tile, described by level.tokens[digit]:
+//              { coin: 5 }                 money in thousand dong; collect coins worth exactly level.price
+//              { emoji, en, good: true }   pick it up (counts like a collectible)
+//              { emoji, en, good: false }  wrong thing: stepping on it is a mistake (crash 'wrong')
+// Spelling levels (level.word): letters must be collected in word order; another letter is a mistake (crash 'letter').
+//
+// Program blocks:
+//   { t: 'up' | 'right' | 'down' | 'left' }
+//   { t: 'loop', n, body: [...] }       repeat body n times
+//   { t: 'if', c: 'R' | 'U', body }     run body only when the hero stands on that pad
+//   { t: 'call' }                       run the child's own block ⭐ (the `fn` program)
 
 export const DIRS = {
   up: { dx: 0, dy: -1, icon: '↑', name: 'Lên' },
@@ -10,123 +22,183 @@ export const DIRS = {
   left: { dx: -1, dy: 0, icon: '←', name: 'Trái' },
 };
 
-// Cells: . empty, S start, B collectible, # rock, ~ water, T tree, a-z letter tile
-const BLOCKING = { '#': 'rock', '~': 'water', 'T': 'tree' };
+export const PADS = { R: { icon: '🟥', name: ['ô đỏ', 'red square'] }, U: { icon: '🟦', name: ['ô xanh', 'blue square'] } };
 
-export function parseGrid(grid) {
+const BLOCKING = { '#': 'rock', '~': 'water', 'T': 'tree' };
+const isDigit = c => c >= '1' && c <= '9';
+const isLetter = c => c >= 'a' && c <= 'z';
+
+export function parseGrid(grid, tokens = {}) {
   const h = grid.length;
   const w = Math.max(...grid.map(r => r.length));
   let start = null;
-  const batteries = [], letters = [];
+  const batteries = [], letters = [], coins = [], picks = [], bads = [];
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const c = grid[y][x] || '.';
       if (c === 'S') start = { x, y };
       if (c === 'B') batteries.push({ x, y });
-      if (c >= 'a' && c <= 'z') letters.push({ x, y, ch: c });
+      if (isLetter(c)) letters.push({ x, y, ch: c });
+      if (isDigit(c)) {
+        const tk = tokens[c] || {};
+        if (tk.coin) coins.push({ x, y, d: c, value: tk.coin });
+        else if (tk.good) picks.push({ x, y, d: c });
+        else bads.push({ x, y, d: c });
+      }
     }
   }
   if (!start) throw new Error('Map has no start S');
   const cell = (x, y) => (x < 0 || y < 0 || x >= w || y >= h) ? null : (grid[y][x] || '.');
-  return { w, h, start, batteries, letters, cell };
+  return { w, h, start, batteries, letters, coins, picks, bads, cell };
 }
 
 export const key = (x, y) => x + ',' + y;
 
-export function countBlocks(program) {
+export function countBlocks(program = []) {
   let n = 0;
   for (const b of program) {
     n += 1;
-    if (b.t === 'loop') n += countBlocks(b.body);
+    if (b.body) n += countBlocks(b.body);
   }
   return n;
 }
 
-// Trải chương trình thành danh sách lệnh đơn, kèm "đường dẫn" tới khối để tô sáng.
+// Program as a flat list of single moves (simple programs only: arrows and loops). Kept for callers that need it.
 export function flatten(program, prefix = '') {
   const out = [];
   program.forEach((b, i) => {
     const path = prefix + i;
     if (b.t === 'loop') {
-      for (let r = 0; r < b.n; r++) {
-        for (const s of flatten(b.body, path + '.')) out.push({ ...s, loopPath: path, round: r + 1 });
-      }
-    } else {
-      out.push({ cmd: b.t, path });
-    }
+      for (let r = 0; r < b.n; r++) for (const s of flatten(b.body, path + '.')) out.push({ ...s, loopPath: path, round: r + 1 });
+    } else if (DIRS[b.t]) out.push({ cmd: b.t, path });
   });
   return out;
 }
 
-// What happens when stepping onto (x, y) given what is collected so far.
-// Returns { block: crashType } or { collect: 'B' | letter | null }.
-function enter(map, word, got, spelled, x, y) {
+// Walk a program block by block. `here()` gives the cell under the hero right now (for If blocks).
+// Yields { cmd, path, loopPath?, round?, ifPath?, callPath? }. Paths of the ⭐ block's body start with "f.".
+function* walk(blocks, prefix, ctx, inFn = false) {
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i], path = prefix + i;
+    if (b.t === 'loop') {
+      for (let r = 0; r < b.n; r++) {
+        for (const s of walk(b.body, path + '.', ctx, inFn)) yield { ...s, loopPath: path, round: r + 1, loopN: b.n };
+      }
+    } else if (b.t === 'if') {
+      ctx.checks.push({ path, ok: ctx.here() === b.c });
+      if (ctx.here() === b.c) for (const s of walk(b.body, path + '.', ctx, inFn)) yield { ...s, ifPath: path };
+    } else if (b.t === 'call') {
+      if (inFn) continue; // ⭐ inside ⭐ is not allowed (no endless loops)
+      for (const s of walk(ctx.fn || [], 'f.', ctx, true)) yield { ...s, callPath: path };
+    } else if (DIRS[b.t]) {
+      yield { cmd: b.t, path };
+    }
+  }
+}
+
+// What the level asks for, and how far the hero got. Used by simulate() and shortestPath().
+function goalOf(level, map) {
+  const word = level.word || '';
+  const items = map.batteries.length + map.picks.length;
+  const price = level.price || 0;
+  return { word, items, price, targets: items + word.length + (price ? 1 : 0) };
+}
+
+// What happens when stepping onto (x, y). `st` = { got: Set, spelled, money }.
+// Returns { block: crashType } or { collect: 'B' | 'pick' | 'coin' | letter | null, value? }.
+function enter(level, map, goal, st, x, y) {
   const c = map.cell(x, y);
   if (c === null) return { block: 'edge' };
   if (BLOCKING[c]) return { block: BLOCKING[c] };
   const k = key(x, y);
-  if (c === 'B') return { collect: got.has(k) ? null : 'B' };
-  if (c >= 'a' && c <= 'z') {
-    if (got.has(k)) return { collect: null };
-    if (word && c === word[spelled]) return { collect: c };
+  if (st.got.has(k)) return { collect: null };
+  if (c === 'B') return { collect: 'B' };
+  if (isLetter(c)) {
+    if (goal.word && c === goal.word[st.spelled]) return { collect: c };
     return { block: 'letter' };
+  }
+  if (isDigit(c)) {
+    const tk = (level.tokens || {})[c] || {};
+    if (tk.coin) return st.money + tk.coin > goal.price ? { block: 'over' } : { collect: 'coin', value: tk.coin };
+    if (tk.good) return { collect: 'pick' };
+    return { block: 'wrong' };
   }
   return { collect: null };
 }
 
 // Run the whole program and return every step for the UI to animate.
-export function simulate(level, program, maxSteps = 300) {
-  const map = parseGrid(level.grid);
-  const word = level.word || '';
+// opts.fn = the child's ⭐ block. Steps carry `event`: move | collect | letter | coin | crash.
+export function simulate(level, program, opts = {}) {
+  const maxSteps = opts.maxSteps || 300;
+  const map = parseGrid(level.grid, level.tokens);
+  const goal = goalOf(level, map);
   let { x, y } = map.start;
-  const got = new Set();
-  let items = map.batteries.length, spelled = 0;
-  const targets = items + word.length; // 0 targets (predict levels): run every command
-  const done = () => targets > 0 && items === 0 && spelled === word.length;
+  const st = { got: new Set(), spelled: 0, money: 0 };
+  let items = goal.items;
+  const left = () => items + goal.word.length - st.spelled + (goal.price && st.money !== goal.price ? 1 : 0);
+  const done = () => goal.targets > 0 && left() === 0; // 0 targets (predict levels): run every command
   const steps = [];
-  const cmds = flatten(program);
-  let result = 'incomplete';
-  let crash = null;
-  for (let i = 0; i < cmds.length && i < maxSteps; i++) {
-    const c = cmds[i];
+  const checks = [];
+  const ctx = { here: () => map.cell(x, y), fn: opts.fn, checks };
+  let result = 'incomplete', crash = null, n = 0;
+  for (const c of walk(program, '', ctx)) {
+    if (n++ >= maxSteps) break;
     const d = DIRS[c.cmd];
     const nx = x + d.dx, ny = y + d.dy;
-    const r = enter(map, word, got, spelled, nx, ny);
+    const r = enter(level, map, goal, st, nx, ny);
     if (r.block) {
       crash = r.block;
-      steps.push({ ...c, x, y, event: 'crash', crash, toward: { x: nx, y: ny }, need: word[spelled] });
+      steps.push({ ...c, x, y, event: 'crash', crash, toward: { x: nx, y: ny }, need: goal.word[st.spelled], money: st.money });
       result = 'crash';
       break;
     }
     x = nx; y = ny;
     let event = 'move';
     if (r.collect) {
-      got.add(key(x, y));
-      if (r.collect === 'B') { items--; event = 'collect'; } else { spelled++; event = 'letter'; }
+      st.got.add(key(x, y));
+      if (r.collect === 'B' || r.collect === 'pick') { items--; event = 'collect'; }
+      else if (r.collect === 'coin') { st.money += r.value; event = 'coin'; }
+      else { st.spelled++; event = 'letter'; }
     }
-    steps.push({ ...c, x, y, event, remaining: items + word.length - spelled, spelled });
+    steps.push({ ...c, x, y, event, remaining: left(), spelled: st.spelled, money: st.money });
     if (done()) { result = 'win'; break; }
   }
-  return { steps, result, crash, x, y, remaining: items + word.length - spelled, blocks: countBlocks(program), total: map.batteries.length + word.length };
+  return {
+    steps, result, crash, x, y, remaining: left(), money: st.money, checks,
+    blocks: countBlocks(program) + countBlocks(opts.fn || []),
+    total: goal.targets,
+  };
 }
 
-// Shortest move list that wins (BFS over position + set of collected cells).
+// Shortest list of moves that wins (BFS over position + set of collected cells).
 export function shortestPath(level) {
-  const map = parseGrid(level.grid);
-  const word = level.word || '';
-  const targets = [...map.batteries, ...map.letters.filter(l => word.includes(l.ch))];
+  const map = parseGrid(level.grid, level.tokens);
+  const goal = goalOf(level, map);
+  const targets = [...map.batteries, ...map.picks, ...map.letters.filter(l => goal.word.includes(l.ch)), ...map.coins];
   const idx = new Map(targets.map((b, i) => [key(b.x, b.y), i]));
-  const need = map.batteries.length + word.length;
+  const stateOf = m => {
+    const got = new Set(), st = { got, spelled: 0, money: 0 };
+    let items = 0;
+    targets.forEach((b, i) => {
+      if (!(m & (1 << i))) return;
+      got.add(key(b.x, b.y));
+      const c = map.cell(b.x, b.y);
+      if (c === 'B' || (isDigit(c) && !level.tokens[c].coin)) items++;
+      else if (isDigit(c)) st.money += level.tokens[c].coin;
+      else st.spelled++;
+    });
+    st.items = items;
+    return st;
+  };
+  const won = st => st.items === goal.items && st.spelled === goal.word.length && st.money === goal.price;
   const startState = [map.start.x, map.start.y, 0];
   const seen = new Map([[startState.join(), null]]);
   const queue = [startState];
   const names = Object.keys(DIRS);
-  const bits = m => { let n = 0; for (; m; m &= m - 1) n++; return n; };
   for (let qi = 0; qi < queue.length; qi++) {
     const [x, y, m] = queue[qi];
-    const got = new Set(targets.filter((_, i) => m & (1 << i)).map(b => key(b.x, b.y)));
-    const spelled = [...got].filter(k => map.cell(...k.split(',').map(Number)) !== 'B').length;
-    if (bits(m) === need) {
+    const st = stateOf(m);
+    if (won(st) && goal.targets > 0) {
       const moves = [];
       let s = [x, y, m].join();
       while (seen.get(s)) { const p = seen.get(s); moves.unshift(p.move); s = p.prev; }
@@ -134,10 +206,9 @@ export function shortestPath(level) {
     }
     for (const n of names) {
       const nx = x + DIRS[n].dx, ny = y + DIRS[n].dy;
-      const r = enter(map, word, got, spelled, nx, ny);
+      const r = enter(level, map, goal, st, nx, ny);
       if (r.block) continue;
-      const bi = idx.get(key(nx, ny));
-      const nm = r.collect ? (m | (1 << bi)) : m;
+      const nm = r.collect ? (m | (1 << idx.get(key(nx, ny)))) : m;
       const s = [nx, ny, nm].join();
       if (seen.has(s)) continue;
       seen.set(s, { prev: [x, y, m].join(), move: n });
@@ -147,7 +218,7 @@ export function shortestPath(level) {
   return null;
 }
 
-// Lời giải mẫu: màn có sẵn lời giải thì dùng, không thì lấy đường ngắn nhất.
+// Reference solution: the level's own one if it has it, otherwise the shortest path.
 export function referenceSolution(level) {
   if (level.solution) return level.solution;
   const p = shortestPath(level);
@@ -155,7 +226,7 @@ export function referenceSolution(level) {
 }
 
 export function parBlocks(level) {
-  return countBlocks(referenceSolution(level));
+  return countBlocks(referenceSolution(level)) + countBlocks(level.solutionFn || []);
 }
 
 export function starsFor(level, blocks) {
@@ -165,15 +236,77 @@ export function starsFor(level, blocks) {
   return 1;
 }
 
+// ── Debugging levels: how far is the child's program from the buggy start? ──
+// A program as a list of tokens: arrows, "L3(" … ")" for loops, "I R(" … ")" for If, "*" for ⭐.
+export function tokens(program) {
+  const out = [];
+  for (const b of program) {
+    if (b.t === 'loop') out.push(`L${b.n}(`, ...tokens(b.body), ')');
+    else if (b.t === 'if') out.push(`I${b.c}(`, ...tokens(b.body), ')');
+    else if (b.t === 'call') out.push('*');
+    else out.push(b.t);
+  }
+  return out;
+}
+
+// Number of single changes (add, remove, change one block or one loop count) between two programs.
+export function editDistance(a, b) {
+  const x = tokens(a), y = tokens(b);
+  let prev = Array.from({ length: y.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= x.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= y.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[y.length];
+}
+
+// Stars for a fixed bug: 3 when the child changed no more than needed.
+export function fixStars(level, program, fn = []) {
+  const used = fixCount(level, program, fn);
+  if (used <= level.fixes) return 3;
+  if (used <= level.fixes + 2) return 2;
+  return 1;
+}
+
+// Changes made to a ready-made buggy program (main program, plus the ⭐ block when it was given too).
+export function fixCount(level, program, fn = []) {
+  return editDistance(level.bugged, program) + (level.buggedFn ? editDistance(level.buggedFn, fn) : 0);
+}
+
+// Fewest blocks a program needs for this list of moves using only arrows and loops
+// (each part is one arrow, or a loop of a short pattern). Used to check that If / ⭐ levels really need them.
+export function loopOnlyCost(moves) {
+  const n = moves.length;
+  const best = new Array(n + 1).fill(Infinity);
+  best[0] = 0;
+  for (let i = 0; i < n; i++) {
+    if (best[i] === Infinity) continue;
+    best[i + 1] = Math.min(best[i + 1], best[i] + 1);
+    for (let p = 1; 2 * p <= n - i; p++) {
+      const pat = moves.slice(i, i + p);
+      if (pat.length < p) break;
+      let k = 1;
+      while (i + (k + 1) * p <= n && moves.slice(i + k * p, i + (k + 1) * p).join() === pat.join()) k++;
+      for (let r = 2; r <= Math.min(k, 9); r++) best[i + r * p] = Math.min(best[i + r * p], best[i] + 1 + p);
+    }
+  }
+  return best[n];
+}
+
 // Short text of a program: "Repeat 3 × [ → ↓ ]". `labels` replaces arrows (e.g. +10 on the hundred board).
-export function describe(program, word = 'Lặp', labels = null) {
+export function describe(program, word = 'Lặp', labels = null, words = {}) {
   return program.map(b => b.t === 'loop'
-    ? `${word} ${b.n} × [ ${describe(b.body, word, labels)} ]`
-    : (labels?.[b.t] || DIRS[b.t].icon)).join('  ');
+    ? `${word} ${b.n} × [ ${describe(b.body, word, labels, words)} ]`
+    : b.t === 'if' ? `${words.if || 'Nếu'} ${PADS[b.c].icon} [ ${describe(b.body, word, labels, words)} ]`
+      : b.t === 'call' ? '⭐'
+        : (labels?.[b.t] || DIRS[b.t].icon)).join('  ');
 }
 
 // Where the hero ends up (used by "predict" levels).
-export function endPoint(level, program) {
-  const sim = simulate({ ...level, word: '' , grid: level.grid.map(r => r.replace(/B/g, '.')) }, program);
+export function endPoint(level, program, fn) {
+  const sim = simulate({ ...level, word: '', price: 0, tokens: {}, grid: level.grid.map(r => r.replace(/[B1-9]/g, '.')) }, program, { fn });
   return { x: sim.x, y: sim.y, crash: sim.result === 'crash' };
 }

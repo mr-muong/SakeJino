@@ -1,0 +1,606 @@
+// Mini-game screens: drag and drop with a finger (or tap a card, then tap where it goes).
+// Data comes from mini.js; app.js passes its shared helpers in `H`.
+import { NOTES, beltOk, runBelt, minSwaps } from './mini.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+// ── Drag and drop: [data-drag] elements onto [data-drop] elements. A tap selects, a second tap on a target drops. ──
+function dragDrop(root, onDrop) {
+  let d = null, sel = null;
+  const clearSel = () => { sel?.classList.remove('sel'); sel = null; $$('.drop-hot', root).forEach(e => e.classList.remove('drop-hot')); };
+  const targetAt = (x, y) => document.elementFromPoint(x, y)?.closest('[data-drop]');
+  const down = e => {
+    if (e.button > 0) return;
+    const el = e.target.closest('[data-drag]');
+    if (!el || !root.contains(el) || el.classList.contains('locked')) return;
+    d = { el, x0: e.clientX, y0: e.clientY, active: false };
+  };
+  const move = e => {
+    if (!d) return;
+    if (!d.active) {
+      if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 8) return;
+      d.active = true; clearSel();
+      const r = d.el.getBoundingClientRect();
+      const g = d.el.cloneNode(true);
+      g.classList.add('drag-ghost', 'mini-ghost'); g.style.width = `${r.width}px`; g.style.height = `${r.height}px`;
+      document.body.append(g); d.ghost = g; d.el.classList.add('dragging');
+    }
+    e.preventDefault();
+    d.ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%)`;
+    $$('.drop-hot', root).forEach(x => x.classList.remove('drop-hot'));
+    targetAt(e.clientX, e.clientY)?.classList.add('drop-hot');
+  };
+  const up = e => {
+    if (!d) return;
+    const cur = d; d = null;
+    if (e.type === 'pointercancel') { cur.ghost?.remove(); cur.el.classList.remove('dragging'); return; }
+    if (!cur.active) { // a tap
+      const tgt = e.target.closest('[data-drop]');
+      if (sel && tgt && root.contains(tgt) && sel !== cur.el) { const s = sel; clearSel(); onDrop(s, tgt); return; }
+      if (sel === cur.el) { clearSel(); return; }
+      clearSel(); sel = cur.el; sel.classList.add('sel');
+      return;
+    }
+    cur.ghost.remove(); cur.el.classList.remove('dragging');
+    $$('.drop-hot', root).forEach(x => x.classList.remove('drop-hot'));
+    const tgt = targetAt(e.clientX, e.clientY);
+    if (tgt && root.contains(tgt)) onDrop(cur.el, tgt);
+  };
+  // a tap on a drop target while something is selected (when the target is not itself draggable)
+  const click = e => {
+    if (!sel) return;
+    const tgt = e.target.closest('[data-drop]');
+    if (tgt && !e.target.closest('[data-drag]') && root.contains(tgt)) { const s = sel; clearSel(); onDrop(s, tgt); }
+  };
+  const noNative = e => e.preventDefault(); // no browser drag of pictures / text
+  root.addEventListener('pointerdown', down);
+  root.addEventListener('dragstart', noNative);
+  window.addEventListener('pointermove', move, { passive: false });
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
+  root.addEventListener('click', click);
+  return () => {
+    root.removeEventListener('pointerdown', down); root.removeEventListener('dragstart', noNative);
+    window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+    root.removeEventListener('click', click); $$('.mini-ghost').forEach(g => g.remove());
+  };
+}
+
+// Common page frame. Returns the elements the game fills.
+function frame(def, lv, H, body, { hintCount = 2 } = {}) {
+  const zone = H.zoneById(def.zone);
+  const num = H.levelsOfZone(def.zone).indexOf(def) + 1;
+  H.app.innerHTML = `${H.topbar({ back: `#/vung/${def.zone}`, title: `${def.zone}-${num}<span class="t-name"> · ${H.tr(def.title)}</span>`,
+    extra: `<button class="btn icon" data-act="new" aria-label="${H.t('newPuzzle')}" title="${H.t('newPuzzle')}">🔄</button><button class="btn icon" data-act="hint" aria-label="${H.t('hint')}">💡</button><button class="btn icon" data-act="say" aria-label="${H.t('listen')}">🔊</button>` })}
+  <main class="game-page theme-${zone.theme}">
+    <p class="say card">${H.tr(lv.say)}</p>
+    <section class="game card game-${lv.kind}">${body}</section>
+    <p class="feedback" aria-live="polite"></p>
+    <p class="muted small center">${H.t('dragHelp')}</p>
+  </main>`;
+  const fb = $('.feedback');
+  $('.say').onclick = e => e.currentTarget.classList.toggle('open');
+  $('[data-act="new"]').onclick = () => H.newPuzzle(def.id);
+  $('[data-act="say"]').onclick = () => { if (!H.speak(H.tr(lv.say), { force: true })) H.toast(H.t('noVoice')); };
+  let hintN = 0;
+  $('[data-act="hint"]').onclick = () => {
+    hintN = Math.min(hintN + 1, hintCount); H.bump(def.id, 'hints');
+    const w = H.modal(`<h2>💡 ${H.t('hintTitle', { n: hintN })}</h2><p class="hint-text">${H.tr(lv.hints[hintN - 1])}</p>
+      <div class="row">${hintN < hintCount ? `<button class="btn" data-m="more">${H.t('moreHint')}</button>` : ''}<button class="btn primary" data-m="close">${H.t('close')}</button></div>`);
+    H.speak(H.tr(lv.hints[hintN - 1]));
+    $('[data-m="close"]', w).onclick = H.closeModal;
+    const more = $('[data-m="more"]', w); if (more) more.onclick = () => { H.closeModal(); $('[data-act="hint"]').click(); };
+  };
+  setTimeout(() => H.speak(H.tr(lv.say)), 400);
+  const game = $('.game');
+  const say = (text, cls = 'bad', voice = true) => { fb.className = `feedback ${cls}`; fb.innerHTML = text; if (voice) H.speak(fb.textContent); };
+  const nope = el => { H.sfx.oops(); el?.classList.remove('nope'); void el?.offsetWidth; el?.classList.add('nope'); };
+  return { game, fb, say, nope };
+}
+const starsFrom = mistakes => Math.max(1, 3 - mistakes);
+
+export function renderGame(def, lv, H) {
+  const R = { order, guess, jigsaw, fixsum, sort, rules, pay, listen, pattern, machine, group, compound }[lv.kind];
+  const stop = R(def, lv, H);
+  return stop;
+}
+
+// ───────── Order cards ─────────
+function order(def, lv, H) {
+  const n = lv.cards.length;
+  const fix = !!lv.start;
+  const slots = fix ? [...lv.start] : Array(n).fill(null);
+  let tray = fix ? [] : H.shuffle(lv.cards.map(c => c.id));
+  let wrongChecks = 0, swaps = 0;
+  const card = id => {
+    const c = lv.cards[id];
+    return `<div class="ocard ${lv.numbers ? 'num' : ''}" data-drag="${id}" data-drop="c${id}"><b>${c.big}</b>${c.vi ? `<small>${H.tr([c.vi, c.en])}</small>` : ''}</div>`;
+  };
+  const { game, say, nope } = frame(def, lv, H, `
+    ${lv.title2 ? `<h2 class="center">${H.tr(lv.title2)}</h2>` : ''}
+    <div class="oslots"></div>
+    ${fix ? '' : `<div class="tray" data-drop="tray"></div>`}
+    <div class="row center"><button class="btn primary big" data-act="check">✓ ${H.t('check')}</button></div>`);
+  const draw = () => {
+    $('.oslots', game).innerHTML = slots.map((id, i) => `<div class="oslot" data-drop="s${i}"><span class="onum">${i + 1}</span>${id == null ? '' : card(id)}</div>`).join(`<span class="oarrow">→</span>`);
+    const t = $('.tray', game); if (t) t.innerHTML = tray.map(card).join('') || `<span class="muted">${H.t('trayEmpty')}</span>`;
+  };
+  draw();
+  const where = id => { const i = slots.indexOf(id); return i >= 0 ? ['s', i] : ['t', tray.indexOf(id)]; };
+  const stop = dragDrop(game, (el, tgt) => {
+    const id = +el.dataset.drag;
+    let key = tgt.dataset.drop;
+    if (key.startsWith('c')) { const other = +key.slice(1); const [k2, i2] = where(other); key = k2 === 's' ? `s${i2}` : 'tray'; }
+    const [from, fi] = where(id);
+    $$('.wrong', game).forEach(e => e.classList.remove('wrong'));
+    if (key === 'tray') { if (from === 's') { slots[fi] = null; tray.push(id); } }
+    else {
+      const si = +key.slice(1);
+      const there = slots[si];
+      if (there === id) return;
+      if (from === 's') { slots[fi] = there; slots[si] = id; swaps++; }
+      else { tray.splice(fi, 1); if (there != null) tray.push(there); slots[si] = id; }
+    }
+    H.sfx.drop(); draw();
+  });
+  $('[data-act="check"]', game).onclick = () => {
+    if (slots.some(s => s == null)) { say(H.t('fillAll'), 'warn'); H.sfx.oops(); return; }
+    const bad = slots.map((id, i) => id !== i);
+    if (bad.some(Boolean)) {
+      wrongChecks++;
+      $$('.oslot', game).forEach((s, i) => bad[i] && s.classList.add('wrong'));
+      nope(null);
+      say(H.t('orderWrong', { n: bad.filter(Boolean).length }));
+      if (lv.numbers) H.logResult('m', lv.expr, false);
+      return;
+    }
+    if (lv.numbers) H.logResult('m', lv.expr, true);
+    let stars = starsFrom(wrongChecks);
+    if (fix && swaps > minSwaps(lv.start) + 1) stars = Math.min(stars, 2);
+    H.win(def, stars, wrongChecks, `<p>${H.t('orderRight')}</p>`, H.t('orderRight'));
+  };
+  return stop;
+}
+
+// ───────── Guess the word ─────────
+function guess(def, lv, H) {
+  const w = lv.word, info = lv.wordInfo;
+  let mistakes = 0;
+  const fix = lv.mode === 'fix';
+  const filled = fix ? [...lv.shown] : [...w].map((c, i) => (lv.holes.includes(i) ? null : c));
+  let tray = lv.tiles.map((c, i) => ({ c, i }));
+  const placed = {}; // slot index -> tile index
+  const { game, say, nope } = frame(def, lv, H, `
+    <div class="g-pic"><span class="w-emoji">${info.emoji}</span><button class="btn icon" data-act="sayword" aria-label="${H.t('listen')}">🔊</button></div>
+    <div class="g-slots"></div>
+    <div class="tray g-tray" data-drop="tray"></div>`);
+  const draw = () => {
+    $('.g-slots', game).innerHTML = filled.map((c, i) => {
+      const fixed = fix || !lv.holes.includes(i);
+      const tile = placed[i];
+      return `<div class="gslot ${fixed ? 'fixed' : ''}" data-drop="s${i}">${tile != null ? `<span class="tile" data-drag="${tile}">${lv.tiles[tile].toUpperCase()}</span>` : c ? c.toUpperCase() : ''}</div>`;
+    }).join('');
+    $('.g-tray', game).innerHTML = tray.map(t => `<span class="tile" data-drag="${t.i}">${t.c.toUpperCase()}</span>`).join('');
+  };
+  draw();
+  $('[data-act="sayword"]', game).onclick = () => { if (!H.speakEn(w, { force: true })) H.toast(H.t('noVoice')); };
+  const done = () => {
+    H.logResult('w', w, mistakes === 0);
+    setTimeout(() => H.speakEn(w, { force: true }), 900);
+    H.win(def, starsFrom(mistakes), mistakes, `<p class="equation">${info.emoji} ${w.toUpperCase()}</p><p class="muted">${w} = ${info.vi}</p>`, `${w}`);
+  };
+  const stop = dragDrop(game, (el, tgt) => {
+    const ti = +el.dataset.drag;
+    const key = tgt.dataset.drop;
+    const fromSlot = Object.keys(placed).find(k => placed[k] === ti);
+    if (key === 'tray') {
+      if (fromSlot != null) { delete placed[fromSlot]; tray.push({ c: lv.tiles[ti], i: ti }); H.sfx.drop(); draw(); }
+      return;
+    }
+    const si = +key.slice(1);
+    if (fix) {
+      if (si !== lv.bad) { mistakes++; nope(tgt); say(H.t('letterFine')); return; }
+      if (lv.tiles[ti] !== w[si]) { mistakes++; nope(tgt); say(H.t('letterNo')); return; }
+      filled[si] = w[si]; tray = tray.filter(t => t.i !== ti); H.sfx.collect(); draw();
+      $$('.gslot', game)[si].classList.add('right');
+      return done();
+    }
+    if (!lv.holes.includes(si)) return;
+    if (placed[si] != null) tray.push({ c: lv.tiles[placed[si]], i: placed[si] });
+    if (fromSlot != null) delete placed[fromSlot]; else tray = tray.filter(t => t.i !== ti);
+    placed[si] = ti; H.sfx.drop(); draw();
+    if (lv.holes.every(h => placed[h] != null)) {
+      const bad = lv.holes.filter(h => lv.tiles[placed[h]] !== w[h]);
+      if (!bad.length) { lv.holes.forEach(h => $$('.gslot', game)[h].classList.add('right')); return done(); }
+      mistakes++;
+      bad.forEach(h => { tray.push({ c: lv.tiles[placed[h]], i: placed[h] }); delete placed[h]; });
+      draw(); bad.forEach(h => $$('.gslot', game)[h].classList.add('wrong'));
+      H.sfx.oops(); say(H.t('lettersWrong', { n: bad.length }));
+    }
+  });
+  setTimeout(() => H.speakEn(w), 2600);
+  return stop;
+}
+
+// ───────── Jigsaw with sums ─────────
+function jigsaw(def, lv, H) {
+  const s = lv.size;
+  const placed = {};
+  let mistakes = 0;
+  const pic = (i, label = '') => {
+    const r = Math.floor(i / s), c = i % s;
+    return `<span class="jpic" style="--s:${s};--r:${r};--c:${c}"><svg viewBox="0 0 100 100"><text x="50" y="58" font-size="86" text-anchor="middle" dominant-baseline="middle">${lv.picture}</text></svg></span>${label}`;
+  };
+  const { game, say, nope } = frame(def, lv, H, `
+    <div class="jboard" style="--s:${s}">${lv.pieces.map((p, i) => `<div class="jslot" data-drop="${i}"><b>${p.answer}</b></div>`).join('')}</div>
+    <div class="tray j-tray">${lv.order.map(i => `<div class="jpiece" data-drag="${i}">${pic(i, `<span class="jlabel">${lv.pieces[i].label}</span>`)}</div>`).join('')}</div>`);
+  const stop = dragDrop(game, (el, tgt) => {
+    const pi = +el.dataset.drag, si = +tgt.dataset.drop;
+    if (Number.isNaN(si) || placed[si] != null) return;
+    const p = lv.pieces[pi];
+    if (p.answer !== lv.pieces[si].answer) {
+      mistakes++; H.logResult(lv.words ? 'w' : 'm', p.expr, false); nope(el);
+      say(H.t(lv.words ? 'jigWordWrong' : 'jigWrong', { e: p.label, n: lv.pieces[si].answer }));
+      return;
+    }
+    placed[si] = pi; H.logResult(lv.words ? 'w' : 'm', p.expr, true);
+    if (lv.words) H.speakEn(p.label);
+    tgt.innerHTML = pic(si); tgt.classList.add('done'); el.remove(); H.sfx.collect();
+    say(lv.words ? `${p.answer} ${p.label.toUpperCase()} = ${p.vi} ✓` : `${p.expr} ✓`, 'good', false);
+    if (Object.keys(placed).length === lv.pieces.length) {
+      $('.jboard', game).classList.add('complete');
+      H.win(def, starsFrom(mistakes), mistakes, `<p class="big-emoji">${lv.picture}</p><p>${H.t('jigDone')}</p>`, H.t('jigDone'));
+    }
+  });
+  return stop;
+}
+
+// ───────── Fix the wrong sum ─────────
+function fixsum(def, lv, H) {
+  let mistakes = 0;
+  const { game, say, nope } = frame(def, lv, H, `
+    <div class="sum-list">${lv.rows.map((r, i) => `<div class="sum-row" data-drop="${i}"><span>${r.text} =</span><b class="sum-ans">${r.c}</b></div>`).join('')}</div>
+    <p class="center muted">${H.t('dragAnswer')}</p>
+    <div class="tray">${lv.choices.map(c => `<span class="chip-num" data-drag="${c}">${c}</span>`).join('')}</div>`);
+  const stop = dragDrop(game, (el, tgt) => {
+    const v = +el.dataset.drag, ri = +tgt.dataset.drop;
+    if (ri !== lv.bug) { mistakes++; nope(tgt); say(H.t('sumFine', { e: `${lv.rows[ri].text} = ${lv.rows[ri].c}` })); return; }
+    if (v !== lv.right) { mistakes++; nope(tgt); say(H.t('sumStillWrong', { e: lv.rows[ri].text, v })); return; }
+    H.logResult('m', lv.expr, mistakes === 0);
+    $('.sum-ans', tgt).textContent = v; tgt.classList.add('right'); H.sfx.collect();
+    H.win(def, starsFrom(mistakes), mistakes, `<p class="equation">${lv.expr}</p><p>${H.t('sumFixed')}</p>`, H.t('sumFixed'));
+  });
+  return stop;
+}
+
+// ───────── Sort into baskets ─────────
+function sort(def, lv, H) {
+  let mistakes = 0, left = lv.items.length;
+  const { game, say, nope } = frame(def, lv, H, `
+    <p class="rule-line">🚦 ${H.tr(lv.rule)} → ✅ · ${H.t('otherwise')} → ❌</p>
+    <div class="tray s-tray">${lv.items.map(it => `<div class="scard" data-drag="${it.id}"><b>${it.big}</b>${it.small ? `<small>${it.small}</small>` : ''}</div>`).join('')}</div>
+    <div class="baskets">
+      <div class="basket yes" data-drop="yes"><span class="b-head">✅</span><div class="b-in"></div></div>
+      <div class="basket no" data-drop="no"><span class="b-head">❌</span><div class="b-in"></div></div>
+    </div>`);
+  const stop = dragDrop(game, (el, tgt) => {
+    const it = lv.items[+el.dataset.drag];
+    const yes = tgt.dataset.drop === 'yes';
+    if (it.small) H.speakEn(it.small);
+    if (yes !== it.yes) {
+      mistakes++; nope(el);
+      if (it.expr) H.logResult('m', it.expr, false);
+      say(`${H.t(it.yes ? 'sortIsYes' : 'sortIsNo', { x: it.big })}${it.expr ? ` (${it.expr})` : ''}`);
+      return;
+    }
+    if (it.expr) H.logResult('m', it.expr, true);
+    el.removeAttribute('data-drag'); el.classList.add('in');
+    $('.b-in', tgt).append(el); H.sfx.collect(); say('', 'good', false);
+    if (--left === 0) H.win(def, starsFrom(mistakes), mistakes, `<p>${H.t('sortDone')}</p>`, H.t('sortDone'));
+  });
+  return stop;
+}
+
+// ───────── Conveyor rules ─────────
+const ARROW = { left: '⬅️', down: '⬇️', right: '➡️' };
+function rules(def, lv, H) {
+  const rows = Array.from({ length: lv.rows }, () => ({ c: null, d: null }));
+  let otherwise = null, fails = 0, running = false;
+  const basket = d => `<div class="belt-basket b-${d}"><span class="b-arrow">${ARROW[d]}</span><span class="b-want">${lv.want[d].join('') || '✖'}</span><div class="b-in"></div></div>`;
+  const { game, say } = frame(def, lv, H, `
+    <div class="belt-wrap">
+      <div class="belt"><div class="belt-queue">${lv.queue.map((e, i) => `<span class="belt-item" data-i="${i}">${e}</span>`).join('')}</div></div>
+      <div class="belt-baskets">${basket('left')}${basket('down')}${basket('right')}</div>
+    </div>
+    <div class="rule-box"></div>
+    <div class="chips-row tray">${lv.kinds.map(k => `<span class="rchip thing" data-drag="c:${k.emoji}">${k.emoji}</span>`).join('')}
+      ${Object.entries(ARROW).map(([d, a]) => `<span class="rchip dir" data-drag="d:${d}">${a}</span>`).join('')}</div>
+    <div class="row center"><button class="btn primary big" data-act="run">▶ ${H.t('run')}</button></div>`);
+  const slot = (v, key, kind) => `<span class="rslot ${kind}" data-drop="${key}">${v ? (kind === 'dir' ? ARROW[v] : v) : '?'}</span>`;
+  const draw = () => {
+    $('.rule-box', game).innerHTML = rows.map((r, i) => `<div class="rule-row"><b>${H.t('ifWord')}</b>${slot(r.c, `c${i}`, 'thing')}<b>${H.t('thenWord')}</b>${slot(r.d, `d${i}`, 'dir')}</div>`).join('')
+      + `<div class="rule-row else"><b>${H.t('otherwise')}</b>${slot(otherwise, 'else', 'dir')}</div>`;
+  };
+  draw();
+  const stop = dragDrop(game, (el, tgt) => {
+    if (running) return;
+    const [kind, val] = el.dataset.drag.split(':');
+    const key = tgt.dataset.drop;
+    if (key === 'else') { if (kind !== 'd') return H.sfx.oops(); otherwise = val; }
+    else if (key[0] === 'c' && kind === 'c') rows[+key.slice(1)].c = val;
+    else if (key[0] === 'd' && kind === 'd') rows[+key.slice(1)].d = val;
+    else return H.sfx.oops();
+    H.sfx.drop(); draw();
+  });
+  game.addEventListener('dblclick', e => { // double-tap a slot to empty it
+    const s = e.target.closest('.rslot'); if (!s || running) return;
+    const key = s.dataset.drop;
+    if (key === 'else') otherwise = null; else rows[+key.slice(1)][key[0]] = null;
+    draw();
+  });
+  $('[data-act="run"]', game).onclick = async () => {
+    if (running) return;
+    running = true; say('', 'good', false);
+    $$('.b-in', game).forEach(b => (b.innerHTML = ''));
+    $$('.belt-item', game).forEach(it => it.classList.remove('gone', 'stuck'));
+    const used = rows.filter(r => r.c && r.d);
+    const dest = runBelt(lv.queue, used, otherwise);
+    let ok = true;
+    for (let i = 0; i < dest.length; i++) {
+      const it = $(`.belt-item[data-i="${i}"]`, game);
+      await wait(H.speedMs());
+      if (!dest[i]) { it.classList.add('stuck'); ok = false; H.sfx.crash(); say(H.t('beltStuck', { x: lv.queue[i] })); break; }
+      it.classList.add('gone');
+      const b = $(`.b-${dest[i]}`, game);
+      $('.b-in', b).insertAdjacentHTML('beforeend', `<span>${lv.queue[i]}</span>`);
+      if (!lv.want[dest[i]].includes(lv.queue[i])) { b.classList.add('wrong'); setTimeout(() => b.classList.remove('wrong'), 900); ok = false; H.sfx.crash(); say(H.t('beltWrong', { x: lv.queue[i] })); break; }
+      H.sfx.move();
+    }
+    running = false;
+    if (!ok) { fails++; return; }
+    let stars = starsFrom(fails);
+    if (used.length > lv.minRules) stars = Math.min(stars, 2);
+    const extra = used.length > lv.minRules ? `<p class="muted">${H.t('beltFewer', { n: lv.minRules })}</p>` : '';
+    H.win(def, stars, used.length, `<p>${H.t('beltDone')}</p>${extra}`, H.t('beltDone'));
+  };
+  return stop;
+}
+
+// ───────── Pay with money ─────────
+function pay(def, lv, H) {
+  const tray = [];
+  let mistakes = 0;
+  const note = (v, extra = '') => `<span class="note n${v}" ${extra}><b>${v}</b><small>${H.t('thousandShort')}</small></span>`;
+  const head = lv.mode === 'change'
+    ? `<p class="pay-head">${lv.buy.emoji} ${H.t('priceTag', { p: lv.price })} · ${H.t('customerGave', { g: lv.given })}</p>`
+    : `<p class="pay-head">${lv.buy.emoji} ${H.t('priceTag', { p: lv.price })}</p>`;
+  const { game, say, nope } = frame(def, lv, H, `${head}
+    <div class="wallet">${NOTES.map(v => note(v, `data-drag="w${v}"`)).join('')}</div>
+    <div class="pay-tray" data-drop="tray"><span class="muted pay-empty">${H.t(lv.mode === 'change' ? 'changeHere' : 'payHere')}</span></div>
+    <div class="row center"><button class="btn" data-act="clear">↺ ${H.t('takeBack')}</button><button class="btn primary big" data-act="pay">${H.t(lv.mode === 'change' ? 'giveChange' : 'payNow')}</button></div>`);
+  const draw = () => {
+    $('.pay-tray', game).innerHTML = tray.length ? tray.map((v, i) => note(v, `data-drag="t${i}"`)).join('') : `<span class="muted pay-empty">${H.t(lv.mode === 'change' ? 'changeHere' : 'payHere')}</span>`;
+  };
+  const stop = dragDrop(game, (el, tgt) => {
+    const k = el.dataset.drag;
+    if (tgt.dataset.drop === 'tray' && k[0] === 'w') { tray.push(+k.slice(1)); tray.sort((a, b) => b - a); H.sfx.drop(); draw(); }
+  });
+  // drag a note out of the tray (or tap it) to take it back
+  game.addEventListener('click', e => {
+    const n = e.target.closest('.pay-tray .note'); if (!n) return;
+    tray.splice(+n.dataset.drag.slice(1), 1); H.sfx.trash(); draw();
+  });
+  $('[data-act="clear"]', game).onclick = () => { tray.length = 0; H.sfx.trash(); draw(); };
+  $('[data-act="pay"]', game).onclick = () => {
+    const sum = tray.reduce((a, b) => a + b, 0);
+    if (sum !== lv.target) {
+      mistakes++; nope($('.pay-tray', game)); H.logResult('m', lv.expr.startsWith('=') ? `${tray.join(' + ') || 0} = ${lv.price}` : lv.expr, false);
+      say(H.t(sum < lv.target ? 'payLess' : 'payMore', { s: sum, p: lv.target }));
+      return;
+    }
+    const eq = `${tray.join(' + ')} = ${lv.target}`;
+    H.logResult('m', lv.mode === 'change' ? lv.expr : eq, true);
+    let stars = starsFrom(mistakes);
+    if (tray.length > lv.minNotes) stars = Math.min(stars, 2);
+    const extra = tray.length > lv.minNotes ? `<p class="muted">${H.t('fewerNotes', { n: lv.minNotes })}</p>` : '';
+    H.win(def, stars, tray.length, `<p class="equation">${lv.mode === 'change' ? lv.expr : `${lv.buy.emoji} ${eq}`}</p>${extra}`, H.t('paidOk'));
+  };
+  return stop;
+}
+
+// ───────── Listen and pick ─────────
+function listen(def, lv, H) {
+  let round = 0, mistakes = 0, shown = false;
+  const { game, say, nope } = frame(def, lv, H, `
+    <div class="listen-top"><button class="btn big primary" data-act="hear">🔊 ${H.t('hear')}</button>
+      <span class="listen-word"></span><button class="btn icon" data-act="show" aria-label="${H.t('showWord')}">👁</button></div>
+    <div class="tray l-tray"></div>
+    <div class="cart" data-drop="cart">🛒<div class="b-in"></div></div>
+    <p class="center muted l-count"></p>`);
+  const cur = () => lv.rounds[round];
+  const hear = () => {
+    if (round >= lv.rounds.length || !game.isConnected) return; // finished, or left the page
+    if (!H.speakEn(cur().word.en, { force: true })) { shown = true; draw(); }
+  };
+  const draw = () => {
+    const r = cur();
+    $('.l-tray', game).innerHTML = r.choices.map((c, i) => `<div class="scard pic" data-drag="${i}"><b>${c.emoji}</b></div>`).join('');
+    $('.listen-word', game).textContent = shown || !H.hasVoice() ? r.word.en.toUpperCase() : '? ? ?';
+    $('.l-count', game).textContent = `${round + 1} / ${lv.rounds.length}`;
+  };
+  draw();
+  $('[data-act="hear"]', game).onclick = hear;
+  $('[data-act="show"]', game).onclick = () => { shown = true; draw(); };
+  const stop = dragDrop(game, (el, tgt) => {
+    if (tgt.dataset.drop !== 'cart') return;
+    const r = cur(), c = r.choices[+el.dataset.drag];
+    if (c.en !== r.word.en) {
+      mistakes++; nope(el); H.logResult('w', r.word.en, false); shown = true; draw();
+      say(H.t('listenNo', { x: c.emoji, w: c.en.toUpperCase() }));
+      H.speakEn(c.en);
+      return;
+    }
+    H.logResult('w', r.word.en, true);
+    $('.b-in', tgt).insertAdjacentHTML('beforeend', `<span>${c.emoji}</span>`);
+    H.sfx.collect(); say(`${c.emoji} ${c.en.toUpperCase()} = ${c.vi}`, 'good', false);
+    round++; shown = false;
+    if (round >= lv.rounds.length) {
+      H.win(def, starsFrom(mistakes), mistakes, `<p class="big-emoji">${lv.rounds.map(x => x.word.emoji).join(' ')}</p><p>${lv.rounds.map(x => x.word.en).join(', ')}</p>`, H.t('listenDone'));
+      return;
+    }
+    draw(); setTimeout(hear, 700);
+  });
+  setTimeout(hear, 2800);
+  return stop;
+}
+
+// ───────── Pattern: beads or skip counting ─────────
+function pattern(def, lv, H) {
+  let mistakes = 0;
+  const filled = new Set();
+  const { game, say, nope } = frame(def, lv, H, `
+    <div class="beads ${lv.numbers ? 'nums' : ''}">${lv.seq.map((x, i) => (lv.gaps.includes(i) ? `<span class="bead gap" data-drop="${i}">?</span>` : `<span class="bead">${x}</span>`)).join('')}</div>
+    <div class="tray">${lv.tray.map((x, i) => `<span class="bead pal ${lv.numbers ? 'num' : ''}" data-drag="${i}">${x}</span>`).join('')}</div>`);
+  const stop = dragDrop(game, (el, tgt) => {
+    const gi = +tgt.dataset.drop, val = lv.tray[+el.dataset.drag];
+    if (Number.isNaN(gi) || filled.has(gi)) return;
+    if (val !== lv.seq[gi]) {
+      mistakes++; nope(tgt); if (lv.expr) H.logResult('m', lv.expr, false);
+      say(H.t(lv.numbers ? 'patNumNo' : 'patNo', { k: lv.step }));
+      return;
+    }
+    filled.add(gi); tgt.textContent = val; tgt.classList.add('right'); tgt.removeAttribute('data-drop'); H.sfx.collect(); say('', 'good', false);
+    if (filled.size === lv.gaps.length) {
+      if (lv.expr) H.logResult('m', lv.expr, mistakes === 0);
+      const html = lv.numbers ? `<p class="equation">${lv.seq.join(', ')}</p><p>${H.t('patNumDone', { k: lv.step })}</p>`
+        : `<p class="big-emoji">⭐ = ${lv.unit.join('')}</p><p>${H.t('patDone')}</p>`;
+      H.win(def, starsFrom(mistakes), mistakes, html, H.t(lv.numbers ? 'patNumDone' : 'patDone', { k: lv.step }));
+    }
+  });
+  return stop;
+}
+
+// ───────── Number machine (a ⭐ that works on numbers) ─────────
+function machine(def, lv, H) {
+  let mistakes = 0, ruleOk = lv.mode !== 'rule', outsLeft = lv.mode === 'rule' ? 1 : lv.inputs.length;
+  const box = rule => `<span class="mbox" ${lv.mode === 'rule' ? 'data-drop="rule"' : ''}>⭐ ${rule}</span>`;
+  const rows = lv.mode === 'rule'
+    ? lv.pairs.map(([a, b]) => `<div class="mrow"><b>${a}</b><span class="marr">→</span>${box('?').replace(' data-drop="rule"', '')}<span class="marr">→</span><b>${b}</b></div>`).join('')
+      + `<div class="mrow ask"><b>${lv.ask}</b><span class="marr">→</span><span class="mbox">⭐ ?</span><span class="marr">→</span><span class="mslot" data-drop="o0">?</span></div>`
+    : lv.inputs.map((a, i) => `<div class="mrow"><b>${a}</b><span class="marr">→</span>${box(lv.rule)}<span class="marr">→</span><span class="mslot" data-drop="o${i}">?</span></div>`).join('');
+  const { game, say, nope } = frame(def, lv, H, `
+    ${lv.mode === 'rule' ? `<div class="machine-big" data-drop="rule">⚙️ ⭐ = <span class="mrule">?</span></div>` : `<div class="machine-big">⚙️ ⭐ = ${lv.rule}</div>`}
+    <div class="mrows">${rows}</div>
+    <div class="tray">${lv.mode === 'rule' ? lv.ruleCards.map(c => `<span class="chip-num rule" data-drag="r${c}">${c}</span>`).join('') : ''}${lv.nums.map(n => `<span class="chip-num" data-drag="n${n}">${n}</span>`).join('')}</div>`);
+  const finish = () => {
+    H.logResult('m', lv.expr, mistakes === 0);
+    H.win(def, starsFrom(mistakes), mistakes, `<p class="equation">⭐ = ${lv.rule}</p><p>${H.t('machineDone')}</p>`, H.t('machineDone'));
+  };
+  const stop = dragDrop(game, (el, tgt) => {
+    const v = el.dataset.drag, key = tgt.dataset.drop;
+    if (key === 'rule') {
+      if (v[0] !== 'r') return;
+      if (v.slice(1) !== lv.rule) { mistakes++; nope(tgt); say(H.t('ruleNo', { r: v.slice(1), a: lv.pairs[0][0], b: lv.pairs[0][1] })); return; }
+      ruleOk = true; $('.mrule', game).textContent = lv.rule; $$('.mbox', game).forEach(b => (b.textContent = `⭐ ${lv.rule}`));
+      $$('.chip-num.rule', game).forEach(c => c.remove()); H.sfx.collect(); say(H.t('ruleYes', { r: lv.rule }), 'good', false);
+      if (!outsLeft) finish();
+      return;
+    }
+    if (!key?.startsWith('o') || v[0] !== 'n') return;
+    if (!ruleOk) { H.sfx.oops(); say(H.t('ruleFirst'), 'warn'); return; }
+    const i = +key.slice(1), n = +v.slice(1);
+    const want = lv.mode === 'rule' ? lv.answer : lv.answers[i];
+    const from = lv.mode === 'rule' ? lv.ask : lv.inputs[i];
+    if (n !== want) { mistakes++; nope(tgt); say(H.t('machineNo', { a: from, r: lv.rule, n })); return; }
+    tgt.textContent = n; tgt.classList.add('right'); tgt.removeAttribute('data-drop'); el.remove(); H.sfx.collect(); say('', 'good', false);
+    if (--outsLeft === 0 && ruleOk) finish();
+  });
+  return stop;
+}
+
+// ───────── Equal groups: fill boxes (×) or share out (÷) ─────────
+function group(def, lv, H) {
+  const counts = Array(lv.boxes).fill(0);
+  let pile = lv.mode === 'divide' ? lv.total : Infinity, mistakes = 0, asking = false;
+  const { game, say, nope } = frame(def, lv, H, `
+    <div class="pile"><span class="gsrc" data-drag="src">${lv.thing}</span><span class="pile-n"></span></div>
+    <div class="gboxes">${counts.map((_, i) => `<div class="gbox" data-drop="b${i}"><div class="gin"></div><span class="gcount">0</span></div>`).join('')}</div>
+    <div class="gask" hidden><p class="center"><b class="gq"></b> <span class="mslot" data-drop="ans">?</span></p>
+      <div class="tray">${lv.nums.map(n => `<span class="chip-num" data-drag="n${n}">${n}</span>`).join('')}</div></div>`);
+  const draw = () => {
+    $$('.gbox', game).forEach((b, i) => {
+      $('.gin', b).innerHTML = Array.from({ length: counts[i] }, () => `<span class="gitem">${lv.thing}</span>`).join('');
+      $('.gcount', b).textContent = lv.mode === 'divide' ? counts[i] : `${counts[i]} / ${lv.per}`;
+      b.classList.toggle('full', lv.mode !== 'divide' && counts[i] === lv.per);
+    });
+    $('.pile-n', game).textContent = lv.mode === 'divide' ? `× ${pile}` : '';
+    $('.gsrc', game).classList.toggle('locked', pile === 0 || asking);
+  };
+  const ask = () => {
+    asking = true; draw();
+    $('.gask', game).hidden = false;
+    $('.gq', game).textContent = H.t(lv.mode === 'divide' ? 'groupAskEach' : 'groupAskAll', { e: lv.thing });
+    H.speak($('.gq', game).textContent);
+  };
+  const check = () => {
+    if (lv.mode === 'divide') {
+      if (pile > 0) return;
+      if (counts.some(c => c !== counts[0])) { mistakes++; H.sfx.oops(); say(H.t('groupUneven')); return; }
+      return ask();
+    }
+    if (counts.every(c => c === lv.per)) ask();
+  };
+  draw();
+  // tap a thing in a box to take it back
+  game.addEventListener('click', e => {
+    const b = e.target.closest('.gbox'); if (!b || asking || !e.target.closest('.gitem')) return;
+    const i = $$('.gbox', game).indexOf(b);
+    if (counts[i] > 0) { counts[i]--; if (lv.mode === 'divide') pile++; H.sfx.trash(); draw(); }
+  });
+  const stop = dragDrop(game, (el, tgt) => {
+    const key = tgt.dataset.drop;
+    if (el.dataset.drag === 'src' && key?.startsWith('b') && !asking) {
+      const i = +key.slice(1);
+      if (lv.mode !== 'divide' && counts[i] >= lv.per) { nope(tgt); say(H.t('groupFull', { k: lv.per })); return; }
+      if (pile <= 0) return;
+      counts[i]++; if (lv.mode === 'divide') pile--;
+      H.sfx.drop(); draw(); say('', 'good', false); check();
+      return;
+    }
+    if (key === 'ans' && el.dataset.drag[0] === 'n') {
+      const n = +el.dataset.drag.slice(1);
+      if (n !== lv.answer) { mistakes++; nope(tgt); H.logResult('m', lv.expr, false); say(H.t('groupCount')); return; }
+      tgt.textContent = n; H.logResult('m', lv.expr, mistakes === 0);
+      const eq = lv.mode === 'divide' ? lv.expr : `${Array(lv.boxes).fill(lv.per).join(' + ')} = ${lv.expr}`;
+      H.win(def, starsFrom(mistakes), mistakes, `<p class="equation">${eq}</p>`, lv.expr.replace('×', 'nhân').replace(':', 'chia'));
+    }
+  });
+  return stop;
+}
+
+// ───────── Compound words: sun + flower = sunflower ─────────
+function compound(def, lv, H) {
+  let mistakes = 0, done = 0;
+  const { game, say, nope } = frame(def, lv, H, `
+    <div class="crows">${lv.rounds.map((r, i) => `<div class="crow"><span class="cpic">${r.emoji}</span>
+      <span class="cslot" data-drop="${i}a">?</span><b>+</b><span class="cslot" data-drop="${i}b">?</span><span class="cword"></span></div>`).join('')}</div>
+    <div class="tray">${lv.tray.map(w => `<span class="tile word" data-drag="${w}">${w}</span>`).join('')}</div>`);
+  const stop = dragDrop(game, (el, tgt) => {
+    const key = tgt.dataset.drop; if (!key) return;
+    const r = lv.rounds[+key[0]], part = key[1];
+    const w = el.dataset.drag;
+    if (w !== r[part]) { mistakes++; nope(tgt); H.logResult('w', r.word, false); say(H.t('compNo', { w, e: r.emoji })); return; }
+    tgt.textContent = w; tgt.classList.add('right'); tgt.removeAttribute('data-drop'); el.remove(); H.sfx.collect(); say('', 'good', false);
+    const row = tgt.closest('.crow');
+    if (!$$('.cslot[data-drop]', row).length) {
+      $('.cword', row).textContent = `= ${r.word.toUpperCase()}`; H.speakEn(r.word); H.logResult('w', r.word, true);
+      say(`${r.emoji} ${r.word} = ${r.vi}`, 'good', false);
+      if (++done === lv.rounds.length) {
+        H.win(def, starsFrom(mistakes), mistakes, lv.rounds.map(x => `<p>${x.emoji} ${x.a} + ${x.b} = <b>${x.word}</b></p>`).join(''), H.t('compDone'));
+      }
+    }
+  });
+  return stop;
+}

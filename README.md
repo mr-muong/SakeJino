@@ -29,18 +29,44 @@ node tools/kiem-tra-api.mjs
 ```
 
 `kiem-tra-api.mjs` chạy máy chủ thật với thư mục dữ liệu tạm: đăng ký bằng mã mời, đăng nhập, hồ sơ bé, mã hình, đồng bộ, không khóa khi nhập sai (chỉ chờ chưa tới 1 giây mỗi lần sai).
-`kiem-tra-man.mjs` kiểm tra mọi màn đều giải được, lời giải mẫu thắng, và các màn vòng lặp bắt buộc phải dùng khối Lặp.
+`kiem-tra-man.mjs` kiểm tra mọi màn đều giải được, lời giải mẫu thắng, màn vòng lặp bắt buộc phải dùng khối Lặp,
+màn Nếu / ⭐ bắt buộc phải dùng khối đó (chỉ Lặp + mũi tên thì vượt giới hạn khối), màn sửa lỗi có đúng số chỗ sai, màn tìm bọ chỉ có một khối sửa được.
 Mini PC và GitHub Actions đều chạy kiểm tra này trước khi đưa bản mới lên.
 
 ## Thêm màn chơi
 
-Sửa `js/levels.js`. Ký hiệu bản đồ: `.` trống · `S` nhân vật · `B` vật phẩm · `#` đá · `~` nước · `T` cây.
+Sửa `js/levels.js`. Ký hiệu bản đồ: `.` trống · `S` nhân vật · `B` vật phẩm · `#` đá · `~` nước · `T` cây ·
+`R` ô đỏ 🟥 / `U` ô xanh 🟦 (cho khối Nếu) · `1`–`9` đồ vật theo `tokens` của màn (đồng tiền, món cần nhặt, món sai).
+
+Khối lệnh: mũi tên, `loop` (Lặp), `if` + ô `R`/`U` (Nếu … thì, đặt trong Lặp), `call` (⭐, khối tự làm; màn ghi `solutionFn`).
+Màn sửa lỗi có `bugged` (chương trình sai nạp sẵn) và `fixes` (số chỗ sửa ít nhất, để tính 3 sao).
 Lời thoại dùng từ thay thế như `{hero}`, `{item}`, `{Rock}` để đọc đúng với mọi nhân vật (danh sách ở đầu `js/levels.js`).
 
 Màn có `gen` được sinh mới mỗi lần chơi (`js/gen.js`), có nút 🔄 Bài khác:
 - `spell` 🔤 Đường chữ cái: nhặt chữ theo thứ tự để ghép từ tiếng Anh (`js/words.js`, 8 Unit theo sách lớp 2; Ba Mẹ chọn Unit đang học).
 - `hundred` 🔢 Bảng 100: → +1, ← −1, ↓ +10, ↑ −10; cộng trừ trong phạm vi 100.
-- `predict` 🔮 Đoán đích: đọc chương trình có sẵn, chạm vào ô / số nhân vật sẽ dừng.
+- `predict` 🔮 Đoán đích: đọc chương trình có sẵn, chạm vào ô / số nhân vật sẽ dừng (`fn: true`: chương trình có khối ⭐).
+- `walk` dẫn đường ngẫu nhiên nhặt vật phẩm giữa các tảng đá.
+- `findbug` 🐞 Tìm con bọ: chương trình có đúng một khối sai, chạy thử rồi chạm vào khối sai.
+- `shop` 💰 Đi chợ: nhặt đồng 1, 2, 5, 10 nghìn sao cho vừa đủ giá; nhặt thừa là sai.
+- `pick` 🧺 Danh sách tiếng Anh: chỉ nhặt món có tên tiếng Anh cho sẵn, giẫm món khác là sai.
+- `times` ✖️ Phép nhân: làm khối ⭐ = +k trên Bảng 100 rồi dùng n lần (k × n là cộng k lặp lại n lần).
+
+Trò chơi không dùng bản đồ (`js/mini.js` sinh đề, `js/games.js` vẽ màn hình, kéo thả bằng ngón tay hoặc chạm-chọn rồi chạm-đặt):
+- `order` 🗂️ Xếp thẻ: các bước một việc hằng ngày, hoặc dãy số; `fix: true` là thẻ đã bị đảo chỗ, kéo đè để đổi.
+- `guess` 🔤 Đoán chữ tiếng Anh: `fill` điền chữ thiếu, `scramble` chữ bị xáo trộn, `fix` một chữ bị viết sai.
+- `jigsaw` 🧩 Ghép hình: mỗi mảnh mang một phép tính, đặt vào ô có đáp số.
+- `fixsum` 🧮 Bài toán có bọ: một phép tính sai đáp số, kéo đáp số đúng đè lên.
+- `sort` 🧺 Phân loại theo luật Nếu: trái cây / con vật, lớn hơn k, bằng k, chữ cái đầu tiếng Anh.
+- `rules` 🚦 Băng chuyền: viết luật "Nếu 🍎 thì ⬅️ … Còn lại thì ➡️" cho mọi món vào đúng giỏ.
+- `pay` 💵 Trả tiền vừa đủ (ít tờ nhất được 3 sao), hoặc thối tiền.
+- `listen` 🎧 Nghe từ tiếng Anh, kéo đúng hình vào giỏ.
+- `machine` ⚙️ Máy ⭐ biến số: tính số đi ra, hoặc đoán luật bí mật (zone 5).
+- `pattern` 📿 Chuỗi hạt lặp lại, hoặc dãy số đếm cách đều; kéo vào ô trống.
+- `group` 📦 Xếp đồ vào các hộp bằng nhau (nhân) hoặc chia đều (chia), rồi trả lời.
+- `compound` 🧱 Ghép hai từ tiếng Anh nhỏ thành từ lớn (sun + flower = sunflower).
+- `jigsaw` với `mode: 'words'`: ghép hình bằng từ tiếng Anh thay cho phép tính.
+- Thêm `bug: n` vào bất kỳ loại nào để có màn sửa lỗi: chương trình đúng bị làm sai n chỗ (màn ⭐ thì sai trong khối ⭐).
 Script kiểm tra chạy 150 bài sinh ngẫu nhiên cho mỗi màn loại này.
 
 ## Thêm nhân vật
@@ -60,7 +86,9 @@ css/style.css                             giao diện + 5 bộ màu theo tuổi 
 js/app.js                                 các màn hình, kéo thả
 js/engine.js                              bộ máy chạy chương trình (dùng được trong Node để kiểm thử)
 js/levels.js                              dữ liệu vùng và màn
-js/gen.js, js/words.js                    sinh màn (Bảng 100, ghép chữ, đoán đích), từ vựng tiếng Anh theo Unit
+js/engine.js                              chạy chương trình (Lặp, Nếu, ⭐), đường ngắn nhất, chấm sao, đếm số chỗ sửa
+js/mini.js, js/games.js                   trò chơi kéo thả: sinh đề và màn hình
+js/gen.js, js/words.js                    sinh màn (Bảng 100, ghép chữ, đoán đích, tìm bọ, đi chợ, nhặt đồ, phép nhân), từ vựng tiếng Anh theo Unit
 js/characters.js                          nhân vật: Bíp, Rex, Sharky (hình, từ vựng, thế giới)
 js/i18n.js                                chữ hai thứ tiếng
 js/store.js, js/sound.js, js/art.js       lưu tiến độ, âm thanh, hình vẽ SVG

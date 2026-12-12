@@ -7,7 +7,11 @@
 // Loop levels (loops: true) have a block limit (maxBlocks) and a reference solution.
 // Levels with `gen` are generated fresh each play (gen.js): kind 'spell' | 'hundred' | 'predict'.
 
-const L = (n, ...body) => ({ t: 'loop', n, body: body.map(t => ({ t })) });
+const L = (n, ...body) => ({ t: 'loop', n, body: body.map(b => (typeof b === 'string' ? { t: b } : b)) });
+const IF = (c, ...body) => ({ t: 'if', c, body: body.map(t => ({ t })) });
+const STAR = { t: 'call' };
+const P = (...b) => b.map(x => (typeof x === 'string' ? { t: x } : x));
+const FN_BLOCKS = ['up', 'right', 'down', 'left', 'call'];
 
 export const ISLANDS = [
   { id: 'mam', name: ['Đảo Mầm', 'Sprout Isle'], age: '5–6', icon: '🌱', ready: false },
@@ -29,9 +33,24 @@ export const ZONES = [
       'Paths in the {place2} are long, but {hero} can only remember a few blocks. Use the Repeat block to keep it short!'],
     blocks: ['up', 'right', 'down', 'left', 'loop'],
   },
-  { id: 3, name: ['Hang Gỡ Lỗi', 'Debug Cave'], skill: ['Sửa lỗi', 'Debugging'], theme: 'cave', ready: false },
-  { id: 4, name: ['Chợ Điều Kiện', 'If-Then Market'], skill: ['Nếu – thì', 'Conditions'], theme: 'market', ready: false },
-  { id: 5, name: ['Xưởng Hàm', 'Function Workshop'], skill: ['Chia nhỏ vấn đề', 'Decomposition'], theme: 'workshop', ready: false },
+  {
+    id: 3, name: ['Hang Gỡ Lỗi', 'Debug Cave'], skill: ['Sửa lỗi', 'Debugging'], theme: 'cave', ready: true,
+    intro: ['Trong hang có rất nhiều "con bọ" 🐞: chương trình đi sai, các bước bị đảo lộn, chữ tiếng Anh viết sai, bài toán sai đáp số. Tìm ra chỗ sai và sửa lại nhé!',
+      'The cave is full of "bugs" 🐞: programs that go wrong, steps in the wrong order, misspelled English words, sums with wrong answers. Find each mistake and fix it!'],
+    blocks: ['up', 'right', 'down', 'left', 'loop'],
+  },
+  {
+    id: 4, name: ['Chợ Điều Kiện', 'If-Then Market'], skill: ['Nếu – thì', 'Conditions'], theme: 'market', ready: true,
+    intro: ['Ở chợ mọi thứ đều có luật NẾU … THÌ …: nếu là trái cây thì vào giỏ này, nếu gặp ô 🟥 thì rẽ. Bé còn được tập trả tiền, thối tiền và nghe tiếng Anh nữa!',
+      'At the market everything follows IF … THEN … rules: if it is fruit, it goes in this basket; if {hero} is on 🟥, it turns. You also pay, give change and listen to English!'],
+    blocks: ['up', 'right', 'down', 'left', 'loop', 'ifR', 'ifU'],
+  },
+  {
+    id: 5, name: ['Xưởng Hàm', 'Function Workshop'], skill: ['Chia nhỏ vấn đề', 'Decomposition'], theme: 'workshop', ready: true,
+    intro: ['Ở xưởng, việc lớn được chia thành phần nhỏ dùng lại nhiều lần: khối ⭐ tự làm, máy ⭐ biến số, chuỗi hạt lặp lại, chia đồ vào các hộp bằng nhau, ghép hai từ nhỏ thành từ lớn.',
+      'In the workshop, big jobs are split into small parts used again and again: your own ⭐ block, the ⭐ number machine, repeating beads, equal boxes, and small words that build big words.'],
+    blocks: ['up', 'right', 'down', 'left', 'loop', 'call'],
+  },
   { id: 6, name: ['Đỉnh Núi Sáng Tạo', 'Creator Peak'], skill: ['Tự thiết kế', 'Design your own'], theme: 'peak', ready: false },
 ];
 
@@ -141,6 +160,127 @@ export const LEVELS = [
     solution: [L(3, 'down', 'right'), L(2, 'right'), L(3, 'up', 'right')],
     hints: [['Chia đường thành ba đoạn: xuống, ngang, lên.', 'Split it into three parts: down, across, up.'],
       ['Lặp 3 [ ↓ → ], Lặp 2 →, Lặp 3 [ ↑ → ].', 'Repeat 3 [ ↓ → ], Repeat 2 →, Repeat 3 [ ↑ → ].']],
+  },
+  // ───────── Zone 3: debugging (fix programs, steps, words, sums) ─────────
+  {
+    id: '3-1', zone: 3, title: ['Một mũi tên sai', 'One wrong arrow'],
+    say: ['{Hero} đã viết sẵn chương trình để lấy {item}, nhưng có một mũi tên sai. Bấm Chạy để xem, rồi sửa đúng một khối nhé!',
+      '{Hero} wrote a program to get the {item}, but one arrow is wrong. Press Run to watch, then fix just that one block!'],
+    grid: ['S..TT', 'TT...', 'TTTTB'],
+    solution: P('right', 'right', 'down', 'right', 'right', 'down'),
+    bugged: P('right', 'right', 'down', 'right', 'right', 'right'), fixes: 1,
+    hints: [['Xem {hero} đụng vào đâu. Khối cuối cùng có đúng hướng không?', 'Watch where {hero} bumps. Is the last block pointing the right way?'],
+      ['Chạm vào khối cuối để xóa, rồi thêm ↓.', 'Tap the last block to remove it, then add ↓.']],
+  },
+  { id: '3-2', zone: 3, title: ['Sửa thứ tự các bước', 'Fix the steps'], gen: { kind: 'order', fix: true, swaps: 1 } },
+  { id: '3-3', zone: 3, title: ['Đoán chữ còn thiếu', 'Missing letters'], gen: { kind: 'guess', mode: 'fill', hide: 1, len: [3, 4], decoys: 2 } },
+  { id: '3-4', zone: 3, title: ['Ghép hình phép cộng', 'Adding jigsaw'], gen: { kind: 'jigsaw', size: 2, op: '+', carry: false } },
+  { id: '3-5', zone: 3, title: ['Tìm con bọ', 'Find the bug'], gen: { kind: 'findbug', base: { kind: 'walk', w: 5, h: 4, items: 2, rocks: 2, minPath: 4, maxPath: 8 } } },
+  { id: '3-6', zone: 3, title: ['Bài toán có bọ', 'A bug in the sums'], gen: { kind: 'fixsum', n: 4, op: '+' } },
+  {
+    id: '3-7', zone: 3, title: ['Đếm sai số lần', 'Wrong count'], loops: true, maxBlocks: 4,
+    say: ['Khối Lặp ở đây đếm sai nên {hero} dừng quá sớm. Chạm vào con số trong khối Lặp để sửa nhé!',
+      'The Repeat block counts wrong, so {hero} stops too early. Tap the number in the Repeat block to fix it!'],
+    grid: ['S......', 'TTTTTT.', 'TTTTTT.', 'TTTTTTB'],
+    solution: P(L(6, 'right'), L(3, 'down')),
+    bugged: P(L(5, 'right'), L(3, 'down')), fixes: 1,
+    hints: [['Đếm số ô {hero} phải {go} sang phải.', 'Count the squares {hero} must {go} to the right.'],
+      ['Sang phải 6 ô, nên Lặp 6 lần.', '6 squares to the right, so Repeat 6 times.']],
+  },
+  { id: '3-8', zone: 3, title: ['Chữ bị viết sai', 'A wrong letter'], gen: { kind: 'guess', mode: 'fix', len: [3, 5] } },
+  { id: '3-9', zone: 3, title: ['Xếp lại dãy số', 'Fix the number line'], gen: { kind: 'order', what: 'numbers', n: 5, fix: true, swaps: 2 } },
+  { id: '3-10', zone: 3, title: ['Ghép hình cộng trừ', 'Plus-minus jigsaw'], gen: { kind: 'jigsaw', size: 3, op: 'mix' } },
+  { id: '3-11', zone: 3, title: ['Chữ bị xáo trộn', 'Scrambled word'], gen: { kind: 'guess', mode: 'scramble', len: [4, 5] } },
+  {
+    id: '3-12', zone: 3, title: ['Thử thách hang', 'Cave challenge'], loops: true, maxBlocks: 9,
+    say: ['Màn cuối của hang! Chương trình có vài chỗ sai: có khối bị đổi thứ tự. Bạn sửa được với ít thay đổi nhất không?',
+      'Final cave level! The program has a few mistakes, and two blocks are in the wrong order. Can you fix it with the fewest changes?'],
+    grid: ['S.TTTTTT', 'TB.TTTTT', 'TTB.TTTB', 'TTTB.TT.', 'TTTTB...'],
+    solution: P(L(4, 'right', 'down'), L(3, 'right'), L(2, 'up')),
+    bugged: P(L(4, 'down', 'right'), L(3, 'right'), L(3, 'up')), fixes: 3,
+    hints: [['Bậc thang đầu tiên: {hero} đi sang phải trước hay xuống trước?', 'The first stairs: does {hero} go right first, or down first?'],
+      ['Đổi chỗ hai mũi tên trong khối Lặp đầu, và sửa số lần của khối Lặp cuối.', 'Swap the two arrows in the first Repeat, and fix the count of the last Repeat.']],
+  },
+
+  // ───────── Zone 4: if-then (rules, sorting, money, listening) ─────────
+  {
+    id: '4-1', zone: 4, title: ['Khối Nếu đầu tiên', 'Your first If'], loops: true, maxBlocks: 4, ifs: true,
+    say: ['{Hero} đi sang phải mãi. NẾU đứng trên ô 🟥 THÌ đi xuống một ô. Đặt khối Nếu 🟥 vào trong khối Lặp nhé!',
+      '{Hero} keeps going right. IF it stands on 🟥 THEN it goes down one square. Put an If 🟥 block inside the Repeat!'],
+    grid: ['S.RTTTTT', 'TT...RTT', 'TTTTT..B'],
+    solution: P(L(7, 'right', IF('R', 'down'))),
+    hints: [['Lặp 7 lần: → rồi Nếu 🟥 thì ↓.', 'Repeat 7 times: → then If 🟥 then ↓.'],
+      ['Chạm Lặp, thêm →, rồi chạm Nếu 🟥 và thêm ↓ vào trong nó.', 'Tap Repeat, add →, then tap If 🟥 and put ↓ inside it.']],
+  },
+  { id: '4-2', zone: 4, title: ['Phân loại vào giỏ', 'Sort into baskets'], gen: { kind: 'sort', rule: 'category', n: 8 } },
+  { id: '4-3', zone: 4, title: ['Trả tiền vừa đủ', 'Pay the exact price'], gen: { kind: 'pay', mode: 'exact', min: 8, max: 39 } },
+  { id: '4-4', zone: 4, title: ['Băng chuyền thông minh', 'The smart belt'], gen: { kind: 'rules', groups: [1, 1], items: 7 } },
+  {
+    id: '4-5', zone: 4, title: ['Ô đỏ và ô xanh', 'Red and blue'], loops: true, maxBlocks: 6, ifs: true,
+    say: ['Có hai loại ô: 🟥 thì đi xuống, 🟦 thì đi lên. Dùng hai khối Nếu trong một khối Lặp nhé!', 'Two kinds of squares: 🟥 means go down, 🟦 means go up. Use two If blocks inside one Repeat!'],
+    grid: ['SR..RT.B', 'T.UT..UT'],
+    solution: P(L(7, 'right', IF('R', 'down'), IF('U', 'up'))),
+    hints: [['Trong khối Lặp có 3 khối: →, Nếu 🟥, Nếu 🟦.', 'Inside the Repeat: →, If 🟥, If 🟦.'],
+      ['Lặp 7 lần [ →, Nếu 🟥 thì ↓, Nếu 🟦 thì ↑ ].', 'Repeat 7 × [ →, If 🟥 then ↓, If 🟦 then ↑ ].']],
+  },
+  { id: '4-6', zone: 4, title: ['Phép tính nào bằng?', 'Which sums match?'], gen: { kind: 'sort', rule: 'equals', op: 'mix', n: 8 } },
+  { id: '4-7', zone: 4, title: ['Nghe và chọn', 'Listen and pick'], gen: { kind: 'listen', rounds: 3, choices: 4 } },
+  { id: '4-8', zone: 4, title: ['Bé bán hàng thối tiền', 'Giving change'], gen: { kind: 'pay', mode: 'change', given: [20, 50] } },
+  { id: '4-9', zone: 4, title: ['Chữ cái đầu tiên', 'First letter'], gen: { kind: 'sort', rule: 'english', n: 8 } },
+  {
+    id: '4-10', zone: 4, title: ['Đoán đích có Nếu', 'Predict with If'], kind: 'predict',
+    say: ['Đọc chương trình: {hero} đi sang phải, gặp 🟥 thì đi xuống. Chạy xong thì {hero} dừng ở đâu? Chạm vào ô đó.',
+      'Read the program: {hero} goes right, and goes down on 🟥. Where does {hero} stop? Tap that square.'],
+    grid: ['S..RTTT', 'TTT..RT', 'TTTTT..'],
+    program: P(L(6, 'right', IF('R', 'down'))),
+    hints: [['Đi từng vòng một: →, rồi xem có đang đứng trên 🟥 không.', 'One round at a time: →, then check if {hero} is on 🟥.'],
+      ['Có 6 bước sang phải và 2 lần đi xuống.', 'There are 6 moves right and 2 moves down.']],
+  },
+  { id: '4-11', zone: 4, title: ['Băng chuyền ba ngả', 'Three-way belt'], gen: { kind: 'rules', groups: [2, 1, 1], items: 9 } },
+  {
+    id: '4-12', zone: 4, title: ['Thử thách chợ', 'Market challenge'], loops: true, maxBlocks: 6, ifs: true,
+    say: ['Màn cuối của chợ! Đường rất dài và lắt léo, nhưng {hero} chỉ nhớ 6 khối. Khối Nếu sẽ giúp bạn!',
+      'Final market level! The path is long and twisty, but {hero} remembers only 6 blocks. If blocks will help!'],
+    grid: ['SRT...RTTTTTT', 'T..UTT.RTT.RT', 'TTTTTTT...U.B'],
+    solution: P(L(13, 'right', IF('R', 'down'), IF('U', 'up'))),
+    hints: [['Đường đi lên xuống không đều, nên Lặp thường không đủ. Hãy để 🟥 và 🟦 chỉ đường.', 'The ups and downs are uneven, so a plain Repeat is not enough. Let 🟥 and 🟦 show the way.'],
+      ['Lặp 13 lần [ →, Nếu 🟥 thì ↓, Nếu 🟦 thì ↑ ].', 'Repeat 13 × [ →, If 🟥 then ↓, If 🟦 then ↑ ].']],
+  },
+
+  // ───────── Zone 5: your own ⭐ block (functions, patterns, equal groups) ─────────
+  {
+    id: '5-1', zone: 5, title: ['Khối ⭐ đầu tiên', 'Your first ⭐ block'], maxBlocks: 6, fnLevel: true, blocks: FN_BLOCKS,
+    say: ['Đường đi gồm 3 đoạn giống hệt nhau: → → ↓. Làm khối ⭐ = → → ↓, rồi đặt ⭐ ba lần vào chương trình chính.',
+      'The path has 3 identical parts: → → ↓. Build ⭐ = → → ↓, then put ⭐ three times in the main program.'],
+    grid: ['S..TTTT', 'TTB..TT', 'TTTTB..', 'TTTTTTB'],
+    solution: P(STAR, STAR, STAR), solutionFn: P('right', 'right', 'down'),
+    hints: [['Chạm vào khung "Khối ⭐ của tôi" rồi thêm → → ↓.', 'Tap the "My ⭐ block" box, then add → → ↓.'],
+      ['Chạm khung Chương trình chính rồi thêm ⭐ ⭐ ⭐.', 'Tap the Main program box, then add ⭐ ⭐ ⭐.']],
+  },
+  { id: '5-2', zone: 5, title: ['Máy ⭐ cộng số', 'The ⭐ number machine'], gen: { kind: 'machine', mode: 'out', rules: [1, 2, 5, 10, 20, -1, -10] } },
+  { id: '5-3', zone: 5, title: ['Chuỗi hạt lặp lại', 'Repeating beads'], gen: { kind: 'pattern', unit: [2, 3], gaps: 3 } },
+  { id: '5-4', zone: 5, title: ['Xếp vào hộp', 'Filling boxes'], gen: { kind: 'group', mode: 'mult', boxes: [2, 4], per: [2, 3, 5] } },
+  { id: '5-5', zone: 5, title: ['Phép nhân là cộng lặp lại', 'Times is repeated adding'], blocks: FN_BLOCKS, gen: { kind: 'times', ks: [11, 12, 21], n: [3, 4] } },
+  { id: '5-6', zone: 5, title: ['Ghép từ tiếng Anh', 'Word building'], gen: { kind: 'compound', rounds: 3 } },
+  { id: '5-7', zone: 5, title: ['Đoán luật của máy', 'Guess the machine rule'], gen: { kind: 'machine', mode: 'rule', rules: [1, 2, 5, 10, 11, 9, 20, -1, -10] } },
+  { id: '5-8', zone: 5, title: ['Đếm cách đều', 'Skip counting'], gen: { kind: 'pattern', mode: 'numbers', steps: [2, 5, 10, 3], gaps: 2 } },
+  {
+    id: '5-9', zone: 5, title: ['Ba ngọn đồi', 'Three hills'], loops: true, maxBlocks: 10, fnLevel: true,
+    say: ['Ba thung lũng giống nhau. Mỗi cái: sang phải 3, xuống 3, sang phải 3, lên 3. Đặt khối Lặp vào trong ⭐ cho gọn!',
+      'Three identical valleys. Each: right 3, down 3, right 3, up 3. Put Repeat blocks inside ⭐ to keep it short!'],
+    grid: ['S...TT....TT....TTB', 'TTT.TT.TT.TT.TT.TT.', 'TTT.TT.TT.TT.TT.TT.', 'TTT...BTT...BTT...B'],
+    solution: P(L(3, STAR)), solutionFn: P(L(3, 'right'), L(3, 'down'), L(3, 'right'), L(3, 'up')),
+    hints: [['⭐ = Lặp 3 →, Lặp 3 ↓, Lặp 3 →, Lặp 3 ↑.', '⭐ = Repeat 3 →, Repeat 3 ↓, Repeat 3 →, Repeat 3 ↑.'], ['Chương trình chính chỉ cần Lặp 3 [⭐].', 'The main program is just Repeat 3 [⭐].']],
+  },
+  { id: '5-10', zone: 5, title: ['Ghép hình tiếng Anh', 'English jigsaw'], gen: { kind: 'jigsaw', mode: 'words', size: 3 } },
+  { id: '5-11', zone: 5, title: ['Chia đều', 'Sharing equally'], gen: { kind: 'group', mode: 'divide', boxes: [2, 5], per: [2, 3, 4, 5] } },
+  {
+    id: '5-12', zone: 5, title: ['Con rắn', 'The snake'], loops: true, maxBlocks: 10, fnLevel: true,
+    say: ['{Hero} bò ngoằn ngoèo như con rắn để nhặt hết {itemS}. Hai hàng là một khúc rắn giống nhau.',
+      '{Hero} slithers like a snake to collect every {item}. Every two rows make the same snake piece.'],
+    grid: ['SB.BT', 'B.B.T', '.B.BT', 'B.B.T', '....B'],
+    solution: P(L(2, STAR), L(4, 'right')), solutionFn: P(L(3, 'right'), 'down', L(3, 'left'), 'down'),
+    hints: [['⭐ = Lặp 3 →, ↓, Lặp 3 ←, ↓.', '⭐ = Repeat 3 →, ↓, Repeat 3 ←, ↓.'], ['Lặp 2 [⭐], rồi Lặp 4 →.', 'Repeat 2 [⭐], then Repeat 4 →.']],
   },
 ];
 

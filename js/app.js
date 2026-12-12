@@ -1,6 +1,8 @@
 // Đảo Khám Phá — điều hướng và giao diện.
-import { DIRS, parseGrid, simulate, countBlocks, starsFor, parBlocks, referenceSolution, describe, key } from './engine.js';
+import { DIRS, PADS, parseGrid, simulate, countBlocks, starsFor, parBlocks, referenceSolution, describe, key, fixStars, fixCount, editDistance, endPoint } from './engine.js';
 import { materialize } from './gen.js';
+import { MINI_KINDS } from './mini.js';
+import { renderGame } from './games.js';
 import { UNITS } from './words.js';
 import { ZONES, LEVELS, ISLANDS, levelById, levelsOfZone, zoneById } from './levels.js';
 import { state, save, recordWin, bump, totalStars, addPlay, minutesLeft, addBonus, playToday, resetProgress, logResult } from './store.js';
@@ -388,7 +390,7 @@ function renderZone(z) {
         const open = levelOpen(l);
         return `<a class="level-card ${open ? '' : 'locked'} ${state.stars[l.id] ? 'done' : ''}" href="${open ? `#/man/${l.id}` : `#/vung/${z}`}">
           <span class="lv-num">${open ? i + 1 : '🔒'}</span>
-          <span class="lv-title">${l.gen ? `<span class="kind" aria-hidden="true">${KIND_ICON[l.gen.kind]}</span>` : ''}${tr(l.title)}</span>
+          <span class="lv-title">${levelIcon(l) ? `<span class="kind" aria-hidden="true">${levelIcon(l)}</span>` : ''}${tr(l.title)}</span>
           ${starRow(state.stars[l.id] || 0)}
         </a>`;
       }).join('')}
@@ -400,7 +402,8 @@ function renderZone(z) {
 
 // ───────────────────────── Màn chơi ─────────────────────────
 const SPEED = { slow: 700, normal: 430, fast: 220 };
-const KIND_ICON = { spell: '🔤', hundred: '🔢', predict: '🔮' };
+const levelIcon = l => (l.gen?.bug || l.bugged ? '🐞' : l.kind === 'predict' ? '🔮' : KIND_ICON[l.gen?.kind] || (l.ifs ? '🚦' : l.fnLevel ? '⭐' : ''));
+const KIND_ICON = { spell: '🔤', hundred: '🔢', predict: '🔮', findbug: '🐞', shop: '💰', pick: '🧺', times: '✖️', pattern: '📿', machine: '⚙️', group: '📦', compound: '🧱', order: '🗂️', guess: '🔤', jigsaw: '🧩', fixsum: '🧮', sort: '🧺', rules: '🚦', pay: '💵', listen: '🎧' };
 
 // Generated levels keep their puzzle until it is solved or the child asks for a new one.
 const genSeeds = {};
@@ -413,22 +416,47 @@ function newPuzzle(id) { seedFor(id, true); sfx.tap(); route(); }
 // Block face: arrow, or number step with a small arrow under it on the hundred board.
 const label = (lv, d) => (lv.labels ? `${lv.labels[d]}<small class="arr">${DIRS[d].icon}</small>` : DIRS[d].icon);
 // Hundred board palette reads as tens first, then ones.
-const paletteOrder = (lv, blocks) => (lv.labels ? ['down', 'up', 'right', 'left', ...blocks.filter(b => b === 'loop')] : blocks);
+const paletteOrder = (lv, blocks) => (lv.labels ? ['down', 'up', 'right', 'left', ...blocks.filter(b => !DIRS[b])] : blocks);
 const numAt = (lv, x, y) => lv.first + y * 10 + x;
 
-// Board picture shared by normal and predict levels.
+// Board picture shared by every kind of level.
 function boardHtml(lv, zone, map) {
   const numbers = lv.first != null;
   const isLetter = c => c >= 'a' && c <= 'z';
-  const cls = c => (c === '.' || c === 'S' || isLetter(c) ? 'g' : c === 'B' ? 'b' : c);
-  const inner = (c, x, y) => (numbers ? `<span class="num">${numAt(lv, x, y)}</span>` : c === 'B' || isLetter(c) ? '' : art.tileArt(c, zone.theme));
+  const isDigit = c => c >= '1' && c <= '9';
+  const cls = c => (c === '.' || c === 'S' || isLetter(c) || isDigit(c) ? 'g' : c === 'B' ? 'b' : c === 'R' || c === 'U' ? `g c-pad c-${c}` : c);
+  const inner = (c, x, y) => (numbers ? `<span class="num">${numAt(lv, x, y)}</span>` : c === 'B' || isLetter(c) || isDigit(c) || c === 'R' || c === 'U' ? '' : art.tileArt(c, zone.theme));
+  const tokenHtml = (p, extra = '') => {
+    const tk = lv.tokens[p.d];
+    const face = tk.coin ? `<span class="coin-face"><b>${tk.coin}</b><small>${t('thousandShort')}</small></span>` : `<span class="emo">${tk.emoji}</span>`;
+    return `<div class="pickup token ${tk.coin ? 'coin' : 'thing'} ${extra}" data-k="${key(p.x, p.y)}" style="--x:${p.x};--y:${p.y}">${face}</div>`;
+  };
   return `<div class="board hero-${art.current().id} ${numbers ? 'numbers' : ''} ${lv.kind === 'predict' ? 'pickable' : ''}"
       style="--w:${map.w};--h:${map.h};--g1:${art.ground(zone.theme)[0]};--g2:${art.ground(zone.theme)[1]}">
     ${lv.grid.map((row, y) => [...row].map((c, x) => `<div class="cell c-${cls(c)}" data-k="${key(x, y)}">${inner(c, x, y)}</div>`).join('')).join('')}
     ${map.batteries.map(b => `<div class="pickup" data-k="${key(b.x, b.y)}" style="--x:${b.x};--y:${b.y}">${art.item()}${numbers ? `<span class="num">${numAt(lv, b.x, b.y)}</span>` : ''}</div>`).join('')}
     ${map.letters.map(l => `<div class="pickup letter" data-k="${key(l.x, l.y)}" style="--x:${l.x};--y:${l.y}"><span>${l.ch.toUpperCase()}</span></div>`).join('')}
+    ${[...map.coins, ...map.picks, ...map.bads].map(p => tokenHtml(p)).join('')}
     <div class="robot" style="--x:${map.start.x};--y:${map.start.y}">${art.hero()}${numbers ? `<span class="bubble-num">${numAt(lv, map.start.x, map.start.y)}</span>` : ''}</div>
   </div>`;
+}
+
+// Read-only program (predict and find-the-bug levels). `tap` makes every block a button.
+function progView(lv, prog, prefix = '', tap = false) {
+  const tag = tap ? 'button' : 'span';
+  return prog.map((b, i) => {
+    const path = `${prefix}${i}`;
+    if (b.t === 'loop') {
+      return `<div class="loop" data-path="${path}"><div class="loop-head"><span>🔁 ${t('repeat')}</span><${tag} class="count-btn" ${tap ? `data-pick="${path}"` : ''}>${b.n}</${tag}><span>${t('times')}</span><span class="round"></span></div>
+        <div class="loop-body">${progView(lv, b.body, `${path}.`, tap)}</div></div>`;
+    }
+    if (b.t === 'if') {
+      return `<div class="ifb pad-${b.c}" data-path="${path}"><div class="if-head"><span>${t('ifWord')}</span><span class="pad-chip">${PADS[b.c].icon}</span><span>${t('thenWord')}</span></div>
+        <div class="if-body">${progView(lv, b.body, `${path}.`, tap)}</div></div>`;
+    }
+    if (b.t === 'call') return `<${tag} class="blk call" data-path="${path}" ${tap ? `data-pick="${path}"` : ''}>⭐</${tag}>`;
+    return `<${tag} class="blk dir-${b.t}" data-path="${path}" ${tap ? `data-pick="${path}"` : ''}>${label(lv, b.t)}</${tag}>`;
+  }).join('');
 }
 
 // Win dialog shared by every kind of level.
@@ -459,131 +487,243 @@ function winDialog(def, stars, blocks, html, sayText, onAgain) {
   }, 500);
 }
 
+// Loop count picker (2-9), so a count can go down as well as up.
+function countPicker(current, onPick) {
+  const w = modal(`<h2>🔁 ${t('chooseCount')}</h2>
+    <div class="count-pick">${[2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="btn ${n === current ? 'primary' : ''}" data-n="${n}">${n}</button>`).join('')}</div>`, { cls: 'count-modal' });
+  $$('[data-n]', w).forEach(b => b.onclick = () => { closeModal(); onPick(+b.dataset.n); });
+}
+
+// Which blocks may go inside which: root takes all; Repeat takes arrows, If and ⭐; If takes arrows and ⭐.
+// The ⭐ block's own body never contains ⭐.
+function canHold(parentKind, childKind, inFn) {
+  if (inFn && childKind === 'call') return false;
+  if (parentKind === 'root') return true;
+  if (parentKind === 'loop') return childKind !== 'loop';
+  if (parentKind === 'if') return childKind !== 'loop' && childKind !== 'if';
+  return false;
+}
+const kindOf = cmd => (cmd === 'loop' ? 'loop' : cmd.startsWith('if') ? 'if' : cmd === 'call' ? 'call' : 'dir');
+const newBlock = cmd => (cmd === 'loop' ? { t: 'loop', n: 2, body: [] } : cmd.startsWith('if') ? { t: 'if', c: cmd.slice(2), body: [] } : { t: cmd });
+
+// Shared helpers handed to the mini-game screens (games.js)
+const gameHelpers = () => ({
+  app, topbar, t, tr, sfx, speak, speakEn, hasVoice, toast, modal, closeModal, logResult, bump, newPuzzle, zoneById, levelsOfZone,
+  shuffle: arr => { const b = [...arr]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; },
+  speedMs: () => SPEED[state.speed] + 150,
+  win: (def, stars, n, html, sayText) => winDialog(def, stars, n, html, sayText, () => {}),
+});
+
 function renderLevel(def) {
   if (!levelOpen(def)) { location.hash = `#/vung/${def.zone}`; return; }
   const lv = materialize(def, seedFor(def.id), { unit: state.enUnit });
   if (lv.kind === 'predict') return renderPredict(def, lv);
+  if (lv.kind === 'findbug') return renderFindBug(def, lv);
+  if (MINI_KINDS.has(lv.kind)) { cleanup = renderGame(def, lv, gameHelpers()); return; }
   const zone = zoneById(lv.zone);
-  const map = parseGrid(lv.grid);
+  const map = parseGrid(lv.grid, lv.tokens);
   const list = levelsOfZone(lv.zone);
   const num = list.indexOf(def) + 1;
   const max = lv.maxBlocks || 30;
-  const g = { program: [], target: null, running: false, timer: null, steps: null, stepIdx: 0, hint: 0 };
+  const palette = lv.blocks || zone.blocks;
+  const hasFn = palette.includes('call');
+  const fixing = !!lv.bugged;
+  const g = { program: fixing ? structuredClone(lv.bugged) : [], fn: lv.buggedFn ? structuredClone(lv.buggedFn) : [], pane: 'main', target: null, running: false, timer: null, steps: null, stepIdx: 0, hint: 0 };
+  const top = (() => {
+    if (lv.word) return `<div class="wordbar card"><span class="w-emoji">${lv.wordInfo.emoji}</span><span class="slots">${[...lv.word].map(c => `<i>${c.toUpperCase()}</i>`).join('')}</span>
+        <button class="btn icon" data-act="sayword" aria-label="${t('listen')}">🔊</button></div>`;
+    if (lv.pickWord) return `<div class="wordbar card pickbar"><span class="pick-word">${lv.pickWord.toUpperCase()}</span><span class="pick-count"></span>
+        <button class="btn icon" data-act="sayword" aria-label="${t('listen')}">🔊</button></div>`;
+    if (lv.price) return `<div class="wordbar card moneybar"><span class="w-emoji">${lv.buy.emoji}</span><span class="money-text"></span><span class="money-meter"><i></i></span></div>`;
+    return '';
+  })();
 
   app.innerHTML = `${topbar({ back: `#/vung/${lv.zone}`, title: `${lv.zone}-${num}<span class="t-name"> · ${tr(lv.title)}</span>`,
     extra: `${def.gen ? `<button class="btn icon" data-act="new" aria-label="${t('newPuzzle')}" title="${t('newPuzzle')}">🔄</button>` : ''}<button class="btn icon" data-act="hint" aria-label="${t('hint')}">💡</button><button class="btn icon" data-act="say" aria-label="${t('listen')}">🔊</button>` })}
   <main class="level-page theme-${zone.theme}">
     <section class="stage">
-      <p class="say card">${tr(lv.say)}</p>
-      ${lv.word ? `<div class="wordbar card"><span class="w-emoji">${lv.wordInfo.emoji}</span><span class="slots">${[...lv.word].map(c => `<i>${c.toUpperCase()}</i>`).join('')}</span>
-        <button class="btn icon" data-act="sayword" aria-label="${t('listen')}">🔊</button></div>` : ''}
+      <p class="say card">${lv.sayFix ? `🐞 ${tr(lv.sayFix)} ` : ''}${tr(lv.say)}</p>
+      ${top}
       <div class="board-wrap">
         ${boardHtml(lv, zone, map)}
       </div>
       <p class="feedback" aria-live="polite"></p>
     </section>
-    <section class="editor">
-      <div class="prog-head"><h2>${t('program')}</h2><span class="pill count"></span></div>
-      <div class="program" tabindex="-1"></div>
+    <section class="editor ${hasFn ? 'has-fn' : ''}">
+      <div class="pane pane-main" data-pane="main">
+        <div class="prog-head"><h2>${hasFn ? t('mainProgram') : fixing ? `🐞 ${t('program')}` : t('program')}</h2><span class="pill count"></span></div>
+        <div class="program" data-cont="" tabindex="-1"></div>
+      </div>
+      ${hasFn ? `<div class="pane pane-fn" data-pane="fn">
+        <div class="prog-head"><h2>${t('myBlock')}</h2></div>
+        <div class="program fn-prog" data-cont="f" tabindex="-1"></div>
+      </div>` : ''}
       <div class="dock">
       <div class="palette">
-        ${paletteOrder(lv, zone.blocks).map(b => b === 'loop'
+        ${paletteOrder(lv, palette).map(b => b === 'loop'
           ? `<button class="blk pal loop-pal" data-cmd="loop">🔁 ${t('repeat')}</button>`
-          : `<button class="blk pal dir-${b}" data-cmd="${b}" aria-label="${DIRS[b].name}">${label(lv, b)}</button>`).join('')}
+          : b.startsWith('if') ? `<button class="blk pal if-pal pad-${b.slice(2)}" data-cmd="${b}">${t('ifWord')} ${PADS[b.slice(2)].icon}</button>`
+            : b === 'call' ? `<button class="blk pal call" data-cmd="call" aria-label="${t('myBlock')}">⭐</button>`
+              : `<button class="blk pal dir-${b}" data-cmd="${b}" aria-label="${DIRS[b].name}">${label(lv, b)}</button>`).join('')}
       </div>
       <div class="controls">
         <button class="btn primary big" data-act="run">▶ ${t('run')}</button>
         <button class="btn" data-act="step">⏭ ${t('step')}</button>
         <button class="btn" data-act="speed">${speedLabel()}</button>
-        <button class="btn ghost" data-act="clear">🗑 ${t('clear')}</button>
+        <button class="btn ghost" data-act="clear">${fixing ? t('resetStart') : `🗑 ${t('clear')}`}</button>
       </div>
       </div>
-      <p class="muted small">${t('tapToRemove')}</p>
+      <p class="muted small">${hasFn ? t('fnHelp') : t('tapToRemove')}</p>
     </section>
   </main>`;
 
-  const board = $('.board'), robot = $('.robot'), progEl = $('.program'), fb = $('.feedback');
+  const board = $('.board'), robot = $('.robot'), progEl = $('.program[data-cont=""]'), fnEl = $('.fn-prog'), fb = $('.feedback');
+  const editor = $('.editor');
   const runBtn = $('[data-act="run"]');
-  $('.say').onclick = e => e.currentTarget.classList.toggle('open'); // điện thoại: chạm để xem đủ câu
+  $('.say').onclick = e => e.currentTarget.classList.toggle('open'); // phones: tap to read the whole sentence
 
   function speedLabel() { return { slow: '🐢', normal: '🚶', fast: '🐇' }[state.speed] + ' ' + t('speed' + state.speed[0].toUpperCase() + state.speed.slice(1)); }
+  const total = () => countBlocks(g.program) + countBlocks(g.fn);
 
-  // ── Vẽ chương trình ──
+  // ── Program tree helpers. Paths: "2", "2.0" in the main program; "f.1", "f.1.0" in the ⭐ block ──
   function nodeAt(path) {
-    return String(path).split('.').reduce((acc, i, d) => (d === 0 ? g.program[+i] : acc.body[+i]), null);
+    const parts = String(path).split('.');
+    let arr = g.program;
+    if (parts[0] === 'f') { arr = g.fn; parts.shift(); }
+    let node = null;
+    for (const p of parts) { node = arr[+p]; arr = node.body; }
+    return node;
   }
+  const rootOf = pane => (pane === 'fn' ? g.fn : g.program);
+  const contArr = contPath => (contPath === '' ? g.program : contPath === 'f' ? g.fn : nodeAt(contPath).body);
+  const contKind = contPath => (contPath === '' || contPath === 'f' ? 'root' : nodeAt(contPath).t);
+  const inFnPath = p => String(p) === 'f' || String(p).startsWith('f.');
+  // Where a node lives: { arr, i, parent (node or null), pane }
+  function locate(node) {
+    for (const pane of ['main', 'fn']) {
+      const stack = [[rootOf(pane), null]];
+      while (stack.length) {
+        const [arr, parent] = stack.pop();
+        const i = arr.indexOf(node);
+        if (i >= 0) return { arr, i, parent, pane };
+        for (const b of arr) if (b.body) stack.push([b.body, b]);
+      }
+    }
+    return null;
+  }
+  const contains = (outer, inner) => outer === inner || (outer.body || []).some(b => contains(b, inner));
+
+  // ── Drawing ──
   function blockHtml(b, path) {
-    if (b.t === 'loop') {
+    if (b.t === 'loop' || b.t === 'if') {
       const isT = g.target === b;
-      return `<div class="loop ${isT ? 'target' : ''}" data-path="${path}">
-        <div class="loop-head" data-loop="${path}">
-          <span>🔁 ${t('repeat')}</span>
-          <button class="count-btn" data-count="${path}" aria-label="${t('times')}">${b.n}</button>
-          <span>${t('times')}</span><span class="round"></span>
-          <button class="x" data-del="${path}" aria-label="${t('clear')}">✕</button>
-        </div>
-        <div class="loop-body" data-loop="${path}">
+      const head = b.t === 'loop'
+        ? `<div class="loop-head" data-tgt="${path}">
+            <span>🔁 ${t('repeat')}</span>
+            <button class="count-btn" data-count="${path}" aria-label="${t('times')}">${b.n}</button>
+            <span>${t('times')}</span><span class="round"></span>
+            <button class="x" data-del="${path}" aria-label="${t('clear')}">✕</button>
+          </div>`
+        : `<div class="if-head" data-tgt="${path}">
+            <span>${t('ifWord')}</span><span class="pad-chip">${PADS[b.c].icon}</span><span>${t('thenWord')}</span>
+            <button class="x" data-del="${path}" aria-label="${t('clear')}">✕</button>
+          </div>`;
+      return `<div class="${b.t === 'loop' ? 'loop' : `ifb pad-${b.c}`} ${isT ? 'target' : ''}" data-path="${path}">
+        ${head}
+        <div class="${b.t === 'loop' ? 'loop-body' : 'if-body'}" data-cont="${path}">
           ${b.body.map((c, j) => blockHtml(c, `${path}.${j}`)).join('')}
           ${isT ? '<span class="caret"></span>' : ''}
           ${b.body.length ? '' : `<span class="loop-empty">${t('loopEmpty')}</span>`}
         </div>
       </div>`;
     }
+    if (b.t === 'call') return `<button class="blk call" data-path="${path}" aria-label="${t('myBlock')}">⭐</button>`;
     return `<button class="blk dir-${b.t}" data-path="${path}" aria-label="${DIRS[b.t].name}">${label(lv, b.t)}</button>`;
   }
+  function drawPane(el, arr, prefix, pane) {
+    if (!el) return;
+    const active = g.pane === pane;
+    el.innerHTML = arr.length
+      ? arr.map((b, i) => blockHtml(b, prefix + i)).join('') + (active && !g.target ? '<span class="caret"></span>' : '')
+      : `<span class="empty">${pane === 'fn' ? t('fnEmpty') : t('emptyProgram')}</span>${active && !g.target ? '<span class="caret"></span>' : ''}`;
+    if (active && g.target) el.insertAdjacentHTML('beforeend', `<button class="btn small done-loop" data-act="doneloop">✓ ${g.target.t === 'if' ? t('doneIf') : t('doneLoop')}</button>`);
+    el.closest('.pane').classList.toggle('active', active);
+  }
   function drawProgram() {
-    progEl.innerHTML = g.program.length
-      ? g.program.map((b, i) => blockHtml(b, String(i))).join('') + (g.target ? '' : '<span class="caret"></span>')
-      : `<span class="empty">${t('emptyProgram')}</span>`;
-    if (g.target) progEl.insertAdjacentHTML('beforeend', `<button class="btn small done-loop" data-act="doneloop">✓ ${t('doneLoop')}</button>`);
-    const n = countBlocks(g.program);
+    drawPane(progEl, g.program, '', 'main');
+    drawPane(fnEl, g.fn, 'f.', 'fn');
+    const n = total();
     const c = $('.count'); c.textContent = `${t('blocks')}: ${n}${lv.maxBlocks ? ' / ' + max : ''}`;
     c.classList.toggle('warn', n >= max);
+    const callBtn = $('.palette [data-cmd="call"]'); if (callBtn) callBtn.disabled = g.pane === 'fn';
   }
 
-  // ── Đặt lại bàn chơi ──
+  // ── Board reset ──
   function placeRobot(x, y) {
     robot.style.setProperty('--x', x); robot.style.setProperty('--y', y);
     const bn = $('.bubble-num', robot); if (bn) bn.textContent = numAt(lv, x, y);
+  }
+  function showMoney(m) {
+    if (!lv.price) return;
+    $('.money-text').textContent = t('moneyBar', { m, p: lv.price });
+    $('.money-meter i').style.width = `${Math.min(100, (m / lv.price) * 100)}%`;
+    $('.moneybar').classList.toggle('over', m > lv.price);
+  }
+  function showPicked(n) {
+    const pc = $('.pick-count'); if (pc) pc.textContent = `${n} / ${map.picks.length}`;
   }
   function resetBoard() {
     stopRun();
     g.steps = null; g.stepIdx = 0;
     placeRobot(map.start.x, map.start.y);
     robot.className = 'robot';
-    $$('.pickup', board).forEach(p => p.classList.remove('got'));
+    $$('.pickup', board).forEach(p => p.classList.remove('got', 'bad'));
     $$('.slots i', app).forEach(i => i.classList.remove('on'));
-    $$('.running,.bad,.active', app).forEach(e => e.classList.remove('running', 'bad', 'active'));
-    $$('.round', progEl).forEach(r => r.textContent = '');
+    $$('.running,.bad,.active,.checked-yes,.checked-no', app).forEach(e => e.classList.remove('running', 'bad', 'active', 'checked-yes', 'checked-no'));
+    $$('.round', editor).forEach(r => r.textContent = '');
     fb.textContent = ''; fb.className = 'feedback';
+    showMoney(0); showPicked(0);
   }
   function edited() { resetBoard(); drawProgram(); }
 
-  // ── Sửa chương trình ──
+  // ── Editing ──
+  const targetPath = () => {
+    if (!g.target) return g.pane === 'fn' ? 'f' : '';
+    const where = locate(g.target);
+    if (!where) { g.target = null; return g.pane === 'fn' ? 'f' : ''; }
+    const pathOf = node => { const w = locate(node); return w.parent ? `${pathOf(w.parent)}.${w.i}` : `${w.pane === 'fn' ? 'f.' : ''}${w.i}`; };
+    return pathOf(g.target);
+  };
   function add(cmd) {
     if (g.running) return;
-    if (countBlocks(g.program) >= max) { sfx.oops(); toast(t('full', { n: max })); return; }
+    if (total() >= max) { sfx.oops(); toast(t('full', { n: max })); return; }
+    const tp = targetPath();
+    if (!canHold(contKind(tp), kindOf(cmd), inFnPath(tp))) { sfx.oops(); toast(t(cmd === 'call' ? 'noStarHere' : 'cantHere')); return; }
     sfx.tap();
-    if (cmd === 'loop') {
-      if (g.target) { toast(t('noNest')); return; }
-      const loop = { t: 'loop', n: 2, body: [] };
-      g.program.push(loop); g.target = loop;
-    } else {
-      (g.target ? g.target.body : g.program).push({ t: cmd });
-    }
+    const node = newBlock(cmd);
+    contArr(tp).push(node);
+    if (node.body) g.target = node;
     edited();
   }
   function takeAt(path) {
     const parts = String(path).split('.');
     const i = +parts.pop();
-    const arr = parts.length ? nodeAt(parts.join('.')).body : g.program;
+    const parent = parts.join('.');
+    const arr = contArr(parent === '' ? '' : parent);
     const [gone] = arr.splice(i, 1);
-    if (gone === g.target) g.target = null;
+    if (g.target && contains(gone, g.target)) {
+      const w = parent === '' || parent === 'f' ? null : nodeAt(parent);
+      g.target = w;
+    }
     return gone;
   }
   function removeAt(path) { takeAt(path); sfx.trash(); edited(); }
+  function choosePane(pane) {
+    if (g.pane === pane) return;
+    g.pane = pane; g.target = null; sfx.tap(); drawProgram();
+  }
 
-  // ── Kéo thả bằng ngón tay (cũng chạy với chuột / bút) ──
+  // ── Drag and drop with a finger (also mouse / pen) ──
   let drag = null, noClickUntil = 0;
   const DRAG_PX = 8;
   const clearMark = () => $$('.drop-mark', app).forEach(m => m.remove());
@@ -591,18 +731,18 @@ function renderLevel(def) {
     if (g.running || e.button > 0 || e.target.closest('[data-count],[data-del],[data-act]')) return;
     const pal = e.target.closest('.palette [data-cmd]');
     const blk = !pal && e.target.closest('.program .blk[data-path]');
-    const head = !pal && !blk && e.target.closest('.program .loop-head');
+    const head = !pal && !blk && e.target.closest('.program .loop-head, .program .if-head');
     let src = null, el = null;
-    if (pal) { src = { kind: 'new', cmd: pal.dataset.cmd }; el = pal; }
+    if (pal && !pal.disabled) { src = { kind: 'new', cmd: pal.dataset.cmd }; el = pal; }
     else if (blk) { src = { kind: 'move', path: blk.dataset.path }; el = blk; }
-    else if (head) { el = head.closest('.loop'); src = { kind: 'move', path: el.dataset.path }; }
+    else if (head) { el = head.parentElement; src = { kind: 'move', path: el.dataset.path }; }
     if (src) drag = { src, el, x0: e.clientX, y0: e.clientY, active: false };
   }
   function onMove(e) {
     if (!drag) return;
     if (!drag.active) {
       if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < DRAG_PX) return;
-      if (drag.src.kind === 'new' && countBlocks(g.program) >= max) { sfx.oops(); toast(t('full', { n: max })); drag = null; return; }
+      if (drag.src.kind === 'new' && total() >= max) { sfx.oops(); toast(t('full', { n: max })); drag = null; return; }
       drag.active = true;
       const ghost = drag.el.cloneNode(true);
       ghost.classList.add('drag-ghost'); ghost.removeAttribute('data-path');
@@ -616,16 +756,17 @@ function renderLevel(def) {
     findDrop(e.clientX, e.clientY);
   }
   function findDrop(x, y) {
-    const isLoop = drag.src.kind === 'new' ? drag.src.cmd === 'loop' : nodeAt(drag.src.path).t === 'loop';
+    const kind = drag.src.kind === 'new' ? kindOf(drag.src.cmd) : (b => (b.t === 'loop' ? 'loop' : b.t === 'if' ? 'if' : b.t === 'call' ? 'call' : 'dir'))(nodeAt(drag.src.path));
     const under = document.elementFromPoint(x, y);
     clearMark(); drag.drop = null;
-    let cont = null, contPath = '';
-    const body = under?.closest('.loop-body');
-    if (body && !isLoop) { cont = body; contPath = body.dataset.loop; }
-    else if (under?.closest('.program')) cont = progEl;
+    let cont = under?.closest('[data-cont]');
+    // not inside the block being moved, and only where that kind of block may go
+    while (cont && ((drag.src.kind === 'move' && drag.el.contains(cont)) || !canHold(contKind(cont.dataset.cont), kind, inFnPath(cont.dataset.cont)))) {
+      cont = cont.parentElement?.closest('[data-cont]');
+    }
     drag.ghost.classList.toggle('trash', !cont && drag.src.kind === 'move');
     if (!cont) return;
-    const kids = [...cont.children].filter(c => c.matches('.blk[data-path], .loop') && c !== drag.el);
+    const kids = [...cont.children].filter(c => c.matches('.blk[data-path], .loop, .ifb') && c !== drag.el);
     let idx = kids.length;
     for (let i = 0; i < kids.length; i++) {
       const r = kids[i].getBoundingClientRect();
@@ -633,23 +774,22 @@ function renderLevel(def) {
     }
     const mark = document.createElement('span'); mark.className = 'drop-mark';
     cont.insertBefore(mark, kids[idx] || cont.querySelector(':scope > .caret, :scope > .loop-empty, :scope > .empty, :scope > .done-loop'));
-    drag.drop = { contPath, idx };
+    drag.drop = { contPath: cont.dataset.cont, idx };
   }
   function onUp(e) {
     if (!drag) return;
     const d = drag; drag = null;
-    if (!d.active) return; // chỉ là chạm: để sự kiện click xử lý
+    if (!d.active) return; // just a tap: the click handler does it
     noClickUntil = performance.now() + 400;
     d.ghost.remove(); clearMark(); app.classList.remove('is-dragging'); d.el.classList.remove('dragging');
     if (e.type === 'pointercancel') return;
     if (d.drop) {
-      // Lấy mảng đích trước khi gỡ khối nguồn để đường dẫn không bị lệch
-      const arr = d.drop.contPath === '' ? g.program : nodeAt(d.drop.contPath).body;
-      const node = d.src.kind === 'new'
-        ? (d.src.cmd === 'loop' ? { t: 'loop', n: 2, body: [] } : { t: d.src.cmd })
-        : takeAt(d.src.path);
+      // take the target array before removing the source, so paths do not shift under us
+      const arr = contArr(d.drop.contPath);
+      const node = d.src.kind === 'new' ? newBlock(d.src.cmd) : takeAt(d.src.path);
       arr.splice(d.drop.idx, 0, node);
-      if (d.src.kind === 'new' && node.t === 'loop') g.target = node;
+      if (d.src.kind === 'new' && node.body) g.target = node;
+      g.pane = inFnPath(d.drop.contPath) ? 'fn' : 'main';
       sfx.drop(); edited();
     } else if (d.src.kind === 'move') {
       removeAt(d.src.path);
@@ -662,44 +802,54 @@ function renderLevel(def) {
 
   $('.palette').onclick = e => {
     if (performance.now() < noClickUntil) return;
-    const b = e.target.closest('[data-cmd]'); if (b) add(b.dataset.cmd);
+    const b = e.target.closest('[data-cmd]'); if (b && !b.disabled) add(b.dataset.cmd);
   };
-  progEl.onclick = e => {
+  editor.addEventListener('click', e => {
     if (g.running || performance.now() < noClickUntil) return;
+    if (!e.target.closest('.program')) {
+      const pn = e.target.closest('.pane'); if (pn && hasFn) choosePane(pn.dataset.pane);
+      return;
+    }
     const del = e.target.closest('[data-del]'); if (del) return removeAt(del.dataset.del);
     const cnt = e.target.closest('[data-count]');
-    if (cnt) { const n = nodeAt(cnt.dataset.count); n.n = n.n >= 9 ? 2 : n.n + 1; sfx.tap(); return edited(); }
-    if (e.target.closest('[data-act="doneloop"]')) { g.target = null; sfx.tap(); return drawProgram(); }
+    if (cnt) { const n = nodeAt(cnt.dataset.count); return countPicker(n.n, v => { n.n = v; sfx.tap(); edited(); }); }
+    if (e.target.closest('[data-act="doneloop"]')) {
+      const w = locate(g.target); g.target = w?.parent || null; sfx.tap(); return drawProgram();
+    }
     const blk = e.target.closest('.blk[data-path]'); if (blk) return removeAt(blk.dataset.path);
-    const lp = e.target.closest('[data-loop]');
-    if (lp) { g.target = nodeAt(lp.dataset.loop); sfx.tap(); return drawProgram(); }
-    if (g.target) { g.target = null; drawProgram(); }
-  };
+    const tg = e.target.closest('[data-tgt]') || e.target.closest('[data-cont]:not(.program)');
+    const pane = e.target.closest('.pane')?.dataset.pane || 'main';
+    if (tg) { g.pane = pane; g.target = nodeAt(tg.dataset.tgt ?? tg.dataset.cont); sfx.tap(); return drawProgram(); }
+    if (g.pane !== pane || g.target) { g.pane = pane; g.target = null; sfx.tap(); drawProgram(); }
+  });
 
-  // ── Chạy ──
+  // ── Running ──
   function stopRun() {
     clearTimeout(g.timer); g.timer = null; g.running = false;
     runBtn.innerHTML = `▶ ${t('run')}`; app.classList.remove('is-running');
   }
   function prepare() {
     resetBoard();
-    const sim = simulate(lv, g.program);
+    const sim = simulate(lv, g.program, { fn: g.fn });
     g.steps = sim; g.stepIdx = 0;
     bump(lv.id, 'runs');
     return sim;
   }
   function showStep(s) {
-    $$('.running', progEl).forEach(e => e.classList.remove('running'));
-    $$('.loop.active', progEl).forEach(e => e.classList.remove('active'));
-    const el = $(`[data-path="${s.path}"]`, progEl); el && el.classList.add('running');
+    $$('.running', editor).forEach(e => e.classList.remove('running'));
+    $$('.loop.active, .ifb.active, .blk.call.active', editor).forEach(e => e.classList.remove('active'));
+    const el = $(`[data-path="${s.path}"]`, editor); el && el.classList.add('running');
     if (s.loopPath) {
-      const lp = $(`.loop[data-path="${s.loopPath}"]`, progEl);
-      if (lp) { lp.classList.add('active'); $('.round', lp).textContent = `${s.round}/${nodeAt(s.loopPath).n}`; }
+      const lp = $(`.loop[data-path="${s.loopPath}"]`, editor);
+      if (lp) { lp.classList.add('active'); $('.round', lp).textContent = `${s.round}/${s.loopN}`; }
     }
+    if (s.ifPath) $(`.ifb[data-path="${s.ifPath}"]`, editor)?.classList.add('active');
+    if (s.callPath) $(`.blk.call[data-path="${s.callPath}"]`, editor)?.classList.add('active');
     if (s.event === 'crash') {
       robot.style.setProperty('--dx', DIRS[s.cmd].dx); robot.style.setProperty('--dy', DIRS[s.cmd].dy);
       robot.classList.remove('hop'); void robot.offsetWidth; robot.classList.add('bump');
       el && el.classList.add('bad');
+      if (s.crash === 'wrong' || s.crash === 'over') $(`.pickup[data-k="${key(s.toward.x, s.toward.y)}"]`, board)?.classList.add('bad');
       sfx.crash();
       return;
     }
@@ -707,27 +857,39 @@ function renderLevel(def) {
     if (s.cmd === 'right') robot.classList.remove('face-left');
     placeRobot(s.x, s.y);
     robot.classList.remove('hop'); void robot.offsetWidth; robot.classList.add('hop');
-    if (s.event === 'collect' || s.event === 'letter') { $(`.pickup[data-k="${key(s.x, s.y)}"]`, board).classList.add('got'); sfx.collect(); }
+    if (s.event === 'collect' || s.event === 'letter' || s.event === 'coin') { $(`.pickup[data-k="${key(s.x, s.y)}"]`, board).classList.add('got'); sfx.collect(); }
     else sfx.move();
     if (s.event === 'letter') $$('.slots i', app)[s.spelled - 1]?.classList.add('on');
+    showMoney(s.money);
+    if (lv.pickWord) showPicked(map.picks.length - s.remaining);
   }
   function finish() {
     stopRun();
     const sim = g.steps;
     if (sim.result === 'win') return win(sim);
     robot.classList.add('sad');
+    const W = (lv.pickWord || '').toUpperCase();
     if (sim.result === 'crash') {
       fb.className = 'feedback bad';
-      const need = sim.steps[sim.steps.length - 1].need;
+      const last = sim.steps[sim.steps.length - 1];
       if (sim.crash === 'letter') logResult('w', lv.word, false);
-      if (lv.equation) logResult('m', lv.equation, false);
-      const line = sim.crash === 'letter' ? t('wrongLetter', { L: (need || '').toUpperCase() }) : tr(art.current().crash[sim.crash]);
+      if (sim.crash === 'wrong') logResult('w', lv.pickWord, false);
+      if (lv.expr && lv.price) logResult('m', lv.expr, false);
+      if (lv.equation && !lv.price) logResult('m', lv.equation, false);
+      const over = lv.price ? last.money + lv.tokens[lv.grid[last.toward.y][last.toward.x]].coin : 0;
+      const line = sim.crash === 'letter' ? t('wrongLetter', { L: (last.need || '').toUpperCase() })
+        : sim.crash === 'wrong' ? t('wrongThing', { W })
+          : sim.crash === 'over' ? t('overMoney', { m: over, p: lv.price })
+            : tr(art.current().crash[sim.crash]);
       fb.innerHTML = `${line} ${t('fixIt')}`;
       speak(line);
     } else {
       fb.className = 'feedback warn';
-      const left = lv.word ? t('incompleteWord', { n: sim.remaining }) : lv.goal ? t('incompleteNum', { n: lv.goal }) : t('incomplete', { n: sim.remaining });
-      if (lv.equation) logResult('m', lv.equation, false);
+      const left = lv.word ? t('incompleteWord', { n: sim.remaining })
+        : lv.price ? t('notEnough', { m: sim.money, p: lv.price })
+          : lv.pickWord ? t('incompletePick', { n: sim.remaining, W })
+            : lv.goal ? t('incompleteNum', { n: lv.goal }) : t('incomplete', { n: sim.remaining });
+      if (lv.equation && !lv.price) logResult('m', lv.equation, false);
       fb.innerHTML = `${left} ${t('addMore')}`;
       sfx.oops();
     }
@@ -755,23 +917,43 @@ function renderLevel(def) {
   }
 
   function win(sim) {
-    const stars = starsFor(lv, sim.blocks);
     robot.classList.add('happy');
-    const par = parBlocks(lv);
-    const rate = stars === 3 ? t('win3') : t('winMore', { n: par });
-    let top = '', msg;
-    if (lv.word) logResult('w', lv.word, true);
-    if (lv.equation) logResult('m', lv.equation, true);
+    let stars, rate, top = '', msg;
+    if (fixing) {
+      stars = fixStars(lv, g.program, g.fn);
+      const used = fixCount(lv, g.program, g.fn);
+      rate = stars === 3 ? t('fixBest') : t('fixMore', { n: lv.fixes });
+      msg = `${t('fixedMsg', { n: used })} ${rate}`;
+    } else {
+      stars = starsFor(lv, sim.blocks);
+      rate = stars === 3 ? t('win3') : t('winMore', { n: parBlocks(lv) });
+      msg = `${t('winMsg', { n: sim.blocks })} ${rate}`;
+    }
     if (lv.word) {
+      logResult('w', lv.word, true);
       const w = lv.wordInfo;
       top = `<p class="equation">${w.emoji} ${w.en.toUpperCase()}</p><p class="muted">${w.en} = ${w.vi}</p>`;
-      msg = `${t('spelled', { n: sim.blocks })} ${rate}`;
+      if (!fixing) msg = `${t('spelled', { n: sim.blocks })} ${rate}`;
       setTimeout(() => speakEn(w.en, { force: true }), 1600);
+    } else if (lv.pickWord) {
+      logResult('w', lv.pickWord, true);
+      const w = lv.wordInfo;
+      top = `<p class="equation">${w.emoji} ${w.en.toUpperCase()}</p><p class="muted">${w.en} = ${w.vi}</p>`;
+      if (!fixing) msg = `${t('pickedAll', { W: w.en.toUpperCase() })} ${rate}`;
+      setTimeout(() => speakEn(w.en, { force: true }), 1600);
+    } else if (lv.price) {
+      const paid = sim.steps.filter(s => s.event === 'coin').map(s => lv.tokens[lv.grid[s.y][s.x]].coin);
+      top = `<p class="equation">${lv.buy.emoji} ${paid.join(' + ')} = ${lv.price}</p>`;
+      logResult('m', `${lv.price} = ${paid.join(' + ')}`, true);
+      if (!fixing) msg = `${t('paidMsg', { p: lv.price, thing: tr([lv.buy.vi, lv.buy.en]) })} ${rate}`;
     } else if (lv.equation) {
-      top = `<p class="equation">${lv.equation}</p>`;
-      msg = `${t('reachedNum', { n: lv.goal, b: sim.blocks })} ${rate}`;
-    } else msg = `${t('winMsg', { n: sim.blocks })} ${rate}`;
-    winDialog(def, stars, sim.blocks, `${top}<p>${msg}</p>`, `${lv.equation ? lv.equation.replace('−', 'trừ') + '. ' : ''}${msg}`, resetBoard);
+      logResult('m', lv.equation, true);
+      top = `<p class="equation">${lv.equation}</p>${lv.kind === 'times' ? `<p class="muted">${lv.expr}</p>` : ''}`;
+      if (!fixing) msg = `${t('reachedNum', { n: lv.goal, b: sim.blocks })} ${rate}`;
+    }
+    winDialog(def, stars, sim.blocks, `${top}<p>${msg}</p>`, `${lv.equation ? lv.equation.replace('−', 'trừ').replace('×', 'nhân') + '. ' : ''}${msg}`, () => {
+      g.program = fixing ? structuredClone(lv.bugged) : []; g.fn = lv.buggedFn ? structuredClone(lv.buggedFn) : []; g.target = null; edited();
+    });
   }
 
   function hint() {
@@ -782,8 +964,10 @@ function renderLevel(def) {
       ? `<p class="hint-text">${tr(lv.hints[g.hint - 1])}</p>`
       : (() => {
         const ref = referenceSolution(lv);
-        const part = lv.loops ? ref.slice(0, 1) : ref.slice(0, Math.ceil(ref.length / 2));
-        return `<p>${t('showSolution')}:</p><p class="solution">${describe(part, t('repeat'), lv.labels)} …</p>`;
+        const words = { if: t('ifWord') };
+        const part = lv.loops || fixing ? ref.slice(0, Math.max(1, Math.ceil(ref.length / 2))) : ref.slice(0, Math.ceil(ref.length / 2));
+        const fnTxt = lv.solutionFn ? `<p class="solution">⭐ = ${describe(lv.solutionFn, t('repeat'), lv.labels, words)}</p>` : '';
+        return `<p>${t('showSolution')}:</p>${fnTxt}<p class="solution">${describe(part, t('repeat'), lv.labels, words)} …</p>`;
       })();
     modal(`<h2>💡 ${t('hintTitle', { n: g.hint })}</h2>${body}
       <div class="row">${g.hint < 3 ? `<button class="btn" data-m="more">${t('moreHint')}</button>` : ''}<button class="btn primary" data-m="close">${t('close')}</button></div>`);
@@ -796,18 +980,23 @@ function renderLevel(def) {
     const a = e.target.closest('[data-act]')?.dataset.act;
     if (a === 'run') run();
     if (a === 'step') step();
-    if (a === 'clear') { if (g.running) return; g.program = []; g.target = null; sfx.tap(); edited(); }
+    if (a === 'clear') {
+      if (g.running) return;
+      g.program = fixing ? structuredClone(lv.bugged) : []; g.target = null;
+      g.fn = lv.buggedFn ? structuredClone(lv.buggedFn) : fixing ? g.fn : [];
+      sfx.tap(); edited();
+    }
     if (a === 'speed') {
       state.speed = { slow: 'normal', normal: 'fast', fast: 'slow' }[state.speed]; save(); sfx.tap();
       e.target.closest('button').textContent = speedLabel();
     }
   };
   $('[data-act="hint"]').onclick = hint;
-  $('[data-act="say"]').onclick = () => { if (!speak(tr(lv.say), { force: true })) toast(t('noVoice')); };
+  $('[data-act="say"]').onclick = () => { if (!speak(`${lv.sayFix ? tr(lv.sayFix) + ' ' : ''}${tr(lv.say)}`, { force: true })) toast(t('noVoice')); };
   const nw = $('[data-act="new"]'); if (nw) nw.onclick = () => newPuzzle(def.id);
-  const sw = $('[data-act="sayword"]'); if (sw) sw.onclick = () => { if (!speakEn(lv.word, { force: true })) toast(t('noVoice')); };
+  const sw = $('[data-act="sayword"]'); if (sw) sw.onclick = () => { if (!speakEn(lv.word || lv.pickWord, { force: true })) toast(t('noVoice')); };
 
-  // Bàn phím: mũi tên thêm lệnh, Enter chạy, Backspace xóa khối cuối
+  // Keyboard: arrows add a block, Enter runs, Backspace removes the last block
   const onKey = e => {
     if ($('.modal-wrap') || /input|textarea/i.test(e.target.tagName)) return;
     const m = { ArrowUp: 'up', ArrowRight: 'right', ArrowDown: 'down', ArrowLeft: 'left' }[e.key];
@@ -815,9 +1004,10 @@ function renderLevel(def) {
     else if (e.key === 'Enter') { e.preventDefault(); run(); }
     else if (e.key === 'Backspace') {
       e.preventDefault();
-      const arr = g.target ? g.target.body : g.program;
-      if (arr.length) removeAt(g.target ? `${g.program.indexOf(g.target)}.${arr.length - 1}` : String(arr.length - 1));
-      else if (g.target) { g.target = null; drawProgram(); }
+      const tp = targetPath();
+      const arr = contArr(tp);
+      if (arr.length) removeAt(`${tp === '' ? '' : tp + '.'}${arr.length - 1}`);
+      else if (g.target) { const w = locate(g.target); g.target = w?.parent || null; drawProgram(); }
     }
   };
   document.addEventListener('keydown', onKey);
@@ -828,8 +1018,9 @@ function renderLevel(def) {
     $$('.drag-ghost').forEach(x => x.remove()); app.classList.remove('is-dragging');
   };
 
-  drawProgram();
-  setTimeout(() => (lv.word ? (speak(tr(lv.say)) || speakEn(lv.word)) : speak(tr(lv.say))), 400);
+  drawProgram(); showMoney(0); showPicked(0);
+  const intro = `${lv.sayFix ? tr(lv.sayFix) + ' ' : ''}${tr(lv.say)}`;
+  setTimeout(() => (lv.word ? (speak(intro) || speakEn(lv.word)) : speak(intro)), 400);
 }
 
 // ───────────────────────── Predict levels: read the program, tap where the hero stops ─────────────────────────
@@ -840,15 +1031,11 @@ function renderPredict(def, lv) {
   const map = parseGrid(lv.grid);
   const list = levelsOfZone(def.zone);
   const num = list.indexOf(def) + 1;
-  const lab = d => label(lv, d);
-  const progHtml = (prog, prefix = '') => prog.map((b, i) => (b.t === 'loop'
-    ? `<div class="loop" data-path="${prefix}${i}"><div class="loop-head"><span>🔁 ${t('repeat')}</span><span class="count-btn">${b.n}</span><span>${t('times')}</span><span class="round"></span></div>
-        <div class="loop-body">${progHtml(b.body, `${prefix}${i}.`)}</div></div>`
-    : `<span class="blk dir-${b.t}" data-path="${prefix}${i}">${lab(b.t)}</span>`)).join('');
+  const end = lv.end || endPoint(lv, lv.program, lv.fn);
   let busy = false, timer = null, hintN = 0;
 
   app.innerHTML = `${topbar({ back: `#/vung/${def.zone}`, title: `${def.zone}-${num}<span class="t-name"> · ${tr(def.title)}</span>`,
-    extra: `<button class="btn icon" data-act="new" aria-label="${t('newPuzzle')}" title="${t('newPuzzle')}">🔄</button><button class="btn icon" data-act="hint" aria-label="${t('hint')}">💡</button><button class="btn icon" data-act="say" aria-label="${t('listen')}">🔊</button>` })}
+    extra: `${def.gen ? `<button class="btn icon" data-act="new" aria-label="${t('newPuzzle')}" title="${t('newPuzzle')}">🔄</button>` : ''}<button class="btn icon" data-act="hint" aria-label="${t('hint')}">💡</button><button class="btn icon" data-act="say" aria-label="${t('listen')}">🔊</button>` })}
   <main class="level-page theme-${zone.theme}">
     <section class="stage">
       <p class="say card">${tr(lv.say)}</p>
@@ -856,13 +1043,14 @@ function renderPredict(def, lv) {
       <p class="feedback" aria-live="polite"></p>
     </section>
     <section class="editor">
-      <div class="prog-head"><h2>🔮 ${t('program')}</h2><span class="pill">${t('blocks')}: ${countBlocks(lv.program)}</span></div>
-      <div class="program read-only">${progHtml(lv.program)}</div>
+      <div class="prog-head"><h2>🔮 ${t('program')}</h2><span class="pill">${t('blocks')}: ${countBlocks(lv.program) + countBlocks(lv.fn || [])}</span></div>
+      <div class="program read-only">${progView(lv, lv.program)}</div>
+      ${lv.fn ? `<div class="prog-head"><h2>⭐ =</h2></div><div class="program read-only fn-prog">${progView(lv, lv.fn, 'f.')}</div>` : ''}
       <p class="muted small">${t('predictTap')}</p>
     </section>
   </main>`;
 
-  const board = $('.board'), robot = $('.robot'), fb = $('.feedback'), progEl = $('.program');
+  const board = $('.board'), robot = $('.robot'), fb = $('.feedback'), editor = $('.editor');
   $('.say').onclick = e => e.currentTarget.classList.toggle('open');
   const place = (x, y) => {
     robot.style.setProperty('--x', x); robot.style.setProperty('--y', y);
@@ -877,15 +1065,17 @@ function renderPredict(def, lv) {
     cell.classList.add('picked');
     const [px, py] = cell.dataset.k.split(',').map(Number);
     place(map.start.x, map.start.y);
-    const steps = simulate(lv, lv.program).steps;
+    const steps = simulate(lv, lv.program, { fn: lv.fn }).steps;
     let i = 0;
     const tick = () => {
-      $$('.running', progEl).forEach(el => el.classList.remove('running'));
-      $$('.loop.active', progEl).forEach(el => el.classList.remove('active'));
+      $$('.running', editor).forEach(el => el.classList.remove('running'));
+      $$('.loop.active, .ifb.active, .blk.call.active', editor).forEach(el => el.classList.remove('active'));
       if (i >= steps.length) return done(px, py);
       const s = steps[i++];
-      $(`[data-path="${s.path}"]`, progEl)?.classList.add('running');
-      if (s.loopPath) { const lp = $(`.loop[data-path="${s.loopPath}"]`, progEl); if (lp) { lp.classList.add('active'); $('.round', lp).textContent = `${s.round}`; } }
+      $(`[data-path="${s.path}"]`, editor)?.classList.add('running');
+      if (s.loopPath) { const lp = $(`.loop[data-path="${s.loopPath}"]`, editor); if (lp) { lp.classList.add('active'); $('.round', lp).textContent = `${s.round}`; } }
+      if (s.ifPath) $(`.ifb[data-path="${s.ifPath}"]`, editor)?.classList.add('active');
+      if (s.callPath) $(`.blk.call[data-path="${s.callPath}"]`, editor)?.classList.add('active');
       if (s.cmd === 'left') robot.classList.add('face-left');
       if (s.cmd === 'right') robot.classList.remove('face-left');
       place(s.x, s.y);
@@ -897,16 +1087,18 @@ function renderPredict(def, lv) {
   };
 
   function done(px, py) {
-    const { x, y } = lv.end;
-    $$('.round', progEl).forEach(r => (r.textContent = ''));
+    const { x, y } = end;
+    busy = false;
+    $$('.round', editor).forEach(r => (r.textContent = ''));
     if (px === x && py === y) {
+      busy = true;
       const miss = predictMiss[def.id] || 0;
       predictMiss[def.id] = 0;
       if (lv.expr) logResult('m', lv.expr, true);
       const stars = Math.max(1, 3 - miss);
       robot.classList.add('happy');
       const where = lv.board === 'hundred' ? t('predictNum', { n: lv.answer }) : '';
-      const eq = lv.board === 'hundred' ? `<p class="equation">${lv.start} → ${lv.answer}</p>` : '';
+      const eq = lv.board === 'hundred' ? `<p class="equation">${lv.expr || `${lv.start} → ${lv.answer}`}</p>` : '';
       winDialog(def, stars, countBlocks(lv.program), `${eq}<p>${t('predictRight')} ${where}</p>`, `${t('predictRight')} ${where}`, () => {});
       return;
     }
@@ -915,11 +1107,105 @@ function renderPredict(def, lv) {
     $(`.cell[data-k="${key(x, y)}"]`, board).classList.add('truth');
     robot.classList.add('sad');
     fb.className = 'feedback bad';
-    fb.innerHTML = `${t('predictWrong')} <button class="btn small" data-act="new2">🔄 ${t('newPuzzle')}</button>`;
+    fb.innerHTML = `${t('predictWrong')}${def.gen ? ` <button class="btn small" data-act="new2">🔄 ${t('newPuzzle')}</button>` : ''}`;
     speak(t('predictWrong')); sfx.oops();
-    $('[data-act="new2"]', fb).onclick = () => newPuzzle(def.id);
+    const n2 = $('[data-act="new2"]', fb); if (n2) n2.onclick = () => newPuzzle(def.id);
+    if (!def.gen) busy = true; // fixed level: the answer is shown now, try again later from the zone page
   }
 
+  const nw = $('[data-act="new"]'); if (nw) nw.onclick = () => newPuzzle(def.id);
+  $('[data-act="say"]').onclick = () => { if (!speak(tr(lv.say), { force: true })) toast(t('noVoice')); };
+  $('[data-act="hint"]').onclick = () => {
+    hintN = Math.min(hintN + 1, 2); bump(def.id, 'hints');
+    modal(`<h2>💡 ${t('hintTitle', { n: hintN })}</h2><p class="hint-text">${tr(lv.hints[hintN - 1])}</p>
+      <div class="row">${hintN < 2 ? `<button class="btn" data-m="more">${t('moreHint')}</button>` : ''}<button class="btn primary" data-m="close">${t('close')}</button></div>`);
+    speak(tr(lv.hints[hintN - 1]));
+    $('[data-m="close"]').onclick = closeModal;
+    const more = $('[data-m="more"]'); if (more) more.onclick = () => { closeModal(); $('[data-act="hint"]').click(); };
+  };
+  cleanup = () => clearTimeout(timer);
+  setTimeout(() => speak(tr(lv.say)), 400);
+}
+
+// ───────────────────────── Find the bug: watch the program, tap the wrong block ─────────────────────────
+const findMiss = {};
+
+function renderFindBug(def, lv) {
+  const zone = zoneById(def.zone);
+  const map = parseGrid(lv.grid, lv.tokens);
+  const list = levelsOfZone(def.zone);
+  const num = list.indexOf(def) + 1;
+  let timer = null, hintN = 0, done = false;
+
+  app.innerHTML = `${topbar({ back: `#/vung/${def.zone}`, title: `${def.zone}-${num}<span class="t-name"> · ${tr(def.title)}</span>`,
+    extra: `<button class="btn icon" data-act="new" aria-label="${t('newPuzzle')}" title="${t('newPuzzle')}">🔄</button><button class="btn icon" data-act="hint" aria-label="${t('hint')}">💡</button><button class="btn icon" data-act="say" aria-label="${t('listen')}">🔊</button>` })}
+  <main class="level-page theme-${zone.theme}">
+    <section class="stage">
+      <p class="say card">${tr(lv.say)}</p>
+      <div class="board-wrap">${boardHtml(lv, zone, map)}</div>
+      <p class="feedback" aria-live="polite"></p>
+    </section>
+    <section class="editor">
+      <div class="prog-head"><h2>🐞 ${t('program')}</h2><span class="pill">${t('blocks')}: ${countBlocks(lv.program)}</span></div>
+      <div class="program read-only findbug">${progView(lv, lv.program, '', true)}</div>
+      <div class="controls"><button class="btn primary big" data-act="try">${t('tryIt')}</button></div>
+      <p class="muted small">${t('findTap')}</p>
+    </section>
+  </main>`;
+
+  const board = $('.board'), robot = $('.robot'), fb = $('.feedback'), progEl = $('.program');
+  $('.say').onclick = e => e.currentTarget.classList.toggle('open');
+  const place = (x, y) => {
+    robot.style.setProperty('--x', x); robot.style.setProperty('--y', y);
+    const bn = $('.bubble-num', robot); if (bn) bn.textContent = numAt(lv, x, y);
+  };
+  function reset() {
+    clearTimeout(timer);
+    place(map.start.x, map.start.y); robot.className = 'robot';
+    $$('.pickup', board).forEach(p => p.classList.remove('got'));
+    $$('.running,.active', progEl).forEach(e => e.classList.remove('running', 'active'));
+  }
+  function tryRun() {
+    reset();
+    const sim = simulate(lv, lv.program);
+    let i = 0;
+    const tick = () => {
+      $$('.running', progEl).forEach(el => el.classList.remove('running'));
+      if (i >= sim.steps.length) { robot.classList.add('sad'); return; }
+      const s = sim.steps[i++];
+      $(`[data-path="${s.path}"]`, progEl)?.classList.add('running');
+      if (s.event === 'crash') { robot.classList.add('bump'); sfx.crash(); return; }
+      if (s.cmd === 'left') robot.classList.add('face-left');
+      if (s.cmd === 'right') robot.classList.remove('face-left');
+      place(s.x, s.y);
+      robot.classList.remove('hop'); void robot.offsetWidth; robot.classList.add('hop');
+      if (s.event === 'collect') { $(`.pickup[data-k="${key(s.x, s.y)}"]`, board)?.classList.add('got'); sfx.collect(); } else sfx.move();
+      timer = setTimeout(tick, SPEED[state.speed]);
+    };
+    tick();
+  }
+  progEl.onclick = e => {
+    const b = e.target.closest('[data-pick]');
+    if (!b || done) return;
+    sfx.tap();
+    if (b.dataset.pick === lv.bugPath) {
+      done = true;
+      const miss = findMiss[def.id] || 0; findMiss[def.id] = 0;
+      b.classList.add('found');
+      if (lv.expr) logResult('m', lv.expr, true);
+      const fixed = lv.bugPath.split('.').reduce((acc, i, d) => (d === 0 ? lv.fixed[+i] : acc.body[+i]), null);
+      const shown = fixed.t === 'loop' ? `🔁 ${t('repeat')} ${fixed.n} ${t('times')}` : label(lv, fixed.t);
+      winDialog(def, Math.max(1, 3 - miss), countBlocks(lv.program),
+        `<p>${t('findRight')} <span class="blk inline dir-${fixed.t}">${shown}</span></p>`, t('findRight'), () => {});
+      return;
+    }
+    findMiss[def.id] = (findMiss[def.id] || 0) + 1;
+    if (lv.expr) logResult('m', lv.expr, false);
+    b.classList.add('nope'); setTimeout(() => b.classList.remove('nope'), 600);
+    fb.className = 'feedback warn'; fb.textContent = t('findWrong');
+    sfx.oops(); speak(t('findWrong'));
+  };
+  $('[data-act="try"]').onclick = tryRun;
   $('[data-act="new"]').onclick = () => newPuzzle(def.id);
   $('[data-act="say"]').onclick = () => { if (!speak(tr(lv.say), { force: true })) toast(t('noVoice')); };
   $('[data-act="hint"]').onclick = () => {

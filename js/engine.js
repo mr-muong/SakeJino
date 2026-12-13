@@ -27,6 +27,12 @@
 // Shape Studio (zone 11, level.pen + paint): the hero holds a pen, down at the start. { t: 'pu' } lifts it, { t: 'pd' } puts it down.
 //   Pen down: every cell walked on is drawn; walking onto a cell that is not part of the picture (not 'B') is a smudge (crash 'smudge').
 //   Pen up: the hero walks anywhere free and draws nothing.
+// Event Tower (zone 12): { t: 'on', c, body } at the top of the program is an event rule ("When …"), not a step.
+//   The rest of the program runs as usual; the rule's body runs by itself when its event happens:
+//   c 'F' once before a Forward that would hit a wall (still blocked after the rule: the Forward bumps) ·
+//   c 'R' / 'U' right after the hero steps onto a red / blue pad · c 'B' right after the hero picks up a collectible.
+//   Moves made inside a rule do not start other rules. If the hero comes back to the same place, facing the same way,
+//   at the same point of the program with nothing new picked up, it would go round for ever: result 'loop'.
 
 export const DIRS = {
   up: { dx: 0, dy: -1, icon: '↑', name: 'Lên' },
@@ -41,6 +47,13 @@ export const PADS = {
   F: { icon: '🧱', name: ['phía trước bị chặn', 'blocked ahead'], sensor: true },
   Lo: { icon: '↰', name: ['bên trái có đường', 'path on the left'], sensor: true },
   Ro: { icon: '↱', name: ['bên phải có đường', 'path on the right'], sensor: true },
+};
+// Events of zone 12 ({ t: 'on', c })
+export const EVENTS = {
+  F: { icon: '🧱', name: ['chạm tường', 'hitting a wall'] },
+  R: { icon: '🟥', name: ['tới ô đỏ', 'reaching a red square'] },
+  U: { icon: '🟦', name: ['tới ô xanh', 'reaching a blue square'] },
+  B: { icon: '✋', name: ['nhặt được đồ', 'picking something up'] },
 };
 
 // Turning blocks: forward and turns, relative to where the hero faces.
@@ -138,6 +151,8 @@ function* walk(blocks, prefix, ctx, inFn = false) {
       const ok = ctx.test(b.c);
       ctx.checks.push({ path, ok });
       if (ok) for (const s of walk(b.body, path + '.', ctx, inFn)) yield { ...s, ifPath: path };
+    } else if (b.t === 'on') {
+      continue; // an event rule runs by itself (simulate), not in order
     } else if (b.t === 'call') {
       if (inFn) continue; // ⭐ inside ⭐ is not allowed (no endless loops)
       for (const s of walk(ctx.fn || [], 'f.', ctx, true)) yield { ...s, callPath: path };
@@ -211,7 +226,33 @@ export function simulate(level, program, opts = {}) {
   const test = c => (c === 'F' ? look(0) : c === 'Lo' ? !look(-1) : c === 'Ro' ? !look(1) : map.cell(x, y) === c);
   const ctx = { here: () => map.cell(x, y), test, done, fn: opts.fn, checks, bag: () => st.bag };
   let result = 'incomplete', crash = null, n = 0;
-  for (const c of walk(program, '', ctx)) {
+  // Event rules (zone 12): run a rule's body; its moves start no other rule
+  const rules = program.map((b, i) => ({ b, path: String(i) })).filter(r => r.b.t === 'on');
+  const seen = new Set();
+  let looped = false;
+  const ruleOf = c => rules.find(r => r.b.c === c);
+  function* fire(r) {
+    checks.push({ path: r.path, ok: true });
+    for (const s of walk(r.b.body, `${r.path}.`, ctx)) yield { ...s, ifPath: r.path };
+  }
+  function* withEvents(gen) {
+    for (const c of gen) {
+      if (c.cmd === 'fwd' && ruleOf('F') && look(0)) yield* fire(ruleOf('F'));
+      if (!c.ifPath?.match(/^\d+$/) || program[+c.ifPath]?.t !== 'on') { // a main-program step: same state again = endless
+        const k = `${c.path}|${c.loopN ? c.round : ''}|${x},${y},${face}|${st.got.size},${st.spelled},${st.money},${st.bag}`;
+        if (seen.has(k)) { looped = true; return; }
+        seen.add(k);
+      }
+      yield c;
+      const last = steps[steps.length - 1];
+      if (!last || last.event === 'crash' || done() || !['move', 'collect', 'letter', 'coin', 'bagpick'].includes(last.event)) continue;
+      const here = map.cell(x, y);
+      if ((here === 'R' || here === 'U') && ruleOf(here)) yield* fire(ruleOf(here));
+      if (last.event === 'collect' && ruleOf('B')) yield* fire(ruleOf('B'));
+    }
+  }
+  const stream = rules.length ? withEvents(walk(program, '', ctx)) : walk(program, '', ctx);
+  for (const c of stream) {
     if (n++ >= maxSteps) break;
     if (c.cmd === 'set' || c.cmd === 'add') { // change the number box
       st.bag = Math.max(0, Math.min(BAG_MAX, c.cmd === 'set' ? c.v : st.bag + c.v));
@@ -254,6 +295,7 @@ export function simulate(level, program, opts = {}) {
     steps.push({ ...c, x, y, face, dx: d.dx, dy: d.dy, event, pen: st.pen, remaining: left(), spelled: st.spelled, money: st.money, bag: st.bag });
     if (done()) { result = 'win'; break; }
   }
+  if (looped && result === 'incomplete') result = 'loop'; // event rules that send the hero round for ever
   return {
     steps, result, crash, x, y, face, remaining: left(), money: st.money, bag: st.bag, checks,
     blocks: countBlocks(program) + countBlocks(opts.fn || []),
@@ -335,6 +377,7 @@ export function tokens(program) {
     if (b.t === 'loop') out.push(`L${b.n}(`, ...tokens(b.body), ')');
     else if (b.t === 'until') out.push('U(', ...tokens(b.body), ')');
     else if (b.t === 'if') out.push(`I${b.c}(`, ...tokens(b.body), ')');
+    else if (b.t === 'on') out.push(`O${b.c}(`, ...tokens(b.body), ')');
     else if (b.t === 'call') out.push('*');
     else if (b.t === 'set' || b.t === 'add') out.push(`${b.t}${b.v}`);
     else if (b.t === 'jump') out.push(`J${b.x},${b.y}`);
@@ -396,6 +439,7 @@ export function describe(program, word = 'Lặp', labels = null, words = {}) {
     ? `${word} ${b.n} × [ ${describe(b.body, word, labels, words)} ]`
     : b.t === 'until' ? `${words.until || 'Lặp tới đích'} [ ${describe(b.body, word, labels, words)} ]`
       : b.t === 'if' ? `${words.if || 'Nếu'} ${PADS[b.c].icon} [ ${describe(b.body, word, labels, words)} ]`
+      : b.t === 'on' ? `${words.on || 'Khi'} ${EVENTS[b.c].icon} [ ${describe(b.body, word, labels, words)} ]`
         : b.t === 'call' ? '⭐'
           : b.t === 'jump' ? `🦘${'ABCDEFGH'[b.x]}${words.h ? words.h - b.y : b.y}`
           : b.t === 'set' ? `🎒=${b.v}` : b.t === 'add' ? `🎒+${b.v}` : b.t === 'fwdn' ? '⬆🎒'

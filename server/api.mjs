@@ -49,15 +49,15 @@ export function createApi({ db, config, now = () => Date.now() }) {
     dropSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
     dropOtherSessions: db.prepare('DELETE FROM sessions WHERE family_id = ? AND token <> ?'),
     cleanSessions: db.prepare('DELETE FROM sessions WHERE expires < ?'),
-    kids: db.prepare('SELECT id, name, hero, age, pin <> \'\' AS hasPin, updated FROM kids WHERE family_id = ? ORDER BY id'),
+    kids: db.prepare('SELECT id, name, hero, age, grade, pin <> \'\' AS hasPin, updated FROM kids WHERE family_id = ? ORDER BY id'),
     kid: db.prepare('SELECT * FROM kids WHERE id = ? AND family_id = ?'),
     countKids: db.prepare('SELECT COUNT(*) AS n FROM kids WHERE family_id = ?'),
-    addKid: db.prepare('INSERT INTO kids (family_id, name, hero, age, data, updated, created) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    addKid: db.prepare('INSERT INTO kids (family_id, name, hero, age, grade, data, updated, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
     setPin: db.prepare('UPDATE kids SET pin = ? WHERE id = ?'),
-    editKid: db.prepare('UPDATE kids SET name = ?, hero = ?, age = ?, updated = ? WHERE id = ?'),
+    editKid: db.prepare('UPDATE kids SET name = ?, hero = ?, age = ?, grade = ?, updated = ? WHERE id = ?'),
     saveKid: db.prepare('UPDATE kids SET data = ?, hero = ?, age = ?, updated = ? WHERE id = ?'),
     dropKid: db.prepare('DELETE FROM kids WHERE id = ? AND family_id = ?'),
-    allKids: db.prepare('SELECT id, family_id, name, data FROM kids'),
+    allKids: db.prepare('SELECT id, family_id, name, grade, data FROM kids'),
   };
 
   // ── helpers ──
@@ -98,7 +98,7 @@ export function createApi({ db, config, now = () => Date.now() }) {
     if (!k) fail(404, 'no_kid');
     return k;
   }
-  const kidView = k => ({ id: k.id, name: k.name, hero: k.hero, age: k.age, hasPin: !!(k.hasPin ?? k.pin), updated: k.updated });
+  const kidView = k => ({ id: k.id, name: k.name, hero: k.hero, age: k.age, grade: k.grade, hasPin: !!(k.hasPin ?? k.pin), updated: k.updated });
   const me = s => ({ user: { username: s.username }, parentUntil: s.parent_until, kids: q.kids.all(s.family_id).map(kidView) });
 
   // ── validation ──
@@ -108,6 +108,9 @@ export function createApi({ db, config, now = () => Date.now() }) {
   const pinText = v => { const p = String(v ?? ''); if (p && !/^[0-8]{3}$/.test(p)) fail(400, 'bad_pin'); return p; };
   const hero = v => (HEROES.has(v) ? v : 'bip');
   const age = v => (AGES.has(v) ? v : 'choi');
+  const grade = v => (Number.isInteger(+v) && +v >= 1 && +v <= 5 ? +v : 2);
+  // what the profile decides, put into the progress the device gets (the profile wins over any copy)
+  const fromProfile = (d, k) => ({ ...d, age: k.age, grade: k.grade });
   function progress(v) {
     if (!v || typeof v !== 'object' || Array.isArray(v)) fail(400, 'bad_data');
     if (JSON.stringify(v).length > 200000) fail(413, 'too_big');
@@ -122,7 +125,7 @@ export function createApi({ db, config, now = () => Date.now() }) {
     for (const k of q.allKids.all()) {
       let d; try { d = JSON.parse(k.data); } catch { continue; }
       if (!d || d.boardOff === true || !d.exams || typeof d.exams !== 'object') continue;
-      const row = { id: k.id, family: k.family_id, name: String(k.name).slice(0, 24), grade: Number(d.grade) || 2, g: 0, s: 0, b: 0, total: 0, tests: 0 };
+      const row = { id: k.id, family: k.family_id, name: String(k.name).slice(0, 24), grade: k.grade || 2, g: 0, s: 0, b: 0, total: 0, tests: 0 };
       for (const [id, r] of Object.entries(d.exams).slice(0, 300)) {
         if (!/^[\w-]{1,40}$/.test(id) || !r || typeof r !== 'object' || !Number.isFinite(r.best) || !r.name) continue;
         const best = Math.max(0, Math.min(10, r.best)), sec = Number.isFinite(r.bestSec) ? r.bestSec : Number.isFinite(r.sec) ? r.sec : 0;
@@ -210,7 +213,7 @@ export function createApi({ db, config, now = () => Date.now() }) {
       if (q.countKids.get(s.family_id).n >= 12) fail(400, 'too_many');
       const data = b.data ? progress(b.data) : {};
       const t = now();
-      const r = q.addKid.run(s.family_id, kidName(b.name), hero(b.hero), age(b.age), JSON.stringify(data), t, t);
+      const r = q.addKid.run(s.family_id, kidName(b.name), hero(b.hero), age(b.age), grade(b.grade), JSON.stringify({ ...data, grade: grade(b.grade) }), t, t);
       const id = Number(r.lastInsertRowid);
       q.setPin.run(pinHash(id, pinText(b.pin)), id);
       return kidView(q.kid.get(id, s.family_id));
@@ -226,8 +229,16 @@ export function createApi({ db, config, now = () => Date.now() }) {
       parent(s);
       const b = await body(req);
       q.editKid.run(b.name !== undefined ? kidName(b.name) : k.name, b.hero !== undefined ? hero(b.hero) : k.hero,
-        b.age !== undefined ? age(b.age) : k.age, now(), k.id);
+        b.age !== undefined ? age(b.age) : k.age, b.grade !== undefined ? grade(b.grade) : k.grade, now(), k.id);
+      // the profile is the source of the age and character: write them into the progress too, as the newest settings,
+      // so an older copy on a device cannot bring the old look back when it syncs
+      if (b.age !== undefined || b.hero !== undefined || b.grade !== undefined) {
+        const e = q.kid.get(k.id, s.family_id), d = JSON.parse(e.data), t = now();
+        Object.assign(d, { age: e.age, grade: e.grade, hero: e.hero, settingsAt: Math.max(Number(d.settingsAt) || 0, Date.now()) });
+        q.saveKid.run(JSON.stringify(d), e.hero, e.age, t, k.id);
+      }
       if (b.pin !== undefined) q.setPin.run(pinHash(k.id, pinText(b.pin)), k.id);
+      board = null; // the name or grade on the board may have changed
       return kidView(q.kid.get(k.id, s.family_id));
     }
     if (!action && m === 'DELETE') { parent(s); q.dropKid.run(k.id, s.family_id); return { ok: true }; }
@@ -237,15 +248,16 @@ export function createApi({ db, config, now = () => Date.now() }) {
         if (!sameText(pinHash(k.id, pinText(b.pin)), k.pin)) { await pause(); fail(401, 'bad_pin'); }
       }
       q.unlock.run(0, s.tokenHash); // a child is playing now: parent corner needs the password again
-      return { kid: kidView(k), data: JSON.parse(k.data), updated: k.updated };
+      return { kid: kidView(k), data: fromProfile(JSON.parse(k.data), k), updated: k.updated };
     }
-    if (action === 'data' && m === 'GET') return { data: JSON.parse(k.data), updated: k.updated };
+    if (action === 'data' && m === 'GET') return { data: fromProfile(JSON.parse(k.data), k), updated: k.updated };
     if (action === 'data' && m === 'PUT') {
       const b = await body(req);
       if (b.replace) parent(s); // parent erases progress: overwrite instead of merging
       const merged = b.replace ? progress(b.data) : mergeProgress(JSON.parse(k.data), progress(b.data));
       const t = now();
-      q.saveKid.run(JSON.stringify(merged), hero(merged.hero ?? k.hero), age(merged.age ?? k.age), t, k.id);
+      Object.assign(merged, fromProfile({}, k)); // age and grade are set in the kid's profile only (Parents' Corner → Edit profile)
+      q.saveKid.run(JSON.stringify(merged), hero(merged.hero ?? k.hero), k.age, t, k.id);
       board = null; // scores may have changed
       return { data: merged, updated: t };
     }

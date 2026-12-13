@@ -1,16 +1,16 @@
 // Đảo Khám Phá — điều hướng và giao diện.
-import { DIRS, PADS, TURNS, VARS, PENS, parseGrid, simulate, countBlocks, starsFor, parBlocks, referenceSolution, describe, key, fixStars, fixCount, editDistance, endPoint } from './engine.js';
+import { DIRS, PADS, EVENTS, TURNS, VARS, PENS, parseGrid, simulate, countBlocks, starsFor, parBlocks, referenceSolution, describe, key, fixStars, fixCount, editDistance, endPoint } from './engine.js';
 import { materialize } from './gen.js';
 import { MINI_KINDS, renderGame, GAME_ICONS, GAME_TEXT } from './games/index.js';
 import { UNITS } from './words.js';
 import { ZONES, LEVELS, ISLANDS, levelById, levelsOfZone, zoneById } from './levels.js';
-import { state, save, recordWin, skipLevel, bump, totalStars, addPlay, minutesLeft, addBonus, playToday, resetProgress, logResult } from './store.js';
+import { state, save, recordWin, skipLevel, bump, totalStars, setStarFilter, addPlay, minutesLeft, addBonus, playToday, resetProgress, logResult } from './store.js';
 import { acct, init, login, register, logout, isParent, unlockParent, changePassword, addKid, editKid, deleteKid, enterKid, leaveKid, resetKidOnServer, refresh, lockParent } from './account.js';
 import { t, tr, fill, AGES, THEMES, addText } from './i18n.js';
 import { CHARACTERS, characterById } from './characters.js';
 import { sfx, speak, speakEn, speakVi, stopSpeaking, hasVoice } from './sound.js';
 import * as art from './art.js';
-import { renderHome, renderTalent, renderGrades, renderSchool, renderSubject, renderLesson, renderReview, renderTeachPage, schoolProgressHtml, GRADE_OPTIONS, curTerm } from './school/screens.js';
+import { renderHome, renderTalent, renderGrades, renderSchool, renderSubject, renderLesson, renderReview, renderTeachPage, schoolProgressHtml, GRADE_OPTIONS, curTerm, schoolStars } from './school/screens.js';
 import { renderCastle, renderExam, examParentsHtml, bindExamParents, renderBoard } from './school/exam.js';
 import { gradeById } from './school/index.js';
 
@@ -20,6 +20,10 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const app = $('#app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Stars of door 1 lessons ('h…') and of levels that still exist count; levels moved out in đợt 3 no longer do
+const SCHOOL_IDS = new Set(schoolStars());
+setStarFilter(id => SCHOOL_IDS.has(id) || !!levelById(id));
 
 // ───────────────────────── Giao diện theo tuổi & ngôn ngữ ─────────────────────────
 function applyLook() {
@@ -151,6 +155,8 @@ function render() {
   if (page !== 'ba-me') lockParent(); // back in the game: the parent corner locks again
   if (page === 'vung' && zoneById(+arg)) return renderZone(+arg);
   if (page === 'man' && levelById(arg)) return renderLevel(levelById(arg));
+  // a study level that moved to door 1 (đợt 3): its old link opens the zone
+  if (page === 'man' && /^\d+-\d+$/.test(arg) && zoneById(+arg.split('-')[0])) { location.replace(`#/vung/${arg.split('-')[0]}`); return; }
   if (page === 'tu-lam' && customDef(arg)) return renderLevel(customDef(arg));
   if (page === 'ba-me') return requireParent(renderParent);
   if (page === 'dao' && arg === 'la') { location.replace('#/dao/choi2'); return; } // old link: Leaf Isle became Big Bud Isle
@@ -268,7 +274,7 @@ function renderWho() {
     <div class="setup-card who">
       <h1>${kids.length ? t('whoPlays') : t('welcomeFamily')}</h1>
       ${kids.length ? `<div class="hero-cards">${kids.map(k => `<button class="hero-card" data-kid="${k.id}">
-          ${art.hero('idle', characterById(k.hero))}<b>${esc(k.name)}</b><small>${k.hasPin ? '🔒 ' : ''}${ageLabel(k.age)} ${t('years')}</small></button>`).join('')}</div>`
+          ${art.hero('idle', characterById(k.hero))}<b>${esc(k.name)}</b><small>${k.hasPin ? '🔒 ' : ''}${ageLabel(k.age)} ${t('years')} · ${t('gradeShort', { g: k.grade || 2 })}</small></button>`).join('')}</div>`
         : `<p class="muted">${t('noKids')}</p>`}
       <a class="btn ${kids.length ? 'ghost' : 'primary big'}" href="#/be-moi">＋ ${t('addKid')}</a>
       ${acct.online ? '' : `<p class="muted small">📴 ${t('offlineMode')}</p>`}
@@ -298,7 +304,7 @@ function requireLogout() {
 function renderKidForm(id) {
   const kid = id ? acct.kids.find(k => k.id === id) : null;
   if (id && !kid) { go('#/ba-me'); return; }
-  const f = { name: kid?.name || '', age: kid?.age || 'choi', hero: kid?.hero || 'bip', lang: state.lang, pin: null };
+  const f = { name: kid?.name || '', age: kid?.age || 'choi', grade: kid?.grade || 2, hero: kid?.hero || 'bip', lang: state.lang, pin: null };
   const back = kid ? '#/ba-me' : (state.setup ? '#/ba-me' : '#/ai-choi');
   const draw = () => {
     const hasPin = f.pin === null ? !!kid?.hasPin : !!f.pin;
@@ -307,6 +313,9 @@ function renderKidForm(id) {
       <label class="field"><span>${t('kidName')}</span><input id="kname" maxlength="24" value="${esc(f.name)}" required></label>
       <h2>${t('chooseAge')}</h2>
       <div class="chips" data-group="age">${AGES.map(a => `<button class="chip ${f.age === a.id ? 'on' : ''}" data-val="${a.id}">${a.label} ${t('years')}</button>`).join('')}</div>
+      <h2>${t('kidGrade')}</h2>
+      <p class="muted small">${t('kidGradeNote')}</p>
+      <div class="chips" data-group="grade">${GRADE_OPTIONS().map(([id, name]) => `<button class="chip ${f.grade === id ? 'on' : ''}" data-val="${id}">${name}</button>`).join('')}</div>
       <h2>${t('chooseHero')}</h2>
       ${heroCards(f.hero)}
       ${kid ? '' : `<h2>${t('chooseLang')}</h2>${langChips()}`}
@@ -322,6 +331,7 @@ function renderKidForm(id) {
     </div></main>`;
     const keepName = () => { f.name = $('#kname').value; };
     $$('[data-group="age"] button').forEach(b => b.onclick = () => { keepName(); f.age = b.dataset.val; sfx.tap(); draw(); });
+    $$('[data-group="grade"] button').forEach(b => b.onclick = () => { keepName(); f.grade = +b.dataset.val; sfx.tap(); draw(); });
     $$('[data-group="lang"] button').forEach(b => b.onclick = () => { keepName(); f.lang = b.dataset.val; state.lang = f.lang; save(); sfx.tap(); draw(); });
     bindHeroCards(app, h => { keepName(); f.hero = h; draw(); });
     $('[data-act="setpin"]').onclick = () => { keepName(); pinPad(t('pinChoose'), pin => { f.pin = pin; closeModal(); draw(); return true; }); };
@@ -332,10 +342,10 @@ function renderKidForm(id) {
       if (!name) { $('.kid-err').textContent = t('err.bad_name'); sfx.oops(); return; }
       try {
         if (kid) {
-          await editKid(kid.id, { name, age: f.age, hero: f.hero, ...(f.pin === null ? {} : { pin: f.pin }) });
+          await editKid(kid.id, { name, age: f.age, grade: f.grade, hero: f.hero, ...(f.pin === null ? {} : { pin: f.pin }) });
           sfx.collect(); go('#/ba-me');
         } else {
-          const k = await addKid({ name, age: f.age, hero: f.hero, pin: f.pin || '', lang: f.lang });
+          const k = await addKid({ name, age: f.age, grade: f.grade, hero: f.hero, pin: f.pin || '', lang: f.lang });
           await enterKid(k.id, f.pin || '');
           sfx.win(); go('#/');
         }
@@ -521,7 +531,7 @@ function growBridge(list) {
 
 // ───────────────────────── Màn chơi ─────────────────────────
 const SPEED = { slow: 700, normal: 430, fast: 220 };
-const levelIcon = l => (l.pen ? '✏️' : l.paint ? '🎨' : l.blocks?.includes('jump') ? '🦘' : l.turtle && l.zone === 9 ? '🎒' : l.turtle && l.blocks?.includes('until') ? '🧭' : l.turtle ? '↻' : l.gen?.bug || l.bugged ? '🐞' : l.kind === 'predict' ? '🔮' : KIND_ICON[l.gen?.kind] || (l.ifs ? '🚦' : l.fnLevel ? '⭐' : ''));
+const levelIcon = l => (l.pen ? '✏️' : l.paint ? '🎨' : l.blocks?.includes('jump') ? '🦘' : l.turtle && l.zone === 9 ? '🎒' : l.events ? '⚡' : l.turtle && l.blocks?.includes('until') ? '🧭' : l.turtle ? '↻' : l.gen?.bug || l.bugged ? '🐞' : l.kind === 'predict' ? '🔮' : KIND_ICON[l.gen?.kind] || (l.ifs ? '🚦' : l.fnLevel ? '⭐' : ''));
 // Coding-level kinds (gen.js); the mini-games bring their own icon (js/games/*.js).
 const KIND_ICON = { spell: '🔤', hundred: '🔢', predict: '🔮', findbug: '🐞', shop: '💰', pick: '🧺', times: '✖️', ...GAME_ICONS };
 
@@ -567,6 +577,8 @@ const sqName = (lv, x, y) => (x == null ? '?' : `${COLS[x]}${lv.grid.length - y}
 const jumpFace = (lv, b, btn = '') => `<span class="jump-ico">🦘</span>${btn || `<span class="count-btn">${sqName(lv, b.x, b.y)}</span>`}`;
 const usesBag = (lv, map, palette) => palette.some(b => VARS[b]) || map.doors.length > 0 || map.bagpicks.length > 0;
 // "If" face: pad colour, or a sensor with its words (Big Bud Isle)
+// Event rule (zone 12): "Khi 🧱 chạm tường"
+const onFace = c => `<span class="pad-chip">${EVENTS[c].icon}</span><small class="sense">${tr(EVENTS[c].name)}</small>`;
 const ifFace = c => (PADS[c].sensor ? `<span class="pad-chip">${PADS[c].icon}</span><small class="sense">${tr(PADS[c].name)}</small>` : `<span class="pad-chip">${PADS[c].icon}</span>`);
 // Hundred board palette reads as tens first, then ones.
 const paletteOrder = (lv, blocks) => (lv.labels ? ['down', 'up', 'right', 'left', ...blocks.filter(b => !DIRS[b])] : blocks);
@@ -615,6 +627,10 @@ function progView(lv, prog, prefix = '', tap = false) {
     }
     if (b.t === 'if') {
       return `<div class="ifb pad-${b.c}" data-path="${path}"><div class="if-head"><span>${t('ifWord')}</span>${ifFace(b.c)}<span>${t('thenWord')}</span></div>
+        <div class="if-body">${progView(lv, b.body, `${path}.`, tap)}</div></div>`;
+    }
+    if (b.t === 'on') {
+      return `<div class="ifb on-blk ev-${b.c}" data-path="${path}"><div class="if-head on-head"><span>⚡ ${t('whenWord')}</span>${onFace(b.c)}<span>${t('doWord')}</span></div>
         <div class="if-body">${progView(lv, b.body, `${path}.`, tap)}</div></div>`;
     }
     if (b.t === 'call') return `<${tag} class="blk call" data-path="${path}" ${tap ? `data-pick="${path}"` : ''}>⭐</${tag}>`;
@@ -733,15 +749,20 @@ function sqPicker(lv, b, onPick) {
 function canHold(parentKind, childKind, inFn) {
   if (inFn && childKind === 'call') return false;
   if (childKind === 'until') return parentKind === 'root';
+  if (childKind === 'on') return parentKind === 'root' && !inFn; // event rules sit beside the main program
+  if (parentKind === 'on') return childKind !== 'if';
   if (parentKind === 'root') return true;
   if (parentKind === 'until') return true;
-  if (parentKind === 'loop') return childKind !== 'loop';
+  if (parentKind === 'loop') return true; // a Repeat inside a Repeat is fine, at most 2 deep (loopsFit)
   if (parentKind === 'if') return childKind !== 'loop' && childKind !== 'if';
   return false;
 }
-const kindOf = cmd => (cmd === 'loop' || cmd === 'until' ? cmd : cmd.startsWith('if') ? 'if' : cmd === 'call' ? 'call' : 'dir');
-const kindOfNode = b => (b.t === 'loop' || b.t === 'until' || b.t === 'if' || b.t === 'call' ? b.t : 'dir');
-const newBlock = cmd => (cmd === 'jump' ? { t: 'jump', x: null, y: null } : cmd === 'set' || cmd === 'add' ? { t: cmd, v: 1 } : cmd === 'loop' ? { t: 'loop', n: 2, body: [] } : cmd === 'until' ? { t: 'until', body: [] } : cmd.startsWith('if') ? { t: 'if', c: cmd.slice(2), body: [] } : { t: cmd });
+// Repeats may nest 2 deep (zone 7 'Lặp trong lặp', zone 11 drawings), not deeper
+const LOOP_DEPTH = 2;
+const loopNest = b => (b?.body ? (b.t === 'loop' ? 1 : 0) + Math.max(0, ...b.body.map(loopNest)) : 0);
+const kindOf = cmd => (cmd === 'loop' || cmd === 'until' ? cmd : cmd.startsWith('if') ? 'if' : cmd.startsWith('on') ? 'on' : cmd === 'call' ? 'call' : 'dir');
+const kindOfNode = b => (b.t === 'loop' || b.t === 'until' || b.t === 'if' || b.t === 'on' || b.t === 'call' ? b.t : 'dir');
+const newBlock = cmd => (cmd === 'jump' ? { t: 'jump', x: null, y: null } : cmd === 'set' || cmd === 'add' ? { t: cmd, v: 1 } : cmd === 'loop' ? { t: 'loop', n: 2, body: [] } : cmd === 'until' ? { t: 'until', body: [] } : cmd.startsWith('if') ? { t: 'if', c: cmd.slice(2), body: [] } : cmd.startsWith('on') ? { t: 'on', c: cmd.slice(2), body: [] } : { t: cmd });
 
 // Shared helpers handed to the mini-game screens (js/games/*.js)
 const gameHelpers = () => ({
@@ -805,6 +826,7 @@ function renderLevel(def) {
           : b === 'set' || b === 'add' ? `<button class="blk pal var-blk" data-cmd="${b}" aria-label="${blockName(b)}">${varFace({ t: b, v: '?' })}</button>`
           : b === 'jump' ? `<button class="blk pal jump-blk" data-cmd="jump" aria-label="${blockName(b)}"><span class="ti">🦘</span><small class="tw">${t('jumpTo')}</small></button>`
           : b.startsWith('if') ? `<button class="blk pal if-pal pad-${b.slice(2)}" data-cmd="${b}">${t('ifWord')} ${ifFace(b.slice(2))}</button>`
+          : b.startsWith('on') ? `<button class="blk pal if-pal on-pal ev-${b.slice(2)}" data-cmd="${b}">⚡ ${t('whenWord')} ${onFace(b.slice(2))}</button>`
             : b === 'call' ? `<button class="blk pal call" data-cmd="call" aria-label="${t('myBlock')}">⭐</button>`
               : `<button class="blk pal dir-${b}" data-cmd="${b}" aria-label="${blockName(b)}">${label(lv, b)}</button>`).join('')}
       </div>
@@ -840,6 +862,14 @@ function renderLevel(def) {
   const contArr = contPath => (contPath === '' ? g.program : contPath === 'f' ? g.fn : nodeAt(contPath).body);
   const contKind = contPath => (contPath === '' || contPath === 'f' ? 'root' : nodeAt(contPath).t);
   const inFnPath = p => String(p) === 'f' || String(p).startsWith('f.');
+  // how many Repeats a container path is inside (itself included), and whether a block with `nest` Repeats still fits
+  const loopsAbove = contPath => {
+    const parts = String(contPath).replace(/^f\.?/, '').split('.').filter(x => x !== '');
+    let n = 0;
+    for (let k = 1; k <= parts.length; k++) if (nodeAt((inFnPath(contPath) ? 'f.' : '') + parts.slice(0, k).join('.')).t === 'loop') n++;
+    return n;
+  };
+  const loopsFit = (contPath, nest) => !nest || loopsAbove(contPath) + nest <= LOOP_DEPTH;
   // Where a node lives: { arr, i, parent (node or null), pane }
   function locate(node) {
     for (const pane of ['main', 'fn']) {
@@ -857,7 +887,7 @@ function renderLevel(def) {
 
   // ── Drawing ──
   function blockHtml(b, path) {
-    if (b.t === 'loop' || b.t === 'if' || b.t === 'until') {
+    if (b.t === 'loop' || b.t === 'if' || b.t === 'until' || b.t === 'on') {
       const isT = g.target === b;
       const head = b.t === 'until'
         ? `<div class="loop-head" data-tgt="${path}">
@@ -871,12 +901,17 @@ function renderLevel(def) {
             <span>${t('times')}</span><span class="round"></span>
             <button class="x" data-del="${path}" aria-label="${t('clear')}">✕</button>
           </div>`
+        : b.t === 'on'
+        ? `<div class="if-head on-head" data-tgt="${path}">
+            <span>⚡ ${t('whenWord')}</span>${onFace(b.c)}<span>${t('doWord')}</span>
+            <button class="x" data-del="${path}" aria-label="${t('clear')}">✕</button>
+          </div>`
         : `<div class="if-head" data-tgt="${path}">
             <span>${t('ifWord')}</span>${ifFace(b.c)}<span>${t('thenWord')}</span>
             <button class="x" data-del="${path}" aria-label="${t('clear')}">✕</button>
           </div>`;
-      const isLoop = b.t !== 'if';
-      return `<div class="${isLoop ? `loop ${b.t === 'until' ? 'until' : ''}` : `ifb pad-${b.c}`} ${isT ? 'target' : ''}" data-path="${path}">
+      const isLoop = b.t !== 'if' && b.t !== 'on';
+      return `<div class="${isLoop ? `loop ${b.t === 'until' ? 'until' : ''}` : b.t === 'on' ? `ifb on-blk ev-${b.c}` : `ifb pad-${b.c}`} ${isT ? 'target' : ''}" data-path="${path}">
         ${head}
         <div class="${isLoop ? 'loop-body' : 'if-body'}" data-cont="${path}">
           ${b.body.map((c, j) => blockHtml(c, `${path}.${j}`)).join('')}
@@ -896,7 +931,7 @@ function renderLevel(def) {
     el.innerHTML = arr.length
       ? arr.map((b, i) => blockHtml(b, prefix + i)).join('') + (active && !g.target ? '<span class="caret"></span>' : '')
       : `<span class="empty">${pane === 'fn' ? t('fnEmpty') : t('emptyProgram')}</span>${active && !g.target ? '<span class="caret"></span>' : ''}`;
-    if (active && g.target) el.insertAdjacentHTML('beforeend', `<button class="btn small done-loop" data-act="doneloop">✓ ${g.target.t === 'if' ? t('doneIf') : t('doneLoop')}</button>`);
+    if (active && g.target) el.insertAdjacentHTML('beforeend', `<button class="btn small done-loop" data-act="doneloop">✓ ${g.target.t === 'if' ? t('doneIf') : g.target.t === 'on' ? t('doneOn') : t('doneLoop')}</button>`);
     el.closest('.pane').classList.toggle('active', active);
   }
   function drawProgram() {
@@ -957,6 +992,7 @@ function renderLevel(def) {
     if (total() >= max) { sfx.oops(); toast(t('full', { n: max })); return; }
     const tp = targetPath();
     if (!canHold(contKind(tp), kindOf(cmd), inFnPath(tp))) { sfx.oops(); toast(t(cmd === 'call' ? 'noStarHere' : 'cantHere')); return; }
+    if (!loopsFit(tp, cmd === 'loop' ? 1 : 0)) { sfx.oops(); toast(t('loopsDeep')); return; }
     sfx.tap();
     const node = newBlock(cmd);
     contArr(tp).push(node);
@@ -1016,11 +1052,12 @@ function renderLevel(def) {
   }
   function findDrop(x, y) {
     const kind = drag.src.kind === 'new' ? kindOf(drag.src.cmd) : kindOfNode(nodeAt(drag.src.path));
+    const nest = drag.src.kind === 'new' ? (drag.src.cmd === 'loop' ? 1 : 0) : loopNest(nodeAt(drag.src.path));
     const under = document.elementFromPoint(x, y);
     clearMark(); drag.drop = null;
     let cont = under?.closest('[data-cont]');
     // not inside the block being moved, and only where that kind of block may go
-    while (cont && ((drag.src.kind === 'move' && drag.el.contains(cont)) || !canHold(contKind(cont.dataset.cont), kind, inFnPath(cont.dataset.cont)))) {
+    while (cont && ((drag.src.kind === 'move' && drag.el.contains(cont)) || !canHold(contKind(cont.dataset.cont), kind, inFnPath(cont.dataset.cont)) || !loopsFit(cont.dataset.cont, nest))) {
       cont = cont.parentElement?.closest('[data-cont]');
     }
     drag.ghost.classList.toggle('trash', !cont && drag.src.kind === 'move');
@@ -1154,6 +1191,11 @@ function renderLevel(def) {
             : tr(art.current().crash[sim.crash]);
       fb.innerHTML = `${line} ${t('fixIt')}`;
       speak(line);
+    } else if (sim.result === 'loop') { // event rules sent the hero round and round
+      fb.className = 'feedback warn';
+      fb.innerHTML = fill(t('goingRound'));
+      speak(fill(t('goingRound')));
+      sfx.oops();
     } else {
       fb.className = 'feedback warn';
       const left = lv.word ? t('incompleteWord', { n: sim.remaining })
@@ -1526,9 +1568,7 @@ function renderParent() {
     <section class="card settings">
       <h2>${t('settings')}</h2>
       <label><span>${t('language')}</span>${sel('s-lang', [['vi', 'Tiếng Việt'], ['en', 'English']], state.lang)}</label>
-      <label><span>${t('ageGroup')}</span>${sel('s-age', AGES.map(a => [a.id, `${a.label} · ${tr(a.name)}`]), state.age)}</label>
       <label><span>${t('look')}</span>${sel('s-theme', [['auto', t('lookAuto')], ...THEMES.map(th => [th.id, tr(th.name)])], state.theme)}</label>
-      <label><span>${t('myGrade')}</span>${sel('s-grade', GRADE_OPTIONS(), state.grade)}</label>
       <label><span>${t('enUnit')}</span>${sel('s-unit', [[0, t('allUnits')], ...UNITS.map(u => [u.n, `Unit ${u.n} · ${tr(u.topic)}`])], state.enUnit)}</label>
       <label><span>${t('dailyLimit')}</span>${sel('s-limit', [[0, t('noLimit')], ...[15, 20, 30, 45, 60].map(m => [m, `${m} ${t('minutes')}`])], state.limit)}</label>
       <label class="tog"><span>${t('voiceOn')}${hasVoice() ? '' : ` <small class="muted">(${t('noVoice')})</small>`}</span>${tog('s-voice', state.voice)}</label>
@@ -1567,11 +1607,9 @@ function renderParent() {
 
   const on = (id, fn) => { $('#' + id).onchange = e => { fn(e.target); save(); route(); }; };
   on('s-lang', el => state.lang = el.value);
-  on('s-age', el => state.age = el.value);
   on('s-theme', el => state.theme = el.value);
   on('s-limit', el => state.limit = +el.value);
   on('s-unit', el => state.enUnit = +el.value);
-  on('s-grade', el => state.grade = +el.value);
   on('s-voice', el => state.voice = el.checked);
   on('s-sound', el => state.sound = el.checked);
   on('s-unlock', el => state.unlockAll = el.checked);

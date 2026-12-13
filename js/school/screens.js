@@ -2,6 +2,7 @@
 // grade picker -> school (terms, subjects) -> subject path (topics, lessons, review chest) -> lesson / review.
 import { GRADES, gradeById, subjectOf, topicsOf, topicById, lessonById, reviewPart, partOf, reviewLessons } from './index.js';
 import { state, recordWin } from '../store.js';
+import { levelById } from '../levels.js';
 import { t, tr, addText } from '../i18n.js';
 import { materialize } from '../gen.js';
 import { renderGame } from '../games/index.js';
@@ -15,9 +16,11 @@ addText({
   doorsAsk: ['Hôm nay {name} muốn mở cửa nào?', 'Which door will {name} open today?'],
   doorsAskNoName: ['Hôm nay bé muốn mở cửa nào?', 'Which door will you open today?'],
   doorLearn: ['Học mà chơi', 'Learn & play'],
-  doorLearnSub: ['Toán, Tiếng Việt, Tiếng Anh theo sách {grade}: học bài, ôn tập, thi.', 'Maths, Vietnamese and English from the {grade} books: lessons, reviews, tests.'],
+  doorLearnSub: ['{subjects} theo sách {grade}: học bài, ôn tập, thi.', '{subjects} from the {grade} books: lessons, reviews, tests.'],
+  doorLearnSoon: ['{Grade} đang được soạn, sắp mở. Ba mẹ chọn lớp trong hồ sơ của bé.', '{Grade} is being prepared and opens soon. Parents set the grade in the kid\'s profile.'],
+  andWord: ['và', 'and'],
   doorTalent: ['Năng khiếu', 'Talents'],
-  doorTalentSub: ['Lập trình và tư duy trên Đảo Khám Phá. Sau này thêm âm nhạc, vẽ, cờ…', 'Coding and thinking on Discovery Island. Music, drawing and chess later…'],
+  doorTalentSub: ['{open}. Sắp có: {soon}.', '{open}. Coming soon: {soon}.'],
   homeBtn: ['Trang chủ', 'Home'],
   talentTitle: ['Năng khiếu', 'Talents'],
   talentAsk: ['Chọn một năng khiếu để luyện nhé!', 'Pick a talent to practise!'],
@@ -29,7 +32,6 @@ addText({
   tScience: ['Khoa học nhí', 'Little scientist'], tScienceSub: ['Thí nghiệm vui, tìm hiểu tự nhiên', 'Fun experiments, how nature works'],
   gradesTitle: ['Chọn lớp', 'Choose a grade'],
   myGrade: ['Lớp của bé', 'My grade'],
-  changeGrade: ['Đổi lớp', 'Change grade'],
   schoolOf: ['Trường Đảo · {grade}', 'Island School · {grade}'],
   term1: ['Học kì 1', 'Term 1'], term2: ['Học kì 2', 'Term 2'],
   lessonsDone: ['{n}/{m} bài', '{n}/{m} lessons'],
@@ -48,7 +50,9 @@ addText({
   chestOpen: ['Rương báu đã mở 🎁', 'The treasure chest is open 🎁'],
   countBoard: ['Bảng đếm táo', 'Apple counting board'],
   countShow: ['Xem kết quả', 'Show the answer'],
-  gradeSoon: ['Lớp này sắp mở. Ba mẹ chọn lớp của bé trong Góc Ba Mẹ.', 'This grade opens soon. Parents choose the grade in the Parents\' Corner.'],
+  gradeSoon: ['Lớp này sắp mở. Ba mẹ chọn lớp của bé trong hồ sơ của bé (Góc Ba Mẹ → Sửa hồ sơ).', 'This grade opens soon. Parents set the grade in the kid\'s profile (Parents\' Corner → Edit profile).'],
+  notMyGrade: ['không phải lớp của bé', 'not your grade'],
+  notMyGradeLong: ['Bé chỉ vào được lớp của mình. Ba mẹ đổi lớp trong hồ sơ của bé.', 'You can only open your own grade. Parents change it in your profile.'],
 });
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -61,6 +65,9 @@ const starSum = ids => ids.reduce((a, id) => a + stars(id), 0);
 const pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
 const myGrade = () => gradeById(+state.grade || 2);
 const gradeHome = () => (myGrade()?.soon ? '#/hoc' : `#/hoc/${myGrade().id}`);
+// Door 1 opens only the kid's own grade (set in the kid's profile by the parents). A per-kid list of allowed
+// grades / subjects can replace this one check later.
+const mayOpen = gid => +gid === myGrade().id;
 // School year: term 1 runs from August to January
 const autoTerm = () => { const m = new Date().getMonth() + 1; return m >= 8 || m === 1 ? 1 : 2; };
 let term = 0;
@@ -69,15 +76,25 @@ export const curTerm = () => term || autoTerm();
 const medalBoard = () => allMedals().join('');
 const termTabs = () => `<div class="term-tabs" role="tablist">${[1, 2].map(n => `<button class="chip ${curTerm() === n ? 'on' : ''}" data-term="${n}" role="tab" aria-selected="${curTerm() === n}">${t('term' + n)}</button>`).join('')}</div>`;
 const bindTerms = H => $$('[data-term]').forEach(b => b.onclick = () => { term = +b.dataset.term; sfx.tap(); H.route(); });
-const schoolStars = () => GRADES.flatMap(g => g.subjects.flatMap(s => s.topics.flatMap(tp => [...tp.lessons.map(l => l.id), ...(tp.review ? [tp.review.id] : [])])));
+export const schoolStars = () => GRADES.flatMap(g => g.subjects.flatMap(s => s.topics.flatMap(tp => [...tp.lessons.map(l => l.id), ...(tp.review ? [tp.review.id] : [])])));
 const bar = (a, b) => `<div class="bar"><i style="width:${pct(a, b)}%"></i></div>`;
 
 // ───────── Home: two doors ─────────
+// Door texts come from what is really there: the kid's grade and its subjects, the talents that are open
+const listOf = names => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${t('andWord')} ${names[names.length - 1]}`);
+function learnSub(g) {
+  if (g.soon || !g.subjects.length) return t('doorLearnSoon', { Grade: tr(g.name) });
+  return t('doorLearnSub', { subjects: listOf(g.subjects.map(s => tr(s.name))), grade: tr(g.name).toLowerCase() });
+}
+const talentSub = () => t('doorTalentSub', {
+  open: listOf(TALENTS.filter(x => x.href).map(x => t(x.name))),
+  soon: TALENTS.filter(x => !x.href).map(x => t(x.name).toLowerCase()).join(', '), // names may hold 'và' themselves
+});
 export function renderHome(H) {
   const g = myGrade();
   const ids = schoolStars();
   const learnSt = starSum(ids);
-  const codeSt = Object.entries(state.stars).filter(([id]) => !id.startsWith('h')).reduce((a, [, v]) => a + v, 0);
+  const codeSt = Object.entries(state.stars).filter(([id]) => !id.startsWith('h') && levelById(id)).reduce((a, [, v]) => a + v, 0);
   H.app.innerHTML = `${H.topbar({ title: state.name ? t('helloName', { name: esc(state.name) }) : '', extra: H.homeExtras() })}
   <main class="doors-page">
     <h2 class="doors-ask">${state.name ? t('doorsAsk', { name: esc(state.name) }) : t('doorsAskNoName')}</h2>
@@ -85,14 +102,14 @@ export function renderHome(H) {
       <a class="door door-learn" href="${gradeHome()}">
         <span class="door-arch"><span class="door-ico">📚</span></span>
         <b class="door-name">${t('doorLearn')}</b>
-        <small>${t('doorLearnSub', { grade: tr(g.name).toLowerCase() })}</small>
+        <small>${learnSub(g)}</small>
         <span class="pill">★ ${learnSt}</span>
       </a>
       <div class="door-hero" aria-hidden="true">${art.hero('idle')}</div>
       <a class="door door-talent" href="#/nang-khieu">
         <span class="door-arch"><span class="door-ico">🚀</span></span>
         <b class="door-name">${t('doorTalent')}</b>
-        <small>${t('doorTalentSub')}</small>
+        <small>${talentSub()}</small>
         <span class="pill">★ ${codeSt}</span>
       </a>
     </div>
@@ -109,7 +126,7 @@ const TALENTS = [
   { id: 'science', icon: '🔬', name: 'tScience', sub: 'tScienceSub' },
 ];
 export function renderTalent(H) {
-  const codeSt = Object.entries(state.stars).filter(([id]) => !id.startsWith('h')).reduce((a, [, v]) => a + v, 0);
+  const codeSt = Object.entries(state.stars).filter(([id]) => !id.startsWith('h') && levelById(id)).reduce((a, [, v]) => a + v, 0);
   H.app.innerHTML = `${H.topbar({ back: '#/', title: `🚀 ${t('talentTitle')}` })}
   <main class="menu-page talent-page">
     <p class="menu-ask">${t('talentAsk')}</p>
@@ -124,25 +141,26 @@ export function renderTalent(H) {
 
 // ───────── Door 1: grade picker ─────────
 export function renderGrades(H) {
+  if (!myGrade().soon) { location.replace(gradeHome()); return; } // straight into the kid's own grade
   H.app.innerHTML = `${H.topbar({ back: '#/', title: `📚 ${t('gradesTitle')}` })}
   <main class="menu-page grades-page">
     <div class="grades">${GRADES.map(g => {
       const mine = g.id === myGrade().id;
       const inner = `<span class="grade-num">${g.id}</span><b>${tr(g.name)}</b>
-        <small>${mine ? `⭐ ${t('myGrade')}` : g.soon ? `🔒 ${t('comingSoon')}` : ''}</small>`;
-      return g.soon ? `<button class="grade-card soon ${mine ? 'mine' : ''}">${inner}</button>` : `<a class="grade-card ${mine ? 'mine' : ''}" href="#/hoc/${g.id}">${inner}</a>`;
+        <small>${mine ? `⭐ ${t('myGrade')}` : g.soon ? `🔒 ${t('comingSoon')}` : `🔒 ${t('notMyGrade')}`}</small>`;
+      return `<button class="grade-card soon ${mine ? 'mine' : ''}" data-g="${g.id}">${inner}</button>`;
     }).join('')}</div>
     ${myGrade().soon ? `<p class="muted center">${t('gradeSoon')}</p>` : ''}
   </main>`;
-  $$('.grade-card.soon').forEach(b => b.onclick = () => { sfx.oops(); H.toast(t('gradeSoon')); });
+  $$('.grade-card.soon').forEach(b => b.onclick = () => { sfx.oops(); H.toast(t(gradeById(+b.dataset.g)?.soon ? 'gradeSoon' : 'notMyGradeLong')); });
 }
 
 // ───────── Door 1: the school of one grade ─────────
 export function renderSchool(H, gid) {
   const g = gradeById(gid);
-  if (!g || g.soon) { location.replace('#/hoc'); return; }
+  if (!g || g.soon || !mayOpen(gid)) { location.replace(gradeHome()); return; }
   const tm = curTerm();
-  H.app.innerHTML = `${H.topbar({ back: '#/', title: `🏫 ${tr(g.name)}`, extra: `<a class="btn small ghost" href="#/hoc">${t('changeGrade')}</a>` })}
+  H.app.innerHTML = `${H.topbar({ back: '#/', title: `🏫 ${tr(g.name)}` })}
   <main class="menu-page school-page">
     <section class="school-head card">
       <div class="school-bld" aria-hidden="true">🏫</div>
@@ -170,7 +188,7 @@ export function renderSchool(H, gid) {
 // ───────── Door 1: one subject, as a path of topic stations ─────────
 export function renderSubject(H, gid, sid) {
   const g = gradeById(gid), s = subjectOf(gid, sid);
-  if (!g || g.soon || !s) { location.replace('#/hoc'); return; }
+  if (!g || g.soon || !s || !mayOpen(gid)) { location.replace(gradeHome()); return; }
   const tps = topicsOf(gid, sid, curTerm());
   H.app.innerHTML = `${H.topbar({ back: `#/hoc/${gid}`, title: `${s.icon} ${tr(s.name)}<span class="t-name"> · ${tr(g.name)}</span>` })}
   <main class="menu-page subject-page" style="--sc:${s.color}">
@@ -186,7 +204,7 @@ export function renderSubject(H, gid, sid) {
           ${COVERS[tp.id] ? `<div class="st-cover" aria-hidden="true">${COVERS[tp.id]}</div>` : ''}
           <b>${tr(tp.name)}</b>
           <div class="lessons">${tp.lessons.map(l => `<a class="lesson ${stars(l.id) ? 'done' : ''}" href="#/bai/${l.id}" title="${esc(tr(l.title))}">
-            ${hasTeach(l.id) ? '<span class="ls-teach" title="🎬">🎬</span>' : ''}<span class="ls-n">${l.num}</span><span class="ls-t">${tr(l.title)}</span><span class="ls-s">${stars(l.id) ? '★'.repeat(stars(l.id)) : '☆'}</span></a>`).join('')}
+            ${hasTeach(l.id) ? '<span class="ls-teach" title="🎬">🎬</span>' : ''}<span class="ls-n">${l.on ? tr(['Ôn', 'Rev']) : l.num}</span><span class="ls-t">${tr(l.title)}</span><span class="ls-s">${stars(l.id) ? '★'.repeat(stars(l.id)) : '☆'}</span></a>`).join('')}
             <a class="lesson chest ${rv ? 'done' : ''}" href="#/on-tap/${tp.id}"><span class="ls-n">${rv ? '🎁' : '🧰'}</span><span class="ls-t">${rv ? t('reviewDone') : t('review')}</span><span class="ls-s">${rv ? '★'.repeat(rv) : '☆'}</span></a>
           </div>
         </div>
@@ -198,7 +216,7 @@ export function renderSubject(H, gid, sid) {
 
 // ───────── Lesson and review screens ─────────
 const subjectHref = l => `#/hoc/${l.grade}/${l.subject}`;
-const tagOf = (tp, l) => `${tr(subjectOf(tp.grade, tp.subject).name)} · ${t('lessonN', { n: l.num })}`;
+const tagOf = (tp, l) => `${tr(subjectOf(tp.grade, tp.subject).name)} · ${l.on ? tr(['Ôn tập', 'Review']) : t('lessonN', { n: l.num })}`;
 // A lesson with several parts (like the parts of a textbook lesson) is played part by part; stars = average
 let lessonRun = null;
 
@@ -219,13 +237,13 @@ function lessonTools(H, l) {
 // Watch a lesson's teaching again (#/giang/<id>), then play
 export function renderTeachPage(H, id) {
   const l = lessonById(id);
-  if (!l || !hasTeach(id)) { location.replace(gradeHome()); return; }
+  if (!l || !hasTeach(id) || !mayOpen(l.grade)) { location.replace(gradeHome()); return; }
   renderTeach(H, l, subjectHref(l), () => { location.hash = `#/bai/${id}`; });
 }
 
 export function renderLesson(H, id) {
   const l = lessonById(id);
-  if (!l) { location.replace(gradeHome()); return; }
+  if (!l || !mayOpen(l.grade)) { location.replace(gradeHome()); return; }
   // The first time: Bíp teaches the lesson, then the game starts
   if (hasTeach(id) && !teachSeen(id)) { renderTeach(H, l, subjectHref(l), () => H.route()); return; }
   const tp = topicById(l.topic);
@@ -292,7 +310,7 @@ function countBoard(H) {
 let run = null;
 export function renderReview(H, tid) {
   const tp = topicById(tid);
-  if (!tp?.review) { location.replace(gradeHome()); return; }
+  if (!tp?.review || !mayOpen(tp.grade)) { location.replace(gradeHome()); return; }
   if (!run || run.tid !== tid) run = { tid, i: 0, stars: [] };
   const parts = reviewLessons(tp).map(reviewPart);
   const i = run.i, part = parts[i];

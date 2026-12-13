@@ -1,7 +1,7 @@
 # Thiết kế: hai cửa (Học tập / Năng khiếu lập trình)
 
 Trạng thái: **đã duyệt hướng đi** (2026-12-13). **Đợt 1 xong:** trang chủ hai cửa, menu Năng khiếu, Cửa 1 lớp 2, Ba Mẹ chọn lớp.
-**Bám sách cả năm:** 193 bài theo đúng số và tên bài trong sách (mục 3a). **Đợt 2 (thi) xong** (2026-12-13, mục 3b). Đợt 3 chưa làm.
+**Bám sách cả năm:** 193 bài theo đúng số và tên bài trong sách (mục 3a). **Đợt 2 (thi) xong** (2026-12-13, mục 3b). **Đợt 3 xong** (2026-12-14, mục 5), cả vùng 12 (sự kiện, 2026-12-14). **Đợt 4:** trò lớp 2 đã đủ (thêm 4 bộ vần khó); còn lớp 3.
 
 ## 1. Vì sao tách
 
@@ -51,7 +51,7 @@ Lớp 2
 - **Thi giữa kì / cuối kì** (mỗi môn): 8–10 câu trộn từ các chủ đề đã qua trong học kì. Bé làm lần lượt, không gợi ý.
   Chấm **điểm trên 10** như ở trường. Từ 5 điểm là đạt: có huy chương 🥉 5–6, 🥈 7–8, 🥇 9–10. Thi lại được, giữ điểm cao nhất.
   Kì thi mở sẵn, chỉ ghi gợi ý "nên học xong chủ đề X trước". Có đồng hồ đếm ngược và lựa chọn báo hết giờ (mục 8).
-- **Ba Mẹ:** chọn lớp của bé (mặc định theo tuổi), xem điểm thi và chủ đề còn yếu (dùng lại nhật ký lỗi `log.m / w / v`).
+- **Ba Mẹ:** chọn lớp của bé trong **hồ sơ từng bé** (2026-12-14: cột `grade` của bảng kids, không còn ở cài đặt chung; Cửa 1 chỉ mở đúng lớp đó, `#/hoc` đi thẳng vào lớp của bé, lớp khác bị khóa. Sau này có thể thay bằng danh sách lớp / môn được phép cho từng bé). Độ tuổi (giao diện) cũng chỉ đặt trong hồ sơ bé. Xem điểm thi và chủ đề còn yếu (dùng lại nhật ký lỗi `log.m / w / v`).
 
 ### Phong cách game
 Mỗi lớp là một **"Trường trên đảo"**: mỗi môn là một con đường qua các trạm (chủ đề). Trạm ôn tập là rương báu.
@@ -70,7 +70,8 @@ quy ra thang 10. Cần thêm vào mỗi trò kiểu "một lượt" (đa số tr
   (từ ngữ, câu, dấu câu). Tiếng Anh từ Unit 7: mỗi Unit 3 bài (Từ mới, Mẫu câu, Âm), rồi Fun time / Review như sách.
 - Ôn tập chủ đề: tối đa 5 phần, lấy trò luyện tập của các bài (không lấy "Luyện tập chung").
 - **Đã bám sách cả năm** (2026-12-13): Toán Bài 1–75, Tiếng Việt tập một Bài 1–32 và tập hai Bài 1–30, Tiếng Anh Unit 1–16 (kèm Fun time 1–4, Review 1–4).
-  193 bài. Chưa có: các tuần ôn tập giữa kì / cuối kì của Tiếng Việt (sẽ làm cùng đợt 2, bài kiểm tra).
+  197 bài. Tiếng Việt có thêm 4 bài **Ôn tập giữa / cuối học kì I, II** (cuối chủ điểm 2, 4, 6, 9; số bài hiện "Ôn"; bài đọc tự soạn 4 câu hỏi,
+  chính tả các vần đã học, từ loại / kiểu câu, dấu câu, xếp câu). Chúng không vào phần Ôn tập chủ đề (🧰).
 - **Bíp giảng bài** (🎬, xem lần đầu trước khi chơi, xem lại được): 25 bài, gồm Bài 7, 10, 11, 14–17, 25, 26, 29, 30 Toán,
   Bài 1, 4, 8, 26 Tiếng Việt, và từ mới của Unit 7–16 (Bíp đọc tiếng Anh).
 - Trò mới cho Cửa 1: toán có lời văn (thêm / bớt, nhiều hơn / ít hơn, kg, lít, nhân, chia), bảng chữ cái, điểm / đoạn thẳng / đường thẳng /
@@ -149,6 +150,20 @@ Các màn vùng 1–6 **chưa động tới** (theo ý Ba: lọc từ vùng 7); 
 | 11 Xưởng Vẽ Hình | bút vẽ, nhấc / hạ bút, ⭐ | 4 → 10 |
 | 12 (mới) | sự kiện: khi chạm / khi gặp… | 0 → 10 |
 
+**Đã làm (đợt 3, 2026-12-14):** bỏ các màn học khỏi vùng 7–11 (chúng đã có trong Cửa 1), thêm 24 màn lập trình mới, giữ 2–4 câu đố tư duy mỗi vùng.
+Mã màn cũ được **giữ nguyên** (màn mới có mã mới, ví dụ `7-15`), nên sao đã có không mất và không cần bảng đổi mã; số thứ tự hiện trên
+thẻ màn là thứ tự chơi. Link tới màn học đã bỏ (ví dụ `#/man/8-3`) tự mở trang của vùng. Sao của màn đã bỏ vẫn nằm trong dữ liệu nhưng không còn tính.
+
+| Vùng | Số màn | Màn mới |
+|---|---|---|
+| 7 | 12 (10 lập trình + tháp số, ô số bí ẩn) | Đường chữ U, Quay đầu lại, Lặp trong lặp (hình chữ nhật), Lên núi xuống núi |
+| 8 | 12 (9 + mật thư, ô số bí ẩn, cân thăng bằng) | Cầu thang dài (lặp tới đích), Bám tường phải, Ô đỏ và bức tường |
+| 9 | 11 (7 + phòng thử nghiệm, heo đất, máy bí mật, đường biển báo) | Hộp số 4, Đi bằng số táo, Cửa số chẵn, Bậc thang cao dần |
+| 10 | 10 (8 + tên của ô, ô chữ tọa độ) | Nhảy rồi đi, Nhảy rồi rẽ, Nhảy ghép chữ SUN, Nhảy vào mê cung, Dừng ở ô nào? (khó) |
+| 11 | 11 (9 + chuỗi hạt, tháp số) | Vẽ hình vuông, chữ U, dấu cộng, chữ E, tường lâu đài |
+
+| 12 | 2 (ô số bí ẩn rất khó, cân thăng bằng khó) | Tháp Sự Kiện (2026-12-14): khối mới ⚡ "Khi … thì …" đặt riêng cạnh chương trình chính, tự chạy khi chạm tường 🧱, tới ô 🟥 / 🟦, nhặt được đồ ✋ (`engine.js`); 8 màn: khi chạm tường, khi tới ô màu, khi nhặt được đồ, quay đầu, hai luật, nhặt rồi rẽ trái, máy cắt cỏ, cánh đồng lớn |
+
 ## 6. Mã màn và sao của các bé
 
 - Màn chuyển sang Cửa 1 có mã mới (ví dụ `h2-toan-3a`), màn vùng 7–11 được đánh số lại.
@@ -162,7 +177,7 @@ Các màn vùng 1–6 **chưa động tới** (theo ý Ba: lọc từ vùng 7); 
    Ba Mẹ chọn lớp. Cửa 2 lúc này vẫn như cũ.
 2. **Thi:** chuỗi trò một lượt, điểm trên 10, huy chương, bảng vàng; điểm thi trong Góc Ba Mẹ.
 3. **Cửa 2 gọn lại:** bỏ màn học khỏi vùng 7–11, viết thêm màn lập trình, đánh số lại, bảng đổi mã sao, link cũ tự chuyển.
-4. **Bổ sung chương trình lớp 2:** trò còn thiếu (cộng trừ phạm vi 1000, khối trụ / cầu, vần khó). Sau đó lớp 3 (Đảo Lá) theo cùng khuôn.
+4. **Bổ sung chương trình lớp 2:** trò còn thiếu (cộng trừ phạm vi 1000, khối trụ / cầu, vần khó). Xong 2026-12-14: cộng trừ 1000 và khối đã có từ trước, thêm 4 bộ vần khó (oai/oay/uây, oan/oăn/oang/oăng, oac/oăc/oach, uynh/uych/uya) vào Bài 16, 26, 28, 30 tập hai. Sau đó lớp 3 (Đảo Lá) theo cùng khuôn.
 
 ## 8. Ba đã quyết (2026-12-13)
 

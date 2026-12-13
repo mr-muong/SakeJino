@@ -15,3 +15,5 @@ export const FN_BLOCKS = ['up', 'right', 'down', 'left', 'call'];
 // Big Bud Isle: the hero faces a way; Forward / Turn left / Turn right, Repeat until the goal, sensors
 export const TURTLE = ['fwd', 'tl', 'tr'];
 export const UNTIL = (...body) => ({ t: 'until', body: body.map(b => (typeof b === 'string' ? { t: b } : b)) });
+// Event Tower (zone 12): an event rule "When c [body]" (c: 'F' wall · 'R' / 'U' pad · 'B' picked up), placed beside the main program
+export const ON = (c, ...body) => ({ t: 'on', c, body: body.map(b => (typeof b === 'string' ? { t: b } : b)) });

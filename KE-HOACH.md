@@ -132,6 +132,8 @@ Giao diện là file tĩnh (khoảng vài trăm KB). Máy chủ Node lưu tài k
 
 **2026-12-14:** Theo ý Ba: thêm nhiều tiếng Việt (bám chủ đề sách lớp 2–3, không chép đề của trang lớp): chính tả (ng/ngh, g/gh, c/k, ch/tr, s/x, r/d/gi, dấu hỏi/ngã), từ chỉ sự vật / hoạt động / đặc điểm, ba kiểu câu, dấu câu, từ cùng nghĩa / trái nghĩa, đọc hiểu, xếp câu; đề tự sinh mới mỗi lần chơi. Vùng 8, 9 mỗi vùng thêm 4 màn tiếng Việt (19 màn). Vùng 10 Cầu Tọa Độ (15 màn: 8 tiếng Việt, 4 tọa độ / chu vi / diện tích / chỉ đường tiếng Anh, 3 lập trình với khối 🦘 Nhảy tới ô); cây cầu dài thêm theo số màn thắng. Thêm nút ⟳ tải lại trang và thanh báo "Có bản mới".
 
+**2026-12-14:** Tiếng Việt lớp 2 có 4 bài Ôn tập giữa / cuối học kì I, II. Đợt 3: vùng 7–11 chỉ còn lập trình và câu đố tư duy (màn học đã sang Cửa 1), thêm 24 màn lập trình mới (lặp trong lặp, cầu thang dài, bám tường phải, hộp 🎒, nhảy ghép chữ, vẽ chữ E, tường lâu đài…). Chi tiết: THIET-KE-2-CUA.md mục 5.
+
 **2026-12-13 (khuya):** Ba Mẹ xem kết quả thi theo từng đề (3 lần thi gần nhất, mở lại bài làm từng câu) và Bảng thi đua chung các gia đình (bảng tổng theo huy chương và bảng theo đề; tên bé trong hồ sơ, Ba Mẹ tắt được). Chi tiết: THIET-KE-2-CUA.md mục 3b.
 
 **2026-12-13 (tối):** Cửa 1 có phần Thi (đợt 2 trong THIET-KE-2-CUA.md): Lâu đài thi với một kiểu đề cho mọi đề. Thi giữa kì / cuối kì tự sinh cho 3 môn × 2 học kì theo đúng khuôn đề ôn của lớp 2C6 (Toán 10 câu, Tiếng Việt có bài đọc + chính tả + đoạn văn + nghe – viết, Tiếng Anh nhìn hình và mẫu câu), cùng 45 đề ôn HK1 của lớp 2C6 nằm chung danh sách. Máy chấm câu chọn / điền, Ba Mẹ chấm câu tự luận; điểm trên 10, huy chương, bảng vàng, xem lại bài; Ba Mẹ xem điểm và bật / tắt "hết giờ thì nộp bài". Chi tiết: THIET-KE-2-CUA.md mục 3b.
@@ -150,3 +152,7 @@ Lập trình là xương sống; Toán và Tiếng Anh nằm trong cách chơi, 
 - **Toán:** cộng trừ phạm vi 100, chục và đơn vị (Bảng 100), cộng trừ nhẩm (đoán đích trên bảng số). Đề sinh ngẫu nhiên.
 - **Tiếng Anh:** 8 Unit (party/p, backyard/k, seaside/s, countryside/r, classroom/qu, farm/x, kitchen/j, village/v), ghép chữ theo thứ tự, máy đọc từ.
 - **Đã làm:** Bảng 100, Đường chữ cái, Đoán đích. **Tiếp theo:** Cổng phép tính, Vẽ hình (đường gấp khúc, tứ giác), Ban nhạc (vòng lặp nhịp), Nghe và tìm, Chợ (tiền, Vùng 4), câu đố tư duy, màn trùm cuối vùng.
+
+**2026-12-14:** Vùng 12 Tháp Sự Kiện: khối ⚡ "Khi … thì …" (luật sự kiện đặt cạnh chương trình chính: chạm tường, tới ô 🟥 / 🟦, nhặt được đồ), 8 màn lập trình + 2 câu đố. Lặp trong Lặp được tối đa 2 tầng (theo báo lỗi của phiên Test). Cửa 1 thêm 4 bộ vần khó. Chưa commit.
+
+**2026-12-14 (tối):** Theo ý Ba: độ tuổi và lớp là của hồ sơ từng bé, không ở cài đặt chung của Góc Ba Mẹ. Máy chủ thêm cột `grade` cho bảng kids (chỉ thêm, lấy lớp cũ từ dữ liệu bé); hồ sơ thắng mọi bản đồng bộ cũ (lỗi giao diện không đổi khi sửa tuổi). Cửa 1 chỉ mở lớp của bé. Chưa commit.

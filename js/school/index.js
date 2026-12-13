@@ -13,7 +13,7 @@ for (const g of GRADES) {
       tp.grade = g.id; tp.subject = s.id;
       tp.lessons = tp.lessons.map((l, i) => {
         const parts = Array.isArray(l.gen) ? l.gen : [l.gen];
-        return { id: `${tp.id}${l.key}`, school: true, grade: g.id, subject: s.id, topic: tp.id, num: l.bai || i + 1, bai: l.bai, ltc: l.ltc,
+        return { id: `${tp.id}${l.key}`, school: true, grade: g.id, subject: s.id, topic: tp.id, num: l.on ? 'Ôn' : l.bai || i + 1, bai: l.bai, ltc: l.ltc, on: l.on,
           title: l.title, gen: parts[0], parts, unit: l.unit, theme: 'school', aid: tp.aid };
       });
       for (const l of tp.lessons) LESSONS.set(l.id, l);
@@ -40,7 +40,7 @@ export const reviewPart = l => { const g = reviewGen(l); return { ...l, id: `${l
 // The lessons a topic review goes through: not the "Luyện tập chung" ones (they already mix the topic),
 // lessons with a practice game before reading-only ones, at most 5, spread over the topic
 export function reviewLessons(tp) {
-  let ls = tp.lessons.filter(l => !l.ltc);
+  let ls = tp.lessons.filter(l => !l.ltc && !l.on);
   const practice = ls.filter(l => l.parts.some(g => g.kind !== 'vread'));
   if (practice.length >= 3) ls = practice;
   if (ls.length <= 5) return ls;

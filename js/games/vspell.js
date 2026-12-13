@@ -9,7 +9,7 @@ export function vspell(def, lv, H) {
   const { game, say, nope } = frame(def, lv, H, `
     <div class="vs-line"><span class="vs-emoji"></span><span class="vs-phrase"></span><button class="btn icon" data-act="hearvi" aria-label="${H.t('listen')}">🔊</button></div>
     <div class="tray vs-tray"></div>
-    <p class="center muted round-n"></p>`);
+    <p class="center muted round-n"></p>`, { hintCount: lv.hints.length });
   const R = rounds(H, game, say, lv.rounds.length, i => draw(i), () => H.win(def, starsFrom(mistakes), mistakes, `<p class="equation">${lv.rounds.map(x => esc(x.full)).join(' · ')}</p>`, H.tr(['Viết đúng chính tả rồi!', 'All spelled right!'])));
   const hear = () => { const rd = lv.rounds[R.i]; if (rd && !H.speakVi(rd.full, { force: true })) H.toast(H.t('noVoice')); };
   function draw(i) {
@@ -115,9 +115,22 @@ Object.assign(SPELL, {
     ['quê ~', 'hương', '🏡', ['hươn']], ['con ~', 'đường', '🛣️', ['đườn']], ['khúc ~', 'xương', '🦴', ['xươn']]],
   aanaang: [['~ cơm', 'ăn', '🍚', ['ăng']], ['ánh ~', 'trăng', '🌕', ['trăn']], ['con ~', 'trăn', '🐍', ['trăng']], ['~ bông', 'chăn', '🛏️', ['chăng']],
     ['nhà ba ~', 'tầng', '🏢', ['tần']], ['~ niu', 'nâng', '🤲', ['nân']], ['bàn ~', 'chân', '🦶', ['châng']]],
+  // hard rhymes (vần khó) with o / u in the middle
+  oaioay: [['củ ~', 'khoai', '🍠', ['khoay']], ['quả ~', 'xoài', '🥭', ['xoày']], ['điện ~', 'thoại', '📱', ['thoạy']], ['bên ~', 'ngoài', '🚪', ['ngoày']],
+    ['~ tròn', 'xoay', '🌀', ['xoai']], ['loay ~', 'hoay', '🤹', ['hoai']], ['~ bột', 'khuấy', '🥣', ['khoáy']]],
+  oanoang: [['bé ~', 'ngoan', '😇', ['ngoang']], ['bài ~', 'toán', '➗', ['toáng']], ['tóc ~', 'xoăn', '💇', ['xoăng']],
+    ['vết dầu ~', 'loang', '🛢️', ['loan']], ['~ trống', 'khoảng', '↔️', ['khoản']], ['an ~', 'toàn', '🦺', ['toàng']]],
+  oacoach: [['áo ~', 'khoác', '🧥', ['khoách']], ['kế ~', 'hoạch', '📋', ['hoạc']], ['há ~ miệng', 'ngoác', '😮', ['ngoách']],
+    ['dấu ~ đơn', 'ngoặc', '🔣', ['ngoạch']], ['xé ~', 'toạc', '📄', ['toạch']]],
+  uynhuych: [['phụ ~', 'huynh', '👪', ['huych']], ['hoa ~', 'quỳnh', '🌸', ['quỳch']], ['đèn ~ quang', 'huỳnh', '💡', ['huỳch']],
+    ['~ vai', 'huých', '🫸', ['huýnh']], ['đêm ~', 'khuya', '🌙', ['khuia']]],
 });
 
 export const SPELL_SETS = {
+  oaioay: { name: ['oai, oay hay uây', 'oai, oay or uây'], rule: ['Vần khó: oai miệng mở rộng (khoai, xoài), oay ngắn và gọn (xoay, hoay), uây có â (khuấy). Đọc cả cụm từ để chọn.', 'Hard rhymes: "oai" is long and open (khoai), "oay" short (xoay), "uây" has â (khuấy).'] },
+  oanoang: { name: ['oan / oăn hay oang / oăng', 'oan / oăn or oang / oăng'], rule: ['Vần có n ở cuối kết thúc khi đầu lưỡi chạm răng (ngoan, xoăn), vần có ng ở cuối kết thúc ở cuống họng (khoảng, loang).', 'n endings use the tongue tip (ngoan), ng endings the throat (khoảng).'] },
+  uynhuych: { name: ['uynh, uych hay uya', 'uynh, uych or uya'], rule: ['Vần rất khó, nhớ mặt chữ: uynh (huynh, quỳnh, huỳnh), uych (huých), uya (khuya). Đọc to cả cụm từ.', 'Very hard rhymes, remember how they look: uynh (huynh), uych (huých), uya (khuya).'] },
+  oacoach: { name: ['oac / oăc hay oach', 'oac / oăc or oach'], rule: ['oac, oăc kết thúc ở cuống họng, miệng còn tròn (khoác, ngoặc); oach có h, miệng kéo ngang ra (hoạch).', '"oac" / "oăc" end round in the throat (khoác); "oach" ends with flat lips (hoạch).'] },
   vd: { name: ['v hay d', 'v or d'], rule: ['Đọc rõ: v hơi bặm môi dưới (voi, vẽ), d đặt lưỡi lên (dê, dù). Nhớ mặt chữ của từ quen.', 'Say it: v touches the lower lip (voi), d uses the tongue (dê).'] },
   ieuuou: { name: ['iêu hay ươu', 'iêu or ươu'], rule: ['iêu môi kéo ngang (diều, chiều), ươu môi tròn lại (hươu, khướu).', '"iêu" has flat lips (diều), "ươu" rounds the lips (hươu).'] },
   eneng: { name: ['en hay eng', 'en or eng'], rule: ['en kết thúc khi đầu lưỡi chạm răng (sen, đèn), eng kết thúc ở cuống họng (kẻng, xẻng).', '"en" ends with the tongue tip (sen), "eng" in the throat (kẻng).'] },
@@ -191,7 +204,7 @@ function genVspell(def, r) {
   return {
     kind: 'vspell', rounds, sets, expr: rounds.map(x => x.full).join(', '),
     say: pair('Chính tả: [what]. Đọc (hoặc nghe 🔊) cụm từ, rồi kéo chữ viết đúng vào chỗ trống.', 'Vietnamese spelling: [whatEn]. Read (or listen 🔊 to) the phrase, then drag the right spelling into the gap.', v),
-    hints: [sets.map(s => SPELL_SETS[s].rule).reduce((a, b) => [`${a[0]} ${b[0]}`, `${a[1]} ${b[1]}`]),
+    hints: [...sets.map(s => SPELL_SETS[s].rule), // one short hint per spelling rule, not one long paragraph
       pair('Nhìn hình nhỏ bên cạnh để biết đó là từ gì, rồi đọc to cả cụm.', 'Look at the small picture to know which word it is, then read the phrase aloud.', v)],
   };
 }

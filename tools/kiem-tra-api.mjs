@@ -73,6 +73,17 @@ try {
   ok((await d('POST', '/api/parent', { password: 'sai' })).status === 401, 'mở Góc Ba Mẹ sai mật khẩu bị từ chối');
   ok((await d('POST', '/api/parent', { password: 'matkhau123' })).status === 200, 'mở Góc Ba Mẹ đúng mật khẩu');
   ok((await d('PATCH', `/api/kids/${k2.json.id}`, { name: 'Bình Bình', pin: '' })).json?.name === 'Bình Bình', 'Ba Mẹ sửa tên bé');
+  // Age is set in the profile: an older copy syncing later must not bring the old age (and look) back
+  ok((await d('PATCH', `/api/kids/${k2.json.id}`, { age: 'la' })).json?.age === 'la', 'Ba Mẹ đổi độ tuổi trong hồ sơ bé');
+  const old = await d('PUT', `/api/kids/${k2.json.id}/data`, { data: { age: 'mam', settingsAt: 1 } });
+  ok(old.json.data.age === 'la' && (await d('GET', '/api/me')).json.kids.find(k => k.id === k2.json.id).age === 'la', 'bản cũ đồng bộ lên không đổi lại độ tuổi');
+  ok((await d('GET', `/api/kids/${k2.json.id}/data`)).json.data.age === 'la', 'tải tiến độ về mang độ tuổi của hồ sơ');
+  // Grade is part of the profile too
+  ok((await d('PATCH', `/api/kids/${k2.json.id}`, { grade: 3 })).json?.grade === 3, 'Ba Mẹ đổi lớp trong hồ sơ bé');
+  const og = await d('PUT', `/api/kids/${k2.json.id}/data`, { data: { grade: 2, settingsAt: 1 } });
+  ok((await d('GET', '/api/me')).json.kids.find(k => k.id === k2.json.id).grade === 3, 'danh sách bé có lớp');
+  ok(og.json.data.grade === 3 && (await d('GET', `/api/kids/${k2.json.id}/data`)).json.data.grade === 3, 'bản cũ đồng bộ lên không đổi lại lớp');
+  ok((await d('PATCH', `/api/kids/${k2.json.id}`, { grade: 9 })).json?.grade === 2, 'lớp ngoài 1–5 thành lớp 2');
   const rep = await d('PUT', `/api/kids/${k1.json.id}/data`, { data: { stars: {} }, replace: true });
   ok(rep.status === 200 && !Object.keys(rep.json.data.stars).length, 'Ba Mẹ xóa tiến độ (ghi đè, không gộp)');
   ok((await d('DELETE', `/api/kids/${k2.json.id}`)).status === 200, 'Ba Mẹ xóa hồ sơ bé');

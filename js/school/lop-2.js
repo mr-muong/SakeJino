@@ -9,6 +9,15 @@ const L = (key, vi, en, gen, extra = {}) => ({ key, title: [vi, en], gen, ...ext
 // Our own reading passages for the textbook reading lessons ("Em lớn lên từng ngày", "Mái ấm gia đình") (one per reading lesson, same theme as the book's lesson, not its text).
 // Each question: [question, right answer, wrong, wrong].
 const P = {
+  // Review weeks ("Ôn tập giữa / cuối học kì"): our own passages, a little longer, 4 questions
+  o1: { title: 'Buổi sáng ở lớp em', emoji: '🏫', scene: ['🏫', '📚', '🌳'], text: 'Sáng nào em cũng đến lớp sớm. Bạn Lan trực nhật, lau bảng sạch bóng. Bạn Minh tưới mấy chậu hoa ở cửa sổ. Khi tiếng trống vang lên, cả lớp ngồi ngay ngắn. Cô giáo bước vào, mỉm cười chào chúng em. Giờ đọc sách, em được đọc một câu chuyện về chú mèo con. Em thấy đi học thật vui.',
+    qs: [['Ai lau bảng?', 'bạn Lan', 'bạn Minh', 'cô giáo'], ['Bạn Minh làm gì?', 'tưới mấy chậu hoa', 'quét lớp', 'kê bàn ghế'], ['Khi tiếng trống vang lên, cả lớp làm gì?', 'ngồi ngay ngắn', 'ra sân chơi', 'đi về nhà'], ['Em đọc câu chuyện về con gì?', 'chú mèo con', 'chú chó con', 'chú gà con']] },
+  o2: { title: 'Bữa cơm chiều', emoji: '🍚', scene: ['🍚', '🏠', '🌇'], text: 'Chiều nào cả nhà em cũng ăn cơm cùng nhau. Mẹ nấu canh rau ngót, bố rán cá. Em xếp bát đũa lên mâm. Ông ngồi đầu mâm, bà ngồi cạnh ông. Cả nhà vừa ăn vừa kể chuyện trong ngày. Em kể được cô khen vì viết chữ đẹp. Ông xoa đầu em, bảo: "Cháu ngoan lắm!" Bữa cơm chiều thật ấm áp.',
+    qs: [['Mẹ nấu món gì?', 'canh rau ngót', 'cá rán', 'thịt kho'], ['Em làm gì giúp nhà?', 'xếp bát đũa lên mâm', 'nấu cơm', 'rửa rau'], ['Em được cô khen vì sao?', 'viết chữ đẹp', 'hát hay', 'chạy nhanh'], ['Ông nói gì với em?', 'Cháu ngoan lắm!', 'Ăn nhanh lên!', 'Đi ngủ đi!']] },
+  o3: { title: 'Mảnh vườn của bà', emoji: '🌿', scene: ['🌿', '🦋', '🐝'], text: 'Bà em có một mảnh vườn nhỏ sau nhà. Mùa xuân, cây cải ra hoa vàng. Bướm trắng bay rập rờn, ong vàng bay đi tìm mật. Bà trồng thêm luống hành, luống mướp. Sáng sớm, em cùng bà tưới rau. Giọt sương long lanh trên lá. Bà dặn em: "Cây cũng như người, phải chăm thì mới lớn." Em mong mau đến hè để hái mướp cùng bà.',
+    qs: [['Mảnh vườn của bà ở đâu?', 'sau nhà', 'trước cổng', 'ngoài đồng'], ['Mùa xuân, cây cải thế nào?', 'ra hoa vàng', 'rụng lá', 'chín quả'], ['Sáng sớm, em làm gì cùng bà?', 'tưới rau', 'đi chợ', 'nhổ cỏ'], ['Bà dặn em điều gì?', 'phải chăm thì cây mới lớn', 'không được ra vườn', 'hái hết rau']] },
+  o4: { title: 'Chuyến đi ra biển', emoji: '🏝️', scene: ['🏝️', '🚢', '🐚'], text: 'Hè năm nay, cả nhà em đi tàu ra đảo. Biển xanh biếc, sóng vỗ rì rào. Trên đảo có ngọn hải đăng cao, đêm đêm soi đường cho tàu thuyền. Các chú bộ đội dẫn em đi thăm vườn rau xanh trên đảo. Chiều về, em nhặt được những vỏ ốc nhiều màu. Em thấy đất nước mình thật đẹp và thêm yêu biển đảo quê hương.',
+    qs: [['Cả nhà em ra đảo bằng gì?', 'đi tàu', 'đi máy bay', 'đi xe buýt'], ['Ngọn hải đăng làm gì?', 'soi đường cho tàu thuyền', 'báo giờ', 'phát nhạc'], ['Ai dẫn em đi thăm vườn rau?', 'các chú bộ đội', 'bố mẹ', 'cô giáo'], ['Chiều về, em nhặt được gì?', 'những vỏ ốc nhiều màu', 'những hòn đá', 'những chiếc lá']] },
   h1: { title: 'Bốn mùa trong vườn', emoji: '🌸', scene: ['🌸', '☀️', '🍂'], text: 'Mùa xuân, vườn nhà Lan nở đầy hoa đào. Mùa hạ, cây vải trĩu quả đỏ au. Mùa thu, lá vàng rơi xào xạc, trời mát dịu. Mùa đông, gió bấc thổi lạnh, cả nhà quây quần bên nồi khoai nướng. Mùa nào Lan cũng thấy khu vườn thật đẹp.',
     qs: [['Mùa xuân, vườn nhà Lan có gì?', 'hoa đào nở đầy', 'lá vàng rơi', 'quả vải chín'], ['Mùa nào cây vải trĩu quả?', 'mùa hạ', 'mùa đông', 'mùa thu'], ['Mùa đông, cả nhà làm gì?', 'quây quần bên nồi khoai nướng', 'đi tắm biển', 'thả diều']] },
   h2: { title: 'Mùa nước về', emoji: '🌊', scene: ['🛶', '🐟', '🪷'], text: 'Tháng chín, nước sông dâng lên, tràn khắp cánh đồng. Người làng chèo xuồng đi thăm lưới. Cá linh theo dòng nước về rất nhiều. Bông điên điển vàng rực hai bên bờ. Bé Út ngồi trên xuồng, reo lên mỗi khi thấy cá nhảy.',
@@ -303,6 +312,8 @@ export const grade = {
           L('b15', 'Cuốn sách của em', 'My book', [{ kind: 'vread', qs: 3, passage: P.b15 }], { bai: 15 }),
           L('b16', 'Khi trang sách mở ra', 'When the page opens',
             [{ kind: 'vread', qs: 3, passage: P.b16 }, { kind: 'vspell', sets: ['ln', 'aanaang'], rounds: 6 }, { kind: 'vsort', set: 'kind3', n: 9 }, { kind: 'punct', marks: ['.', '?'], rounds: 5 }], { bai: 16 }),
+          L('ogk', 'Ôn tập giữa học kì I', 'Mid-term review (term 1)', [{ kind: 'vread', qs: 4, passage: P.o1 }, { kind: 'vspell', sets: ['ck', 'ggh', 'ngngh', 'chtr'], rounds: 6 },
+            { kind: 'vsort', set: 'kind3', n: 9 }, { kind: 'punct', marks: ['.', '?'], rounds: 5 }], { on: true }),
         ] },
         { n: 3, term: 1, icon: '🪁', book: true, name: ['Niềm vui tuổi thơ', 'Childhood joys'], lessons: [
           L('b17', 'Gọi bạn', 'Calling a friend', [{ kind: 'vread', qs: 3, passage: P.b17 }], { bai: 17 }),
@@ -332,6 +343,8 @@ export const grade = {
           L('b31', 'Ánh sáng của yêu thương', 'The light of love', [{ kind: 'vread', qs: 3, passage: P.b31 }], { bai: 31 }),
           L('b32', 'Chơi chong chóng', 'Playing with pinwheels',
             [{ kind: 'vread', qs: 3, passage: P.b32 }, { kind: 'vspell', sets: ['iuuu', 'atac'], rounds: 6 }, { kind: 'punct', marks: [',', '.'], rounds: 5 }], { bai: 32 }),
+          L('ock', 'Ôn tập cuối học kì I', 'End-of-term review (term 1)', [{ kind: 'vread', qs: 4, passage: P.o2 }, { kind: 'vspell', sets: ['rdgi', 'ln', 'ienyen', 'sx'], rounds: 6 },
+            { kind: 'vsort', set: 'kind3', n: 9 }, { kind: 'punct', marks: ['.', '?', '!'], rounds: 5 }, { kind: 'vorder', len: [4, 6] }], { on: true }),
         ] },
         // Tiếng Việt 2 tập hai, lesson by lesson (Bài 1–30, the book numbers again from 1). Reading passages are our own.
         { n: 5, term: 2, icon: '🌸', book: true, name: ['Vẻ đẹp quanh em', 'Beauty around me'], lessons: [
@@ -352,7 +365,9 @@ export const grade = {
           L('b13', 'Tiếng chổi tre', 'The sound of the broom', [{ kind: 'vread', qs: 3, passage: P.h13 }], { bai: 13 }),
           L('b14', 'Cỏ non cười rồi', 'The young grass smiles', [{ kind: 'vread', qs: 3, passage: P.h14 }, { kind: 'vspell', sets: ['ngngh', 'chtr', 'etech'], rounds: 6 }, { kind: 'punct', marks: [',', '.'], rounds: 5 }], { bai: 14 }),
           L('b15', 'Những con sao biển', 'Starfish', [{ kind: 'vread', qs: 3, passage: P.h15 }], { bai: 15 }),
-          L('b16', 'Tạm biệt cánh cam', 'Goodbye, little beetle', [{ kind: 'vread', qs: 3, passage: P.h16 }, { kind: 'vspell', sets: ['sx', 'hoinga'], rounds: 6 }, { kind: 'punct', marks: ['.', '?'], rounds: 5 }], { bai: 16 }),
+          L('b16', 'Tạm biệt cánh cam', 'Goodbye, little beetle', [{ kind: 'vread', qs: 3, passage: P.h16 }, { kind: 'vspell', sets: ['sx', 'hoinga', 'oaioay'], rounds: 6 }, { kind: 'punct', marks: ['.', '?'], rounds: 5 }], { bai: 16 }),
+          L('ogk', 'Ôn tập giữa học kì II', 'Mid-term review (term 2)', [{ kind: 'vread', qs: 4, passage: P.o3 }, { kind: 'vspell', sets: ['ucut', 'ietiec', 'uotuoc', 'etech'], rounds: 6 },
+            { kind: 'vsort', set: 'pattern', n: 6 }, { kind: 'punct', marks: [',', '.'], rounds: 5 }], { on: true }),
         ] },
         { n: 7, term: 2, icon: '💬', book: true, name: ['Giao tiếp và kết nối', 'Talking and connecting'], lessons: [
           L('b17', 'Những cách chào độc đáo', 'Special ways to say hello', [{ kind: 'vread', qs: 3, passage: P.h17 }], { bai: 17 }),
@@ -368,11 +383,13 @@ export const grade = {
         ] },
         { n: 9, term: 2, icon: '🇻🇳', book: true, name: ['Việt Nam quê hương em', 'Vietnam, my homeland'], lessons: [
           L('b25', 'Đất nước chúng mình', 'Our country', [{ kind: 'vread', qs: 3, passage: P.h25 }], { bai: 25 }),
-          L('b26', 'Trên các miền đất nước', 'All over the country', [{ kind: 'vread', qs: 3, passage: P.h26 }, { kind: 'vspell', sets: ['chtr', 'iuieu'], rounds: 6 }, { kind: 'vsort', set: 'pattern', n: 6 }], { bai: 26 }),
+          L('b26', 'Trên các miền đất nước', 'All over the country', [{ kind: 'vread', qs: 3, passage: P.h26 }, { kind: 'vspell', sets: ['chtr', 'iuieu', 'oacoach'], rounds: 6 }, { kind: 'vsort', set: 'pattern', n: 6 }], { bai: 26 }),
           L('b27', 'Chuyện quả bầu', 'The story of the gourd', [{ kind: 'vread', qs: 3, passage: P.h27 }], { bai: 27 }),
-          L('b28', 'Khám phá đáy biển ở Trường Sa', 'Under the sea at Trường Sa', [{ kind: 'vread', qs: 3, passage: P.h28 }, { kind: 'vspell', sets: ['ininh', 'iuieu'], rounds: 6 }, { kind: 'punct', marks: [',', '.'], rounds: 5 }], { bai: 28 }),
+          L('b28', 'Khám phá đáy biển ở Trường Sa', 'Under the sea at Trường Sa', [{ kind: 'vread', qs: 3, passage: P.h28 }, { kind: 'vspell', sets: ['ininh', 'iuieu', 'uynhuych'], rounds: 6 }, { kind: 'punct', marks: [',', '.'], rounds: 5 }], { bai: 28 }),
           L('b29', 'Hồ Gươm', 'Sword Lake', [{ kind: 'vread', qs: 3, passage: P.h29 }], { bai: 29 }),
-          L('b30', 'Cánh đồng quê em', 'The fields of my village', [{ kind: 'vread', qs: 3, passage: P.h30 }, { kind: 'vspell', sets: ['rdgi', 'hoinga'], rounds: 6 }, { kind: 'vorder', len: [5, 7] }], { bai: 30 }),
+          L('b30', 'Cánh đồng quê em', 'The fields of my village', [{ kind: 'vread', qs: 3, passage: P.h30 }, { kind: 'vspell', sets: ['rdgi', 'hoinga', 'oanoang'], rounds: 6 }, { kind: 'vorder', len: [5, 7] }], { bai: 30 }),
+          L('ock', 'Ôn tập cuối học kì II', 'End-of-term review (term 2)', [{ kind: 'vread', qs: 4, passage: P.o4 }, { kind: 'vspell', sets: ['ipiep', 'imiem', 'ininh', 'iuieu'], rounds: 6 },
+            { kind: 'pairs', modes: ['same', 'opp'], per: 4 }, { kind: 'vsort', set: 'pattern', n: 6 }, { kind: 'vorder', len: [5, 7] }], { on: true }),
         ] },
       ],
     },

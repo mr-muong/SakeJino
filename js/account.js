@@ -45,6 +45,9 @@ function signedOut() {
 }
 
 // Called once when the page opens.
+// The kid's profile (set by the parents) decides the age (look) and the grade, over any copy of the progress.
+const profiled = (data, kid) => ({ ...data, age: kid?.age || data?.age, grade: kid?.grade || data?.grade });
+
 export async function init() {
   Object.assign(acct, read());
   try {
@@ -56,7 +59,7 @@ export async function init() {
   if (acct.kidId != null) {
     const local = localKid(acct.kidId);
     const kid = acct.kids.find(k => k.id === acct.kidId);
-    if (local && kid) { useKid(kid.id, local.data, kid.name); sync(); }
+    if (local && kid) { useKid(kid.id, profiled(local.data, kid), kid.name); sync(); }
     else acct.kidId = null;
   }
 }
@@ -93,11 +96,11 @@ export async function getBoard(grade) { return api('GET', `/board?grade=${encode
 export async function changePassword(password) { await api('POST', '/password', { password }); }
 
 // ── Kids ──
-export async function addKid({ name, age, hero, pin, lang }) {
+export async function addKid({ name, age, grade, hero, pin, lang }) {
   const first = acct.kids.length === 0;
   const old = first ? legacyProgress() : null;     // progress from before accounts: give it to the first kid
-  const data = { ...(old || {}), lang, age, hero, name, settingsAt: Date.now() };
-  const kid = await api('POST', '/kids', { name, age, hero, pin, data });
+  const data = { ...(old || {}), lang, age, grade, hero, name, settingsAt: Date.now() };
+  const kid = await api('POST', '/kids', { name, age, grade, hero, pin, data });
   if (old) clearLegacy();
   await refresh();
   return kid;
@@ -109,6 +112,7 @@ export async function editKid(id, fields) {
   if (id === currentKid()) {
     if (fields.hero) state.hero = fields.hero;
     if (fields.age) state.age = fields.age;
+    if (fields.grade) state.grade = fields.grade;
     if (fields.name) state.name = fields.name;
   }
 }
@@ -128,11 +132,11 @@ export async function enterKid(id, pin = '') {
     let data = r.data;
     if (local?.dirty) data = (await api('PUT', `/kids/${id}/data`, { data: local.data })).data;
     storeKid(id, data, false);
-    useKid(id, data, r.kid.name);
+    useKid(id, profiled(data, r.kid), r.kid.name); // the profile's age picks the look, its grade the school
     acct.syncedAt = Date.now(); acct.pending = false;
   } catch (e) {
     if (e.status !== 0 || !local) throw e;
-    useKid(id, local.data, kid?.name);   // offline: play from the copy on this device
+    useKid(id, profiled(local.data, kid), kid?.name);   // offline: play from the copy on this device
     acct.pending = !!local.dirty;
   }
   acct.kidId = id; acct.parentUntil = 0; keep();

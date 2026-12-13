@@ -440,7 +440,7 @@ export function bindExamParents(H, root = document) {
     if (!test) { H.toast(t('examLoad')); return; }
     const { per, got, total } = scoreOf(test, h.ans, h.marks);
     H.modal(`<div class="exam-work"><h2>${esc(r.name)}</h2>
-      <p>${medalOf(h.score) || '📝'} <b>${t('examScore', { s: num(h.score) })}</b> · ${t('examPoints', { a: num(got), b: num(total) })} · ${t('examTime', { t: mmss(h.sec || 0) })}</p>
+      <p>${medalOf(h.score) || '📝'} <b>${t('examScore', { s: num(h.score) })}</b> · ${total === 10 ? '' : `${t('examPoints', { a: num(got), b: num(total) })} · `}${t('examTime', { t: mmss(h.sec || 0) })}</p>
       ${test.passage ? `<details><summary>📖 ${esc(test.passageTitle || t('examReading'))}</summary><p>${br(test.passage)}</p></details>` : ''}
       ${reviewHtml(test, h.ans, per)}
       <div class="row"><button class="btn primary" data-m="close">OK</button></div></div>`, { cls: 'exam-work-modal' });

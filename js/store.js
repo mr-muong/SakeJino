@@ -66,6 +66,7 @@ export function noKid() {
 
 // Take in the server copy (it may hold stars or settings from another device).
 // Settings only when the server's are newer. Returns true if anything changed.
+const PROFILE = ['age', 'grade'];
 export function adopt(data) {
   if (!data || typeof data !== 'object') return false;
   const before = JSON.stringify(kidData());
@@ -75,6 +76,8 @@ export function adopt(data) {
     state.settingsAt = data.settingsAt;
     lastSettings = settingsOf();
   }
+  // age and grade belong to the kid's profile: the server copy always carries the profile's values
+  for (const k of PROFILE) if (data[k] != null) state[k] = data[k];
   return JSON.stringify(kidData()) !== before;
 }
 
@@ -142,7 +145,10 @@ export function bump(id, field) {
   save();
 }
 
-export const totalStars = () => Object.values(state.stars).reduce((a, b) => a + b, 0);
+// Which star ids still count (app.js sets it: removed levels keep their stars in the data but no longer count)
+let starOk = () => true;
+export const setStarFilter = f => { starOk = f; };
+export const totalStars = () => Object.entries(state.stars).filter(([id]) => starOk(id)).reduce((a, [, v]) => a + v, 0);
 
 // ── Giờ chơi mỗi ngày ──
 const today = () => new Date().toLocaleDateString('sv'); // YYYY-MM-DD theo giờ máy

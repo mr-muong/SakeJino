@@ -36,7 +36,8 @@ thì đối chiếu mục lục sách trên trang tập huấn.
 
 **Đã có trong game:** nhân chia (vùng 5), tiền (vùng 4), số đến 1000 (vùng 7), dm/m/km, biểu đồ tranh, chắc chắn/có thể/không thể (vùng 11);
 chính tả ng/ngh, g/gh, c/k, ch/tr, s/x, r/d/gi, hỏi/ngã, l/n, an/ang; dấu câu; câu nêu đặc điểm / hoạt động.
-**Còn cho vùng 12:** khối trụ / khối cầu, cộng trừ có nhớ phạm vi 1000, vần khó (uynh/uych, uya/uyu, iêu/ươu, oanh/oach, eo/oe, it/uyt…),
+**Đã làm 2026-12-14:** khối trụ / cầu, cộng trừ phạm vi 1000 và vần khó nằm ở Cửa 1 (bài theo sách); vùng 12 thành Tháp Sự Kiện (lập trình sự kiện).
+**Ghi chú cũ, còn cho vùng 12:** khối trụ / khối cầu, cộng trừ có nhớ phạm vi 1000, vần khó (uynh/uych, uya/uyu, iêu/ươu, oanh/oach, eo/oe, it/uyt…),
 từ theo chủ điểm (mùa, Tết, muông thú, nghề nghiệp, sản phẩm các miền), câu giới thiệu (Ai là gì?), viết hoa tên người / tên địa lí;
 1–2 màn lớp 3: bảng nhân 3 / 4 và "một phần mấy".
 

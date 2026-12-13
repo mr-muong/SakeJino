@@ -16,7 +16,7 @@ let fail = 0;
 const bad = (id, msg) => { fail++; console.log(`  ✗ ${id}: ${msg}`); return null; };
 
 // Check one concrete level. Returns a one-line summary, or null after reporting a problem.
-const usedKinds = (prog, acc = new Set()) => { for (const b of prog || []) { acc.add(b.t.startsWith('if') ? 'if' + (b.c || '') : b.t); if (b.body) usedKinds(b.body, acc); } return acc; };
+const usedKinds = (prog, acc = new Set()) => { for (const b of prog || []) { acc.add(b.t.startsWith('if') ? 'if' + (b.c || '') : b.t === 'on' ? 'on' + b.c : b.t); if (b.body) usedKinds(b.body, acc); } return acc; };
 function checkMini(lv, id) {
   for (const k of ['title', 'say']) if (!Array.isArray(lv[k]) || lv[k].length !== 2) return bad(id, `thiếu bản dịch ${k}`);
   for (const h of lv.hints) if (!Array.isArray(h) || h.length !== 2) return bad(id, 'gợi ý thiếu bản dịch');
@@ -109,9 +109,33 @@ function checkTurtle(lv, id, palette) {
   if (run.result !== 'win') return bad(id, `lời giải mẫu không thắng (${run.result} ${run.crash || ''}, còn ${run.remaining})`);
   for (const k of usedKinds(ref)) if (!palette.includes(k)) return bad(id, `lời giải dùng khối ${k} không có trong bảng khối`);
   if (lv.maxBlocks && run.blocks > lv.maxBlocks) return bad(id, `lời giải mẫu ${run.blocks} khối > giới hạn ${lv.maxBlocks}`);
-  const sp = turtleShortest(lv);
+  // big pictures (> 18 cells) are too many for the exact search: count the moves of the model answer instead
+  const sp = parseGrid(lv.grid, lv.tokens).batteries.length > 18 ? run.steps.length : turtleShortest(lv);
   if (sp == null) return bad(id, 'KHÔNG GIẢI ĐƯỢC');
   if (lv.loops && sp <= lv.maxBlocks) return bad(id, `không cần Lặp: đi tới / rẽ chỉ mất ${sp} khối ≤ ${lv.maxBlocks}`);
+  // an event level really needs its rules: without them the same main program does not win
+  if (lv.events && simulate(lv, ref.filter(b => b.t !== 'on')).result === 'win') return bad(id, 'không cần luật Khi cũng thắng');
+  if (lv.events && !ref.some(b => b.t === 'on')) return bad(id, 'màn sự kiện mà lời giải không có luật Khi');
+  // and no shorter set of rules wins: try "Repeat until [Forward]" with every rule body of 1–3 moves
+  if (lv.events) {
+    const need = countBlocks(ref), evs = palette.filter(b => b.startsWith('on')).map(b => b.slice(2));
+    const moves = ['fwd', 'tl', 'tr'], bodies = [null];
+    for (const a of moves) { bodies.push([a]); for (const b of moves) { bodies.push([a, b]); for (const c of moves) bodies.push([a, b, c]); } }
+    const tryRules = (k, prog) => {
+      if (k === evs.length) {
+        if (countBlocks(prog) < need && simulate(lv, prog).result === 'win') return describe(prog);
+        return null;
+      }
+      for (const body of bodies) {
+        const next = body ? [...prog, { t: 'on', c: evs[k], body: body.map(t => ({ t })) }] : prog;
+        if (countBlocks(next) >= need) continue;
+        const w = tryRules(k + 1, next); if (w) return w;
+      }
+      return null;
+    };
+    const short = tryRules(0, [{ t: 'until', body: [{ t: 'fwd' }] }]);
+    if (short) return bad(id, `có lời giải ngắn hơn lời giải mẫu: ${short}`);
+  }
   // a "Repeat until" level must not be won by just going forward
   if (palette.includes('until') && ref.some(b => b.body?.some(c => c.t === 'if')) && simulate(lv, [{ t: 'until', body: [{ t: 'fwd' }] }]).result === 'win') return bad(id, 'chỉ Lặp tới đích [Đi tới] đã thắng');
   const map = parseGrid(lv.grid, lv.tokens);
@@ -143,6 +167,18 @@ function check(lv, id) {
   const zone = ZONES.find(z => z.id === lv.zone);
   if (!zone) return bad(id, 'vùng không tồn tại');
   const palette = lv.blocks || zone.blocks;
+  if (lv.word && !lv.wordInfo?.emoji) return bad(id, 'màn ghép chữ thiếu wordInfo (hình và nghĩa của từ)');
+  // the model answer must be buildable in the editor (js/app.js canHold / LOOP_DEPTH): Repeat at most 2 deep,
+  // no Repeat or If inside an If, "Repeat until" only at the top
+  const buildable = (bs, parent, loops) => (bs || []).every(b => {
+    if ((b.t === 'until' || b.t === 'on') && parent !== 'root') return false;
+    if (parent === 'on' && b.t === 'if') return false;
+    if (parent === 'if' && (b.t === 'loop' || b.t === 'if')) return false;
+    const n = loops + (b.t === 'loop' ? 1 : 0);
+    if (n > 2) return false;
+    return !b.body || buildable(b.body, b.t, n);
+  });
+  if (lv.solution && !buildable(lv.solution, 'root', 0)) return bad(id, 'lời giải mẫu không ghép được trong bảng lệnh (lồng quá sâu)');
   if (lv.turtle) return checkTurtle(lv, id, palette);
   if (lv.kind === 'predict') {
     const end = endPoint(lv, lv.program, lv.fn);

@@ -50,7 +50,7 @@ export const WORD_KINDS = {
 };
 export const PATTERNS = {
   la: { name: ['Ai là gì?', 'Who is what?'], ask: ['câu giới thiệu', 'introduces someone'],
-    sentences: ['Mẹ em là bác sĩ.', 'Bạn Lan là lớp trưởng.', 'Hà Nội là thủ đô của nước ta.', 'Bố em là kĩ sư.', 'Em là học sinh lớp Hai.', 'Cây bàng là cây to nhất sân trường.', 'Chú Tư là bác nông dân.'] },
+    sentences: ['Mẹ em là bác sĩ.', 'Bạn Lan là lớp trưởng.', 'Hà Nội là thủ đô của nước ta.', 'Bố em là kĩ sư.', 'Em là học sinh lớp Hai.', 'Chị Mai là cô giáo dạy múa.', 'Chú Tư là bác nông dân.'] },
   lam: { name: ['Ai làm gì?', 'Who does what?'], ask: ['câu nêu hoạt động', 'tells what someone does'],
     sentences: ['Em đang làm bài tập.', 'Mẹ tưới cây ngoài vườn.', 'Các bạn chơi đá cầu.', 'Ông đọc báo.', 'Chú mèo bắt chuột.', 'Đàn cá bơi lội tung tăng.', 'Bà kể chuyện cổ tích.'] },
   the: { name: ['Ai thế nào?', 'Who is like what?'], ask: ['câu nêu đặc điểm', 'tells what someone or something is like'],

@@ -25,6 +25,15 @@ export function openDb(dataDir) {
     );
     CREATE INDEX IF NOT EXISTS kids_family ON kids(family_id);
   `);
+  // 2026-12: the grade (1-5) is part of the kid's profile (door 1 opens only that grade). Add-only change:
+  // the column is added once and filled from the grade the kid's progress had in its settings.
+  if (!db.prepare('PRAGMA table_info(kids)').all().some(c => c.name === 'grade')) {
+    db.exec('ALTER TABLE kids ADD COLUMN grade INTEGER NOT NULL DEFAULT 2');
+    for (const k of db.prepare('SELECT id, data FROM kids').all()) {
+      let g = 2; try { g = Number(JSON.parse(k.data).grade) || 2; } catch { /* keep 2 */ }
+      db.prepare('UPDATE kids SET grade = ? WHERE id = ?').run(Math.min(5, Math.max(1, g)), k.id);
+    }
+  }
   return db;
 }
 

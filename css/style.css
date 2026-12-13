@@ -674,7 +674,7 @@ a.brand { color: inherit; text-decoration: none; }
 .onum { position: absolute; top: -.7rem; left: -.5rem; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--primary); color: var(--primary-ink); display: grid; place-items: center; font-weight: 900; font-size: .85rem; z-index: 1; }
 .ocard { width: 5.8rem; min-height: 6.4rem; border: var(--bw) solid var(--line); border-radius: var(--radius); background: var(--card); display: grid; place-items: center; align-content: center; gap: .2rem; padding: .3rem; text-align: center; box-shadow: 0 3px 0 var(--line); }
 .ocard b { font-size: 2.4rem; line-height: 1; }
-.ocard.num b { font-size: 2rem; }
+.ocard.numcard b { font-size: 2rem; }
 .ocard small { font-size: .72rem; font-weight: 700; line-height: 1.15; }
 
 /* guess */
@@ -787,7 +787,10 @@ a.brand { color: inherit; text-decoration: none; }
 /* zone 5 games: beads, number machine, boxes, word building */
 .beads { display: flex; flex-wrap: wrap; justify-content: center; gap: .35rem; }
 .bead { width: 3rem; height: 3rem; display: grid; place-items: center; font-size: 1.9rem; border-radius: 50%; background: var(--card); border: 2px solid var(--line); }
-.beads.nums .bead, .bead.num { width: auto; min-width: 3.2rem; padding: 0 .4rem; border-radius: .7rem; font-size: 1.4rem; font-weight: 900; }
+.beads.nums .bead, .bead.pnum { width: auto; min-width: 3.2rem; padding: 0 .4rem; border-radius: .7rem; font-size: 1.4rem; font-weight: 900; }
+/* a number sequence stays on one line (a broken line hides the pattern): boxes shrink to fit */
+.beads.nums { flex-wrap: nowrap; width: 100%; justify-self: stretch;gap: clamp(.15rem, 1vw, .35rem); }
+.beads.nums .bead { flex: 1 1 0; max-width: 3.8rem; min-width: 0; height: clamp(2.5rem, 11vw, 3rem); border-radius: .6rem; padding: 0 .15rem; font-size: clamp(1rem, 4.6vw, 1.4rem); }
 .bead.gap { border: 3px dashed var(--primary); color: var(--muted); font-size: 1.4rem; }
 .bead.gap.right { border: 3px solid #22c55e; color: inherit; }
 .bead.pal { box-shadow: 0 3px 0 var(--line); width: 3.4rem; height: 3.4rem; }

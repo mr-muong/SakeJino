@@ -117,7 +117,7 @@ function order(def, lv, H) {
   let wrongChecks = 0, swaps = 0;
   const card = id => {
     const c = lv.cards[id];
-    return `<div class="ocard ${lv.numbers ? 'num' : ''}" data-drag="${id}" data-drop="c${id}"><b>${c.big}</b>${c.vi ? `<small>${H.tr([c.vi, c.en])}</small>` : ''}</div>`;
+    return `<div class="ocard ${lv.numbers ? 'numcard' : ''}" data-drag="${id}" data-drop="c${id}"><b>${c.big}</b>${c.vi ? `<small>${H.tr([c.vi, c.en])}</small>` : ''}</div>`;
   };
   const { game, say, nope } = frame(def, lv, H, `
     ${lv.title2 ? `<h2 class="center">${H.tr(lv.title2)}</h2>` : ''}
@@ -463,7 +463,7 @@ function pattern(def, lv, H) {
   const filled = new Set();
   const { game, say, nope } = frame(def, lv, H, `
     <div class="beads ${lv.numbers ? 'nums' : ''}">${lv.seq.map((x, i) => (lv.gaps.includes(i) ? `<span class="bead gap" data-drop="${i}">?</span>` : `<span class="bead">${x}</span>`)).join('')}</div>
-    <div class="tray">${lv.tray.map((x, i) => `<span class="bead pal ${lv.numbers ? 'num' : ''}" data-drag="${i}">${x}</span>`).join('')}</div>`);
+    <div class="tray">${lv.tray.map((x, i) => `<span class="bead pal ${lv.numbers ? 'pnum' : ''}" data-drag="${i}">${x}</span>`).join('')}</div>`);
   const stop = dragDrop(game, (el, tgt) => {
     const gi = +tgt.dataset.drop, val = lv.tray[+el.dataset.drag];
     if (Number.isNaN(gi) || filled.has(gi)) return;

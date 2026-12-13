@@ -46,34 +46,53 @@ export const sfx = {
 const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
 let voices = [];
 function loadVoices() { voices = synth ? synth.getVoices() : []; }
-if (synth) { loadVoices(); synth.onvoiceschanged = loadVoices; }
+if (synth) {
+  loadVoices();
+  if (synth.addEventListener) synth.addEventListener('voiceschanged', loadVoices); else synth.onvoiceschanged = loadVoices;
+  // Safari on iPad / iPhone keeps speech silent until the first speak() runs inside a touch.
+  // Speak an empty line on the first touch so the later automatic readings (after a page opens) are heard.
+  const unlock = () => {
+    loadVoices();
+    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } catch { /* ignore */ }
+    window.removeEventListener('pointerdown', unlock, true);
+    window.removeEventListener('touchend', unlock, true);
+  };
+  window.addEventListener('pointerdown', unlock, true);
+  window.addEventListener('touchend', unlock, true);
+}
+
+// Safari often gives an empty voice list at first (and sometimes no voiceschanged event): ask again.
+const LOCALE = { vi: 'vi-VN', en: 'en-US' };
+function voiceFor(lang) {
+  if (!voices.length) loadVoices();
+  return voices.find(v => v.lang.toLowerCase().replace('_', '-').startsWith(lang)) || null;
+}
 
 export function hasVoice(lang = state.lang) {
-  return voices.some(v => v.lang.toLowerCase().startsWith(lang));
+  return !!voiceFor(lang);
+}
+
+function say(text, lang, rate, pitch = 1) {
+  const v = voiceFor(lang);
+  // No voice in the list yet: still try with the language tag; iOS then picks its own voice.
+  if (!v && voices.length) return false;
+  synth.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  if (v) u.voice = v;
+  u.lang = v ? v.lang : LOCALE[lang]; u.rate = rate; u.pitch = pitch;
+  synth.speak(u);
+  return true;
 }
 
 export function speak(text, { force = false } = {}) {
   if (!synth || (!state.voice && !force)) return false;
-  const lang = state.lang;
-  const v = voices.find(v => v.lang.toLowerCase().startsWith(lang));
-  if (!v) return false;
-  synth.cancel();
-  const u = new SpeechSynthesisUtterance(text.replace(/[↑→↓←]/g, ''));
-  u.voice = v; u.lang = v.lang; u.rate = lang === 'vi' ? 0.95 : 0.9; u.pitch = 1.1;
-  synth.speak(u);
-  return true;
+  return say(text.replace(/[↑→↓←]/g, ''), state.lang, state.lang === 'vi' ? 0.95 : 0.9, 1.1);
 }
 
 // Read an English word with an English voice, whatever the UI language.
 export function speakEn(text, { force = false } = {}) {
   if (!synth || (!state.voice && !force)) return false;
-  const v = voices.find(v => v.lang.toLowerCase().startsWith('en'));
-  if (!v) return false;
-  synth.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.voice = v; u.lang = v.lang; u.rate = 0.8;
-  synth.speak(u);
-  return true;
+  return say(text, 'en', 0.8);
 }
 
 export function stopSpeaking() { if (synth) synth.cancel(); }

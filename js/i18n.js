@@ -184,6 +184,7 @@ const S = {
   addMore: ['Thêm lệnh để đi tiếp nhé.', 'Add more commands to keep going.'],
   tryAgain: ['Sửa chương trình', 'Fix the program'],
   noVoice: ['Máy này chưa có giọng đọc cho ngôn ngữ này.', 'This device has no voice for this language.'],
+  noVoiceIos: ['Máy này chưa có giọng đọc cho ngôn ngữ này. Ba Mẹ tải giọng ở: Cài đặt › Trợ năng › Nội dung được đọc › Giọng nói, rồi tắt hẳn trình duyệt và mở lại.', 'This device has no voice for this language. Parents can download one in Settings › Accessibility › Spoken Content › Voices, then fully close and reopen the browser.'],
   hintTitle: ['Gợi ý {n}/3', 'Hint {n}/3'],
   showSolution: ['Phần đầu lời giải', 'Start of the solution'],
   moreHint: ['Gợi ý tiếp', 'Another hint'],
@@ -319,7 +320,11 @@ export function fill(s, who = characterById(state.hero)) {
 // tr(['Xin chào', 'Hello']) -> text in the current language, with character words filled in
 export const tr = pair => (Array.isArray(pair) ? fill(pair[idx()] ?? pair[0]) : pair);
 
+const isIos = typeof navigator !== 'undefined' &&
+  (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
 export function t(keyPath, vars = {}) {
+  if (keyPath === 'noVoice' && isIos) keyPath = 'noVoiceIos'; // tell parents where iOS keeps its voices
   const val = keyPath.split('.').reduce((o, k) => (o ? o[k] : undefined), S);
   if (!(Array.isArray(val) && typeof val[0] === 'string')) return keyPath;
   let s = val[idx()] ?? val[0];

@@ -68,14 +68,19 @@ function voiceFor(lang) {
   return voices.find(v => v.lang.toLowerCase().replace('_', '-').startsWith(lang)) || null;
 }
 
+// Safari on iPad / iPhone leaves voices the user downloaded (e.g. Vietnamese "Linh") out of getVoices(),
+// yet speaks them when asked by language tag. So there we always try.
+const IOS = typeof navigator !== 'undefined' &&
+  (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
 export function hasVoice(lang = state.lang) {
-  return !!voiceFor(lang);
+  return !!voiceFor(lang) || IOS;
 }
 
 function say(text, lang, rate, pitch = 1) {
   const v = voiceFor(lang);
-  // No voice in the list yet: still try with the language tag; iOS then picks its own voice.
-  if (!v && voices.length) return false;
+  // No voice in the list (yet, or hidden by iOS): still try with the language tag; the system picks its voice.
+  if (!v && voices.length && !IOS) return false;
   synth.cancel();
   const u = new SpeechSynthesisUtterance(text);
   if (v) u.voice = v;

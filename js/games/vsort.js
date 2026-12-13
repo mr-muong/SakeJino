@@ -1,4 +1,4 @@
-// Mini-game 'vsort': drag words (sets: 'kind2' | 'kind3') or sentences ('pattern') into baskets.
+// Mini-game 'vsort': drag words (sets: 'kind2' | 'kind3' word kinds, 'topic' words by topic) or sentences ('pattern') into baskets.
 // One file per game: generator (gen, pure: same seed -> same puzzle), screen, check, own text and CSS. Registered in index.js.
 import { $, dragDrop, frame, starsFrom, esc, pair } from './kit.js';
 
@@ -42,6 +42,15 @@ export const PATTERNS = {
   the: { name: ['Ai thế nào?', 'Who is like what?'], ask: ['câu nêu đặc điểm', 'tells what someone or something is like'],
     sentences: ['Bông hoa hồng rất thơm.', 'Bầu trời xanh ngắt.', 'Em bé rất đáng yêu.', 'Cây dừa cao vút.', 'Bạn Nam rất chăm chỉ.', 'Nước suối mát lạnh.', 'Con đường làng rất đẹp.'] },
 };
+// Words by topic (grade 2 "mở rộng vốn từ"): every word belongs to exactly one topic.
+export const TOPICS = {
+  truong: { name: ['Trường học', 'School'], ask: ['đồ dùng, người, nơi ở trường', 'school things, people and places'],
+    words: ['bảng đen', 'phấn trắng', 'thước kẻ', 'cặp sách', 'sân trường', 'bút chì', 'lớp học', 'thầy giáo', 'bạn cùng lớp', 'giờ ra chơi', 'thư viện', 'trống trường'] },
+  nha: { name: ['Gia đình', 'Family and home'], ask: ['người thân, đồ vật trong nhà', 'family and things at home'],
+    words: ['ông bà', 'bố mẹ', 'anh chị', 'em bé', 'bữa cơm', 'phòng khách', 'gian bếp', 'mái nhà', 'cái giường', 'tủ lạnh', 'ảnh gia đình', 'cô chú'] },
+  tunhien: { name: ['Thiên nhiên', 'Nature'], ask: ['trời, đất, cây cỏ, sông núi', 'sky, land, water and plants'],
+    words: ['bầu trời', 'dòng suối', 'ngọn núi', 'cánh rừng', 'đám mây', 'mặt trăng', 'biển cả', 'cầu vồng', 'hoa dại', 'cơn mưa', 'thác nước', 'đồi cỏ'] },
+};
 
 function genVsort(def, r) {
   const g = def.gen;
@@ -49,6 +58,7 @@ function genVsort(def, r) {
   const n = g.n || (set === 'pattern' ? 6 : 9);
   let groups;
   if (set === 'pattern') groups = Object.entries(PATTERNS).map(([k, p]) => ({ k, name: p.name, ask: p.ask, list: p.sentences }));
+  else if (set === 'topic') groups = Object.entries(TOPICS).map(([k, p]) => ({ k, name: p.name, ask: p.ask, list: p.words }));
   else groups = (set === 'kind3' ? ['vat', 'hd', 'dd'] : ['vat', 'hd']).map(k => ({ k, name: WORD_KINDS[k].name, ask: WORD_KINDS[k].ask, list: WORD_KINDS[k].words }));
   const per = Math.floor(n / groups.length);
   let items = [];
@@ -64,7 +74,10 @@ function genVsort(def, r) {
     hints: set === 'pattern'
       ? [pair('Có chữ "là" ở giữa câu: thường là câu Ai là gì? Câu kể một việc đang làm: Ai làm gì? Câu tả màu sắc, tính nết: Ai thế nào?', 'A sentence with "là" (is) in the middle: Who is what? A sentence about doing: Who does what? About colour or character: Who is like what?', v),
         pair('Thử hỏi: "… làm gì?" Nếu trả lời được bằng phần sau của câu thì đó là câu Ai làm gì?', 'Try asking "… does what?" If the second half answers it, it is Who does what?', v)]
-      : [pair(baskets.map(b => `${b.name[0]}: ${b.ask[0]}.`).join(' '), baskets.map(b => `${b.name[1]}: ${b.ask[1]}.`).join(' '), v),
+      : set === 'topic'
+        ? [pair(baskets.map(b => `${b.name[0]}: ${b.ask[0]}.`).join(' '), baskets.map(b => `${b.name[1]}: ${b.ask[1]}.`).join(' '), v),
+          pair('Hỏi: "Em gặp thứ này ở đâu?" Ở lớp, ở nhà hay ngoài trời?', 'Ask: "Where do I find this?" At school, at home or outdoors?', v)]
+        : [pair(baskets.map(b => `${b.name[0]}: ${b.ask[0]}.`).join(' '), baskets.map(b => `${b.name[1]}: ${b.ask[1]}.`).join(' '), v),
         pair('Thử đặt từ vào câu: "Em thấy … " (sự vật), "Em đang … " (hoạt động), "Nó rất … " (đặc điểm).', 'Try it in a sentence: "I see a …" (thing), "I am …ing" (action), "It is very …" (quality).', v)],
   };
 }
@@ -74,7 +87,7 @@ export function check(lv, id, bad) {
   const keys = lv.baskets.map(b => b.k);
   if (keys.some(k => !lv.items.some(i => i.g === k))) return bad(id, 'có giỏ không có thẻ nào');
   if (new Set(lv.items.map(i => i.text)).size !== lv.items.length) return bad(id, 'thẻ trùng');
-  const lists = lv.set === 'pattern' ? Object.entries(PATTERNS).map(([k, p]) => [k, p.sentences]) : Object.entries(WORD_KINDS).map(([k, p]) => [k, p.words]);
+  const lists = lv.set === 'pattern' ? Object.entries(PATTERNS).map(([k, p]) => [k, p.sentences]) : lv.set === 'topic' ? Object.entries(TOPICS).map(([k, p]) => [k, p.words]) : Object.entries(WORD_KINDS).map(([k, p]) => [k, p.words]);
   for (const it of lv.items) { const owners = lists.filter(([, l]) => l.includes(it.text)).map(([k]) => k); if (owners.length !== 1 || owners[0] !== it.g) return bad(id, `"${it.text}" thuộc ${owners}`); }
   return `phân loại ${lv.set}: ${lv.items.map(i => `${i.text}→${i.g}`).join(', ')}`;
 }

@@ -3,7 +3,7 @@
 import { L, P, TURTLE } from './helpers.js';
 
 export const zone = {
-  id: 9, isle: 'la', name: ['Thung Lũng Biến Số', 'Variable Valley'], skill: ['Biến số: cái hộp có tên', 'Variables: a box with a name'], theme: 'jungle', ready: true, tree: true,
+  id: 9, isle: 'choi2', name: ['Thung Lũng Biến Số', 'Variable Valley'], skill: ['Biến số: cái hộp có tên', 'Variables: a box with a name'], theme: 'jungle', ready: true, tree: true,
   intro: ['Ở thung lũng này có cái hộp 🎒: hộp cất một con số, và con số đó thay đổi được (người lập trình gọi là "biến số"). Phần lớn là trò kéo thả: hộp bí ẩn, heo đất, máy bí mật, làm thu ngân, chính tả và đọc hiểu tiếng Việt… chỉ có 3 màn lập trình. Mỗi màn thắng, cây 🌱 của thung lũng lớn thêm một chút!',
     'In this valley there is a box 🎒: it keeps a number, and the number can change (programmers call it a "variable"). Most levels are drag-and-drop games: mystery box, piggy bank, secret machine, cashier, Vietnamese spelling and reading… and only 3 coding levels. Each level you win makes the valley\'s tree 🌱 grow a little!'],
   blocks: [...TURTLE, 'loop', 'set', 'add', 'fwdn'],

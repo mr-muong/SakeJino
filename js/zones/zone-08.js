@@ -3,7 +3,7 @@
 import { IF, TURTLE, UNTIL } from './helpers.js';
 
 export const zone = {
-  id: 8, isle: 'la', name: ['Mê Cung Cảm Biến', 'Sensor Maze'], skill: ['Lặp tới khi và cảm biến', 'Repeat until and sensors'], theme: 'maze', ready: true,
+  id: 8, isle: 'choi2', name: ['Mê Cung Cảm Biến', 'Sensor Maze'], skill: ['Lặp tới khi và cảm biến', 'Repeat until and sensors'], theme: 'maze', ready: true,
   intro: ['Mê cung quá dài để đếm bước! {Hero} có khối "Lặp tới đích" và các cảm biến: biết phía trước có bị chặn không, bên trái hay bên phải có đường không. Viết một chương trình ngắn để {hero} tự tìm đường, giống robot thật. Xen giữa là chính tả, từ loại và dấu câu tiếng Việt.',
     'The maze is too long to count steps! {Hero} gets "Repeat until the goal" and sensors: is the way ahead blocked, is there a path on the left or right? Write a short program so {hero} finds the way alone, like a real robot. In between: Vietnamese spelling, word kinds and punctuation.'],
   blocks: [...TURTLE, 'until', 'ifF', 'ifLo', 'ifRo'],

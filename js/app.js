@@ -1,5 +1,5 @@
 // Đảo Khám Phá — điều hướng và giao diện.
-import { DIRS, PADS, TURNS, VARS, parseGrid, simulate, countBlocks, starsFor, parBlocks, referenceSolution, describe, key, fixStars, fixCount, editDistance, endPoint } from './engine.js';
+import { DIRS, PADS, TURNS, VARS, PENS, parseGrid, simulate, countBlocks, starsFor, parBlocks, referenceSolution, describe, key, fixStars, fixCount, editDistance, endPoint } from './engine.js';
 import { materialize } from './gen.js';
 import { MINI_KINDS, renderGame, GAME_ICONS, GAME_TEXT } from './games/index.js';
 import { UNITS } from './words.js';
@@ -43,12 +43,12 @@ function levelOpen(lv) {
   const i = list.indexOf(lv);
   return state.unlockAll || i === 0 || passed(list[i - 1].id) || passed(lv.id);
 }
-// Islands: zones without `isle` are on Bud Isle (choi); Leaf Isle (la) opens with its first zone
+// Islands: zones without `isle` are on Little Bud Isle (choi); Big Bud Isle (choi2) opens with its first zone
 const isleOf = zone => zone?.isle || 'choi';
 const isleZones = isle => ZONES.filter(z => isleOf(z) === isle);
 const isleOpen = isle => isleZones(isle).some(z => zoneOpen(z.id));
-// the map shows Leaf Isle once the kid has got there for real (finished Bud Isle or played on Leaf Isle)
-const homeIsle = () => (isleOpen('la') && (zonePassed(6) || isleZones('la').some(z => zoneStars(z.id) > 0)) ? 'la' : 'choi');
+// the map shows Big Bud Isle once the kid has got there for real (finished Little Bud Isle or played on Big Bud Isle)
+const homeIsle = () => (isleOpen('choi2') && (zonePassed(6) || isleZones('choi2').some(z => zoneStars(z.id) > 0)) ? 'choi2' : 'choi');
 const zoneStars = z => levelsOfZone(z).reduce((a, l) => a + (state.stars[l.id] || 0), 0);
 const starRow = n => `<span class="stars" aria-label="${n}/3">${[1, 2, 3].map(i => `<i class="${i <= n ? 'on' : ''}">★</i>`).join('')}</span>`;
 
@@ -146,6 +146,7 @@ function render() {
   if (page === 'man' && levelById(arg)) return renderLevel(levelById(arg));
   if (page === 'tu-lam' && customDef(arg)) return renderLevel(customDef(arg));
   if (page === 'ba-me') return requireParent(renderParent);
+  if (page === 'dao' && arg === 'la') { location.replace('#/dao/choi2'); return; } // old link: Leaf Isle became Big Bud Isle
   if (page === 'dao' && ISLANDS.some(i => i.id === arg && i.ready) && isleOpen(arg)) return renderMap(arg);
   renderMap();
 }
@@ -322,7 +323,7 @@ function renderKidForm(id) {
 
 // ───────────────────────── Bản đồ đảo ─────────────────────────
 function renderMap(isle = homeIsle()) {
-  if (isle === 'la') document.documentElement.dataset.scene = 'jungle'; // Leaf Isle map: jungle look
+  if (isle === 'choi2') document.documentElement.dataset.scene = 'jungle'; // Big Bud Isle map: jungle look
   const zones = isleZones(isle);
   const stars = totalStars();
   const stage = art.homeStage(stars);
@@ -484,7 +485,7 @@ function growBridge(list) {
 
 // ───────────────────────── Màn chơi ─────────────────────────
 const SPEED = { slow: 700, normal: 430, fast: 220 };
-const levelIcon = l => (l.paint ? '🎨' : l.blocks?.includes('jump') ? '🦘' : l.turtle && l.zone === 9 ? '🎒' : l.turtle && l.blocks?.includes('until') ? '🧭' : l.turtle ? '↻' : l.gen?.bug || l.bugged ? '🐞' : l.kind === 'predict' ? '🔮' : KIND_ICON[l.gen?.kind] || (l.ifs ? '🚦' : l.fnLevel ? '⭐' : ''));
+const levelIcon = l => (l.pen ? '✏️' : l.paint ? '🎨' : l.blocks?.includes('jump') ? '🦘' : l.turtle && l.zone === 9 ? '🎒' : l.turtle && l.blocks?.includes('until') ? '🧭' : l.turtle ? '↻' : l.gen?.bug || l.bugged ? '🐞' : l.kind === 'predict' ? '🔮' : KIND_ICON[l.gen?.kind] || (l.ifs ? '🚦' : l.fnLevel ? '⭐' : ''));
 // Coding-level kinds (gen.js); the mini-games bring their own icon (js/games/*.js).
 const KIND_ICON = { spell: '🔤', hundred: '🔢', predict: '🔮', findbug: '🐞', shop: '💰', pick: '🧺', times: '✖️', ...GAME_ICONS };
 
@@ -519,9 +520,9 @@ function seedFor(id, fresh = false) {
 function newPuzzle(id) { seedFor(id, true); sfx.tap(); route(); }
 
 // Block face: arrow, or number step with a small arrow under it on the hundred board.
-const label = (lv, d) => (d === 'fwdn' ? `<span class="ti">⬆🎒</span><span class="tw">${tr(VARS.fwdn.name)}</span>` : TURNS[d] ? `<span class="ti">${TURNS[d].icon}</span><span class="tw">${tr(TURNS[d].name)}</span>`
+const label = (lv, d) => (d === 'fwdn' ? `<span class="ti">⬆🎒</span><span class="tw">${tr(VARS.fwdn.name)}</span>` : TURNS[d] || PENS[d] ? `<span class="ti">${(TURNS[d] || PENS[d]).icon}</span><span class="tw">${tr((TURNS[d] || PENS[d]).name)}</span>`
   : lv.labels ? `${lv.labels[d]}<small class="arr">${DIRS[d].icon}</small>` : DIRS[d].icon);
-const blockName = d => (d === 'jump' ? t('jumpTo') : VARS[d] ? tr(VARS[d].name) : TURNS[d] ? tr(TURNS[d].name) : DIRS[d].name);
+const blockName = d => (d === 'jump' ? t('jumpTo') : VARS[d] ? tr(VARS[d].name) : TURNS[d] ? tr(TURNS[d].name) : PENS[d] ? tr(PENS[d].name) : DIRS[d].name);
 // Number box blocks: "🎒 = 3", "🎒 + 1". The number is a button that opens a picker (in the editor).
 const varFace = (b, btn = '') => `<span class="bag-ico">🎒</span><b class="var-op">${b.t === 'set' ? '=' : '+'}</b>${btn || `<span class="count-btn">${b.v}</span>`}`;
 // Jump block (zone 10): "🦘 C4". The square name is a button that opens a picker (in the editor).
@@ -529,7 +530,7 @@ const COLS = 'ABCDEFGH';
 const sqName = (lv, x, y) => (x == null ? '?' : `${COLS[x]}${lv.grid.length - y}`);
 const jumpFace = (lv, b, btn = '') => `<span class="jump-ico">🦘</span>${btn || `<span class="count-btn">${sqName(lv, b.x, b.y)}</span>`}`;
 const usesBag = (lv, map, palette) => palette.some(b => VARS[b]) || map.doors.length > 0 || map.bagpicks.length > 0;
-// "If" face: pad colour, or a sensor with its words (Leaf Isle)
+// "If" face: pad colour, or a sensor with its words (Big Bud Isle)
 const ifFace = c => (PADS[c].sensor ? `<span class="pad-chip">${PADS[c].icon}</span><small class="sense">${tr(PADS[c].name)}</small>` : `<span class="pad-chip">${PADS[c].icon}</span>`);
 // Hundred board palette reads as tens first, then ones.
 const paletteOrder = (lv, blocks) => (lv.labels ? ['down', 'up', 'right', 'left', ...blocks.filter(b => !DIRS[b])] : blocks);
@@ -552,7 +553,7 @@ function boardHtml(lv, zone, map) {
   // Coordinate Bridge: column letters along the top row, row numbers (1 at the bottom) down the left column
   const axes = lv.coords ? [...Array.from({ length: map.w }, (_, x) => `<span class="axl col" style="--x:${x};--y:0">${COLS[x]}</span>`),
     ...Array.from({ length: map.h }, (_, y) => `<span class="axl row" style="--x:0;--y:${y}">${map.h - y}</span>`)].join('') : '';
-  return `<div class="board hero-${art.current().id} ${lv.coords ? 'coords' : ''} ${lv.paint ? 'paint' : ''} ${numbers ? 'numbers' : ''} ${lv.kind === 'predict' ? 'pickable' : ''}"
+  return `<div class="board hero-${art.current().id} ${lv.coords ? 'coords' : ''} ${lv.paint ? 'paint' : ''} ${lv.pen ? 'pen' : ''} ${numbers ? 'numbers' : ''} ${lv.kind === 'predict' ? 'pickable' : ''}"
       style="--w:${map.w};--h:${map.h};--g1:${art.ground(zone.theme)[0]};--g2:${art.ground(zone.theme)[1]}">
     ${lv.grid.map((row, y) => [...row].map((c, x) => `<div class="cell c-${cls(c)}" data-k="${key(x, y)}">${inner(c, x, y)}</div>`).join('')).join('')}
     ${map.batteries.map(b => `<div class="pickup" data-k="${key(b.x, b.y)}" style="--x:${b.x};--y:${b.y}">${art.item()}${numbers ? `<span class="num">${numAt(lv, b.x, b.y)}</span>` : ''}</div>`).join('')}
@@ -692,7 +693,7 @@ function sqPicker(lv, b, onPick) {
 
 // Which blocks may go inside which: root takes all; Repeat takes arrows, If and ⭐; If takes arrows and ⭐.
 // The ⭐ block's own body never contains ⭐.
-// "Repeat until the goal" (Leaf Isle) only sits in the main program and holds anything but itself.
+// "Repeat until the goal" (Big Bud Isle) only sits in the main program and holds anything but itself.
 function canHold(parentKind, childKind, inFn) {
   if (inFn && childKind === 'call') return false;
   if (childKind === 'until') return parentKind === 'root';
@@ -1082,11 +1083,12 @@ function renderLevel(def) {
     if (lv.turtle) faceRobot(s.face);
     else if (s.cmd === 'left') robot.classList.add('face-left');
     else if (s.cmd === 'right') robot.classList.remove('face-left');
+    if (s.event === 'pen') { robot.classList.toggle('pen-up', !s.pen); sfx.tap(); return; }
     if (s.event === 'turn') { robot.classList.remove('spin'); void robot.offsetWidth; robot.classList.add('spin'); sfx.tap(); return; }
     if (s.event === 'bag') { showBag(s.bag, true); sfx.tap(); return; }
     placeRobot(s.x, s.y);
     robot.classList.remove('hop'); void robot.offsetWidth; robot.classList.add('hop');
-    if (lv.paint) $(`.cell[data-k="${key(s.x, s.y)}"]`, board)?.classList.add('painted');
+    if (lv.paint && s.pen !== false) $(`.cell[data-k="${key(s.x, s.y)}"]`, board)?.classList.add('painted');
     if (s.event === 'collect' || s.event === 'letter' || s.event === 'coin' || s.event === 'bagpick') { $(`.pickup[data-k="${key(s.x, s.y)}"]`, board).classList.add('got'); sfx.collect(); }
     if (s.event === 'bagpick') showBag(s.bag, true);
     else sfx.move();
@@ -1112,6 +1114,7 @@ function renderLevel(def) {
         : sim.crash === 'wrong' ? t('wrongThing', { W })
           : sim.crash === 'over' ? t('overMoney', { m: over, p: lv.price })
             : sim.crash === 'door' ? t('doorShut', { n: last.need, b: last.bag })
+            : sim.crash === 'smudge' ? t('smudge')
             : tr(art.current().crash[sim.crash]);
       fb.innerHTML = `${line} ${t('fixIt')}`;
       speak(line);
@@ -1569,9 +1572,16 @@ function timeUp() {
   if (cleanup) { cleanup(); cleanup = null; }
   stopSpeaking();
   modal(`<div class="time-up">${art.hero('sleepy')}<h2>${t('timeUp')}</h2><p>${t('timeUpMsg')}</p>
-    <button class="btn ghost" id="more15">🔒 ${t('parentMore')}</button></div>`, { cls: 'locked' });
+    <button class="btn ghost" id="more15">🔒 ${t('parentMore')}</button>
+    <div class="row center time-up-more">
+      <button class="btn small" id="tu-parent">👨‍👩‍👧 ${t('parents')}</button>
+      <button class="btn small" id="tu-switch">👥 ${t('switchKid')}</button>
+    </div></div>`, { cls: 'locked' });
   speak(t('timeUpMsg'));
   $('#more15').onclick = () => parentGate(() => { addBonus(15); route(); }, timeUp);
+  // Parents can still look at what the kid played (or sign out there); the corner asks for the password.
+  $('#tu-parent').onclick = () => { closeModal(); location.hash = '#/ba-me'; };
+  $('#tu-switch').onclick = () => { closeModal(); location.hash = '#/ai-choi'; };
 }
 
 // ───────────────────────── Ngoại tuyến & cài ứng dụng ─────────────────────────

@@ -2,16 +2,16 @@
 // Text pairs are [Vietnamese, English]; see helpers.js for the map symbols, {tokens} and block helpers.
 import { L, P, TURTLE } from './helpers.js';
 
-// Leaf Isle (Đảo Lá, 9–10) starts here.
+// Big Bud Isle (Đảo Chồi Lớn, 7–8, harder) starts here.
 export const zone = {
-  id: 7, isle: 'la', name: ['Rừng Rẽ Hướng', 'Turning Woods'], skill: ['Hướng nhìn và rẽ', 'Facing and turning'], theme: 'jungle', ready: true,
-  intro: ['Chào mừng tới Đảo Lá! Ở đây {hero} không đi theo mũi tên nữa mà nhìn về một hướng: "Đi tới" là đi thẳng trước mặt, "Rẽ trái" và "Rẽ phải" là quay người tại chỗ. Mũi tên nhỏ cho biết {hero} đang nhìn về đâu. Xen giữa là số đến 1000, xem đồng hồ và xếp câu tiếng Anh.',
-    'Welcome to Leaf Isle! Here {hero} no longer follows arrows but faces a way: "Forward" steps straight ahead, "Turn left" and "Turn right" turn on the spot. The small arrow shows where {hero} is facing. In between: numbers to 1000, telling the time and English sentences.'],
+  id: 7, isle: 'choi2', name: ['Rừng Rẽ Hướng', 'Turning Woods'], skill: ['Hướng nhìn và rẽ', 'Facing and turning'], theme: 'jungle', ready: true,
+  intro: ['Chào mừng tới Đảo Chồi Lớn! Ở đây {hero} không đi theo mũi tên nữa mà nhìn về một hướng: "Đi tới" là đi thẳng trước mặt, "Rẽ trái" và "Rẽ phải" là quay người tại chỗ. Mũi tên nhỏ cho biết {hero} đang nhìn về đâu. Xen giữa là số đến 1000, xem đồng hồ và xếp câu tiếng Anh.',
+    'Welcome to Big Bud Isle! Here {hero} no longer follows arrows but faces a way: "Forward" steps straight ahead, "Turn left" and "Turn right" turn on the spot. The small arrow shows where {hero} is facing. In between: numbers to 1000, telling the time and English sentences.'],
   blocks: [...TURTLE, 'loop'],
 };
 
 export const levels = [
-  // ───────── Zone 7: facing and turning (Leaf Isle) ─────────
+  // ───────── Zone 7: facing and turning (Big Bud Isle) ─────────
   {
     id: '7-1', zone: 7, title: ['Đi tới và rẽ phải', 'Forward and turn right'], turtle: true, face: 'right', maxBlocks: 8, blocks: TURTLE,
     say: ['{Hero} đang nhìn sang phải (xem mũi tên nhỏ). "Đi tới" là bước thẳng trước mặt. Tới góc thì "Rẽ phải" để quay mặt xuống dưới, rồi đi tiếp tới {item}.',

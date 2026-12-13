@@ -76,7 +76,7 @@ Trò mới: chép một trò nhỏ (ví dụ `compound.js`), sửa, rồi thêm 
   `cipher` 🔐 mật thư (phép tính → số → chữ), `builder` 🛠️ bé tự thiết kế màn (`mode: 'challenge'` = Đố Ba Mẹ: bé phải tự giải trước).
   Hand levels with `paint: true` 🎨 colour every cell the hero walks on. Kid-made levels live in `state.custom` (route `#/tu-lam/<id>`,
   merged on the server by id in `server/merge.mjs`).
-- Leaf Isle (Đảo Lá, 9–10; zones with `isle: 'la'`, map route `#/dao/la`, opens after zone 6): hand levels with `turtle: true` and `face`
+- Big Bud Isle (Đảo Chồi Lớn, 7–8, grade 2 harder; zones with `isle: 'choi2'`, map route `#/dao/choi2` (old link `#/dao/la` redirects), opens after zone 6): hand levels with `turtle: true` and `face`
   use relative blocks `fwd` / `tl` / `tr` (the hero faces a way, a small arrow shows it), `until` = Repeat until the goal (main program only),
   and sensor Ifs `ifF` (blocked ahead), `ifLo` / `ifRo` (path on the left / right). Scenes `jungle` (zone 7) and `maze` (zone 8).
   New mini-games: `place` 💯 hundreds / tens / ones (`mode: 'read' | 'expand'`), `clock` 🕒 read the time (`mins`, `add` = minutes later),
@@ -104,6 +104,18 @@ Trò mới: chép một trò nhỏ (ví dụ `compound.js`), sửa, rồi thêm 
   ({ t: 'jump', x, y }, face "🦘 C4", square picker) jumps straight to a square (over water, keeps the facing). Mini-games: `coord` 📍
   tap / name a square, `gridword` 🔠 tap squares in order to spell a Vietnamese word, `fence` 🪵 perimeter (`perim`) or area (`area`) of a
   garden on squared paper (`lshape` = L shapes), `compass` 🧭 English directions (north / south / east / west). 3 coding levels, 8 Vietnamese.
+- Islands (`ISLANDS` in js/levels.js): two per age, the first easier, the second harder: Mầm Non / Mầm Lớn (5–6), Chồi Non (zones 1–6) /
+  Chồi Lớn (zones 7–12) (7–8), Lá Non / Lá Lớn (9–10), Cây Non / Cây Lớn (11–12), Rừng Non / Rừng Già (13+). Lá Non opens with a grade-2 review.
+- Shape Studio (zone 11): pen levels (`turtle: true, paint: true, pen: true`): the hero draws on every cell it walks on; blocks `pu` ✏️↑
+  pen up and `pd` ✏️↓ pen down. With the pen down, stepping on a cell that is not part of the picture is a crash 'smudge'.
+  `needLift: true` = the level cannot be drawn without lifting the pen (checked by tools/kiem-tra-man.mjs, `penShortest`).
+  Multiple-choice maths games share `quizScreen` (js/games/kit.js) and `quizProblem` / `numberOptions` (shared.js): `polyline` 📏 broken
+  lines (count parts, total length), `measure` 📐 ruler / unit cm-dm-m-km / convert, `calendar` 📅 a 2026 month page (weekday, first X,
+  next week, days in month), `chart` 📊 picture graph (count, most, least, how many more, in all), `chance` 🎲 certain / possible /
+  impossible, `shapes` 🔷 triangles and four-sided shapes. Vietnamese: `vspell` sets `ln` (l / n) and `anang` (an / ang), `vsort` `set: 'topic'`
+  (school / family / nature words).
+- Time-up popup: besides "Ba Mẹ cho thêm 15 phút" it has 👨‍👩‍👧 Góc Ba Mẹ (asks the parents' password; results and Đăng xuất are there)
+  and 👥 Đổi người chơi.
 - Reload: the home page has a ⟳ button (fresh files without closing the browser). When the server has a new version (sw.js VERSION is
   stamped on deploy), a "Có bản mới! ⟳ Tải lại trang" bar appears; the app also checks each time it comes back to the front.
 - Skip: coding levels (map, predict, find-the-bug) have a ⏩ button. `state.skipped[id]` opens the next level and zone but gives no stars

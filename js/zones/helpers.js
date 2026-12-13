@@ -12,6 +12,6 @@ export const IF = (c, ...body) => ({ t: 'if', c, body: body.map(t => ({ t })) })
 export const STAR = { t: 'call' };
 export const P = (...b) => b.map(x => (typeof x === 'string' ? { t: x } : x));
 export const FN_BLOCKS = ['up', 'right', 'down', 'left', 'call'];
-// Leaf Isle: the hero faces a way; Forward / Turn left / Turn right, Repeat until the goal, sensors
+// Big Bud Isle: the hero faces a way; Forward / Turn left / Turn right, Repeat until the goal, sensors
 export const TURTLE = ['fwd', 'tl', 'tr'];
 export const UNTIL = (...body) => ({ t: 'until', body: body.map(b => (typeof b === 'string' ? { t: b } : b)) });

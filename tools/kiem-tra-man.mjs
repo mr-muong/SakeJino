@@ -20,7 +20,7 @@ function checkMini(lv, id) {
   return bad(id, 'loại trò chơi lạ ' + lv.kind);
 }
 
-// Leaf Isle: fewest Forward / Turn blocks (no loops) that win a turtle level, by search over (x, y, facing, items taken).
+// Big Bud Isle: fewest Forward / Turn blocks (no loops) that win a turtle level, by search over (x, y, facing, items taken).
 const ROUND = ['up', 'right', 'down', 'left'], STEP = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] };
 function turtleShortest(lv) {
   const map = parseGrid(lv.grid, lv.tokens);
@@ -46,8 +46,59 @@ function turtleShortest(lv) {
   }
   return null;
 }
+// Shape Studio (zone 11): fewest single blocks (Forward / Turn / Pen up / Pen down, no loops) that draw the whole picture
+// without a smudge. lift = false: the pen may never be lifted. Returns the list of moves, or null.
+function penShortest(lv, lift = true) {
+  const map = parseGrid(lv.grid, lv.tokens);
+  const items = map.batteries.map(b => `${b.x},${b.y}`);
+  const all = (1 << items.length) - 1;
+  const free = (x, y) => { const c = map.cell(x, y); return c !== null && !'#~T'.includes(c); };
+  const start = [map.start.x, map.start.y, ROUND.indexOf(lv.face || 'right'), 0, 1];
+  const seen = new Map([[start.join(), null]]);
+  const moves = lift ? ['fwd', 'tl', 'tr', 'pu', 'pd'] : ['fwd', 'tl', 'tr'];
+  const q = [start];
+  for (let qi = 0; qi < q.length; qi++) {
+    const [x, y, f, m, p] = q[qi];
+    if (m === all) {
+      const out = []; let s = [x, y, f, m, p].join();
+      while (seen.get(s)) { const e = seen.get(s); out.unshift(e.mv); s = e.prev; }
+      return out;
+    }
+    for (const mv of moves) {
+      let nx = x, ny = y, nf = f, nm = m, np = p;
+      if (mv === 'fwd') {
+        nx += STEP[ROUND[f]][0]; ny += STEP[ROUND[f]][1];
+        if (!free(nx, ny)) continue;
+        const i = items.indexOf(`${nx},${ny}`);
+        if (p) { if (i < 0 && !(nx === map.start.x && ny === map.start.y)) continue; if (i >= 0) nm |= 1 << i; }
+      } else if (mv === 'pu' || mv === 'pd') { np = mv === 'pd' ? 1 : 0; if (np === p) continue; }
+      else nf = (f + (mv === 'tl' ? 3 : 1)) % 4;
+      const k = [nx, ny, nf, nm, np].join();
+      if (!seen.has(k)) { seen.set(k, { prev: [x, y, f, m, p].join(), mv }); q.push([nx, ny, nf, nm, np]); }
+    }
+  }
+  return null;
+}
+function checkPen(lv, id, palette) {
+  const ref = lv.solution, fn = lv.solutionFn;
+  const run = simulate(lv, ref, { fn });
+  if (run.result !== 'win') return bad(id, `lời giải mẫu không thắng (${run.result} ${run.crash || ''}, còn ${run.remaining})`);
+  for (const k of usedKinds([...ref, ...(fn || [])])) if (!palette.includes(k)) return bad(id, `lời giải dùng khối ${k} không có trong bảng khối`);
+  if (run.blocks > lv.maxBlocks) return bad(id, `lời giải mẫu ${run.blocks} khối > giới hạn ${lv.maxBlocks}`);
+  const sp = penShortest(lv, palette.includes('pu'));
+  if (!sp) return bad(id, 'KHÔNG GIẢI ĐƯỢC');
+  if (lv.needLift && penShortest(lv, false)) return bad(id, 'không cần nhấc bút mà vẫn vẽ được');
+  if (!lv.needLift && sp.some(m => m === 'pu')) return bad(id, 'màn này lại cần nhấc bút');
+  if ((lv.loops || lv.fnLevel) && sp.length <= lv.maxBlocks) return bad(id, `không cần Lặp: từng khối một chỉ mất ${sp.length} ≤ ${lv.maxBlocks}`);
+  // ⭐ levels: the model answer's moves cannot be written with Repeat alone within the limit
+  const loopOnly = loopOnlyCost(run.steps.map(s => s.cmd));
+  if (lv.fnLevel && loopOnly <= lv.maxBlocks) return bad(id, `không cần ⭐: chỉ Lặp mất ${loopOnly} khối`);
+  const map = parseGrid(lv.grid, lv.tokens);
+  return `${map.w}×${map.h} bút vẽ  3 sao = ${run.blocks} khối  ${describe(ref, 'Lặp')}${fn ? '   ⭐ = ' + describe(fn, 'Lặp') : ''}  từng khối: ${sp.length}${lv.needLift ? ', phải nhấc bút' : ''}${lv.fnLevel ? `, chỉ Lặp: ${loopOnly}` : ''}`;
+}
 function checkTurtle(lv, id, palette) {
   if (palette.includes('jump')) return checkJump(lv, id, palette);
+  if (lv.pen) return checkPen(lv, id, palette);
   const ref = referenceSolution(lv);
   const run = simulate(lv, ref);
   if (run.result !== 'win') return bad(id, `lời giải mẫu không thắng (${run.result} ${run.crash || ''}, còn ${run.remaining})`);

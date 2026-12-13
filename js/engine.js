@@ -14,7 +14,7 @@
 //   { t: 'loop', n, body: [...] }       repeat body n times
 //   { t: 'if', c: 'R' | 'U', body }     run body only when the hero stands on that pad
 //   { t: 'call' }                       run the child's own block ⭐ (the `fn` program)
-// Leaf Isle ("turtle" levels, level.turtle): the hero faces a direction (level.face, default right).
+// Big Bud Isle ("turtle" levels, level.turtle): the hero faces a direction (level.face, default right).
 //   { t: 'fwd' } one step the way it faces · { t: 'tl' } / { t: 'tr' } turn left / right on the spot
 //   { t: 'until', body }                repeat body until the level is won (no count)
 //   If conditions besides the pads: 'F' blocked ahead · 'Lo' open on the left · 'Ro' open on the right
@@ -24,6 +24,9 @@
 //   tokens { emoji, bag: k }      picking it up adds k to the box (not a goal item)
 // Coordinate Bridge (zone 10): { t: 'jump', x, y } jumps straight to square (x, y), over water and rocks.
 //   The board shows column letters and row numbers (row 1 at the bottom); the face reads "🦘 C4".
+// Shape Studio (zone 11, level.pen + paint): the hero holds a pen, down at the start. { t: 'pu' } lifts it, { t: 'pd' } puts it down.
+//   Pen down: every cell walked on is drawn; walking onto a cell that is not part of the picture (not 'B') is a smudge (crash 'smudge').
+//   Pen up: the hero walks anywhere free and draws nothing.
 
 export const DIRS = {
   up: { dx: 0, dy: -1, icon: '↑', name: 'Lên' },
@@ -34,7 +37,7 @@ export const DIRS = {
 
 export const PADS = {
   R: { icon: '🟥', name: ['ô đỏ', 'red square'] }, U: { icon: '🟦', name: ['ô xanh', 'blue square'] },
-  // sensors (Leaf Isle): what the hero sees around it
+  // sensors (Big Bud Isle): what the hero sees around it
   F: { icon: '🧱', name: ['phía trước bị chặn', 'blocked ahead'], sensor: true },
   Lo: { icon: '↰', name: ['bên trái có đường', 'path on the left'], sensor: true },
   Ro: { icon: '↱', name: ['bên phải có đường', 'path on the right'], sensor: true },
@@ -52,10 +55,15 @@ export const VARS = {
   add: { icon: '🎒+', name: ['Thêm vào hộp', 'Add to the box'] },
   fwdn: { icon: '⬆🎒', name: ['Đi 🎒 bước', 'Forward 🎒 steps'] },
 };
+// Pen blocks (zone 11)
+export const PENS = {
+  pu: { icon: '✏️↑', name: ['Nhấc bút', 'Pen up'] },
+  pd: { icon: '✏️↓', name: ['Hạ bút', 'Pen down'] },
+};
 const BAG_MAX = 99, FWDN_MAX = 20;
 const ROUND = ['up', 'right', 'down', 'left'];
 export const turnFrom = (face, by) => ROUND[(ROUND.indexOf(face) + by + 4) % 4];
-const isMove = t => !!DIRS[t] || !!TURNS[t];
+const isMove = t => !!DIRS[t] || !!TURNS[t] || !!PENS[t];
 
 const BLOCKING = { '#': 'rock', '~': 'water', 'T': 'tree' };
 const isDigit = c => c >= '1' && c <= '9';
@@ -163,6 +171,10 @@ function enter(level, map, goal, st, x, y) {
   if (c === null) return { block: 'edge' };
   if (BLOCKING[c]) return { block: BLOCKING[c] };
   const k = key(x, y);
+  if (level.pen) {
+    if (!st.pen) return { collect: null };                       // pen up: just walking
+    if (c !== 'B' && !st.got.has(k)) return { block: 'smudge' };  // pen down off the picture
+  }
   if (st.got.has(k)) return { collect: null };
   if (c === 'B') return { collect: 'B' };
   if (isLetter(c)) {
@@ -188,7 +200,8 @@ export function simulate(level, program, opts = {}) {
   const goal = goalOf(level, map);
   let { x, y } = map.start;
   let face = level.face || 'right';
-  const st = { got: new Set(), spelled: 0, money: 0, bag: level.bag || 0 };
+  const st = { got: new Set(), spelled: 0, money: 0, bag: level.bag || 0, pen: true };
+  if (level.pen) st.got.add(key(x, y)); // the start cell is drawn
   let items = goal.items;
   const left = () => items + goal.word.length - st.spelled + (goal.price && st.money !== goal.price ? 1 : 0);
   const done = () => goal.targets > 0 && left() === 0; // 0 targets (predict levels): run every command
@@ -203,6 +216,11 @@ export function simulate(level, program, opts = {}) {
     if (c.cmd === 'set' || c.cmd === 'add') { // change the number box
       st.bag = Math.max(0, Math.min(BAG_MAX, c.cmd === 'set' ? c.v : st.bag + c.v));
       steps.push({ ...c, x, y, face, event: 'bag', bag: st.bag, remaining: left(), spelled: st.spelled, money: st.money });
+      continue;
+    }
+    if (c.cmd === 'pu' || c.cmd === 'pd') { // lift or put down the pen
+      st.pen = c.cmd === 'pd';
+      steps.push({ ...c, x, y, face, event: 'pen', pen: st.pen, remaining: left(), spelled: st.spelled, money: st.money, bag: st.bag });
       continue;
     }
     if (c.cmd === 'tl' || c.cmd === 'tr') { // turn on the spot
@@ -233,7 +251,7 @@ export function simulate(level, program, opts = {}) {
       else if (r.collect === 'bag') { st.bag = Math.min(BAG_MAX, st.bag + r.value); event = 'bagpick'; }
       else { st.spelled++; event = 'letter'; }
     }
-    steps.push({ ...c, x, y, face, dx: d.dx, dy: d.dy, event, remaining: left(), spelled: st.spelled, money: st.money, bag: st.bag });
+    steps.push({ ...c, x, y, face, dx: d.dx, dy: d.dy, event, pen: st.pen, remaining: left(), spelled: st.spelled, money: st.money, bag: st.bag });
     if (done()) { result = 'win'; break; }
   }
   return {
@@ -381,7 +399,7 @@ export function describe(program, word = 'Lặp', labels = null, words = {}) {
         : b.t === 'call' ? '⭐'
           : b.t === 'jump' ? `🦘${'ABCDEFGH'[b.x]}${words.h ? words.h - b.y : b.y}`
           : b.t === 'set' ? `🎒=${b.v}` : b.t === 'add' ? `🎒+${b.v}` : b.t === 'fwdn' ? '⬆🎒'
-          : TURNS[b.t] ? TURNS[b.t].icon
+          : TURNS[b.t] ? TURNS[b.t].icon : PENS[b.t] ? PENS[b.t].icon
             : (labels?.[b.t] || DIRS[b.t].icon)).join('  ');
 }
 

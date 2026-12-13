@@ -1,5 +1,5 @@
 // Mini-game 'vspell': fill a missing syllable; two or three spellings to choose from.
-//   sets: ngngh, ggh, ck (rule: ngh / gh / k before i, e, ê), chtr, sx, rdgi, hoinga (tone hỏi / ngã)
+//   sets: ngngh, ggh, ck (rule: ngh / gh / k before i, e, ê), chtr, sx, rdgi, ln, hoinga (tone hỏi / ngã), anang (ending an / ang)
 // One file per game: generator (gen, pure: same seed -> same puzzle), screen, check, own text and CSS. Registered in index.js.
 import { $, dragDrop, frame, starsFrom, esc, rounds, pair } from './kit.js';
 
@@ -53,6 +53,10 @@ export const SPELL = {
   rdgi: [['con ~', 'rùa', '🐢'], ['con ~', 'rắn', '🐍'], ['~ rau', 'rửa', '🥬'], ['cá ~', 'rô', '🐟'],
     ['cây ~', 'dừa', '🥥'], ['con ~', 'dê', '🐐'], ['đôi ~', 'dép', '🩴'], ['quả ~', 'dưa', '🍉'],
     ['cái ~', 'giường', '🛏️'], ['cơn ~', 'gió', '🌬️'], ['cô ~', 'giáo', '👩‍🏫'], ['đôi ~', 'giày', '👟'], ['tờ ~', 'giấy', '📄'], ['~ mưa', 'giọt', '💧']],
+  ln: [['nón ~', 'lá', '👒'], ['con ~', 'nai', '🦌'], ['ngọn ~', 'lửa', '🔥'], ['~ cơm', 'nồi', '🍚'], ['trời ~', 'nắng', '☀️'], ['~ học', 'lớp', '🏫'],
+    ['cây ~', 'lúa', '🌾'], ['quả ~', 'lê', '🍐'], ['~ xe', 'lái', '🚗'], ['con ~', 'lợn', '🐷'], ['cái ~', 'nơ', '🎀'], ['~ biển', 'nước', '🌊']],
+  anang: [['~ bè', 'bạn', '👫'], ['cây ~', 'đàn', '🎸'], ['hoa ~', 'lan', '🌸'], ['con ~', 'ngan', '🦆'], ['~ học', 'bàn', '🪑'], ['cái ~', 'thang', '🪜'],
+    ['màu ~', 'vàng', '🟡'], ['~ quê', 'làng', '🏡'], ['~ đen', 'bảng', '⬛'], ['~ sách', 'trang', '📖'], ['xếp ~', 'hàng', '🚶'], ['buổi ~', 'sáng', '🌅']],
   hoinga: [['~ tranh', 'vẽ', '🎨'], ['cái ~', 'mũ', '🧢'], ['~ cửa', 'gõ', '🚪'], ['mạnh ~', 'mẽ', '💪'], ['cốc ~', 'sữa', '🥛'], ['~ ràng', 'rõ', '👀'], ['con ~', 'muỗi', '🦟'], ['suy ~', 'nghĩ', '🤔'],
     ['~ ngơi', 'nghỉ', '🛌'], ['~ chuyện', 'kể', '📖'], ['màu ~', 'đỏ', '🔴'], ['con ~', 'thỏ', '🐰'], ['bãi ~', 'cỏ', '🌿'], ['dũng ~', 'cảm', '🦸'], ['quả ~', 'vải', '🍒'], ['~ xe', 'sửa', '🔧'], ['~ bé', 'nhỏ', '🐣']],
 };
@@ -63,9 +67,11 @@ export const SPELL_SETS = {
   chtr: { name: ['ch hay tr', 'ch or tr'], rule: ['Không có luật: đọc cả cụm từ, nhớ mặt chữ của từ quen.', 'No rule here: read the whole phrase and remember how the word looks.'] },
   sx: { name: ['s hay x', 's or x'], rule: ['Không có luật: đọc cả cụm từ, nhớ mặt chữ của từ quen.', 'No rule here: read the whole phrase and remember how the word looks.'] },
   rdgi: { name: ['r, d hay gi', 'r, d or gi'], rule: ['Đọc cả cụm từ và nghĩ xem từ đó em đã gặp trong sách viết thế nào.', 'Read the whole phrase and think how the word looks in your books.'] },
+  ln: { name: ['l hay n', 'l or n'], rule: ['Đọc thật rõ: l uốn đầu lưỡi lên, n đặt đầu lưỡi sau răng. Nhớ mặt chữ của từ quen: lá, lúa, nắng, nước.', 'Say it clearly: l curls the tongue up, n puts it behind the teeth. Remember how familiar words look: lá, lúa, nắng, nước.'] },
+  anang: { name: ['an hay ang', 'an or ang'], rule: ['Đọc to cả cụm từ: vần an kết thúc khi đầu lưỡi chạm răng, vần ang kết thúc khi miệng còn mở.', 'Read the phrase aloud: "an" ends with the tongue on the teeth, "ang" ends with the mouth still open.'] },
   hoinga: { name: ['dấu hỏi hay dấu ngã', 'hỏi or ngã tone'], rule: ['Dấu hỏi giống cái móc câu ( ̉ ), dấu ngã giống làn sóng ( ̃ ). Nghe kỹ giọng đọc: dấu ngã đọc lên cao và ngắt.', 'The hỏi mark is a hook ( ̉ ), the ngã mark is a wave ( ̃ ). Listen: ngã rises with a break.'] },
 };
-const INITIALS = { ngngh: ['ngh', 'ng'], ggh: ['gh', 'g'], ck: ['k', 'c'], chtr: ['ch', 'tr'], sx: ['s', 'x'], rdgi: ['gi', 'r', 'd'] };
+const INITIALS = { ngngh: ['ngh', 'ng'], ggh: ['gh', 'g'], ck: ['k', 'c'], chtr: ['ch', 'tr'], sx: ['s', 'x'], rdgi: ['gi', 'r', 'd'], ln: ['l', 'n'] };
 // Swap the tone mark hỏi (U+0309) <-> ngã (U+0303).
 export function swapTone(w) {
   const d = w.normalize('NFD');
@@ -76,8 +82,9 @@ export function swapTone(w) {
 // Wrong spellings of a word for a set: the other initials, or the other tone.
 export function spellOptions(set, w) {
   if (set === 'hoinga') { const o = swapTone(w); return o ? [o] : []; }
+  if (set === 'anang') return [w.endsWith('ng') ? w.slice(0, -1) : w + 'g']; // the other ending: bàn <-> bàng
   const ins = INITIALS[set];
-  const head = ins.find(i => w.startsWith(i) && !(i === 'g' && w.startsWith('gi')) && !(i === 'c' && w.startsWith('ch')));
+  const head = ins.find(i => w.startsWith(i) && !(i === 'g' && w.startsWith('gi')) && !(i === 'c' && w.startsWith('ch')) && !(i === 'n' && /^n[gh]/.test(w)));
   if (!head) return [];
   return ins.filter(i => i !== head).map(i => i + w.slice(head.length));
 }

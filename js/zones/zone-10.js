@@ -3,7 +3,7 @@
 import { L, TURTLE } from './helpers.js';
 
 export const zone = {
-  id: 10, isle: 'la', name: ['Cầu Tọa Độ', 'Coordinate Bridge'], skill: ['Tọa độ và tiếng Việt', 'Coordinates and Vietnamese'], theme: 'jungle', ready: true, bridge: true,
+  id: 10, isle: 'choi2', name: ['Cầu Tọa Độ', 'Coordinate Bridge'], skill: ['Tọa độ và tiếng Việt', 'Coordinates and Vietnamese'], theme: 'jungle', ready: true, bridge: true,
   intro: ['Mỗi ô trên bản đồ có một cái tên: chữ của CỘT (A, B, C…) rồi số của HÀNG (1, 2, 3… đếm từ dưới lên), như ô C4. Ở đây bé đọc tọa độ, rào vườn, nghe chỉ đường tiếng Anh, và học nhiều tiếng Việt: chính tả, từ trái nghĩa, dấu câu, đọc hiểu. Khối mới 🦘 "Nhảy tới ô" giúp {hero} nhảy qua sông. Mỗi màn thắng, cây cầu dài thêm một tấm ván!',
     'Every square on the map has a name: the COLUMN letter (A, B, C…) then the ROW number (1, 2, 3… counted from the bottom), like C4. Here you read coordinates, fence gardens, follow English directions, and learn lots of Vietnamese: spelling, opposites, punctuation, reading. The new block 🦘 "Jump to" lets {hero} leap over the river. Each level you win adds a plank to the bridge!'],
   blocks: [...TURTLE, 'loop', 'jump'],

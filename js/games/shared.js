@@ -56,3 +56,23 @@ export function cellAt(name, h) {
 // Mini-games (no map): each kind has one right answer, and the numbers are right.
 export const evalSum = text => { const m = text.match(/^(\d+) ([+−]) (\d+)$/); return m[2] === '+' ? +m[1] + +m[3] : +m[1] - +m[3]; };
 export const inRange = x => Number.isInteger(x) && x >= 0 && x <= 100;
+
+// Checks a multiple-choice puzzle (kit.js quizScreen): every round has an ask, 2+ different options and one answer.
+// Returns an error text, or '' when fine.
+export function quizProblem(lv) {
+  if (!lv.rounds?.length) return 'không có lượt nào';
+  for (const rd of lv.rounds) {
+    const key = o => (Array.isArray(o) ? o[0] : String(o));
+    if (!Array.isArray(rd.ask) || rd.ask.length !== 2) return 'câu hỏi thiếu bản dịch';
+    if (rd.options.length < 2 || new Set(rd.options.map(key)).size !== rd.options.length) return `lựa chọn trùng: ${rd.options.map(key)}`;
+    if (!Number.isInteger(rd.answer) || rd.answer < 0 || rd.answer >= rd.options.length) return 'đáp án ngoài danh sách';
+    if (!rd.log) return 'thiếu ghi chép cho Ba Mẹ';
+  }
+  return '';
+}
+// Options for a number answer: the answer plus up to `n - 1` nearby wrong numbers (above 0), shuffled.
+export function numberOptions(r, answer, wrong, n = 4) {
+  const w = [...new Set(wrong.filter(x => x > 0 && x !== answer))];
+  const opts = r.shuffle([answer, ...r.shuffle(w).slice(0, n - 1)]);
+  return { options: opts, answer: opts.indexOf(answer) };
+}

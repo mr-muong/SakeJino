@@ -47,6 +47,12 @@ import coord from './coord.js';
 import gridword from './gridword.js';
 import fence from './fence.js';
 import compass from './compass.js';
+import polyline from './polyline.js';
+import measure from './measure.js';
+import calendar from './calendar.js';
+import chart from './chart.js';
+import chance from './chance.js';
+import shapes from './shapes.js';
 
 export const GAMES = [
   order, guess, jigsaw, fixsum, sort, rules, pay, listen,                          // zones 1-4
@@ -56,6 +62,7 @@ export const GAMES = [
   lab, box, piggy, secret, signs, cashier, bars, numword,                           // zone 9
   vspell, vsort, punct, pairs, vread, vorder,                                       // Vietnamese
   coord, gridword, fence, compass,                                                  // zone 10
+  polyline, measure, calendar, chart, chance, shapes,                               // zone 11
 ];
 
 const byKind = (key) => Object.fromEntries(GAMES.filter(g => g[key]).map(g => [g.kind, g[key]]));

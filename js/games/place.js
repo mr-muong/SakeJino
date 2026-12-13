@@ -2,7 +2,7 @@
 // One file per game: generator (gen, pure: same seed -> same puzzle), screen, check, own text and CSS. Registered in index.js.
 import { $, dragDrop, frame, starsFrom, rounds, pair } from './kit.js';
 
-// ═════════ Leaf Isle (9–10 look, grade-2 maths pushed further) ═════════
+// ═════════ Big Bud Isle (harder grade-2 maths) ═════════
 
 // ───────── place: hundreds, tens and ones (numbers to 1000) ─────────
 // gen: { mode: 'read' (blocks -> digits) | 'expand' (347 = 300 + 40 + 7), rounds }

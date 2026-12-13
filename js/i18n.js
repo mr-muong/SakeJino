@@ -165,6 +165,7 @@ const S = {
   offlineMode: ['Đang không có mạng: vẫn chơi được, sao sẽ được lưu lên khi có mạng.', 'Offline: you can still play; stars are saved when the network is back.'],
   signedInAs: ['Gia đình: {u}', 'Family: {u}'],
   logout: ['Đăng xuất', 'Sign out'],
+  smudge: ['Ôi, lem mất rồi! Bút đang hạ mà {hero} đi ra ngoài hình. Nhấc bút ✏️↑ trước khi đi qua chỗ trống nhé.', 'Oops, a smudge! The pen was down when {hero} left the picture. Lift the pen ✏️↑ before crossing an empty spot.'],
   logoutConfirm: ['Đăng xuất khỏi máy này? Cần mật khẩu để đăng nhập lại.', 'Sign out on this device? You will need the password to sign in again.'],
   pinTitle: ['Mã hình (không bắt buộc)', 'Picture code (optional)'],
   pinNote: ['3 hình bé chạm để vào hồ sơ của mình, để anh chị em không chơi nhầm.', '3 pictures your child taps to open their profile, so siblings don\'t mix them up.'],

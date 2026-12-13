@@ -72,7 +72,7 @@ export function dragDrop(root, onDrop) {
 }
 
 // Common page frame. Returns the elements the game fills.
-export function frame(def, lv, H, body, { hintCount = 2 } = {}) {
+export function frame(def, lv, H, body, { hintCount = 2, dragHelp = true } = {}) {
   const zone = H.zoneById(def.zone);
   const num = H.levelsOfZone(def.zone).indexOf(def) + 1;
   H.app.innerHTML = `${H.topbar({ back: `#/vung/${def.zone}`, title: `${def.zone}-${num}<span class="t-name"> · ${H.tr(def.title)}</span>`,
@@ -81,7 +81,7 @@ export function frame(def, lv, H, body, { hintCount = 2 } = {}) {
     <p class="say card">${H.tr(lv.say)}</p>
     <section class="game card game-${lv.kind}">${body}</section>
     <p class="feedback" aria-live="polite"></p>
-    <p class="muted small center">${H.t('dragHelp')}</p>
+    ${dragHelp ? `<p class="muted small center">${H.t('dragHelp')}</p>` : ''}
   </main>`;
   const fb = $('.feedback');
   $('.say').onclick = e => e.currentTarget.classList.toggle('open');
@@ -130,4 +130,40 @@ export function gridHtml(w, h, cell, cls = '') {
     for (let x = 0; x < w; x++) html += `<button class="cg-cell" data-x="${x}" data-y="${y}" aria-label="${cellName(x, y, h)}">${cell(x, y)}</button>`;
   }
   return html + '</div>';
+}
+
+// ───────── Multiple-choice rounds (zone 11 maths games) ─────────
+// Each round: { ask: [vi, en], options: [text | [vi, en]], answer: index, log, why?: [vi, en] }.
+// picture(rd, H, lv) draws the round above the question. Returns a screen (def, lv, H) -> stop.
+export function quizScreen(picture, winText, { logKind = 'm' } = {}) {
+  return (def, lv, H) => {
+    let mistakes = 0, busy = false;
+    const { game, say, nope } = frame(def, lv, H, `<div class="qz-pic"></div><p class="qz-ask"></p><div class="row center qz-opts"></div><p class="center muted round-n"></p>`, { dragHelp: false });
+    const R = rounds(H, game, say, lv.rounds.length, i => draw(i), () => H.win(def, starsFrom(mistakes), mistakes, `<p>${H.tr(winText)}</p>`, H.tr(['Giỏi quá!', 'Great!'])));
+    const txt = o => (Array.isArray(o) ? H.tr(o) : String(o));
+    function draw(i) {
+      const rd = lv.rounds[i];
+      $('.qz-pic', game).innerHTML = picture(rd, H, lv);
+      $('.qz-ask', game).innerHTML = H.tr(rd.ask);
+      $('.qz-opts', game).innerHTML = rd.options.map((o, k) => `<button class="btn big qz-opt" data-o="${k}">${esc(txt(o))}</button>`).join('');
+      $('.round-n', game).textContent = `${i + 1} / ${lv.rounds.length}`;
+      if (i > 0) H.speak($('.qz-ask', game).textContent);
+      busy = false;
+    }
+    draw(0);
+    game.addEventListener('click', e => {
+      const o = e.target.closest('.qz-opt');
+      if (!o || busy || o.disabled) return;
+      const rd = lv.rounds[R.i];
+      if (+o.dataset.o !== rd.answer) {
+        mistakes++; H.logResult(logKind, rd.log, false); nope(o); o.disabled = true;
+        say(H.tr(rd.why || ['Chưa đúng, nhìn kỹ hình rồi thử lại nhé.', 'Not quite. Look at the picture again and try once more.']));
+        return;
+      }
+      H.logResult(logKind, rd.log, true); H.sfx.collect(); busy = true;
+      o.classList.add('ok'); say(`✅ ${esc(txt(rd.options[rd.answer]))}`, 'good', false);
+      R.next();
+    });
+    return () => {};
+  };
 }

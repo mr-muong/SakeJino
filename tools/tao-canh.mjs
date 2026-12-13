@@ -69,7 +69,7 @@ const peakBottom = svg('0 0 1200 300',
   `<path d='M380 60 L420 95 L395 92 L380 110 L362 90 L345 96Z M900 80 L940 112 L915 108 L900 124 L884 106 L866 112Z' fill='#ffffff' opacity='.7'/>`);
 
 
-// ── Jungle (Leaf Isle): hanging vines above, big leaves below ──
+// ── Jungle (Big Bud Isle): hanging vines above, big leaves below ──
 let vines = '';
 for (let i = 0; i < 22; i++) {
   const x = 30 + i * 74 + ((i * 31) % 30), len = 50 + ((i * 47) % 90);
@@ -84,7 +84,7 @@ let leaves = `<path d='M0 300 L0 250 Q200 225 400 250 Q600 272 800 246 Q1000 222
 leaves += [260, 520, 1080, 1380].map(x => `<circle cx='${x}' cy='232' r='6' fill='#fde047' opacity='.5'/>`).join('');
 const jungleBottom = svg('0 0 1600 300', leaves, 'xMidYMax slice');
 
-// ── Maze (Leaf Isle): stone walls of a hedge maze seen from the side ──
+// ── Maze (Big Bud Isle): stone walls of a hedge maze seen from the side ──
 let walls = `<path d='M0 300 L0 230 L1600 230 L1600 300Z' fill='#1c1917'/>`;
 for (let x = 0, i = 0; x < 1600; i++) {
   const w = 90 + ((i * 41) % 80), h = 40 + ((i * 59) % 70);

@@ -280,6 +280,7 @@ a { color: inherit; }
 .modal { background: var(--card); border: var(--bw) solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1.4rem; max-width: 440px; width: 100%; text-align: center; transform: scale(.9); transition: transform .25s cubic-bezier(.3, 1.6, .5, 1); }
 .modal-wrap.show .modal { transform: scale(1); }
 .win-bip .hero, .time-up .hero { width: 110px; height: 110px; }
+.time-up-more { margin-top: .8rem; gap: .5rem; flex-wrap: wrap; }
 .win-bip .hero { animation: happy .5s infinite alternate; }
 .big-stars .stars i { font-size: 2.6rem; display: inline-block; }
 .big-stars .stars i.on { animation: pop .5s backwards; }
@@ -1049,3 +1050,18 @@ html[data-scene]:is([data-theme="choi"], [data-theme="mam"]) {
 .game-vsort .scard { max-width: 100%; white-space: normal; text-align: center; }
 .game-vsort .scard b { white-space: normal; overflow-wrap: anywhere; }
 .game-vsort .basket { min-width: 0; }
+
+/* ── Shape Studio (zone 11): the hero holds a pen; lifted pen floats up and fades ── */
+.board.pen .robot::after { content: '✏️'; position: absolute; right: -6%; bottom: -6%; font-size: clamp(.9rem, 3.4vw, 1.3rem); transition: transform .25s, opacity .25s; pointer-events: none; }
+.board.pen .robot.pen-up::after { transform: translate(10%, -55%) rotate(-30deg); opacity: .55; }
+
+/* ── Multiple-choice rounds (kit.js quizScreen, zone 11 maths games) ── */
+.qz-pic { margin: .2rem 0 .6rem; }
+.qz-ask { text-align: center; font-size: clamp(1.1rem, 4.2vw, 1.45rem); font-weight: 800; margin: .3rem 0 .6rem; }
+.qz-opts { gap: .6rem; flex-wrap: wrap; }
+.qz-opt.ok { background: #22c55e; color: #fff; }
+.qz-opt:disabled { opacity: .45; }
+/* pen blocks: same shape as the turning blocks, a pencil with a small arrow */
+.dir-pu { background: #64748b; } .dir-pd { background: #0d9488; }
+.blk.dir-pu, .blk.dir-pd { display: grid; grid-template-rows: 1fr auto; place-items: center; gap: 0; padding: .15rem 0 .2rem; color: #fff; }
+.blk.dir-pu .ti, .blk.dir-pd .ti { font-size: .95em; letter-spacing: -.1em; white-space: nowrap; }

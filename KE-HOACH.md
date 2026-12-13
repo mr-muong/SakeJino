@@ -7,7 +7,7 @@ Con dẫn robot **Bíp** đi khắp quần đảo, mỗi vùng đất dạy mộ
 
 ## 1. Lộ trình theo độ tuổi
 
-Quần đảo có **5 hòn đảo**, mỗi đảo ứng với một độ tuổi. Đảo sau mở ra khi con đã vững đảo trước
+Quần đảo có **5 độ tuổi, mỗi tuổi 2 đảo** (đảo Non dễ hơn, đảo Lớn khó hơn; xem bảng tên đảo bên dưới). Đảo sau mở ra khi con đã vững đảo trước
 (Ba Mẹ có thể mở sớm trong Góc Ba Mẹ). Cách điều khiển và độ khó tăng dần theo khả năng đọc, viết và trừu tượng hóa.
 
 | Đảo | Tuổi | Cách lập trình | Kỹ năng chính | STEM lồng vào |
@@ -17,6 +17,19 @@ Quần đảo có **5 hòn đảo**, mỗi đảo ứng với một độ tuổi
 | 🍃 **Đảo Lá** | 9–10 | Khối lệnh có chữ (kiểu Scratch): rẽ trái/phải, biến, sự kiện | Biến số, điều kiện lồng nhau, hàm có tham số, sự kiện | Đo lường, phân số, tọa độ, vẽ hình bằng lệnh |
 | 🌳 **Đảo Cây** | 11–12 | Gõ lệnh đơn giản bằng tiếng Việt/tiếng Anh, xem song song khối ⇄ chữ | Thuật toán: tìm kiếm, sắp xếp, đệ quy nhẹ; làm game nhỏ | Thống kê, xác suất, mô phỏng vật lý đơn giản |
 | 🏝️ **Đảo Rừng Già** | 13+ | Python/JavaScript thật chạy ngay trên trình duyệt | Lập trình thật, dữ liệu, AI cơ bản, mạch điện mô phỏng | Toán, khoa học dữ liệu, điện tử |
+
+### Tên đảo: mỗi độ tuổi 2 đảo (quyết định 2026-12-13)
+
+| Tuổi | Đảo 1 (dễ hơn) | Đảo 2 (khó hơn) |
+|---|---|---|
+| 5–6 | 🌱 Mầm Non | 🌱 Mầm Lớn |
+| 7–8 (lớp 2) | 🌿 Chồi Non: vùng 1–6 | 🍃 Chồi Lớn: vùng 7–12 (trước gọi là Đảo Lá) |
+| 9–10 (lớp 3) | 🍀 Lá Non | 🍀 Lá Lớn |
+| 11–12 | 🌳 Cây Non | 🌳 Cây Lớn |
+| 13+ | 🏝️ Rừng Non | 🏝️ Rừng Già |
+
+- Đảo mới của tuổi lớn hơn mở đầu bằng ôn tập lớp trước (Lá Non bắt đầu bằng vài màn ôn lớp 2).
+- Cuối Chồi Lớn (vùng 12) có 1–2 màn làm quen kiến thức lớp 3.
 
 ### Chi tiết Đảo Chồi (7–8 tuổi) — 6 vùng
 
@@ -116,6 +129,8 @@ Giao diện là file tĩnh (khoảng vài trăm KB). Máy chủ Node lưu tài k
 **2026-12-13 (sau):** Vùng 9 Thung Lũng Biến Số (15 màn, cái hộp 🎒): theo ý Ba, bớt lập trình (chỉ 3 màn lập trình), còn lại kéo thả: phòng thử nghiệm, hộp bí ẩn, heo đất, máy bí mật, đường biển báo, thu ngân, sơ đồ đoạn thẳng, số tiếng Anh bằng chữ. Cây trên trang vùng lớn dần theo số màn thắng. Thêm nút ⏩ Bỏ qua ở mọi màn lập trình cho bé chưa thích lập trình.
 
 **2026-12-14:** Theo ý Ba: thêm nhiều tiếng Việt (bám chủ đề sách lớp 2–3, không chép đề của trang lớp): chính tả (ng/ngh, g/gh, c/k, ch/tr, s/x, r/d/gi, dấu hỏi/ngã), từ chỉ sự vật / hoạt động / đặc điểm, ba kiểu câu, dấu câu, từ cùng nghĩa / trái nghĩa, đọc hiểu, xếp câu; đề tự sinh mới mỗi lần chơi. Vùng 8, 9 mỗi vùng thêm 4 màn tiếng Việt (19 màn). Vùng 10 Cầu Tọa Độ (15 màn: 8 tiếng Việt, 4 tọa độ / chu vi / diện tích / chỉ đường tiếng Anh, 3 lập trình với khối 🦘 Nhảy tới ô); cây cầu dài thêm theo số màn thắng. Thêm nút ⟳ tải lại trang và thanh báo "Có bản mới".
+
+**2026-12-13 (tối):** Đổi tên đảo (Chồi Non / Chồi Lớn, các đảo sau cũng tách đôi). Vùng 11 Xưởng Vẽ Hình (15 màn): 4 màn lập trình với cây bút (✏️↑ nhấc bút, ✏️↓ hạ bút, đi ra ngoài hình khi bút đang hạ là lem), Toán lớp 2 phần khó (đường gấp khúc, đo cm/dm/m/km, xem lịch, biểu đồ tranh, chắc chắn / có thể / không thể, hình tứ giác), chính tả l/n và an/ang, từ theo chủ đề, xếp câu, nghe tiếng Anh. Popup hết giờ thêm nút Góc Ba Mẹ (xem kết quả, đăng xuất) và Đổi người chơi.
 
 **2026-12-14 (sau):** Tách code theo module cho dễ sửa: mỗi vùng một file (`js/zones/`), mỗi trò kéo thả một file tự đủ (`js/games/`: sinh đề, màn hình, kiểm tra, chữ, CSS). Cách chơi không đổi (đề sinh ra và giao diện so lại giống hệt).
 

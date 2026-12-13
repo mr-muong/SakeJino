@@ -113,6 +113,8 @@ Giao diện là file tĩnh (khoảng vài trăm KB). Máy chủ Node lưu tài k
 
 **2026-12-13:** Đảo Lá bắt đầu với vùng 7 (Rừng Rẽ Hướng: đi tới / rẽ trái / rẽ phải, số đến 1000, đồng hồ, câu tiếng Anh) và vùng 8 (Mê Cung Cảm Biến: lặp tới đích, cảm biến). Vùng 9–12 (biến số, tọa độ, vẽ hình, sự kiện) để sau.
 
+**2026-12-13 (sau):** Vùng 9 Thung Lũng Biến Số (15 màn, cái hộp 🎒): theo ý Ba, bớt lập trình (chỉ 3 màn lập trình), còn lại kéo thả: phòng thử nghiệm, hộp bí ẩn, heo đất, máy bí mật, đường biển báo, thu ngân, sơ đồ đoạn thẳng, số tiếng Anh bằng chữ. Cây trên trang vùng lớn dần theo số màn thắng. Thêm nút ⏩ Bỏ qua ở mọi màn lập trình cho bé chưa thích lập trình.
+
 ---
 
 ## Kết hợp Toán và Tiếng Anh (quyết định 2026-12-12)

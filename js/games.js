@@ -1,6 +1,6 @@
 // Mini-game screens: drag and drop with a finger (or tap a card, then tap where it goes).
 // Data comes from mini.js; app.js passes its shared helpers in `H`.
-import { NOTES, beltOk, runBelt, minSwaps } from './mini.js';
+import { NOTES, beltOk, runBelt, minSwaps, LAB_RANGE, applyRule, ruleName } from './mini.js';
 import { shortestPath } from './engine.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -103,7 +103,7 @@ function frame(def, lv, H, body, { hintCount = 2 } = {}) {
 const starsFrom = mistakes => Math.max(1, 3 - mistakes);
 
 export function renderGame(def, lv, H) {
-  const R = { jugs, weigh, place, clock, order, guess, jigsaw, fixsum, sort, rules, pay, listen, pattern, machine, group, compound, pyramid, sudoku, balance, crossword, cipher, builder }[lv.kind];
+  const R = { lab, box, piggy, secret, signs, cashier, bars, numword, jugs, weigh, place, clock, order, guess, jigsaw, fixsum, sort, rules, pay, listen, pattern, machine, group, compound, pyramid, sudoku, balance, crossword, cipher, builder }[lv.kind];
   const stop = R(def, lv, H);
   return stop;
 }
@@ -1024,5 +1024,383 @@ function weigh(def, lv, H) {
       const k = +src.slice(1);
       where[k] = to === 'l' ? 'l' : to === 'r' ? 'r' : null; H.sfx.drop(); check();
     }
+  });
+}
+
+// ═════════ Variable Valley (zone 9): the number box 🎒 ═════════
+
+// ───────── Test lab: change the numbers, the spiral redraws ─────────
+function lab(def, lv, H) {
+  let round = 0, mistakes = 0, cur = null;
+  const { game, say } = frame(def, lv, H, `
+    <p class="center jug-goal"></p>
+    <div class="lab-prog"></div>
+    <div class="lab-draw"></div>
+    <p class="center lab-sum"></p>
+    <div class="row center"><button class="btn primary big" data-act="check">✓ ${H.t('check')}</button></div>
+    <p class="center muted round-n"></p>`);
+  const knob = (name, v) => {
+    const rd = lv.rounds[round];
+    const free = rd.free === 'all' || rd.free === name;
+    return free ? `<span class="knob"><button class="btn small" data-k="${name}" data-d="-1" aria-label="−">−</button><b class="count-btn">${v}</b><button class="btn small" data-k="${name}" data-d="1" aria-label="+">+</button></span>`
+      : `<b class="count-btn locked">${v}</b>`;
+  };
+  const draw = () => {
+    const rd = lv.rounds[round];
+    const { s, k, n } = cur;
+    $('.jug-goal', game).innerHTML = `🎯 ${H.t('labGoal', { t: rd.target })}`;
+    $('.lab-prog', game).innerHTML = `
+      <div class="lp-line"><span class="bag-ico">🎒</span><b>=</b>${knob('s', s)}</div>
+      <div class="lp-loop"><div class="lp-line">🔁 ${H.t('repeat')} ${knob('n', n)} ${H.t('times')}</div>
+        <div class="lp-body"><span class="lp-blk">⬆🎒 ${H.t('fwdBox')}</span><span class="lp-blk">↺ ${H.tr(['Rẽ trái', 'Turn left'])}</span><span class="lp-blk"><span class="bag-ico">🎒</span><b>+</b>${knob('k', k)}</span></div></div>`;
+    // the path: start facing right, turn left after each piece
+    const pts = [[0, 0]], lens = [];
+    let x = 0, y = 0, d = 0;
+    const DIR = [[1, 0], [0, -1], [-1, 0], [0, 1]];
+    for (let i = 0; i < n; i++) { const L = s + i * k; lens.push(L); x += DIR[d][0] * L; y += DIR[d][1] * L; pts.push([x, y]); d = (d + 1) % 4; }
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const minX = Math.min(...xs) - 1, minY = Math.min(...ys) - 1, w = Math.max(...xs) - minX + 1, h = Math.max(...ys) - minY + 1;
+    const labels = lens.map((L, i) => { const [ax, ay] = pts[i], [bx, by] = pts[i + 1]; return L ? `<text x="${(ax + bx) / 2}" y="${(ay + by) / 2 - 0.35}" class="lab-n">${L}</text>` : ''; }).join('');
+    $('.lab-draw', game).innerHTML = `<svg viewBox="${minX} ${minY} ${w} ${h}" class="lab-svg" preserveAspectRatio="xMidYMid meet">
+      <polyline points="${pts.map(p => p.join(',')).join(' ')}" class="lab-path"/>
+      <circle cx="0" cy="0" r=".35" class="lab-start"/><circle cx="${x}" cy="${y}" r=".35" class="lab-end"/>${labels}</svg>`;
+    const total = lens.reduce((a, b) => a + b, 0);
+    $('.lab-sum', game).innerHTML = `${H.t('labTotal')}: ${lens.join(' + ')} = <b>${total}</b> ${H.t('steps')}`;
+    $('.round-n', game).textContent = `${round + 1} / ${lv.rounds.length}`;
+    return total;
+  };
+  const start = () => { cur = { ...lv.rounds[round].start }; draw(); };
+  game.addEventListener('click', e => {
+    const b = e.target.closest('[data-k]'); if (!b) return;
+    const name = b.dataset.k, [lo, hi] = LAB_RANGE[name];
+    const v = cur[name] + +b.dataset.d;
+    if (v < lo || v > hi) { H.sfx.oops(); return; }
+    cur[name] = v; H.sfx.tap(); draw(); say('', 'info', false);
+  });
+  $('[data-act="check"]', game).onclick = () => {
+    const rd = lv.rounds[round];
+    const total = draw();
+    if (total !== rd.target) { mistakes++; H.logResult('m', `🎒 ${rd.target}`, false); H.sfx.oops(); say(H.t(total < rd.target ? 'labShort' : 'labLong', { n: total, t: rd.target })); return; }
+    H.logResult('m', `🎒 ${rd.target}`, true); H.sfx.collect(); say(`✅ ${H.t('labOk', { t: rd.target })}`, 'good', false);
+    round++;
+    if (round === lv.rounds.length) { setTimeout(() => H.win(def, starsFrom(mistakes), mistakes, `<p>${H.t('labDone')}</p>`, H.t('labDone')), 700); return; }
+    setTimeout(() => { if (game.isConnected) start(); }, 1300);
+  };
+  start();
+  return () => {};
+}
+
+// ───────── Mystery box: ? + 7 = 15 on a balance ─────────
+function box(def, lv, H) {
+  let round = 0, mistakes = 0, busy = false;
+  const { game, say, nope } = frame(def, lv, H, `
+    <div class="box-eq"></div>
+    <div class="scale-wrap"></div>
+    <div class="tray box-tray"></div>
+    <p class="center muted round-n"></p>`);
+  const val = (rd, x) => { const [p, op, q] = rd.left.map(v => (v === '?' ? x : v)); return op === '+' ? p + q : p - q; };
+  const draw = (put = null) => {
+    const rd = lv.rounds[round];
+    const side = rd.left.map(v => (v === '?' ? `<span class="mbox-slot ${put != null ? 'filled' : ''}" data-drop="box">${put ?? '📦'}</span>` : `<b>${v}</b>`)).join(' ');
+    $('.box-eq', game).innerHTML = `${side} <b>=</b> <b>${rd.right}</b>`;
+    const l = put == null ? null : val(rd, put);
+    const tilt = l == null ? 0 : Math.max(-1, Math.min(1, (l - rd.right) / 5));
+    $('.scale-wrap', game).innerHTML = `<div class="scale" style="--tilt:${tilt}"><div class="beam">
+        <div class="pan l"><span class="pan-v">${l == null ? '?' : l}</span></div><div class="pan r"><span class="pan-v">${rd.right}</span></div></div><div class="post"></div></div>`;
+    $('.box-tray', game).innerHTML = rd.nums.map(n => `<span class="chip-num" data-drag="${n}">${n}</span>`).join('');
+    $('.round-n', game).textContent = `${round + 1} / ${lv.rounds.length}`;
+  };
+  draw();
+  return dragDrop(game, (el, tgt) => {
+    if (busy || tgt.dataset.drop !== 'box') return;
+    const rd = lv.rounds[round], n = +el.dataset.drag;
+    draw(n);
+    if (n !== rd.ans) {
+      mistakes++; H.logResult('m', rd.expr, false); nope($('.mbox-slot', game));
+      say(H.t('boxNo', { n, v: val(rd, n), r: rd.right }));
+      busy = true; setTimeout(() => { busy = false; if (game.isConnected) draw(); }, 1300);
+      return;
+    }
+    H.logResult('m', rd.expr, true); H.sfx.collect(); say(`⚖️ ${H.t('boxOk', { e: rd.expr })}`, 'good', false);
+    busy = true; round++;
+    if (round === lv.rounds.length) { setTimeout(() => H.win(def, starsFrom(mistakes), mistakes, `<p>${H.t('boxDone')}</p>`, H.t('boxDone')), 800); return; }
+    setTimeout(() => { busy = false; if (game.isConnected) { say('', 'info', false); draw(); } }, 1300);
+  });
+}
+
+// ───────── Piggy bank through the week ─────────
+function piggy(def, lv, H) {
+  let day = 0, mistakes = 0, done = false;
+  const note = (v, attrs = '') => `<span class="note n${v}" ${attrs}><b>${v}</b><small>${H.t('thousandShort')}</small></span>`;
+  const { game, say, nope } = frame(def, lv, H, `
+    <p class="center pig-start">${H.t('pigStart', { s: lv.start })}</p>
+    <div class="pig-row">
+      <div class="pig" data-drop="pig"><span class="pig-face">🐷</span><b class="pig-v">?</b></div>
+      <div class="pig-day card"></div>
+      <div class="shop" data-drop="shop"><span>🏪</span><small>${H.t('pigShop')}</small></div>
+    </div>
+    <ol class="pig-log"></ol>
+    <div class="pig-ask"></div>`);
+  const draw = () => {
+    const card = $('.pig-day', game);
+    if (day < lv.days.length) {
+      const d = lv.days[day];
+      card.innerHTML = `<b>${H.tr(d.day)}</b><p>${H.tr(d.text)}</p>${d.op === 'x2' ? `<span class="chip-num rule" data-drag="c">×2</span>` : note(d.v, 'data-drag="c"')}`;
+    } else {
+      card.innerHTML = `<b>${H.tr(['Chủ Nhật', 'Sunday'])}</b><p>${H.t('pigAsk')}</p>`;
+      $('.pig-ask', game).innerHTML = `<div class="tray">${lv.nums.map(n => `<span class="chip-num" data-drag="n${n}">${n}</span>`).join('')}</div>`;
+    }
+    $('.pig-log', game).innerHTML = lv.days.slice(0, day).map(d => `<li><b>${H.tr(d.day)}</b> ${d.op === 'x2' ? '×2' : `${d.op === '+' ? '+' : '−'} ${d.v} ${H.t('thousandShort')}`}</li>`).join('');
+  };
+  draw();
+  return dragDrop(game, (el, tgt) => {
+    if (done) return;
+    const src = el.dataset.drag, to = tgt.dataset.drop;
+    if (src === 'c') {
+      const d = lv.days[day];
+      const want = d.op === '-' ? 'shop' : 'pig';
+      if (to !== want) { mistakes++; nope(tgt); say(H.t(d.op === '-' ? 'pigOut' : 'pigIn')); return; }
+      H.sfx.drop(); tgt.classList.remove('gulp'); void tgt.offsetWidth; tgt.classList.add('gulp');
+      say('', 'info', false); day++; draw();
+      return;
+    }
+    if (src[0] === 'n' && to === 'pig') {
+      const n = +src.slice(1);
+      if (n !== lv.total) { mistakes++; H.logResult('m', lv.expr, false); nope(tgt); say(H.t('pigNo', { n })); return; }
+      done = true; H.logResult('m', lv.expr, true); H.sfx.collect();
+      $('.pig-v', game).textContent = `${lv.total}`; $('.pig', game).classList.add('open');
+      say(`💰 ${H.t('pigOk', { n })}`, 'good', false);
+      setTimeout(() => H.win(def, starsFrom(mistakes), mistakes, `<p class="equation">${lv.expr}</p><p>${H.t('pigDone')}</p>`, H.t('pigDone')), 1000);
+    }
+  });
+}
+
+// ───────── Secret machine: test numbers, then guess the rule ─────────
+function secret(def, lv, H) {
+  let round = 0, mistakes = 0, tests = [], busy = false;
+  const { game, say, nope } = frame(def, lv, H, `
+    <div class="secret-top">
+      <div class="smachine" data-drop="in"><span class="gear">⚙️</span><b>?</b><span class="gear">⚙️</span></div>
+      <div class="srule" data-drop="rule">${H.t('ruleWord')}: <b>?</b></div>
+    </div>
+    <table class="stable"><thead><tr><th>${H.t('inWord')}</th><th></th><th>${H.t('outWord')}</th></tr></thead><tbody></tbody></table>
+    <p class="center game-help">${H.t('secretFeed')}</p>
+    <div class="tray s-ins"></div>
+    <div class="tray s-rules"></div>
+    <p class="center muted round-n"></p>`);
+  const draw = () => {
+    const rd = lv.rounds[round];
+    $('tbody', game).innerHTML = tests.map(([a, b]) => `<tr><td>${a}</td><td>→</td><td><b>${b}</b></td></tr>`).join('') || `<tr><td colspan="3" class="muted">…</td></tr>`;
+    $('.s-ins', game).innerHTML = rd.inputs.map(n => `<span class="chip-num" data-drag="n${n}">${n}</span>`).join('');
+    $('.s-rules', game).innerHTML = rd.cards.map(c => `<span class="chip-num rule" data-drag="r${c}">${ruleName(c)}</span>`).join('');
+    $('.srule b', game).textContent = '?';
+    $('.round-n', game).textContent = `${round + 1} / ${lv.rounds.length}`;
+  };
+  draw();
+  return dragDrop(game, (el, tgt) => {
+    if (busy) return;
+    const rd = lv.rounds[round], src = el.dataset.drag, to = tgt.dataset.drop;
+    if (src[0] === 'n' && to === 'in') {
+      const x = +src.slice(1), y = applyRule(rd.rule, x);
+      busy = true; const m = $('.smachine', game); m.classList.add('work'); H.sfx.tap();
+      setTimeout(() => {
+        busy = false; m.classList.remove('work');
+        if (!game.isConnected) return;
+        if (!tests.some(t => t[0] === x)) tests.push([x, y]);
+        $('.smachine b', game).textContent = y; H.sfx.drop(); draw();
+      }, 700);
+      return;
+    }
+    if (src[0] === 'r' && to === 'rule') {
+      const c = src.slice(1);
+      if (tests.length < 2) { H.sfx.oops(); say(H.t('secretMore'), 'warn'); return; }
+      if (c !== rd.rule) {
+        mistakes++; nope(tgt); H.logResult('m', `? = ${ruleName(rd.rule)}`, false);
+        const t = tests.find(([a, b]) => applyRule(c, a) !== b);
+        say(t ? H.t('secretNo', { r: ruleName(c), a: t[0], w: applyRule(c, t[0]), b: t[1] }) : H.t('secretNoTest', { r: ruleName(c) }));
+        return;
+      }
+      H.logResult('m', `? = ${ruleName(rd.rule)}`, true); H.sfx.collect();
+      $('.srule b', game).textContent = ruleName(rd.rule);
+      say(`🔓 ${H.t('secretOk', { r: ruleName(rd.rule) })}`, 'good', false);
+      busy = true; round++;
+      if (round === lv.rounds.length) { setTimeout(() => H.win(def, starsFrom(mistakes), mistakes, `<p>${H.t('secretDone')}</p>`, H.t('secretDone')), 900); return; }
+      setTimeout(() => { busy = false; tests = []; if (game.isConnected) { $('.smachine b', game).textContent = '?'; say('', 'info', false); draw(); } }, 1500);
+    }
+  });
+}
+
+// ───────── Road of signs: pick one sign at each fork ─────────
+function signs(def, lv, H) {
+  let round = 0, mistakes = 0, pick = [], busy = false;
+  const { game, say } = frame(def, lv, H, `
+    <div class="road"></div>
+    <div class="row center"><span class="chip-num bag-chip" data-drag="bag">🎒</span><button class="btn" data-act="again">↺ ${H.t('signsAgain')}</button></div>
+    <p class="center muted round-n"></p>`);
+  const value = () => pick.reduce((v, i, k) => applyRule(lv.rounds[round].stages[k][i], v), lv.rounds[round].start);
+  const draw = () => {
+    const rd = lv.rounds[round];
+    const at = pick.length;
+    $('.road', game).innerHTML = `<div class="r-start"><span class="bag-ico">🎒</span><b>${rd.start}</b></div>`
+      + rd.stages.map((st, k) => `<span class="r-arrow">→</span><div class="r-fork ${k === at ? 'now' : ''}">${st.map((op, i) => `<button class="sign ${pick[k] === i ? 'on' : ''} ${pick[k] != null && pick[k] !== i ? 'off' : ''}" ${k === at ? `data-drop="s${i}" data-sign="${i}"` : 'disabled'}>${ruleName(op)}</button>`).join('')}</div>`).join('')
+      + `<span class="r-arrow">→</span><div class="r-goal">🚩<b>${rd.goal}</b></div>`;
+    $('.bag-chip', game).innerHTML = `🎒 ${value()}`;
+    $('.round-n', game).textContent = `${round + 1} / ${lv.rounds.length}`;
+  };
+  const choose = i => {
+    const rd = lv.rounds[round];
+    if (busy || pick.length >= rd.stages.length) return;
+    pick.push(i); H.sfx.tap(); draw();
+    if (pick.length < rd.stages.length) return;
+    const v = value();
+    if (v !== rd.goal) {
+      mistakes++; H.logResult('m', `${rd.start}→${rd.goal}`, false); H.sfx.oops();
+      say(H.t('signsNo', { v, g: rd.goal }));
+      busy = true; setTimeout(() => { busy = false; pick = []; if (game.isConnected) draw(); }, 1600);
+      return;
+    }
+    H.logResult('m', `${rd.start}→${rd.goal}`, true); H.sfx.collect(); say(`🚩 ${H.t('signsOk', { g: rd.goal })}`, 'good', false);
+    busy = true; round++;
+    if (round === lv.rounds.length) { setTimeout(() => H.win(def, starsFrom(mistakes), mistakes, `<p>${H.t('signsDone')}</p>`, H.t('signsDone')), 900); return; }
+    setTimeout(() => { busy = false; pick = []; if (game.isConnected) { say('', 'info', false); draw(); } }, 1500);
+  };
+  game.addEventListener('click', e => { const s = e.target.closest('[data-sign]'); if (s && !e.target.closest('.sel')) choose(+s.dataset.sign); });
+  $('[data-act="again"]', game).onclick = () => { if (busy) return; pick = []; H.sfx.trash(); draw(); };
+  draw();
+  return dragDrop(game, (el, tgt) => { if (el.dataset.drag === 'bag' && tgt.dataset.sign != null) choose(+tgt.dataset.sign); });
+}
+
+// ───────── Cashier: scan, then give change ─────────
+function cashier(def, lv, H) {
+  let round = 0, mistakes = 0, scanned = [], tray = [];
+  const note = (v, attrs = '') => `<span class="note n${v}" ${attrs}><b>${v}</b><small>${H.t('thousandShort')}</small></span>`;
+  const { game, say, nope } = frame(def, lv, H, `
+    <div class="till">
+      <div class="basket"></div>
+      <div class="scanner" data-drop="scan"><span>📟</span><div class="till-total"></div><ul class="till-list"></ul></div>
+    </div>
+    <div class="change-part"></div>
+    <p class="center muted round-n"></p>`);
+  const drawChange = () => {
+    const rd = lv.rounds[round];
+    $('.change-part', game).innerHTML = scanned.length < rd.goods.length ? `<p class="muted center">${H.t('scanAll')}</p>`
+      : `<p class="pay-head">🧑 ${H.t('customerGave', { g: rd.given })} · ${H.t('tillTotal')} ${rd.total} ${H.t('thousandShort')}</p>
+        <div class="wallet">${NOTES.filter(v => v < rd.given).map(v => note(v, `data-drag="w${v}"`)).join('')}</div>
+        <div class="pay-tray" data-drop="tray">${tray.length ? tray.map((v, i) => note(v, `data-t="${i}"`)).join('') : `<span class="muted pay-empty">${H.t('changeHere')}</span>`}</div>
+        <div class="row center"><button class="btn primary big" data-act="give">${H.t('giveChange')}</button></div>`;
+  };
+  const draw = () => {
+    const rd = lv.rounds[round];
+    const sum = scanned.reduce((a, i) => a + rd.goods[i].price, 0);
+    $('.basket', game).innerHTML = rd.goods.map((g, i) => (scanned.includes(i) ? '' : `<div class="good" data-drag="g${i}"><span>${g.emoji}</span><small>${g.price} ${H.t('thousandShort')}</small></div>`)).join('') || `<span class="muted">✓</span>`;
+    $('.till-total', game).innerHTML = `${H.t('tillTotal')} <b class="bag-val">${sum}</b> ${H.t('thousandShort')}`;
+    $('.till-list', game).innerHTML = scanned.map(i => `<li>${rd.goods[i].emoji} +${rd.goods[i].price}</li>`).join('');
+    $('.round-n', game).textContent = `${round + 1} / ${lv.rounds.length}`;
+    drawChange();
+  };
+  game.addEventListener('click', e => {
+    const n = e.target.closest('.pay-tray .note');
+    if (n) { tray.splice(+n.dataset.t, 1); H.sfx.trash(); drawChange(); return; }
+    if (!e.target.closest('[data-act="give"]')) return;
+    const rd = lv.rounds[round];
+    const sum = tray.reduce((a, b) => a + b, 0);
+    const expr = `${rd.given} − ${rd.total} = ${rd.change}`;
+    if (sum !== rd.change) { mistakes++; H.logResult('m', expr, false); nope($('.pay-tray', game)); say(H.t(sum < rd.change ? 'payLess' : 'payMore', { s: sum, p: rd.change })); return; }
+    H.logResult('m', expr, true); H.sfx.collect(); say(`✅ ${expr}`, 'good', false);
+    round++;
+    if (round === lv.rounds.length) { setTimeout(() => H.win(def, starsFrom(mistakes), mistakes, `<p>${H.t('tillDone')}</p>`, H.t('tillDone')), 900); return; }
+    setTimeout(() => { scanned = []; tray = []; if (game.isConnected) { say('', 'info', false); draw(); } }, 1400);
+  });
+  draw();
+  return dragDrop(game, (el, tgt) => {
+    const src = el.dataset.drag, to = tgt.dataset.drop;
+    if (src[0] === 'g' && to === 'scan') {
+      scanned.push(+src.slice(1)); H.sfx.collect(); draw();
+      const v = $('.bag-val', game); v.classList.remove('pulse'); void v.offsetWidth; v.classList.add('pulse');
+      return;
+    }
+    if (src[0] === 'w' && to === 'tray') { tray.push(+src.slice(1)); tray.sort((a, b) => b - a); H.sfx.drop(); drawChange(); }
+  });
+}
+
+// ───────── Bar model: more than / fewer than ─────────
+function bars(def, lv, H) {
+  let round = 0, mistakes = 0, stage = 0, placed = {}, op = null;
+  const { game, say, nope } = frame(def, lv, H, `
+    <p class="bar-text card"></p>
+    <div class="bar-model"></div>
+    <div class="bar-step"></div>
+    <p class="center muted round-n"></p>`);
+  const slot = (k, cls = '') => `<span class="bslot ${cls} ${placed[k] != null ? 'filled' : ''}" data-drop="${k}">${placed[k] ?? '…'}</span>`;
+  const draw = () => {
+    const rd = lv.rounds[round];
+    const big = Math.max(rd.a, rd.b), pc = v => `${(v / big) * 100}%`;
+    const small = Math.min(rd.a, rd.b);
+    $('.bar-text', game).innerHTML = `${rd.emoji} ${H.tr(rd.text)}`;
+    // the longer bar carries the difference part at its end; a brace under a row labels the whole row
+    const row = (name, parts, braceKey) => `<div class="brow"><span class="bname">${name}</span><div class="bwrap"><div class="btrack">
+        ${parts.map(p => `<div class="bbar ${p.diff ? 'diff' : ''}" style="width:${pc(p.len)}">${p.key ? slot(p.key) : ''}</div>`).join('')}</div>
+        ${braceKey ? `<div class="bbrace" style="width:${pc(big)}">${slot(braceKey)}</div>` : ''}</div></div>`;
+    $('.bar-model', game).innerHTML = rd.mode === 'more'
+      ? row(rd.p1, [{ len: rd.a, key: 'a' }]) + row(rd.p2, [{ len: small }, { len: rd.d, key: 'd', diff: true }], 'q')
+      : row(rd.p1, [{ len: small }, { len: rd.d, key: 'd', diff: true }], 'a') + row(rd.p2, [{ len: rd.b, key: 'q' }]);
+    const step = $('.bar-step', game);
+    if (stage === 0) step.innerHTML = `<p class="muted center">${H.t('barPlace')}</p><div class="tray">${[['a', rd.a], ['d', rd.d], ['q', '?']].filter(([k]) => placed[k] == null).map(([k, v]) => `<span class="chip-num" data-drag="${k}">${v}</span>`).join('')}</div>`;
+    else if (stage === 1) step.innerHTML = `<p class="center box-eq"><b>${rd.a}</b> <span class="mbox-slot" data-drop="op">?</span> <b>${rd.d}</b> = ?</p><div class="tray"><span class="chip-num rule" data-drag="o+">+</span><span class="chip-num rule" data-drag="o−">−</span></div>`;
+    else step.innerHTML = `<p class="center box-eq"><b>${rd.a}</b> <b>${op}</b> <b>${rd.d}</b> = <span class="mbox-slot" data-drop="ans">?</span></p><div class="tray">${rd.nums.map(n => `<span class="chip-num" data-drag="n${n}">${n}</span>`).join('')}</div>`;
+    $('.round-n', game).textContent = `${round + 1} / ${lv.rounds.length}`;
+  };
+  draw();
+  return dragDrop(game, (el, tgt) => {
+    const rd = lv.rounds[round], src = el.dataset.drag, to = tgt.dataset.drop;
+    if (stage === 0 && ['a', 'd', 'q'].includes(src)) {
+      if (src !== to) { mistakes++; nope(tgt); say(H.t(src === 'd' ? 'barDiff' : src === 'q' ? 'barAsk' : 'barA', { p: rd.p1, q: rd.p2 })); return; }
+      placed[src] = src === 'q' ? '?' : rd[src]; H.sfx.drop(); say('', 'info', false);
+      if (Object.keys(placed).length === 3) stage = 1;
+      draw(); return;
+    }
+    if (stage === 1 && src[0] === 'o' && to === 'op') {
+      const o = src.slice(1);
+      if (o !== rd.op) { mistakes++; nope(tgt); say(H.t(rd.mode === 'more' ? 'barMore' : 'barLess', { q: rd.p2 })); return; }
+      op = o; stage = 2; H.sfx.drop(); say('', 'info', false); draw(); return;
+    }
+    if (stage === 2 && src[0] === 'n' && to === 'ans') {
+      const n = +src.slice(1), expr = `${rd.a} ${rd.op} ${rd.d} = ${rd.b}`;
+      if (n !== rd.b) { mistakes++; H.logResult('m', expr, false); nope(tgt); say(H.t('barNo', { n })); return; }
+      H.logResult('m', expr, true); H.sfx.collect(); tgt.textContent = n;
+      say(`✅ ${expr}. ${H.t('barOk', { q: rd.p2, n: rd.b })}`, 'good', false);
+      round++;
+      if (round === lv.rounds.length) { setTimeout(() => H.win(def, starsFrom(mistakes), mistakes, `<p>${H.t('barDone')}</p>`, H.t('barDone')), 1100); return; }
+      setTimeout(() => { stage = 0; placed = {}; op = null; if (game.isConnected) { say('', 'info', false); draw(); } }, 1700);
+    }
+  });
+}
+
+// ───────── English number words ─────────
+function numword(def, lv, H) {
+  let round = 0, mistakes = 0, busy = false;
+  const { game, say, nope } = frame(def, lv, H, `
+    <div class="nw-top"><span class="nw-word"></span><button class="btn icon" data-act="hearnum" aria-label="${H.t('listen')}">🔊</button></div>
+    <div class="row center"><span class="mbox-slot nw-box" data-drop="box">📦</span></div>
+    <div class="tray nw-tray"></div>
+    <p class="center muted round-n"></p>`);
+  const hear = () => { if (game.isConnected && round < lv.rounds.length) H.speakEn(lv.rounds[round].word, { force: true }); };
+  const draw = () => {
+    const rd = lv.rounds[round];
+    $('.nw-word', game).textContent = rd.word;
+    $('.nw-box', game).textContent = '📦';
+    $('.nw-tray', game).innerHTML = rd.nums.map(n => `<span class="chip-num" data-drag="${n}">${n}</span>`).join('');
+    $('.round-n', game).textContent = `${round + 1} / ${lv.rounds.length}`;
+  };
+  $('[data-act="hearnum"]', game).onclick = () => { if (!H.speakEn(lv.rounds[round]?.word || '', { force: true })) H.toast(H.t('noVoice')); };
+  draw(); setTimeout(hear, 2600);
+  return dragDrop(game, (el, tgt) => {
+    if (busy || tgt.dataset.drop !== 'box') return;
+    const rd = lv.rounds[round], n = +el.dataset.drag;
+    if (n !== rd.n) { mistakes++; H.logResult('w', rd.word, false); nope(tgt); say(H.t('nwNo', { n, w: rd.word })); return; }
+    H.logResult('w', rd.word, true); H.sfx.collect(); tgt.textContent = n; say(`✅ ${rd.word} = ${n}`, 'good', false);
+    busy = true; round++;
+    if (round === lv.rounds.length) { setTimeout(() => H.win(def, starsFrom(mistakes), mistakes, `<p>${H.t('nwDone')}</p>`, H.t('nwDone')), 900); return; }
+    setTimeout(() => { busy = false; if (game.isConnected) { say('', 'info', false); draw(); hear(); } }, 1300);
   });
 }

@@ -29,6 +29,7 @@ export function mergeProgress(server, client) {
   out.stars = mergeMap(s.stars, c.stars, maxNum);
   out.best = mergeMap(s.best, c.best, minNum);
   out.stats = mergeMap(s.stats, c.stats, maxFields);
+  out.skipped = mergeMap(s.skipped, c.skipped, maxNum);
   const sp = obj(s.play), cp = obj(c.play);
   out.play = sp.date === cp.date
     ? { date: sp.date || '', ms: maxNum(sp.ms, cp.ms), bonus: maxNum(sp.bonus, cp.bonus) }

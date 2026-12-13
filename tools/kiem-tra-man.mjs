@@ -3,7 +3,7 @@
 import { LEVELS, ZONES } from '../js/levels.js';
 import { parseGrid, simulate, shortestPath, countBlocks, describe, referenceSolution, endPoint, editDistance, loopOnlyCost, fixCount } from '../js/engine.js';
 import { materialize } from '../js/gen.js';
-import { MINI_KINDS, beltOk, minSwaps, fewestNotes, pyramidSolve, sudokuCount, jugSolve, jugMoves, weighWays } from '../js/mini.js';
+import { MINI_KINDS, beltOk, minSwaps, fewestNotes, pyramidSolve, sudokuCount, jugSolve, jugMoves, weighWays, labLength, LAB_RANGE, applyRule, ruleName, signPaths, numberWord } from '../js/mini.js';
 import { CHARACTERS } from '../js/characters.js';
 
 let fail = 0;
@@ -13,6 +13,8 @@ const bad = (id, msg) => { fail++; console.log(`  ✗ ${id}: ${msg}`); return nu
 const usedKinds = (prog, acc = new Set()) => { for (const b of prog || []) { acc.add(b.t.startsWith('if') ? 'if' + (b.c || '') : b.t); if (b.body) usedKinds(b.body, acc); } return acc; };
 // Mini-games (no map): each kind has one right answer, and the numbers are right.
 const evalSum = text => { const m = text.match(/^(\d+) ([+−]) (\d+)$/); return m[2] === '+' ? +m[1] + +m[3] : +m[1] - +m[3]; };
+// change can be given with notes smaller than the note the customer gave
+const NOTES_OK = (change, given) => [1, 2, 5, 10, 20, 50].filter(v => v < given).length > 0 && change > 0;
 function checkMini(lv, id) {
   for (const k of ['title', 'say']) if (!Array.isArray(lv[k]) || lv[k].length !== 2) return bad(id, `thiếu bản dịch ${k}`);
   for (const h of lv.hints) if (!Array.isArray(h) || h.length !== 2) return bad(id, 'gợi ý thiếu bản dịch');
@@ -197,6 +199,79 @@ function checkMini(lv, id) {
         if (new Set(r.choices.map(c => c.emoji)).size !== r.choices.length) return bad(id, 'hình trùng');
       }
       return `nghe: ${lv.rounds.map(r => r.word.en).join(', ')}`;
+    }
+    case 'lab': {
+      for (const rd of lv.rounds) {
+        const { s, k, n } = rd.answer;
+        if (labLength(s, k, n) !== rd.target) return bad(id, 'đáp án phòng thử nghiệm sai');
+        if (labLength(rd.start.s, rd.start.k, rd.start.n) === rd.target) return bad(id, 'chưa đổi gì đã đúng');
+        for (const key of ['s', 'k', 'n']) {
+          const [lo, hi] = LAB_RANGE[key];
+          if (rd.answer[key] < lo || rd.answer[key] > hi || rd.start[key] < lo || rd.start[key] > hi) return bad(id, `núm ${key} ra ngoài khoảng`);
+          if (rd.free !== 'all' && rd.free !== key && rd.answer[key] !== rd.start[key]) return bad(id, `núm ${key} bị khóa mà đáp án cần đổi`);
+        }
+      }
+      return `phòng thử nghiệm: ${lv.rounds.map(x => `${x.free}→${x.target}`).join(', ')}`;
+    }
+    case 'box': {
+      for (const rd of lv.rounds) {
+        const val = x => { const [p, op, q] = rd.left.map(v => (v === '?' ? x : v)); return op === '+' ? p + q : p - q; };
+        if (val(rd.ans) !== rd.right) return bad(id, `hộp bí ẩn sai: ${rd.expr}`);
+        if (!rd.nums.includes(rd.ans) || new Set(rd.nums).size !== rd.nums.length) return bad(id, 'thẻ số thiếu hoặc trùng');
+        if (rd.nums.filter(x => val(x) === rd.right).length !== 1) return bad(id, 'nhiều thẻ cùng đúng');
+        if (rd.nums.some(x => !inRange(x))) return bad(id, 'số ngoài 0–100');
+      }
+      return `hộp bí ẩn: ${lv.rounds.map(x => `${x.left.join(' ')} = ${x.right}`).join(' | ')}`;
+    }
+    case 'piggy': {
+      let m = lv.start;
+      for (const d of lv.days) {
+        if (d.op === '-' && d.v >= m) return bad(id, 'heo đất bị âm hoặc hết tiền');
+        m = d.op === 'x2' ? m * 2 : d.op === '+' ? m + d.v : m - d.v;
+      }
+      if (m !== lv.total) return bad(id, `tổng heo đất sai ${m} ≠ ${lv.total}`);
+      if (!lv.nums.includes(m) || new Set(lv.nums).size !== lv.nums.length) return bad(id, 'thẻ đáp án thiếu hoặc trùng');
+      return `heo đất: ${lv.expr}`;
+    }
+    case 'secret': {
+      for (const rd of lv.rounds) {
+        if (!rd.cards.includes(rd.rule) || new Set(rd.cards).size !== rd.cards.length) return bad(id, 'thẻ luật thiếu hoặc trùng');
+        if (rd.inputs.some(x => applyRule(rd.rule, x) < 0)) return bad(id, 'máy cho ra số âm');
+        for (const c of rd.cards) if (c !== rd.rule && rd.inputs.every(x => applyRule(c, x) === applyRule(rd.rule, x))) return bad(id, `luật ${c} không phân biệt được`);
+      }
+      return `máy bí mật: ${lv.rounds.map(x => `${ruleName(x.rule)} [${x.cards.map(ruleName).join(' ')}]`).join(' | ')}`;
+    }
+    case 'signs': {
+      for (const rd of lv.rounds) {
+        const paths = signPaths(rd.start, rd.stages);
+        const v = rd.way.reduce((x, i, k) => applyRule(rd.stages[k][i], x), rd.start);
+        if (v !== rd.goal) return bad(id, 'đường mẫu không tới đúng số');
+        if (paths.every(p => p.v === rd.goal)) return bad(id, 'đường nào cũng đúng');
+        if (paths.some(p => p.low < 0)) return bad(id, 'có đường đi qua số âm');
+      }
+      return `biển báo: ${lv.rounds.map(x => `${x.start} [${x.stages.map(st => st.map(ruleName).join('/')).join(' ')}] → ${x.goal}`).join(' | ')}`;
+    }
+    case 'cashier': {
+      for (const rd of lv.rounds) {
+        if (rd.goods.reduce((a, g) => a + g.price, 0) !== rd.total) return bad(id, 'tổng tiền sai');
+        if (rd.given - rd.total !== rd.change || rd.change <= 0) return bad(id, 'tiền thối sai');
+        if (!NOTES_OK(rd.change, rd.given)) return bad(id, 'không thối được bằng tờ tiền nhỏ hơn tiền khách đưa');
+      }
+      return `thu ngân: ${lv.expr}`;
+    }
+    case 'bars': {
+      for (const rd of lv.rounds) {
+        if (rd.b !== (rd.mode === 'more' ? rd.a + rd.d : rd.a - rd.d) || rd.b <= 0) return bad(id, 'sơ đồ sai');
+        if (!rd.nums.includes(rd.b) || new Set(rd.nums).size !== rd.nums.length) return bad(id, 'thẻ đáp án thiếu hoặc trùng');
+      }
+      return `sơ đồ: ${lv.expr}`;
+    }
+    case 'numword': {
+      for (const rd of lv.rounds) {
+        if (numberWord(rd.n) !== rd.word) return bad(id, 'chữ số tiếng Anh sai');
+        if (!rd.nums.includes(rd.n) || new Set(rd.nums).size !== rd.nums.length) return bad(id, 'thẻ số thiếu hoặc trùng');
+      }
+      return `số bằng chữ: ${lv.expr}`;
     }
   }
   return bad(id, 'loại trò chơi lạ ' + lv.kind);

@@ -94,7 +94,7 @@ function genOrder(def, r) {
   }
   if (g.what === 'sentence') {
     const [lo, hi] = g.len || [3, 4];
-    const pool = SENTENCES.filter(x => { const n = x[0].split(' ').length; return n >= lo && n <= hi; });
+    const pool = (g.pool === 'num' ? NUM_SENTENCES : SENTENCES).filter(x => { const n = x[0].split(' ').length; return n >= lo && n <= hi; });
     const [text, emoji, vi] = r.pick(pool);
     const words = text.split(' ');
     const cards = words.map((w, i) => ({ id: i, big: w, vi: '', en: '' }));
@@ -382,19 +382,28 @@ function genPattern(def, r) {
   if (g.mode === 'numbers') { // skip counting
     const step = r.pick(g.steps || [2, 5, 10]);
     const len = 7;
-    const top = 100 - step * (len - 1);
-    const a = g.round ? step * r.int(0, Math.floor(top / step)) : r.int(g.min ?? 0, top); // round: 0, 10, 20… or 0, 5, 10…
+    const top = 100 - Math.abs(step) * (len - 1);
+    let a = g.round ? step * r.int(0, Math.floor(top / step)) : r.int(g.min ?? 0, top); // round: 0, 10, 20… or 0, 5, 10…
+    if (step < 0) a = 100 - a; // going down: start high
     const seq = Array.from({ length: len }, (_, i) => a + step * i);
     const gaps = r.shuffle([2, 3, 4, 5, 6]).slice(0, g.gaps || 2).sort((x, y) => x - y);
-    const tray = r.shuffle([...new Set([...gaps.map(i => seq[i]), seq[gaps[0]] + 1, seq[gaps[0]] - 1, seq[gaps[gaps.length - 1]] + step])].filter(x => !seq.includes(x) || gaps.some(i => seq[i] === x)));
-    const v = { k: step, a: seq[0], b: seq[1] };
+    const tray = r.shuffle([...new Set([...gaps.map(i => seq[i]), seq[gaps[0]] + 1, seq[gaps[0]] - 1, seq[gaps[gaps.length - 1]] + step])].filter(x => x >= 0 && (!seq.includes(x) || gaps.some(i => seq[i] === x))));
+    const v = { k: step > 0 ? `+${step}` : `−${-step}`, a: seq[0], b: seq[1] };
+    if (g.box) { // Variable Valley: the box 🎒 gets the same + or − every time
+      return {
+        kind: 'pattern', numbers: true, star: false, seq: seq.map(String), gaps, tray: tray.map(String), step, expr: `${v.k}: ${seq.join(', ')}`,
+        say: pair('Mỗi lần hộp 🎒 lại được cộng thêm (hoặc bớt đi) cùng một số. Dãy số đi lên hay đi xuống? Kéo số đúng vào ô trống.',
+          'Each time the box 🎒 gets the same number added (or taken away). Is the line going up or down? Drag the right numbers into the gaps.', v),
+        hints: [pair('Từ [a] tới [b] là cộng hay trừ, bao nhiêu?', 'From [a] to [b]: add or take away, and how much?', v), pair('Mỗi bước là [k].', 'Each step is [k].', v)],
+      };
+    }
     return {
-      kind: 'pattern', numbers: true, star, seq: seq.map(String), gaps, tray: tray.map(String), step, expr: `+${step}: ${seq.join(', ')}`,
+      kind: 'pattern', numbers: true, star, seq: seq.map(String), gaps, tray: tray.map(String), step, expr: `${v.k}: ${seq.join(', ')}`,
       say: star ? pair('Dãy số này cứ cộng thêm một số giống nhau (như một khối ⭐ chạy lặp lại). Kéo số đúng vào ô trống.',
         'This number line keeps adding the same number (like a ⭐ block run again and again). Drag the right numbers into the gaps.', v)
         : pair('Dãy số này cứ nhảy thêm một số giống nhau, như khối Lặp. Kéo số đúng vào ô trống.',
           'This number line keeps jumping by the same number, like a Repeat block. Drag the right numbers into the gaps.', v),
-      hints: [pair('Từ [a] tới [b] là cộng mấy?', 'From [a] to [b], what is added?', v), pair('Mỗi bước là +[k].', 'Each step is +[k].', v)],
+      hints: [pair('Từ [a] tới [b] là cộng mấy?', 'From [a] to [b], what is added?', v), pair('Mỗi bước là [k].', 'Each step is [k].', v)],
     };
   }
   const u = r.int(...(g.unit || [2, 3]));
@@ -883,7 +892,243 @@ function genWeigh(def, r) {
   };
 }
 
-export const MINI_GENS = { jugs: genJugs, weigh: genWeigh, place: genPlace, clock: genClock, pyramid: genPyramid, sudoku: genSudoku, balance: genBalance, crossword: genCrossword, cipher: genCipher, builder: genBuilder, pattern: genPattern, machine: genMachine, group: genGroup, compound: genCompound, order: genOrder, guess: genGuess, jigsaw: genJigsaw, fixsum: genFixSum, sort: genSort, rules: genRules, pay: genPay, listen: genListen };
+// ═════════ Variable Valley (zone 9): the number box 🎒 ═════════
+
+// ───────── lab: a spiral program "🎒 = s; Repeat n [Forward 🎒 steps, Turn left, 🎒 + k]" with knobs ─────────
+// gen: { rounds }. Round 1 turns only s, round 2 only k, round 3 everything. Win: the path is exactly `target` steps long.
+export const labLength = (s, k, n) => n * s + (k * n * (n - 1)) / 2;
+export const LAB_RANGE = { s: [1, 6], k: [0, 3], n: [2, 6] };
+function genLab(def, r) {
+  const g = def.gen;
+  const rounds = [];
+  const kinds = ['s', 'k', 'all'].slice(0, g.rounds || 3);
+  for (const free of kinds) {
+    let s = r.int(1, 4), k = r.int(1, 2), n = 4;
+    if (free === 'all') { s = r.int(1, 4); k = r.int(0, 3); n = r.int(3, 5); }
+    const target = labLength(s, k, n);
+    if (s + (n - 1) * k > 12) return null;
+    // the knobs start somewhere else, so the kid has to move them
+    const start = { s, k, n };
+    if (free === 's') start.s = s === 1 ? 3 : 1;
+    else if (free === 'k') start.k = k === 1 ? 3 : 1;
+    else { start.s = 1; start.k = 1; start.n = 2; }
+    if (labLength(start.s, start.k, start.n) === target) return null;
+    rounds.push({ free, target, start, answer: { s, k, n } });
+  }
+  const v = { t: rounds[0].target };
+  return {
+    kind: 'lab', rounds, expr: rounds.map(x => x.target).join(', '),
+    say: pair('Phòng thử nghiệm! Chương trình: 🎒 = số đầu, rồi Lặp [Đi 🎒 bước, Rẽ trái, 🎒 + thêm]. Bấm − và + để đổi số, xem đường vẽ lại. Làm cho đường dài đúng số bước ở dòng 🎯 rồi bấm Kiểm tra.',
+      'Test lab! The program: 🎒 = start, then Repeat [Forward 🎒 steps, Turn left, 🎒 + add]. Press − and + to change the numbers and watch the path redraw. Make the path exactly as long as the 🎯 line says, then press Check.', v),
+    hints: [pair('Mỗi đoạn dài bằng số trong hộp 🎒 lúc đó. Cộng các đoạn lại là cả đường.', 'Each piece is as long as the number in the box 🎒 at that moment. Add the pieces for the whole path.', v),
+      pair('Đường dài quá thì giảm số, ngắn quá thì tăng số. Thử từng chút một.', 'Too long? Make a number smaller. Too short? Make it bigger. Change a little at a time.', v)],
+  };
+}
+
+// ───────── box: mystery box sums ? + 7 = 15, 20 − ? = 12 ─────────
+// gen: { max, rounds, forms: ['a?', '?a', 's?', '?s'] }  (a = add, s = subtract; ? = where the box is)
+function genBox(def, r) {
+  const g = def.gen, max = g.max || 50;
+  const forms = g.forms || ['?a', 'a?', 's?', '?s'];
+  const rounds = [];
+  const seen = new Set();
+  for (let tries = 0; rounds.length < (g.rounds || 4) && tries < 200; tries++) {
+    const form = forms[rounds.length % forms.length];
+    const c = r.int(Math.min(10, max - 2), max), a = r.int(2, c - 2), b = c - a; // a + b = c
+    let left, right, ans;
+    if (form === '?a') { left = ['?', '+', a]; right = c; ans = b; }
+    else if (form === 'a?') { left = [a, '+', '?']; right = c; ans = b; }
+    else if (form === 's?') { left = [c, '−', '?']; right = a; ans = b; }
+    else { left = ['?', '−', a]; right = b; ans = c; }
+    const key = left.join(' ') + right;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const wrongOp = form === '?s' ? Math.abs(b - a) : c + a; // a common slip: the wrong operation
+    const nums = r.shuffle([...new Set([ans, ans + 1, ans - 1, ans + 10, wrongOp].filter(x => x > 0 && x <= 100 && x !== ans))]).slice(0, 3);
+    rounds.push({ left, right, ans, nums: r.shuffle([ans, ...nums]), expr: `${left.join(' ').replace('?', ans)} = ${right}` });
+  }
+  if (rounds.length < (g.rounds || 4)) return null;
+  const v = { e: `${rounds[0].left.join(' ')} = ${rounds[0].right}` };
+  return {
+    kind: 'box', rounds, expr: rounds.map(x => x.expr).join('; '),
+    say: pair('Hộp bí ẩn 📦 giấu một số. Kéo số đúng vào hộp để hai bên cân bằng nhau.', 'The mystery box 📦 hides a number. Drag the right number into the box so both sides balance.', v),
+    hints: [pair('Hộp + số kia = kết quả: lấy kết quả trừ số kia. Số lớn − hộp = số nhỏ: lấy số lớn trừ số nhỏ.', 'Box + number = result: take the number away from the result. Big − box = small: big minus small.', v),
+      pair('Thử thay từng số vào hộp rồi tính xem có đúng không.', 'Try each number in the box and work it out.', v)],
+  };
+}
+
+// ───────── piggy: a piggy bank through the week (we cannot see inside: keep count in your head) ─────────
+// gen: { days: 4..7, double: true (one day doubles the money), start: [lo, hi] }
+export const DAYS = [['Thứ Hai', 'Monday'], ['Thứ Ba', 'Tuesday'], ['Thứ Tư', 'Wednesday'], ['Thứ Năm', 'Thursday'], ['Thứ Sáu', 'Friday'], ['Thứ Bảy', 'Saturday'], ['Chủ Nhật', 'Sunday']];
+const PIG_IN = [['Bé bỏ tiền ăn sáng còn dư vào heo', 'You put spare breakfast money in'], ['Bà cho tiền, bé bỏ vào heo', 'Grandma gives you money for the pig'], ['Bé giúp mẹ quét nhà, được thưởng', 'You help sweep the house and get a reward'], ['Bé bán lại truyện cũ', 'You sell an old comic']];
+const PIG_OUT = [['Bé lấy tiền mua bút chì ✏️', 'You take money out for a pencil ✏️'], ['Bé lấy tiền mua kẹo 🍬', 'You take money out for sweets 🍬'], ['Bé lấy tiền mua quả bóng ⚽', 'You take money out for a ball ⚽'], ['Bé lấy tiền mua sách 📘', 'You take money out for a book 📘']];
+function genPiggy(def, r) {
+  const g = def.gen;
+  const n = g.days || 4;
+  let money = r.int(...(g.start || [5, 10]));
+  const start = money;
+  const days = [];
+  const dbl = g.double ? r.int(1, n - 2) : -1;
+  for (let i = 0; i < n; i++) {
+    if (i === dbl) { if (money > 30) return null; days.push({ op: 'x2', v: 2, text: pair('Bố thưởng: bỏ thêm bằng đúng số tiền đang có trong heo (gấp đôi)!', 'Dad\'s prize: he adds as much as is already in the pig (double)!') }); money *= 2; continue; }
+    const out = money > 6 && days.filter(d => d.op === '-').length < Math.floor(n / 2) && r() < 0.5;
+    const v = r.pick(out ? [1, 2, 5].filter(x => x < money) : [1, 2, 5, 10]);
+    const [vi, en] = r.pick(out ? PIG_OUT : PIG_IN);
+    days.push({ op: out ? '-' : '+', v, text: [vi, en] });
+    money += out ? -v : v;
+  }
+  if (!days.some(d => d.op === '-') || money > 99) return null;
+  const naive = start + days.filter(d => d.op !== 'x2').reduce((a, d) => a + d.v, 0); // forgot what was taken out
+  const nums = r.shuffle([...new Set([money + 1, money - 1, money + 2, naive].filter(x => x > 0 && x !== money))]).slice(0, 2);
+  const expr = `${start}${days.map(d => (d.op === 'x2' ? ' ×2' : ` ${d.op === '+' ? '+' : '−'} ${d.v}`)).join('')} = ${money}`;
+  return {
+    kind: 'piggy', start, days: days.map((d, i) => ({ ...d, day: DAYS[i] })), total: money, nums: r.shuffle([money, ...nums]), expr,
+    say: pair('Heo đất là một cái hộp không nhìn thấy bên trong. Mỗi ngày kéo tờ tiền vào heo 🐷 (bỏ vào) hoặc ra cửa hàng 🏪 (lấy ra). Cuối tuần đoán xem heo có bao nhiêu tiền!',
+      'A piggy bank is a box you cannot see inside. Each day drag the note into the pig 🐷 (put in) or to the shop 🏪 (take out). At the end of the week, guess how much is in the pig!'),
+    hints: [pair('Mỗi ngày nhẩm lại: bỏ vào thì cộng, lấy ra thì trừ, gấp đôi thì nhân 2.', 'Each day, work it out again: put in = add, take out = subtract, double = times 2.'),
+      pair('Đầu tuần có [s] nghìn. Viết ra giấy từng ngày nếu cần.', 'The week starts with [s] thousand. Write each day on paper if it helps.', { s: start })],
+  };
+}
+
+// ───────── secret: a machine with a hidden rule; feed it numbers, then guess the rule ─────────
+// gen: { rules: ['+3', '-2', 'x2', …], rounds }
+export const applyRule = (rule, x) => (rule[0] === '+' ? x + +rule.slice(1) : rule[0] === '-' ? x - +rule.slice(1) : x * +rule.slice(1));
+export const ruleName = rule => (rule[0] === '-' ? `−${rule.slice(1)}` : rule[0] === 'x' ? `×${rule.slice(1)}` : rule);
+function genSecret(def, r) {
+  const g = def.gen;
+  const pool = g.rules || ['+2', '+3', '+5', '+10', '-1', '-2', '-3'];
+  const rounds = [];
+  for (const rule of r.shuffle(pool).slice(0, g.rounds || 2)) {
+    // decoys look alike: same kind of rule with another number, and the other kind
+    const like = pool.filter(x => x !== rule);
+    const extra = rule[0] === 'x' ? [`+${rule.slice(1)}`, `+${+rule.slice(1) * 2}`] : [rule[0] === '+' ? `-${rule.slice(1)}` : `+${rule.slice(1)}`, 'x2'];
+    const cards = r.shuffle([rule, ...r.shuffle([...new Set([...extra, ...like])].filter(x => x !== rule)).slice(0, 3)]);
+    const min = rule[0] === '-' ? +rule.slice(1) : 0;
+    const inputs = Array.from({ length: 10 }, (_, i) => i + 1).filter(x => x >= min);
+    rounds.push({ rule, cards, inputs });
+  }
+  return {
+    kind: 'secret', rounds, expr: rounds.map(x => ruleName(x.rule)).join(', '),
+    say: pair('Máy bí mật giấu một luật. Kéo số vào máy để xem số đi ra (thử ít nhất 2 số), rồi kéo thẻ luật đúng vào ô "Luật".',
+      'The secret machine hides a rule. Drag numbers into the machine to see what comes out (try at least 2), then drag the right rule card into the "Rule" box.'),
+    hints: [pair('So sánh số vào và số ra: lớn hơn bao nhiêu? Hay gấp mấy lần?', 'Compare in and out: how much bigger? Or how many times bigger?'),
+      pair('Thử số 1 và số 10: luật cộng và luật nhân cho ra số rất khác nhau.', 'Try 1 and 10: an add rule and a times rule give very different answers.')],
+  };
+}
+
+// ───────── signs: a road with number signs; choose one sign at each fork so the box ends on the flag number ─────────
+// gen: { stages: 3, ops: ['+1','+2','+3','-1','-2','x2'], rounds }
+export function signPaths(start, stages) {
+  let out = [{ v: start, pick: [], low: start }];
+  for (const st of stages) out = out.flatMap(p => st.map((op, i) => { const v = applyRule(op, p.v); return { v, pick: [...p.pick, i], low: Math.min(p.low, v) }; }));
+  return out; // low = smallest number the box held on the way (never below 0 for grade 2)
+}
+function genSigns(def, r) {
+  const g = def.gen;
+  const ops = g.ops || ['+1', '+2', '+3', '-1', '-2', 'x2'];
+  const rounds = [];
+  for (let tries = 0; rounds.length < (g.rounds || 2) && tries < 300; tries++) {
+    const start = r.int(1, 6);
+    const stages = Array.from({ length: g.stages || 3 }, () => r.shuffle(ops).slice(0, 2));
+    const paths = signPaths(start, stages);
+    if (paths.some(p => p.low < 0 || p.v > 40)) continue;
+    const goal = r.pick(paths).v;
+    const ways = paths.filter(p => p.v === goal).length;
+    if (ways > 2 || ways === paths.length) continue;
+    rounds.push({ start, stages, goal, way: paths.find(p => p.v === goal).pick });
+  }
+  if (rounds.length < (g.rounds || 2)) return null;
+  const rd = rounds[0];
+  const v = { s: rd.start, g: rd.goal, w: rd.way.map((i, k) => ruleName(rd.stages[k][i])).join(', ') };
+  return {
+    kind: 'signs', rounds, expr: rounds.map(x => `${x.start}→${x.goal}`).join(', '),
+    say: pair('Hộp 🎒 bắt đầu bằng số ở đầu đường. Mỗi ngã rẽ có hai biển báo: đi qua biển nào thì số trong hộp đổi theo biển đó. Chọn đường để tới cờ 🚩 hộp có đúng số ghi trên cờ.',
+      'The box 🎒 starts with the number at the start of the road. Each fork has two signs: the one you pass changes the number in the box. Choose the way so the box holds exactly the flag 🚩 number at the end.', v),
+    hints: [pair('Tính từ cờ ngược lại cũng được: số cuối cùng là số trên cờ, trước đó hộp phải có bao nhiêu?', 'You can work back from the flag: the last number is the flag number, what must the box hold before that?', v),
+      pair('Ở ván đầu, một đường đúng là: [w].', 'In the first round, one right way is: [w].', v)],
+  };
+}
+
+// ───────── cashier: scan the shopping (the total grows), then give change ─────────
+const SHOP = [['🍞', 'bánh mì', 'bread'], ['🥛', 'sữa', 'milk'], ['🍎', 'táo', 'apples'], ['🧃', 'nước ép', 'juice'], ['🍪', 'bánh quy', 'biscuits'], ['🥚', 'trứng', 'eggs'], ['🍌', 'chuối', 'bananas'], ['🧀', 'phô mai', 'cheese'], ['✏️', 'bút chì', 'pencils'], ['📒', 'vở', 'notebook']];
+function genCashier(def, r) {
+  const g = def.gen;
+  const rounds = [];
+  for (let k = 0; k < (g.rounds || 2); k++) {
+    const n = g.items || 3;
+    const goods = r.shuffle(SHOP).slice(0, n).map(([emoji, vi, en]) => ({ emoji, vi, en, price: r.int(2, g.maxPrice || 15) }));
+    const total = goods.reduce((a, x) => a + x.price, 0);
+    const given = [20, 50, 100].find(x => x > total);
+    if (!given || given - total > 50) return null;
+    rounds.push({ goods, total, given, change: given - total, minNotes: fewestNotes(given - total) });
+  }
+  return {
+    kind: 'cashier', rounds, expr: rounds.map(x => `${x.given} − ${x.total} = ${x.change}`).join('; '),
+    say: pair('Bé làm thu ngân! Kéo từng món qua máy quét 📟: ô "Tổng tiền" tự cộng thêm. Khách trả tiền, bé thối lại đúng số tiền thừa.',
+      'You are the cashier! Drag each item over the scanner 📟: the "Total" box adds it up. The customer pays, then give back the right change.'),
+    hints: [pair('Tiền thối = tiền khách đưa − tổng tiền.', 'Change = money given − total.'),
+      pair('Đếm thêm từ tổng tiền tới số tiền khách đưa, ví dụ 17 → 20 là 3.', 'Count up from the total to the money given, for example 17 → 20 is 3.')],
+  };
+}
+
+// ───────── bars: a bar model for "more than / fewer than" word problems ─────────
+const BAR_THINGS = [['🌸', 'bông hoa', 'flowers'], ['🍬', 'viên kẹo', 'sweets'], ['📒', 'quyển vở', 'notebooks'], ['🐟', 'con cá', 'fish'], ['🎈', 'quả bóng bay', 'balloons'], ['🍊', 'quả cam', 'oranges']];
+const BAR_NAMES = [['Lan', 'Minh'], ['An', 'Hoa'], ['Nam', 'Mai'], ['Bình', 'Thu']];
+function genBars(def, r) {
+  const g = def.gen;
+  const rounds = [];
+  for (const mode of (g.modes || ['more', 'less']).slice(0, g.rounds || 2)) {
+    const [p1, p2] = r.pick(BAR_NAMES);
+    const [emoji, vi, en] = r.pick(BAR_THINGS);
+    const a = r.int(g.min || 12, g.max || 40), d = r.int(3, Math.min(15, a - 3));
+    const b = mode === 'more' ? a + d : a - d;
+    const text = mode === 'more'
+      ? [`${p1} có ${a} ${vi}. ${p2} có nhiều hơn ${p1} ${d} ${vi}. Hỏi ${p2} có bao nhiêu ${vi}?`, `${p1} has ${a} ${en}. ${p2} has ${d} more than ${p1}. How many ${en} does ${p2} have?`]
+      : [`${p1} có ${a} ${vi}. ${p2} có ít hơn ${p1} ${d} ${vi}. Hỏi ${p2} có bao nhiêu ${vi}?`, `${p1} has ${a} ${en}. ${p2} has ${d} fewer than ${p1}. How many ${en} does ${p2} have?`];
+    const nums = r.shuffle([...new Set([b, mode === 'more' ? a - d : a + d, b + 1, b - 1, b + 10].filter(x => x > 0 && x !== b))]).slice(0, 2);
+    rounds.push({ mode, p1, p2, emoji, a, d, b, text, op: mode === 'more' ? '+' : '−', nums: r.shuffle([b, ...nums]) });
+  }
+  return {
+    kind: 'bars', rounds, expr: rounds.map(x => `${x.a} ${x.op} ${x.d} = ${x.b}`).join('; '),
+    say: pair('Sơ đồ đoạn thẳng: kéo các số vào đúng chỗ trên sơ đồ, chọn phép tính, rồi chọn đáp án.', 'Bar model: drag the numbers onto the right places in the picture, choose + or −, then pick the answer.'),
+    hints: [pair('"Nhiều hơn" thì đoạn của bạn thứ hai dài hơn: làm phép cộng. "Ít hơn" thì ngắn hơn: làm phép trừ.', '"More" makes the second bar longer: add. "Fewer" makes it shorter: subtract.'),
+      pair('Phần chênh lệch là đoạn có màu khác ở cuối thanh dài hơn.', 'The difference is the part in another colour at the end of the longer bar.')],
+  };
+}
+
+// ───────── numword: English number words (twenty-one …) ─────────
+const ONES = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+export const numberWord = n => (n === 100 ? 'one hundred' : n < 20 ? ONES[n] : TENS[Math.floor(n / 10)] + (n % 10 ? '-' + ONES[n % 10] : ''));
+function genNumword(def, r) {
+  const g = def.gen;
+  const rounds = [];
+  const seen = new Set();
+  while (rounds.length < (g.rounds || 4)) {
+    const n = r.int(g.min || 13, g.max || 99);
+    if (seen.has(n) || (n > 20 && n % 10 === 0 && rounds.length < 2)) continue;
+    seen.add(n);
+    const flip = n >= 10 && n % 10 ? (n % 10) * 10 + Math.floor(n / 10) : n + 10;
+    const teen = n >= 13 && n <= 19 ? (n - 10) * 10 : n >= 30 && n % 10 === 0 ? n / 10 + 10 : n + 1; // thirteen / thirty
+    const nums = [...new Set([flip, teen, n - 1, n + 10].filter(x => x > 0 && x <= 100 && x !== n))].slice(0, 3);
+    rounds.push({ n, word: numberWord(n), nums: r.shuffle([n, ...nums]) });
+  }
+  return {
+    kind: 'numword', rounds, expr: rounds.map(x => `${x.word} = ${x.n}`).join(', '),
+    say: pair('Đọc (và nghe 🔊) số viết bằng chữ tiếng Anh, rồi kéo thẻ số đúng vào hộp.', 'Read (and listen 🔊 to) the number written in English words, then drag the right number card into the box.'),
+    hints: [pair('Phần đầu là hàng chục: twenty = 20, thirty = 30, forty = 40, fifty = 50… Phần sau là hàng đơn vị.', 'The first part is the tens: twenty, thirty, forty, fifty… The second part is the ones.'),
+      pair('"-teen" là số từ 13 đến 19 (thirteen = 13). "-ty" là số tròn chục (thirty = 30).', '"-teen" is 13 to 19 (thirteen = 13). "-ty" is a whole ten (thirty = 30).')],
+  };
+}
+
+// English sentences with numbers, for the order cards (zone 9)
+export const NUM_SENTENCES = [
+  ['There are twelve apples', '🍎', 'Có mười hai quả táo.'], ['I have twenty stickers', '⭐', 'Tôi có hai mươi hình dán.'], ['There are fifteen birds in the tree', '🐦', 'Có mười lăm con chim trên cây.'],
+  ['My sister is eleven', '👧', 'Chị tôi mười một tuổi.'], ['We need thirty cups', '🥤', 'Chúng tôi cần ba mươi cái cốc.'], ['The bus has forty seats', '🚌', 'Xe buýt có bốn mươi chỗ ngồi.'],
+  ['I can count to one hundred', '💯', 'Tôi đếm được tới một trăm.'], ['There are fifty eggs in the box', '🥚', 'Có năm mươi quả trứng trong hộp.'],
+];
+
+export const MINI_GENS = { lab: genLab, box: genBox, piggy: genPiggy, secret: genSecret, signs: genSigns, cashier: genCashier, bars: genBars, numword: genNumword, jugs: genJugs, weigh: genWeigh, place: genPlace, clock: genClock, pyramid: genPyramid, sudoku: genSudoku, balance: genBalance, crossword: genCrossword, cipher: genCipher, builder: genBuilder, pattern: genPattern, machine: genMachine, group: genGroup, compound: genCompound, order: genOrder, guess: genGuess, jigsaw: genJigsaw, fixsum: genFixSum, sort: genSort, rules: genRules, pay: genPay, listen: genListen };
 export const MINI_KINDS = new Set(Object.keys(MINI_GENS));
 
 // Runs a conveyor program: rules [{ c: emoji, d: dir }], otherwise dir (or null). Returns where each item goes.

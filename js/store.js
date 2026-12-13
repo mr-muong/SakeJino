@@ -21,6 +21,7 @@ const DEFAULTS = {
   best: {},              // fewest blocks used
   stats: {},             // { '1-1': { runs, hints } }
   log: { w: {}, m: {} }, // English words / maths: { key: [right, wrong] }
+  skipped: {},           // { '9-3': 1 } coding levels the kid chose to skip for now (still open, no stars)
   custom: [],            // levels the kid designed (zone 6): [{ id, grid, from, stars, at, deleted? }]
   play: { date: '', ms: 0, bonus: 0 },
   settingsAt: 0,         // when a setting last changed (sync keeps the newest)
@@ -64,7 +65,7 @@ export function noKid() {
 export function adopt(data) {
   if (!data || typeof data !== 'object') return false;
   const before = JSON.stringify(kidData());
-  for (const k of ['stars', 'best', 'stats', 'log', 'play', 'custom']) if (data[k] != null) state[k] = data[k];
+  for (const k of ['stars', 'best', 'stats', 'log', 'play', 'custom', 'skipped']) if (data[k] != null) state[k] = data[k];
   if ((data.settingsAt || 0) > (state.settingsAt || 0)) {
     for (const k of SETTINGS) if (k in data) state[k] = data[k];
     state.settingsAt = data.settingsAt;
@@ -105,7 +106,7 @@ export function legacyProgress() {
 export const clearLegacy = () => localStorage.removeItem(LEGACY);
 
 export function resetProgress() {
-  state.stars = {}; state.best = {}; state.stats = {}; state.log = { w: {}, m: {} };
+  state.stars = {}; state.best = {}; state.stats = {}; state.skipped = {}; state.log = { w: {}, m: {} };
   save();
 }
 
@@ -123,6 +124,11 @@ export function logResult(kind, key, right) {
 export function recordWin(id, stars, blocks) {
   state.stars[id] = Math.max(state.stars[id] || 0, stars);
   state.best[id] = Math.min(state.best[id] ?? Infinity, blocks);
+  save();
+}
+
+export function skipLevel(id) {
+  (state.skipped || (state.skipped = {}))[id] = 1;
   save();
 }
 

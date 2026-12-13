@@ -79,6 +79,16 @@ Trò chơi không dùng bản đồ (`js/mini.js` sinh đề, `js/games.js` vẽ
   Measuring (animated): `jugs` 🫗 fill / pour / empty water cans to get exactly N litres (`caps` pairs, `steps` = fewest-move range,
   `tap: false` + `start` = share the water with no tap), 3 stars at the fewest moves; `weigh` 🌾 weigh N kg of rice on a pan balance
   with kg weights (`sets`, `both: true` = the answer needs a weight on the rice pan, e.g. 4 = 5 − 1).
+- Variable Valley (zone 9, `tree: true` = a tree on the zone page grows with each level won): the number box 🎒.
+  Blocks `set` (🎒 = v), `add` (🎒 + v, v picked from a number list) and `fwdn` (forward as many steps as the box holds); level `bag` = start value.
+  Map tokens `{ door: n }` (gate that opens only when the box holds exactly n, else crash 'door') and `{ emoji, bag: k }` (picking it up adds k).
+  Only 3 coding levels; the rest are drag-and-drop: `lab` 🧪 change the numbers of a spiral program until the path has the right length,
+  `box` 📦 mystery box sums (? + 7 = 15) on a balance, `piggy` 🐷 piggy bank through the week (`double` = one day doubles it), `secret` 🕵️
+  feed a machine numbers, then guess its hidden rule (+n, −n, ×n), `signs` 🪧 choose signs at each fork so the box ends on the flag number,
+  `cashier` 🧾 scan items (the total grows) then give change, `bars` 📊 bar model for "more than / fewer than", `numword` 🔢 English
+  number words; `pattern` numbers with `box: true` (steps may be negative) and `order` sentences with `pool: 'num'`.
+- Skip: coding levels (map, predict, find-the-bug) have a ⏩ button. `state.skipped[id]` opens the next level and zone but gives no stars
+  (merged on the server like stars).
 - `jigsaw` với `mode: 'words'`: ghép hình bằng từ tiếng Anh thay cho phép tính.
 - Thêm `bug: n` vào bất kỳ loại nào để có màn sửa lỗi: chương trình đúng bị làm sai n chỗ (màn ⭐ thì sai trong khối ⭐).
 Script kiểm tra chạy 150 bài sinh ngẫu nhiên cho mỗi màn loại này.

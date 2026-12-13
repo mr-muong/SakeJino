@@ -189,6 +189,9 @@ function check(lv, id) {
   if (!sp) return bad(id, 'KHÔNG GIẢI ĐƯỢC');
   if (run.result !== 'win') return bad(id, `lời giải mẫu không thắng (${run.result}, còn ${run.remaining})`);
   for (const k of usedKinds([...ref, ...(lv.solutionFn || [])])) if (!palette.includes(k)) return bad(id, `lời giải dùng khối ${k} không có trong bảng khối`);
+  // The Repeat count picker offers 2-9 (2-15 when the solution needs more): a count above 15 cannot be chosen.
+  const loopMax = bs => Math.max(0, ...(bs || []).map(b => Math.max(b.t === 'loop' ? b.n : 0, loopMax(b.body))));
+  if (loopMax([...ref, ...(lv.solutionFn || [])]) > 15) return bad(id, 'lời giải cần Lặp hơn 15 lần, bảng chọn không có');
   const blocks = run.blocks;
   if (lv.maxBlocks && blocks > lv.maxBlocks) return bad(id, `lời giải mẫu ${blocks} khối > giới hạn ${lv.maxBlocks}`);
   let note = '';

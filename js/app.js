@@ -537,10 +537,18 @@ function winDialog(def, stars, blocks, html, sayText, onAgain) {
   }, 500);
 }
 
-// Loop count picker (2-9), so a count can go down as well as up.
-function countPicker(current, onPick) {
+// Biggest Repeat count in a level's model solution (some long levels need more than 9).
+function maxLoop(blocks) {
+  let m = 0;
+  for (const b of blocks || []) if (b && typeof b === 'object') m = Math.max(m, b.t === 'loop' ? b.n : 0, maxLoop(b.body), maxLoop(b.then));
+  return m;
+}
+
+// Loop count picker (2-9, or 2-15 when the level needs a long Repeat), so a count can go down as well as up.
+function countPicker(current, onPick, top = 9) {
+  const nums = Array.from({ length: top - 1 }, (_, i) => i + 2);
   const w = modal(`<h2>🔁 ${t('chooseCount')}</h2>
-    <div class="count-pick">${[2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="btn ${n === current ? 'primary' : ''}" data-n="${n}">${n}</button>`).join('')}</div>`, { cls: 'count-modal' });
+    <div class="count-pick">${nums.map(n => `<button class="btn ${n === current ? 'primary' : ''}" data-n="${n}">${n}</button>`).join('')}</div>`, { cls: 'count-modal' });
   $$('[data-n]', w).forEach(b => b.onclick = () => { closeModal(); onPick(+b.dataset.n); });
 }
 
@@ -864,7 +872,7 @@ function renderLevel(def) {
     }
     const del = e.target.closest('[data-del]'); if (del) return removeAt(del.dataset.del);
     const cnt = e.target.closest('[data-count]');
-    if (cnt) { const n = nodeAt(cnt.dataset.count); return countPicker(n.n, v => { n.n = v; sfx.tap(); edited(); }); }
+    if (cnt) { const n = nodeAt(cnt.dataset.count); return countPicker(n.n, v => { n.n = v; sfx.tap(); edited(); }, Math.max(maxLoop(lv.solution), maxLoop(lv.solutionFn), n.n) > 9 ? 15 : 9); }
     if (e.target.closest('[data-act="doneloop"]')) {
       const w = locate(g.target); g.target = w?.parent || null; sfx.tap(); return drawProgram();
     }

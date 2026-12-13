@@ -12,7 +12,7 @@
 // No browser dependency (tested by tools/kiem-tra-man.mjs).
 import { shortestPath, simulate, endPoint, countBlocks, describe, editDistance, DIRS } from './engine.js';
 import { wordPool } from './words.js';
-import { MINI_GENS } from './mini.js';
+import { MINI_GENS } from './games/index.js';
 
 export const HUNDRED_LABELS = { right: '+1', left: '−1', down: '+10', up: '−10' };
 

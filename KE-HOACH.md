@@ -117,6 +117,8 @@ Giao diện là file tĩnh (khoảng vài trăm KB). Máy chủ Node lưu tài k
 
 **2026-12-14:** Theo ý Ba: thêm nhiều tiếng Việt (bám chủ đề sách lớp 2–3, không chép đề của trang lớp): chính tả (ng/ngh, g/gh, c/k, ch/tr, s/x, r/d/gi, dấu hỏi/ngã), từ chỉ sự vật / hoạt động / đặc điểm, ba kiểu câu, dấu câu, từ cùng nghĩa / trái nghĩa, đọc hiểu, xếp câu; đề tự sinh mới mỗi lần chơi. Vùng 8, 9 mỗi vùng thêm 4 màn tiếng Việt (19 màn). Vùng 10 Cầu Tọa Độ (15 màn: 8 tiếng Việt, 4 tọa độ / chu vi / diện tích / chỉ đường tiếng Anh, 3 lập trình với khối 🦘 Nhảy tới ô); cây cầu dài thêm theo số màn thắng. Thêm nút ⟳ tải lại trang và thanh báo "Có bản mới".
 
+**2026-12-14 (sau):** Tách code theo module cho dễ sửa: mỗi vùng một file (`js/zones/`), mỗi trò kéo thả một file tự đủ (`js/games/`: sinh đề, màn hình, kiểm tra, chữ, CSS). Cách chơi không đổi (đề sinh ra và giao diện so lại giống hệt).
+
 ---
 
 ## Kết hợp Toán và Tiếng Anh (quyết định 2026-12-12)

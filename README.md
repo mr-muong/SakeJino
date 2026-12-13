@@ -35,12 +35,14 @@ Mini PC và GitHub Actions đều chạy kiểm tra này trước khi đưa bả
 
 ## Thêm màn chơi
 
-Sửa `js/levels.js`. Ký hiệu bản đồ: `.` trống · `S` nhân vật · `B` vật phẩm · `#` đá · `~` nước · `T` cây ·
+Mỗi vùng là một file `js/zones/zone-NN.js` (thẻ vùng + các màn theo thứ tự chơi); `js/levels.js` chỉ ghép danh sách.
+Vùng mới: chép một file vùng, đổi `id`, rồi thêm một dòng `import` và tên vào `BUILT` trong `js/levels.js`.
+Ký hiệu bản đồ: `.` trống · `S` nhân vật · `B` vật phẩm · `#` đá · `~` nước · `T` cây ·
 `R` ô đỏ 🟥 / `U` ô xanh 🟦 (cho khối Nếu) · `1`–`9` đồ vật theo `tokens` của màn (đồng tiền, món cần nhặt, món sai).
 
 Khối lệnh: mũi tên, `loop` (Lặp), `if` + ô `R`/`U` (Nếu … thì, đặt trong Lặp), `call` (⭐, khối tự làm; màn ghi `solutionFn`).
 Màn sửa lỗi có `bugged` (chương trình sai nạp sẵn) và `fixes` (số chỗ sửa ít nhất, để tính 3 sao).
-Lời thoại dùng từ thay thế như `{hero}`, `{item}`, `{Rock}` để đọc đúng với mọi nhân vật (danh sách ở đầu `js/levels.js`).
+Lời thoại dùng từ thay thế như `{hero}`, `{item}`, `{Rock}` để đọc đúng với mọi nhân vật (danh sách ở đầu `js/zones/helpers.js`).
 
 Màn có `gen` được sinh mới mỗi lần chơi (`js/gen.js`), có nút 🔄 Bài khác:
 - Stars are saved by level id. Once kids play a zone, keep its ids: give a new level the next free id (e.g. `1-17`) and place it anywhere in the list; the number shown is the position. A zone or level the kid already has stars in stays open.
@@ -53,7 +55,10 @@ Màn có `gen` được sinh mới mỗi lần chơi (`js/gen.js`), có nút �
 - `pick` 🧺 Danh sách tiếng Anh: chỉ nhặt món có tên tiếng Anh cho sẵn, giẫm món khác là sai.
 - `times` ✖️ Phép nhân: làm khối ⭐ = +k trên Bảng 100 rồi dùng n lần (k × n là cộng k lặp lại n lần).
 
-Trò chơi không dùng bản đồ (`js/mini.js` sinh đề, `js/games.js` vẽ màn hình, kéo thả bằng ngón tay hoặc chạm-chọn rồi chạm-đặt):
+Trò chơi không dùng bản đồ: mỗi trò là MỘT file `js/games/<kind>.js` tự đủ (sinh đề `gen`, màn hình `screen`, kiểm tra `check`,
+chữ riêng `text`, CSS riêng `css`, biểu tượng `icon`), đăng ký trong `js/games/index.js`. Phần dùng chung: `js/games/kit.js`
+(khung trang, kéo thả bằng ngón tay hoặc chạm-chọn rồi chạm-đặt, chia vòng) và `js/games/shared.js` (tiền, đồ vật, ô lưới, …).
+Trò mới: chép một trò nhỏ (ví dụ `compound.js`), sửa, rồi thêm vào danh sách trong `js/games/index.js` (và tên file vào `sw.js`):
 - `order` 🗂️ Xếp thẻ: các bước một việc hằng ngày, hoặc dãy số; `fix: true` là thẻ đã bị đảo chỗ, kéo đè để đổi.
 - `guess` 🔤 Đoán chữ tiếng Anh: `fill` điền chữ thiếu, `scramble` chữ bị xáo trộn, `fix` một chữ bị viết sai.
 - `jigsaw` 🧩 Ghép hình: mỗi mảnh mang một phép tính, đặt vào ô có đáp số.
@@ -87,14 +92,14 @@ Trò chơi không dùng bản đồ (`js/mini.js` sinh đề, `js/games.js` vẽ
   feed a machine numbers, then guess its hidden rule (+n, −n, ×n), `signs` 🪧 choose signs at each fork so the box ends on the flag number,
   `cashier` 🧾 scan items (the total grows) then give change, `bars` 📊 bar model for "more than / fewer than", `numword` 🔢 English
   number words; `pattern` numbers with `box: true` (steps may be negative) and `order` sentences with `pool: 'num'`.
-- Vietnamese lessons (`js/vietnamese.js`, our own word lists and passages; topics follow the grade 2–3 school book, nothing copied):
+- Vietnamese lessons (`js/games/vspell.js`, `vsort`, `punct`, `pairs`, `vread`, `vorder`; our own word lists and passages; topics follow the grade 2–3 school book, nothing copied):
   `vspell` ✍️ fill the missing syllable (`sets`: `ngngh`, `ggh`, `ck` follow the ngh / gh / k-before-i-e-ê rule; `chtr`, `sx`, `rdgi`, `hoinga`),
   `vsort` 🧺 words into baskets (`set: 'kind2' | 'kind3'` = things / actions / qualities) or sentences into Ai là gì? / Ai làm gì? / Ai thế nào?
   (`set: 'pattern'`), `punct` ❓ drag . ? ! or a comma into the gap, `pairs` ↔️ match same (`same`) or opposite (`opp`) meanings,
   `vread` 📖 read a short passage and answer questions (`level` 1 / 2), `vorder` 🗂️ word cards make a Vietnamese sentence (other right orders
   in `alts`). Read aloud with a Vietnamese voice; mistakes go to the parents' report under "Tiếng Việt" (`state.log.v`).
   Zones 8 and 9 have 4 of them each (19 levels per zone).
-- Coordinate Bridge (zone 10, `bridge: true` = a bridge on the zone page gets a plank per level won; `js/grid.js`): squares are named
+- Coordinate Bridge (zone 10, `bridge: true` = a bridge on the zone page gets a plank per level won; `js/games/coord.js`, `gridword`, `fence`, `compass`): squares are named
   column letter + row number with row 1 at the BOTTOM (C4). Levels with `coords: true` show the labels on the board. Block `jump`
   ({ t: 'jump', x, y }, face "🦘 C4", square picker) jumps straight to a square (over water, keeps the facing). Mini-games: `coord` 📍
   tap / name a square, `gridword` 🔠 tap squares in order to spell a Vietnamese word, `fence` 🪵 perimeter (`perim`) or area (`area`) of a
@@ -123,9 +128,10 @@ index.html, manifest.webmanifest, sw.js   khung trang, cài như ứng dụng, n
 css/style.css                             giao diện + 5 bộ màu theo tuổi + bố cục cảm ứng
 js/app.js                                 các màn hình, kéo thả
 js/engine.js                              bộ máy chạy chương trình (dùng được trong Node để kiểm thử)
-js/levels.js                              dữ liệu vùng và màn
+js/levels.js, js/zones/zone-NN.js         danh sách vùng; mỗi vùng một file (thẻ vùng + các màn)
 js/engine.js                              chạy chương trình (Lặp, Nếu, ⭐), đường ngắn nhất, chấm sao, đếm số chỗ sửa
-js/mini.js, js/games.js                   trò chơi kéo thả: sinh đề và màn hình
+js/games/<kind>.js                        mỗi trò kéo thả một file (sinh đề, màn hình, kiểm tra, chữ, CSS); index.js đăng ký
+js/games/kit.js, js/games/shared.js       phần dùng chung của các trò (khung, kéo thả; dữ liệu chung)
 js/gen.js, js/words.js                    sinh màn (Bảng 100, ghép chữ, đoán đích, tìm bọ, đi chợ, nhặt đồ, phép nhân), từ vựng tiếng Anh theo Unit
 js/characters.js                          nhân vật: Bíp, Rex, Sharky (hình, từ vựng, thế giới)
 js/i18n.js                                chữ hai thứ tiếng

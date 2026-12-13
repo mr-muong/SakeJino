@@ -1,0 +1,209 @@
+// Mini-game 'order': put picture cards (a daily routine) or numbers in the right order. fix: true -> cards start in a wrong order.
+// One file per game: generator (gen, pure: same seed -> same puzzle), screen, check, own text and CSS. Registered in index.js.
+import { $, $$, dragDrop, frame, starsFrom, pair } from './kit.js';
+
+// Daily routines for the order cards (every step must come after the one before it).
+export const ROUTINES = [
+  { name: ['Đánh răng', 'Brushing teeth'], steps: [['🪥', 'Lấy bàn chải', 'Take the brush'], ['🧴', 'Bóp kem đánh răng', 'Add toothpaste'], ['😁', 'Chải răng', 'Brush'], ['🚰', 'Súc miệng', 'Rinse']] },
+  { name: ['Trồng cây', 'Planting a tree'], steps: [['⛏️', 'Đào hố', 'Dig a hole'], ['🌱', 'Đặt cây con', 'Put in the seedling'], ['🟫', 'Lấp đất', 'Fill with soil'], ['💧', 'Tưới nước', 'Water it'], ['🌳', 'Cây lớn lên', 'It grows']] },
+  { name: ['Rửa tay', 'Washing hands'], steps: [['🚰', 'Mở vòi nước', 'Turn on the tap'], ['🧼', 'Xoa xà phòng', 'Use soap'], ['👐', 'Kỳ tay thật kỹ', 'Scrub well'], ['💦', 'Rửa sạch', 'Rinse'], ['🧻', 'Lau khô', 'Dry']] },
+  { name: ['Làm nước cam', 'Making orange juice'], steps: [['🍊', 'Lấy quả cam', 'Take an orange'], ['🔪', 'Cắt đôi (nhờ người lớn)', 'Cut it (ask a grown-up)'], ['🫗', 'Vắt lấy nước', 'Squeeze it'], ['🥤', 'Rót vào cốc', 'Pour into a cup'], ['😋', 'Uống', 'Drink']] },
+  { name: ['Qua đường', 'Crossing the road'], steps: [['🛑', 'Dừng ở mép đường', 'Stop at the kerb'], ['👀', 'Nhìn trái, nhìn phải', 'Look left and right'], ['🚦', 'Chờ đèn xanh', 'Wait for green'], ['🚶', 'Đi sang đường', 'Walk across']] },
+  { name: ['Gói quà', 'Wrapping a gift'], steps: [['🧸', 'Bỏ quà vào hộp', 'Put the gift in a box'], ['📦', 'Đóng hộp', 'Close the box'], ['🎁', 'Bọc giấy màu', 'Wrap it'], ['🎀', 'Thắt nơ', 'Tie a bow'], ['💌', 'Gắn thiệp', 'Add a card']] },
+  { name: ['Làm bánh', 'Baking a cake'], steps: [['🥚', 'Đập trứng', 'Crack the eggs'], ['🥣', 'Trộn bột', 'Mix the batter'], ['🔥', 'Nướng bánh', 'Bake'], ['🎂', 'Cắm nến', 'Add candles'], ['🥳', 'Thổi nến', 'Blow them out']] },
+  { name: ['Cây đậu lớn lên', 'A bean grows'], steps: [['🫘', 'Hạt đậu', 'A bean'], ['🌱', 'Nảy mầm', 'It sprouts'], ['🌿', 'Ra lá', 'Leaves grow'], ['🌼', 'Ra hoa', 'It flowers'], ['🫛', 'Ra quả đậu', 'Bean pods']] },
+];
+
+// ───────── order ─────────
+function genOrder(def, r) {
+  const g = def.gen;
+  if (g.what === 'numbers') {
+    const n = g.n || 5;
+    const nums = new Set();
+    while (nums.size < n) nums.add(r.int(g.min || 1, g.max || 100));
+    const asc = g.dir !== 'down';
+    const sorted = [...nums].sort((a, b) => (asc ? a - b : b - a));
+    const cards = sorted.map((v, i) => ({ id: i, big: String(v), vi: '', en: '' }));
+    const start = g.fix ? swapsFrom(r, cards.map(c => c.id), g.swaps || 1) : null;
+    const v = { dir: asc ? 'bé đến lớn' : 'lớn đến bé', dirEn: asc ? 'smallest to biggest' : 'biggest to smallest', first: sorted[0] };
+    return {
+      kind: 'order', cards, start, numbers: true, expr: `${asc ? '<' : '>'} ${sorted.join(', ')}`,
+      say: g.fix ? pair('{Hero} xếp các số từ [dir] nhưng bị nhầm chỗ. Kéo một thẻ đè lên thẻ khác để đổi chỗ, rồi bấm Kiểm tra.',
+        '{Hero} tried to put the numbers from [dirEn] but mixed some up. Drag a card onto another to swap them, then press Check.', v)
+        : pair('Kéo các thẻ số vào ô, xếp từ [dir].', 'Drag the number cards into the boxes, from [dirEn].', v),
+      hints: [pair('So sánh hàng chục trước, rồi mới tới hàng đơn vị.', 'Compare the tens first, then the ones.', v),
+        pair('Thẻ đầu tiên là [first].', 'The first card is [first].', v)],
+    };
+  }
+  if (g.what === 'sentence') {
+    const [lo, hi] = g.len || [3, 4];
+    const pool = (g.pool === 'num' ? NUM_SENTENCES : SENTENCES).filter(x => { const n = x[0].split(' ').length; return n >= lo && n <= hi; });
+    const [text, emoji, vi] = r.pick(pool);
+    const words = text.split(' ');
+    const cards = words.map((w, i) => ({ id: i, big: w, vi: '', en: '' }));
+    const v = { first: words[0], s: text };
+    return {
+      kind: 'order', cards, start: null, words: true, sentence: text, title2: [`${emoji} ${vi}`, `${emoji} ${vi}`],
+      say: pair('Xếp các thẻ thành một câu tiếng Anh có nghĩa như dòng ở trên.', 'Put the cards in order to make the English sentence that means the line above.', v),
+      hints: [pair('Câu tiếng Anh thường bắt đầu bằng người hoặc vật (I, We, The …), rồi tới việc làm.', 'An English sentence usually starts with who or what (I, We, The …), then what they do.', v),
+        pair('Từ đầu tiên là "[first]".', 'The first word is "[first]".', v)],
+    };
+  }
+  const rt = r.pick(ROUTINES);
+  const cards = rt.steps.map(([emoji, vi, en], i) => ({ id: i, big: emoji, vi, en }));
+  const start = g.fix ? swapsFrom(r, cards.map(c => c.id), g.swaps || 1) : null;
+  const v = { vi: rt.name[0].toLowerCase(), en: rt.name[1].toLowerCase(), s1: rt.steps[0][1].toLowerCase(), s1en: rt.steps[0][2].toLowerCase() };
+  return {
+    kind: 'order', cards, start, title2: rt.name,
+    say: g.fix ? pair('{Hero} viết các bước [vi] nhưng sai thứ tự (một con bọ!). Kéo thẻ đè lên thẻ khác để đổi chỗ, rồi bấm Kiểm tra.',
+      '{Hero} wrote the steps for [en] but in the wrong order (a bug!). Drag a card onto another to swap them, then press Check.', v)
+      : pair('Một chương trình là các bước làm theo thứ tự. Kéo thẻ vào ô để xếp các bước [vi].', 'A program is steps done in order. Drag the cards to put the steps for [en] in order.', v),
+    hints: [pair('Việc nào phải làm trước thì việc sau mới làm được?', 'Which step must happen before the next one can?', v),
+      pair('Bước đầu tiên là: [s1].', 'The first step is: [s1en].', v)],
+  };
+}
+// A wrong starting order made of `k` swaps of the right one (never right by chance).
+function swapsFrom(r, ids, k) {
+  for (;;) {
+    const a = [...ids];
+    for (let i = 0; i < k; i++) {
+      const x = r.int(0, a.length - 1); let y = r.int(0, a.length - 2); if (y >= x) y++;
+      [a[x], a[y]] = [a[y], a[x]];
+    }
+    if (minSwaps(a) === k) return a;
+  }
+}
+export function minSwaps(order) { // fewest swaps to sort a permutation of 0..n-1
+  const seen = new Set(); let s = 0;
+  for (let i = 0; i < order.length; i++) {
+    if (seen.has(i)) continue;
+    let j = i, len = 0;
+    while (!seen.has(j)) { seen.add(j); j = order[j]; len++; }
+    s += len - 1;
+  }
+  return s;
+}
+
+// ───────── English sentences for the order cards (our own) ─────────
+export const SENTENCES = [
+  ['I like apples', '🍎', 'Tôi thích táo.'], ['The cat is big', '🐱', 'Con mèo thì to.'], ['I can swim', '🏊', 'Tôi biết bơi.'],
+  ['This is my dog', '🐶', 'Đây là con chó của tôi.'], ['We play football', '⚽', 'Chúng tôi chơi bóng đá.'], ['It is sunny today', '☀️', 'Hôm nay trời nắng.'],
+  ['I have two pens', '✏️', 'Tôi có hai cây bút.'], ['The bird can fly', '🐦', 'Con chim biết bay.'], ['She has a red bag', '👜', 'Bạn ấy có một cái túi màu đỏ.'],
+  ['My mum is a teacher', '👩‍🏫', 'Mẹ tôi là cô giáo.'], ['Look at the fish', '🐟', 'Nhìn con cá kìa.'], ['I am seven years old', '🎂', 'Tôi bảy tuổi.'],
+  ['The duck is in the pond', '🦆', 'Con vịt ở trong ao.'], ['Can you see the moon', '🌙', 'Bạn có thấy mặt trăng không?'], ['We go to school by bus', '🚌', 'Chúng tôi đi học bằng xe buýt.'],
+  ['There are three frogs', '🐸', 'Có ba con ếch.'], ['I brush my teeth every day', '🪥', 'Tôi đánh răng mỗi ngày.'], ['The kite is in the sky', '🪁', 'Con diều ở trên trời.'],
+];
+
+
+// English sentences with numbers, for the order cards (zone 9)
+export const NUM_SENTENCES = [
+  ['There are twelve apples', '🍎', 'Có mười hai quả táo.'], ['I have twenty stickers', '⭐', 'Tôi có hai mươi hình dán.'], ['There are fifteen birds in the tree', '🐦', 'Có mười lăm con chim trên cây.'],
+  ['My sister is eleven', '👧', 'Chị tôi mười một tuổi.'], ['We need thirty cups', '🥤', 'Chúng tôi cần ba mươi cái cốc.'], ['The bus has forty seats', '🚌', 'Xe buýt có bốn mươi chỗ ngồi.'],
+  ['I can count to one hundred', '💯', 'Tôi đếm được tới một trăm.'], ['There are fifty eggs in the box', '🥚', 'Có năm mươi quả trứng trong hộp.'],
+];
+
+// ───────── Order cards ─────────
+function order(def, lv, H) {
+  const n = lv.cards.length;
+  const fix = !!lv.start;
+  const slots = fix ? [...lv.start] : Array(n).fill(null);
+  let tray = fix ? [] : H.shuffle(lv.cards.map(c => c.id));
+  let wrongChecks = 0, swaps = 0;
+  const card = id => {
+    const c = lv.cards[id];
+    return `<div class="ocard ${lv.numbers ? 'numcard' : ''} ${lv.words ? 'wordcard' : ''}" data-drag="${id}" data-drop="c${id}"><b>${c.big}</b>${c.vi ? `<small>${H.tr([c.vi, c.en])}</small>` : ''}</div>`;
+  };
+  const { game, say, nope } = frame(def, lv, H, `
+    ${lv.title2 ? `<h2 class="center">${H.tr(lv.title2)}</h2>` : ''}
+    <div class="oslots"></div>
+    ${fix ? '' : `<div class="tray" data-drop="tray"></div>`}
+    <div class="row center"><button class="btn primary big" data-act="check">✓ ${H.t('check')}</button></div>`);
+  const draw = () => {
+    $('.oslots', game).innerHTML = slots.map((id, i) => `<div class="oslot" data-drop="s${i}"><span class="onum">${i + 1}</span>${id == null ? '' : card(id)}</div>`).join(`<span class="oarrow">→</span>`);
+    const t = $('.tray', game); if (t) t.innerHTML = tray.map(card).join('') || `<span class="muted">${H.t('trayEmpty')}</span>`;
+  };
+  draw();
+  const where = id => { const i = slots.indexOf(id); return i >= 0 ? ['s', i] : ['t', tray.indexOf(id)]; };
+  const stop = dragDrop(game, (el, tgt) => {
+    const id = +el.dataset.drag;
+    let key = tgt.dataset.drop;
+    if (key.startsWith('c')) { const other = +key.slice(1); const [k2, i2] = where(other); key = k2 === 's' ? `s${i2}` : 'tray'; }
+    const [from, fi] = where(id);
+    $$('.wrong', game).forEach(e => e.classList.remove('wrong'));
+    if (key === 'tray') { if (from === 's') { slots[fi] = null; tray.push(id); } }
+    else {
+      const si = +key.slice(1);
+      const there = slots[si];
+      if (there === id) return;
+      if (from === 's') { slots[fi] = there; slots[si] = id; swaps++; }
+      else { tray.splice(fi, 1); if (there != null) tray.push(there); slots[si] = id; }
+    }
+    H.sfx.drop(); draw();
+  });
+  $('[data-act="check"]', game).onclick = () => {
+    if (slots.some(s => s == null)) { say(H.t('fillAll'), 'warn'); H.sfx.oops(); return; }
+    const built = slots.map(id => lv.cards[id].big).join(' ');
+    const bad = lv.words && [lv.sentence, ...(lv.alts || [])].includes(built) ? slots.map(() => false) : slots.map((id, i) => lv.cards[id].big !== lv.cards[i].big);
+    if (bad.some(Boolean)) {
+      wrongChecks++;
+      $$('.oslot', game).forEach((s, i) => bad[i] && s.classList.add('wrong'));
+      nope(null);
+      say(H.t('orderWrong', { n: bad.filter(Boolean).length }));
+      if (lv.numbers) H.logResult('m', lv.expr, false);
+      if (lv.words) H.logResult(lv.vi ? 'v' : 'w', lv.sentence, false);
+      return;
+    }
+    if (lv.numbers) H.logResult('m', lv.expr, true);
+    let stars = starsFrom(wrongChecks);
+    if (fix && swaps > minSwaps(lv.start) + 1) stars = Math.min(stars, 2);
+    if (lv.words) { // read the finished sentence aloud in English
+      H.logResult(lv.vi ? 'v' : 'w', lv.sentence, true);
+      setTimeout(() => (lv.vi ? H.speakVi(built, { force: true }) : H.speakEn(lv.sentence, { force: true })), 1500);
+      H.win(def, stars, wrongChecks, `<p class="equation">${built}.</p><p>${H.tr(lv.title2)}</p>`, H.t('orderRight'));
+      return;
+    }
+    H.win(def, stars, wrongChecks, `<p>${H.t('orderRight')}</p>`, H.t('orderRight'));
+  };
+  return stop;
+}
+
+// Check for tools/kiem-tra-man.mjs: returns a one-line summary, or bad(id, message).
+export function check(lv, id, bad) {
+  if (lv.cards.some((c, i) => c.id !== i)) return bad(id, 'thẻ sai số thứ tự');
+  if (lv.numbers) { const v = lv.cards.map(c => +c.big); if (new Set(v).size !== v.length) return bad(id, 'số trùng'); }
+  if (lv.words) { if (new Set(lv.cards.map(c => c.big)).size !== lv.cards.length) return bad(id, 'câu có hai từ giống nhau'); if (lv.cards.map(c => c.big).join(' ') !== lv.sentence) return bad(id, 'câu sai'); }
+  if (lv.start && (minSwaps(lv.start) !== lv.gen.swaps || lv.start.every((x, i) => x === i))) return bad(id, 'thứ tự sai ban đầu không đúng số lần đổi');
+  return `xếp thẻ: ${lv.cards.map(c => c.big).join(' ')}${lv.start ? `  (bắt đầu ${lv.start.join('')})` : ''}`;
+}
+
+// Words on this game's screen, [Vietnamese, English] (added to i18n.js at start).
+export const text = {
+  trayEmpty: ['Đã xếp hết thẻ', 'All cards placed'],
+  fillAll: ['Hãy đặt thẻ vào hết các ô trước nhé.', 'Fill every box first.'],
+  orderWrong: ['Còn {n} thẻ chưa đúng chỗ (viền đỏ). Thử đổi chỗ xem!', '{n} card(s) are in the wrong place (red border). Try swapping!'],
+  orderRight: ['Đúng thứ tự rồi! Máy tính cũng làm từng bước theo đúng thứ tự như vậy.', 'Right order! A computer also follows steps in order like this.'],
+};
+
+// Look of this game (added to the page once, after css/style.css).
+export const css = `
+/* order */
+.oslots { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .3rem; }
+.oslot { position: relative; width: 6.4rem; min-height: 7rem; border: 3px dashed var(--line); border-radius: var(--radius); display: grid; place-items: center; padding: .2rem; }
+.oslot.wrong { border-color: var(--bad); border-style: solid; background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.onum { position: absolute; top: -.7rem; left: -.5rem; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--primary); color: var(--primary-ink); display: grid; place-items: center; font-weight: 900; font-size: .85rem; z-index: 1; }
+.ocard { width: 5.8rem; min-height: 6.4rem; border: var(--bw) solid var(--line); border-radius: var(--radius); background: var(--card); display: grid; place-items: center; align-content: center; gap: .2rem; padding: .3rem; text-align: center; box-shadow: 0 3px 0 var(--line); }
+.ocard b { font-size: 2.4rem; line-height: 1; }
+.ocard.numcard b { font-size: 2rem; }
+.ocard small { font-size: .72rem; font-weight: 700; line-height: 1.15; }
+@media (max-width: 520px) {
+  .oslot { width: 4.9rem; min-height: 6rem; }
+  .ocard { width: 4.5rem; min-height: 5.4rem; }
+  .ocard b { font-size: 1.9rem; }
+}
+/* English sentence cards */
+.ocard.wordcard { width: auto; min-width: 4.2rem; min-height: 3.6rem; padding: .3rem .7rem; }
+.ocard.wordcard b { font-size: 1.4rem; }
+.game-order:has(.wordcard) .oarrow { display: none; }
+`;
+
+export default { kind: 'order', icon: '🗂️', gen: genOrder, screen: order, check, text, css };

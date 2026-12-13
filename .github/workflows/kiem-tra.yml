@@ -17,4 +17,4 @@ jobs:
       - name: Tài khoản, đăng nhập, đồng bộ
         run: node tools/kiem-tra-api.mjs
       - name: Cú pháp JavaScript
-        run: for f in js/*.js sw.js tools/*.mjs server/*.mjs; do node --check "$f"; done
+        run: for f in js/*.js js/games/*.js js/zones/*.js sw.js tools/*.mjs server/*.mjs; do node --check "$f"; done

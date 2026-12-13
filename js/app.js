@@ -1,16 +1,17 @@
 // Đảo Khám Phá — điều hướng và giao diện.
 import { DIRS, PADS, TURNS, VARS, parseGrid, simulate, countBlocks, starsFor, parBlocks, referenceSolution, describe, key, fixStars, fixCount, editDistance, endPoint } from './engine.js';
 import { materialize } from './gen.js';
-import { MINI_KINDS } from './mini.js';
-import { renderGame } from './games.js';
+import { MINI_KINDS, renderGame, GAME_ICONS, GAME_TEXT } from './games/index.js';
 import { UNITS } from './words.js';
 import { ZONES, LEVELS, ISLANDS, levelById, levelsOfZone, zoneById } from './levels.js';
 import { state, save, recordWin, skipLevel, bump, totalStars, addPlay, minutesLeft, addBonus, playToday, resetProgress, logResult } from './store.js';
 import { acct, init, login, register, logout, isParent, unlockParent, changePassword, addKid, editKid, deleteKid, enterKid, leaveKid, resetKidOnServer, refresh, lockParent } from './account.js';
-import { t, tr, fill, AGES, THEMES } from './i18n.js';
+import { t, tr, fill, AGES, THEMES, addText } from './i18n.js';
 import { CHARACTERS, characterById } from './characters.js';
 import { sfx, speak, speakEn, speakVi, stopSpeaking, hasVoice } from './sound.js';
 import * as art from './art.js';
+
+addText(GAME_TEXT);
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -484,7 +485,8 @@ function growBridge(list) {
 // ───────────────────────── Màn chơi ─────────────────────────
 const SPEED = { slow: 700, normal: 430, fast: 220 };
 const levelIcon = l => (l.paint ? '🎨' : l.blocks?.includes('jump') ? '🦘' : l.turtle && l.zone === 9 ? '🎒' : l.turtle && l.blocks?.includes('until') ? '🧭' : l.turtle ? '↻' : l.gen?.bug || l.bugged ? '🐞' : l.kind === 'predict' ? '🔮' : KIND_ICON[l.gen?.kind] || (l.ifs ? '🚦' : l.fnLevel ? '⭐' : ''));
-const KIND_ICON = { vspell: '✍️', vsort: '🧺', punct: '❓', pairs: '↔️', vread: '📖', vorder: '🗂️', coord: '📍', gridword: '🔠', fence: '🪵', compass: '🧭', lab: '🧪', box: '📦', piggy: '🐷', secret: '🕵️', signs: '🪧', cashier: '🧾', bars: '📊', numword: '🔢', pyramid: '🔺', sudoku: '🔲', balance: '⚖️', crossword: '✏️', cipher: '🔐', builder: '🛠️', spell: '🔤', hundred: '🔢', predict: '🔮', findbug: '🐞', shop: '💰', pick: '🧺', times: '✖️', pattern: '📿', machine: '⚙️', group: '📦', compound: '🧱', order: '🗂️', guess: '🔤', jigsaw: '🧩', fixsum: '🧮', sort: '🧺', rules: '🚦', pay: '💵', listen: '🎧', place: '💯', clock: '🕒', jugs: '🫗', weigh: '🌾' };
+// Coding-level kinds (gen.js); the mini-games bring their own icon (js/games/*.js).
+const KIND_ICON = { spell: '🔤', hundred: '🔢', predict: '🔮', findbug: '🐞', shop: '💰', pick: '🧺', times: '✖️', ...GAME_ICONS };
 
 // ── Levels the kid designed (zone 6 builder). state.custom = [{ id, grid, from, stars, at, deleted? }] ──
 const myLevels = () => (state.custom || []).filter(c => !c.deleted);
@@ -704,7 +706,7 @@ const kindOf = cmd => (cmd === 'loop' || cmd === 'until' ? cmd : cmd.startsWith(
 const kindOfNode = b => (b.t === 'loop' || b.t === 'until' || b.t === 'if' || b.t === 'call' ? b.t : 'dir');
 const newBlock = cmd => (cmd === 'jump' ? { t: 'jump', x: null, y: null } : cmd === 'set' || cmd === 'add' ? { t: cmd, v: 1 } : cmd === 'loop' ? { t: 'loop', n: 2, body: [] } : cmd === 'until' ? { t: 'until', body: [] } : cmd.startsWith('if') ? { t: 'if', c: cmd.slice(2), body: [] } : { t: cmd });
 
-// Shared helpers handed to the mini-game screens (games.js)
+// Shared helpers handed to the mini-game screens (js/games/*.js)
 const gameHelpers = () => ({
   app, topbar, t, tr, sfx, speak, speakEn, speakVi, hasVoice, toast, modal, closeModal, logResult, bump, newPuzzle, zoneById, levelsOfZone,
   shuffle: arr => { const b = [...arr]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; },

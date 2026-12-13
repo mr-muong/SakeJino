@@ -4,7 +4,9 @@
 const VERSION = 'dkp-v5';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
-  './js/app.js', './js/account.js', './js/engine.js', './js/characters.js', './js/gen.js', './js/mini.js', './js/games.js', './js/words.js', './js/vietnamese.js', './js/grid.js', './js/games2.js', './js/levels.js', './js/store.js', './js/i18n.js', './js/sound.js', './js/art.js',
+  './js/app.js', './js/account.js', './js/engine.js', './js/characters.js', './js/gen.js', './js/words.js', './js/levels.js', './js/store.js', './js/i18n.js', './js/sound.js', './js/art.js',
+  './js/zones/helpers.js', './js/zones/zone-01.js', './js/zones/zone-02.js', './js/zones/zone-03.js', './js/zones/zone-04.js', './js/zones/zone-05.js', './js/zones/zone-06.js', './js/zones/zone-07.js', './js/zones/zone-08.js', './js/zones/zone-09.js', './js/zones/zone-10.js', './js/zones/zone-11.js', './js/zones/zone-12.js',
+  './js/games/balance.js', './js/games/bars.js', './js/games/box.js', './js/games/builder.js', './js/games/cashier.js', './js/games/cipher.js', './js/games/clock.js', './js/games/compass.js', './js/games/compound.js', './js/games/coord.js', './js/games/crossword.js', './js/games/fence.js', './js/games/fixsum.js', './js/games/gridword.js', './js/games/group.js', './js/games/guess.js', './js/games/index.js', './js/games/jigsaw.js', './js/games/jugs.js', './js/games/kit.js', './js/games/lab.js', './js/games/listen.js', './js/games/machine.js', './js/games/numword.js', './js/games/order.js', './js/games/pairs.js', './js/games/pattern.js', './js/games/pay.js', './js/games/piggy.js', './js/games/place.js', './js/games/punct.js', './js/games/pyramid.js', './js/games/rules.js', './js/games/secret.js', './js/games/shared.js', './js/games/signs.js', './js/games/sort.js', './js/games/sudoku.js', './js/games/vorder.js', './js/games/vread.js', './js/games/vsort.js', './js/games/vspell.js', './js/games/weigh.js',
   './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];
 

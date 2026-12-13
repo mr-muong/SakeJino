@@ -4,6 +4,8 @@ import { it, tray, many, eq, row, col, arrow, bubble, card, big, weight, scale, 
 import { UNITS } from '../words.js';
 
 const S = (vi, en, show) => ({ say: [vi, en], show });
+// A speaker button inside a scene: tapping it reads `text` aloud in Vietnamese (the passage, not Bíp's line)
+const readBtn = (text, delay = 0) => `<button class="btn icon p-read" style="--d:${delay}s" data-read="${text.replace(/"/g, '&quot;')}" aria-label="🔊">🔊</button>`;
 
 export const TEACH = {
   // ───── Toán · CĐ2 Phép cộng, phép trừ trong phạm vi 20 ─────
@@ -109,7 +111,7 @@ export const TEACH = {
   ],
   'h2-tv-1b1': [
     S('Đọc chậm cả đoạn văn một lần. Bấm cái loa để nghe đọc.', 'Read the whole passage slowly once. Tap the speaker to hear it.',
-      () => col(`<p class="p-text">Sáng nay, Nam dậy sớm. Nam tưới cây trong vườn. Bông hoa hồng nở đỏ thắm.</p>`, row(it('🧒', 'bob'), it('🌹', 'pop', 0.6), it('🔊', 'wiggle', 1)))),
+      () => col(`<p class="p-text">Sáng nay, Nam dậy sớm. Nam tưới cây trong vườn. Bông hoa hồng nở đỏ thắm.</p>`, row(it('🧒', 'bob'), it('🌹', 'pop', 0.6), readBtn('Sáng nay, Nam dậy sớm. Nam tưới cây trong vườn. Bông hoa hồng nở đỏ thắm.', 1)))),
     S('Đọc câu hỏi, tìm từ quan trọng: "Nam tưới cây ở đâu?"', 'Read the question and find the key words: "Where does Nam water the plants?"',
       () => col(eq('Nam <span class="hl">tưới cây</span> ở <span class="hl">đâu</span>?'), big('🔎', 'bob', 0.5))),
     S('Tìm trong đoạn văn câu có chữ "tưới cây". Câu trả lời nằm ngay đó: trong vườn!', 'Find "tưới cây" in the passage. The answer is right there: in the garden!',

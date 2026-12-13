@@ -3,7 +3,7 @@
 import { TEACH } from './teach-lop2.js';
 import { t, tr, addText } from '../i18n.js';
 import { state, bump } from '../store.js';
-import { sfx, speak, speakEn } from '../sound.js';
+import { sfx, speak, speakEn, speakVi } from '../sound.js';
 import * as art from '../art.js';
 
 addText({
@@ -58,7 +58,11 @@ export function renderTeach(H, l, back, onDone) {
   $('[data-t="next"]').onclick = () => { if (i < steps.length - 1) { i++; sfx.tap(); draw(); } else finish(); };
   $('[data-t="skip"]').onclick = finish;
   $('[data-t="say"]').onclick = () => { const st = steps[i]; if (!(st.en ? speakEn(st.en, { force: true }) : speak(tr(st.say), { force: true }))) H.toast(t('noVoice')); };
-  stage.onclick = () => draw(); // tap the picture to play it again
+  stage.onclick = e => {
+    const rd = e.target.closest('[data-read]'); // a speaker in the scene reads its own text
+    if (rd) { clearTimeout(enTimer); if (!speakVi(rd.dataset.read, { force: true })) H.toast(t('noVoice')); return; }
+    draw(); // tap the picture to play it again
+  };
   draw();
 }
 

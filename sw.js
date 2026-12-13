@@ -1,7 +1,7 @@
 // Chạy ngoại tuyến cho Đảo Khám Phá.
 // Khác với trang lớp 2C6: tải lỗi một file thì thử lại file đó, không xóa hết;
 // khi có mạng luôn lấy bản mới ở nền, nên nội dung cập nhật mà không cần nút "nhận bản cập nhật".
-const VERSION = 'dkp-v8';
+const VERSION = 'dkp-v9';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/app.js', './js/account.js', './js/engine.js', './js/characters.js', './js/gen.js', './js/words.js', './js/levels.js', './js/store.js', './js/i18n.js', './js/sound.js', './js/art.js',

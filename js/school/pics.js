@@ -53,6 +53,7 @@ export const COVERS = {
 
 export const css = `
 /* ───── door 1 pictures (js/school/pics.js) ───── */
+.p-read { animation: p-pop .45s var(--d, 0s) both, p-wig 1.2s calc(var(--d, 0s) + .5s) 3; font-size: 1.6rem; }
 .p-svg { width: min(100%, 24rem); background: #fffdf5; border: 2px dashed #cbd5e1; border-radius: 12px; overflow: visible; }
 .p-gpop { animation: p-pop .4s var(--d, 0s) both; transform-box: fill-box; transform-origin: center; }
 .p-gdraw { stroke-dasharray: 600; stroke-dashoffset: 600; animation: p-gdraw 1s var(--d, 0s) ease-out forwards; }

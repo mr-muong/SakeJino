@@ -158,3 +158,5 @@ Lập trình là xương sống; Toán và Tiếng Anh nằm trong cách chơi, 
 **2026-12-14 (tối):** Theo ý Ba: độ tuổi và lớp là của hồ sơ từng bé, không ở cài đặt chung của Góc Ba Mẹ. Máy chủ thêm cột `grade` cho bảng kids (chỉ thêm, lấy lớp cũ từ dữ liệu bé); hồ sơ thắng mọi bản đồng bộ cũ (lỗi giao diện không đổi khi sửa tuổi). Cửa 1 chỉ mở lớp của bé. Chưa commit.
 
 **2026-12-14 (khuya):** Theo ý Ba: Chồi Non (vùng 1–6) chỉ còn lập trình và câu đố tư duy như Chồi Lớn: bỏ 22 màn học thuần (đã có ở Cửa 1), thêm 16 màn lập trình; vùng 1: 16, vùng 2: 16, vùng 3: 10, vùng 4: 9, vùng 5: 9, vùng 6: 12 màn. Bảng thi đua tính điểm theo lớp của đề.
+
+**2026-12-14 (tiếp):** Ô lớp trong hồ sơ bé là ô nhập (1–12 hoặc "sinh viên"). Bắt đầu lớp 3 ở Cửa 1: Toán chủ đề 1–2 (15 bài, trò mới tìm thành phần và một phần mấy). Tool đọc đề giấy / PDF (`Shared Tools\doc-scan`) giao cho phiên riêng; khi xong sẽ dùng để chuyển đề ôn tuần của bé thành đề online.

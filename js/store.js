@@ -71,6 +71,8 @@ export function adopt(data) {
   if (!data || typeof data !== 'object') return false;
   const before = JSON.stringify(kidData());
   for (const k of ['stars', 'best', 'stats', 'log', 'play', 'custom', 'skipped', 'exams']) if (data[k] != null) state[k] = data[k];
+  // a local settings time ahead of this device's clock (old data, a clock that was set back) must not block the server's
+  if ((state.settingsAt || 0) > Date.now() + 60_000) state.settingsAt = 0;
   if ((data.settingsAt || 0) > (state.settingsAt || 0)) {
     for (const k of SETTINGS) if (k in data) state[k] = data[k];
     state.settingsAt = data.settingsAt;

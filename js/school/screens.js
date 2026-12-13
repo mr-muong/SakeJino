@@ -17,6 +17,7 @@ addText({
   doorsAskNoName: ['Hôm nay bé muốn mở cửa nào?', 'Which door will you open today?'],
   doorLearn: ['Học mà chơi', 'Learn & play'],
   doorLearnSub: ['{subjects} theo sách {grade}: học bài, ôn tập, thi.', '{subjects} from the {grade} books: lessons, reviews, tests.'],
+  doorLearnPart: ['{subjects} theo sách {grade}: những bài đầu đã mở, các bài sau đang được soạn.', '{subjects} from the {grade} books: the first lessons are open, more are on the way.'],
   doorLearnSoon: ['{Grade} đang được soạn, sắp mở. Ba mẹ chọn lớp trong hồ sơ của bé.', '{Grade} is being prepared and opens soon. Parents set the grade in the kid\'s profile.'],
   andWord: ['và', 'and'],
   uniPart: ['Phần dành cho sinh viên', 'The university part'],
@@ -74,7 +75,7 @@ const autoTerm = () => { const m = new Date().getMonth() + 1; return m >= 8 || m
 let term = 0;
 export const curTerm = () => term || autoTerm();
 // Medals won in the grade's tests (the gold board)
-const medalBoard = () => allMedals().join('');
+const medalBoard = gid => allMedals(gid).join('');
 const termTabs = () => `<div class="term-tabs" role="tablist">${[1, 2].map(n => `<button class="chip ${curTerm() === n ? 'on' : ''}" data-term="${n}" role="tab" aria-selected="${curTerm() === n}">${t('term' + n)}</button>`).join('')}</div>`;
 const bindTerms = H => $$('[data-term]').forEach(b => b.onclick = () => { term = +b.dataset.term; sfx.tap(); H.route(); });
 export const schoolStars = () => GRADES.flatMap(g => g.subjects.flatMap(s => s.topics.flatMap(tp => [...tp.lessons.map(l => l.id), ...(tp.review ? [tp.review.id] : [])])));
@@ -85,7 +86,9 @@ const bar = (a, b) => `<div class="bar"><i style="width:${pct(a, b)}%"></i></div
 const listOf = names => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${t('andWord')} ${names[names.length - 1]}`);
 function learnSub(g) {
   if (g.soon || !g.subjects.length) return t('doorLearnSoon', { Grade: g.id === 13 ? t('uniPart') : tr(g.name) });
-  return t('doorLearnSub', { subjects: listOf(g.subjects.map(s => tr(s.name))), grade: tr(g.name).toLowerCase() });
+  const ready = g.subjects.filter(s => s.topics.some(tp => !tp.soon)), more = g.subjects.some(s => s.topics.some(tp => tp.soon));
+  if (!ready.length) return t('doorLearnSoon', { Grade: tr(g.name) });
+  return t(more ? 'doorLearnPart' : 'doorLearnSub', { subjects: listOf(ready.map(s => tr(s.name))), grade: tr(g.name).toLowerCase() });
 }
 const talentSub = () => t('doorTalentSub', {
   open: listOf(TALENTS.filter(x => x.href).map(x => t(x.name))),
@@ -173,13 +176,13 @@ export function renderSchool(H, gid) {
       const ready = tps.filter(tp => !tp.soon);
       return `<a class="subject-card" href="#/hoc/${g.id}/${s.id}" style="--sc:${s.color}">
         <span class="sub-ico">${s.icon}</span><b>${tr(s.name)}</b>
-        <small>${ready.length} ${tr(['chủ đề', 'topics'])} · ${t('lessonsDone', { n: doneCount(ls), m: ls.length })}</small>
+        <small>${ready.length ? `${ready.length} ${tr(['chủ đề', 'topics'])} · ${t('lessonsDone', { n: doneCount(ls), m: ls.length })}` : t('topicSoon')}</small>
         ${bar(doneCount(ls), ls.length)}
       </a>`;
     }).join('')}</div>
     <a class="exam-card card" href="#/thi/k${tm}">
       <span class="castle" aria-hidden="true">🏰</span>
-      <div><h3>${t('examTitle')}</h3><p class="muted small">${t('examSub')}</p></div>
+      <div><h3>${t('examTitle')}</h3><p class="muted small">${t(g.id === 2 ? 'examSub' : 'examSubAny')}</p></div>
       <span class="medals" aria-hidden="true">${medalBoard(g.id) || '🥉🥈🥇'}</span>
     </a>
   </main>`;

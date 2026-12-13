@@ -21,11 +21,14 @@ const maxPair = (x, y) => [maxNum(x?.[0], y?.[0]), maxNum(x?.[1], y?.[1])];
 export function mergeProgress(server, client) {
   const s = obj(server), c = obj(client);
   const out = { ...s };
-  const clientNewer = num(c.settingsAt) >= num(s.settingsAt);
+  // A time ahead of the server clock (a device clock set ahead, old test data) would win every sync: it counts as 0
+  const late = Date.now() + 60_000, at = x => (num(x) > late ? 0 : num(x));
+  const cAt = at(c.settingsAt), sAt = at(s.settingsAt);
+  const clientNewer = cAt >= sAt;
   for (const k of SETTINGS) {
     if (clientNewer ? k in c : !(k in s) && k in c) out[k] = c[k];
   }
-  out.settingsAt = Math.max(num(s.settingsAt), num(c.settingsAt));
+  out.settingsAt = Math.max(sAt, cAt);
   out.stars = mergeMap(s.stars, c.stars, maxNum);
   out.best = mergeMap(s.best, c.best, minNum);
   out.stats = mergeMap(s.stats, c.stats, maxFields);

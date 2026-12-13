@@ -267,6 +267,7 @@ function checkQ(at, q) {
   const SHAPE = { toan: [10, 10], tv: [12, 16], ta: [null, null] };
   let made = 0, qs = 0;
   for (const g of GRADES.filter(g => !g.soon)) for (const sj of g.subjects) for (const term of [1, 2]) for (const end of [false, true]) {
+    if (sj.topics.some(tp => tp.term === term && tp.soon)) continue; // tests open when the whole term is built
     const name = `${sj.id} k${term} ${end ? 'ck' : 'gk'}`;
     for (let seed = 1; seed <= 300; seed++) {
       const tst = makeTest({ grade: g.id, subject: sj.id, term, end }, seed);

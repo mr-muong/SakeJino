@@ -1,5 +1,6 @@
 // Door 1 "Học mà chơi": all grades, with ids and lookups. Grade data lives in school/lop-<n>.js.
 import { grade as lop2 } from './lop-2.js';
+import { grade as lop3 } from './lop-3.js';
 
 // Grades 1-12 of school, and 13 = university student. Only grades with content are in GRADES; any other is "coming soon".
 export const UNI = 13;
@@ -7,12 +8,13 @@ export const gradeName = n => (n === UNI ? ['Sinh viên', 'University student'] 
 // What a parent types in the kid's profile: a number 1-12, or "sinh viên" / "đại học" / "university" -> 13. null if not understood.
 export function parseGrade(text) {
   const s = String(text ?? '').trim().toLowerCase().normalize('NFC').replace(/^(lớp|lop|grade)\s*/, '');
-  if (/^(sinh\s*vi[eê]n|sv|đại\s*học|dai\s*hoc|university|uni|college|student)$/.test(s)) return UNI;
-  const n = Number(s);
+  if (/^(sinh\s*vi[eê]n|sv|đh|dh|đại\s*học|dai\s*hoc|university|uni|college|student)$/.test(s)) return UNI;
+  // a class name like "2A" or "2C6": the grade is the number in front
+  const n = Number(/^\d{1,2}(?=[a-zđ]\w*$)/.test(s) ? s.match(/^\d{1,2}/)[0] : s);
   return Number.isInteger(n) && n >= 1 && n <= 12 ? n : null;
 }
 const SOON = n => ({ id: n, name: gradeName(n), soon: true, subjects: [] });
-export const GRADES = [SOON(1), lop2, SOON(3), SOON(4), SOON(5)];
+export const GRADES = [SOON(1), lop2, lop3, SOON(4), SOON(5)];
 
 const LESSONS = new Map();  // id -> lesson level def
 const TOPICS = new Map();   // id -> topic

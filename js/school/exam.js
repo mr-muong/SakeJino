@@ -20,6 +20,8 @@ import { acct, getBoard } from '../account.js';
 
 addText({
   examTitle: ['Lâu đài thi', 'Test castle'],
+  examSubAny: ['Đề thi giữa kì, cuối kì: mở khi đã soạn xong cả học kì. Câu tự luận con làm ra giấy, Ba Mẹ chấm theo đáp án. Từ 5 điểm là đạt.', 'Mid-term and end-of-term tests: they open once the whole term is ready. Written answers go on paper and a parent marks them. 5 points or more is a pass.'],
+  examNotYet: ['Đề mở khi soạn xong các bài của học kì này.', 'Tests open once this term\'s lessons are ready.'],
   examSub: ['Đề thi giữa kì, cuối kì và đề ôn của lớp 2C6. Câu tự luận con làm ra giấy, Ba Mẹ chấm theo đáp án. Từ 5 điểm là đạt.', 'Mid-term, end-of-term and class 2C6 practice tests. Written answers go on paper and a parent marks them. 5 points or more is a pass.'],
   examMid: ['Thi giữa kì {n}', 'Mid-term test {n}'],
   examEnd: ['Thi cuối kì {n}', 'End-of-term test {n}'],
@@ -45,6 +47,7 @@ addText({
   examPoints: ['{a}/{b} điểm của đề', '{a}/{b} points of the test'],
   examBoard: ['Bảng vàng', 'Gold board'],
   examMedals: ['{n} huy chương', '{n} medals'],
+  examMedal1: ['1 huy chương', '1 medal'],
   examQuit: ['Dừng thi? Bài đang làm sẽ không được tính.', 'Stop the test? This attempt will not count.'],
   examParents: ['Kết quả thi theo đề', 'Test results, test by test'],
   examParentsSub: ['{n} đề đã thi', '{n} tests taken'],
@@ -109,8 +112,9 @@ export function loadClassTests() {
 // ───── which tests there are ─────
 // grade.mid = { subject: [last topic of the term-1 mid test, last topic of the term-2 mid test] }
 export function examsOf(gid, sid, term) {
-  const g = gradeById(gid), tps = topicsOf(gid, sid, term).filter(tp => tp.lessons.length);
-  if (!g || !tps.length) return [];
+  const g = gradeById(gid), all = topicsOf(gid, sid, term), tps = all.filter(tp => tp.lessons.length);
+  // Tests open once every topic of the term is built (a grade being built topic by topic has none yet)
+  if (!g || !tps.length || all.some(tp => tp.soon)) return [];
   const last = g.mid?.[sid]?.[term - 1] ?? tps[Math.ceil(tps.length / 2) - 1].n;
   const made = [false, true].map(end => ({ id: `h${gid}-${sid}-k${term}-${end ? 'ck' : 'gk'}`, grade: gid, subject: sid, term, end, made: true,
     title: t(end ? 'examEnd' : 'examMid', { n: term }), level: t('examNew'), topics: end ? tps : tps.filter(tp => tp.n <= last) }));
@@ -124,7 +128,9 @@ function examById(gid, id) {
 }
 export const medalOf = s => (s >= 9 ? '🥇' : s >= 7 ? '🥈' : s >= 5 ? '🥉' : '');
 export const examRec = id => state.exams?.[id];
-export const allMedals = () => Object.values(state.exams || {}).map(r => medalOf(r.best || 0)).filter(Boolean);
+// A test's grade from its id: h3-… is grade 3, the class tests (2c6-…) are grade 2
+export const examGrade = id => Number((/^h?(\d)/.exec(id) || [])[1]) || 2;
+export const allMedals = gid => Object.entries(state.exams || {}).filter(([id]) => !gid || examGrade(id) === gid).map(([, r]) => medalOf(r.best || 0)).filter(Boolean);
 const fullName = e => `${tr(subjectOf(e.grade, e.subject).name)} · ${e.title}`;
 
 // ───── checking answers ─────
@@ -154,17 +160,17 @@ function withClassTests(H, fn) {
 export function renderCastle(H, gid, term) {
   stopTicker(); run = null;
   withClassTests(H, () => {
-    const g = gradeById(gid), medals = allMedals();
+    const g = gradeById(gid), medals = allMedals(gid);
     H.app.innerHTML = `${H.topbar({ back: `#/hoc/${gid}`, title: `🏰 ${t('examTitle')}<span class="t-name"> · ${tr(g.name)}</span>` })}
     <main class="menu-page castle-page">
       <section class="card gold-board"><h2>🏆 ${t('examBoard')}</h2>
         <p class="gold-medals">${medals.length ? medals.join(' ') : '<span class="muted">—</span>'}</p>
-        <p class="muted small">${t('examMedals', { n: medals.length })} · ${t('examSub')}</p>
+        <p class="muted small">${medals.length === 1 ? t('examMedal1') : t('examMedals', { n: medals.length })} · ${t(gid === 2 ? 'examSub' : 'examSubAny')}</p>
         <a class="btn primary" href="#/thi/bang">🏅 ${t('boardTitle')} →</a></section>
       <div class="term-tabs" role="tablist">${[1, 2].map(n => `<a class="chip ${term === n ? 'on' : ''}" href="#/thi/k${n}" role="tab" aria-selected="${term === n}">${t('term' + n)}</a>`).join('')}</div>
       <div class="exam-list">${g.subjects.map(s => `<section class="exam-subj card" style="--sc:${s.color}">
         <h3>${s.icon} ${tr(s.name)}</h3>
-        <div class="exam-row">${examsOf(gid, s.id, term).map(e => {
+        <div class="exam-row">${examsOf(gid, s.id, term).length ? '' : `<p class="muted small">${t('examNotYet')}</p>`}${examsOf(gid, s.id, term).map(e => {
           const best = examRec(e.id)?.best;
           return `<a class="exam-btn ${best >= 5 ? 'passed' : ''}" href="#/thi/${e.id}">
             <span class="exam-medal">${best != null ? (medalOf(best) || '📝') : e.made ? (e.end ? '🏆' : '🏰') : '📝'}</span>

@@ -314,7 +314,7 @@ function renderKidForm(id) {
       <h2>${t('chooseAge')}</h2>
       <div class="chips" data-group="age">${AGES.map(a => `<button class="chip ${f.age === a.id ? 'on' : ''}" data-val="${a.id}">${a.label} ${t('years')}</button>`).join('')}</div>
       <label class="field grade-field"><span>${t('kidGrade')}</span>
-        <input id="kgrade" inputmode="text" autocomplete="off" maxlength="16" placeholder="${t('gradeHelp')}"
+        <input id="kgrade" inputmode="text" autocomplete="off" maxlength="16" placeholder="${esc(t('gradeHelp'))}"
           value="${esc(f.gradeText ?? (f.grade === UNI ? tr(gradeName(UNI)).toLowerCase() : f.grade))}">
         <small class="muted">${t('gradeHelp')} · ${t('kidGradeNote')}</small></label>
       <h2>${t('chooseHero')}</h2>

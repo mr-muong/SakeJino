@@ -87,6 +87,20 @@ Trò chơi không dùng bản đồ (`js/mini.js` sinh đề, `js/games.js` vẽ
   feed a machine numbers, then guess its hidden rule (+n, −n, ×n), `signs` 🪧 choose signs at each fork so the box ends on the flag number,
   `cashier` 🧾 scan items (the total grows) then give change, `bars` 📊 bar model for "more than / fewer than", `numword` 🔢 English
   number words; `pattern` numbers with `box: true` (steps may be negative) and `order` sentences with `pool: 'num'`.
+- Vietnamese lessons (`js/vietnamese.js`, our own word lists and passages; topics follow the grade 2–3 school book, nothing copied):
+  `vspell` ✍️ fill the missing syllable (`sets`: `ngngh`, `ggh`, `ck` follow the ngh / gh / k-before-i-e-ê rule; `chtr`, `sx`, `rdgi`, `hoinga`),
+  `vsort` 🧺 words into baskets (`set: 'kind2' | 'kind3'` = things / actions / qualities) or sentences into Ai là gì? / Ai làm gì? / Ai thế nào?
+  (`set: 'pattern'`), `punct` ❓ drag . ? ! or a comma into the gap, `pairs` ↔️ match same (`same`) or opposite (`opp`) meanings,
+  `vread` 📖 read a short passage and answer questions (`level` 1 / 2), `vorder` 🗂️ word cards make a Vietnamese sentence (other right orders
+  in `alts`). Read aloud with a Vietnamese voice; mistakes go to the parents' report under "Tiếng Việt" (`state.log.v`).
+  Zones 8 and 9 have 4 of them each (19 levels per zone).
+- Coordinate Bridge (zone 10, `bridge: true` = a bridge on the zone page gets a plank per level won; `js/grid.js`): squares are named
+  column letter + row number with row 1 at the BOTTOM (C4). Levels with `coords: true` show the labels on the board. Block `jump`
+  ({ t: 'jump', x, y }, face "🦘 C4", square picker) jumps straight to a square (over water, keeps the facing). Mini-games: `coord` 📍
+  tap / name a square, `gridword` 🔠 tap squares in order to spell a Vietnamese word, `fence` 🪵 perimeter (`perim`) or area (`area`) of a
+  garden on squared paper (`lshape` = L shapes), `compass` 🧭 English directions (north / south / east / west). 3 coding levels, 8 Vietnamese.
+- Reload: the home page has a ⟳ button (fresh files without closing the browser). When the server has a new version (sw.js VERSION is
+  stamped on deploy), a "Có bản mới! ⟳ Tải lại trang" bar appears; the app also checks each time it comes back to the front.
 - Skip: coding levels (map, predict, find-the-bug) have a ⏩ button. `state.skipped[id]` opens the next level and zone but gives no stars
   (merged on the server like stars).
 - `jigsaw` với `mode: 'words'`: ghép hình bằng từ tiếng Anh thay cho phép tính.

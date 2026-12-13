@@ -4,7 +4,7 @@
 const VERSION = 'dkp-v5';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
-  './js/app.js', './js/account.js', './js/engine.js', './js/characters.js', './js/gen.js', './js/mini.js', './js/games.js', './js/words.js', './js/levels.js', './js/store.js', './js/i18n.js', './js/sound.js', './js/art.js',
+  './js/app.js', './js/account.js', './js/engine.js', './js/characters.js', './js/gen.js', './js/mini.js', './js/games.js', './js/words.js', './js/vietnamese.js', './js/grid.js', './js/games2.js', './js/levels.js', './js/store.js', './js/i18n.js', './js/sound.js', './js/art.js',
   './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];
 

@@ -20,7 +20,7 @@ const DEFAULTS = {
   stars: {},             // { '1-1': 3 }
   best: {},              // fewest blocks used
   stats: {},             // { '1-1': { runs, hints } }
-  log: { w: {}, m: {} }, // English words / maths: { key: [right, wrong] }
+  log: { w: {}, m: {}, v: {} }, // English words / maths: { key: [right, wrong] }
   skipped: {},           // { '9-3': 1 } coding levels the kid chose to skip for now (still open, no stars)
   custom: [],            // levels the kid designed (zone 6): [{ id, grid, from, stars, at, deleted? }]
   play: { date: '', ms: 0, bonus: 0 },
@@ -47,7 +47,7 @@ export function useKid(id, data = {}, name = '') {
   const lang = state.lang;
   for (const k of Object.keys(state)) delete state[k];
   Object.assign(state, structuredClone(DEFAULTS), { lang }, data, { setup: true, name: name || data.name || '' });
-  state.log = { w: {}, m: {}, ...(data.log || {}) };
+  state.log = { w: {}, m: {}, v: {}, ...(data.log || {}) };
   state.play = { ...DEFAULTS.play, ...(data.play || {}) };
   current = id;
   lastSettings = settingsOf();
@@ -106,7 +106,7 @@ export function legacyProgress() {
 export const clearLegacy = () => localStorage.removeItem(LEGACY);
 
 export function resetProgress() {
-  state.stars = {}; state.best = {}; state.stats = {}; state.skipped = {}; state.log = { w: {}, m: {} };
+  state.stars = {}; state.best = {}; state.stats = {}; state.skipped = {}; state.log = { w: {}, m: {}, v: {} };
   save();
 }
 

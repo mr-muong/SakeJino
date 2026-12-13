@@ -22,6 +22,8 @@
 //   { t: 'set', v } box = v · { t: 'add', v } box + v · { t: 'fwdn' } go forward as many steps as the box holds
 //   tokens { door: n }            a gate that only opens when the box holds exactly n (else crash 'door')
 //   tokens { emoji, bag: k }      picking it up adds k to the box (not a goal item)
+// Coordinate Bridge (zone 10): { t: 'jump', x, y } jumps straight to square (x, y), over water and rocks.
+//   The board shows column letters and row numbers (row 1 at the bottom); the face reads "🦘 C4".
 
 export const DIRS = {
   up: { dx: 0, dy: -1, icon: '↑', name: 'Lên' },
@@ -133,6 +135,8 @@ function* walk(blocks, prefix, ctx, inFn = false) {
       for (const s of walk(ctx.fn || [], 'f.', ctx, true)) yield { ...s, callPath: path };
     } else if (b.t === 'set' || b.t === 'add') {
       yield { cmd: b.t, v: b.v, path };
+    } else if (b.t === 'jump') {
+      yield { cmd: 'jump', to: { x: b.x, y: b.y }, path };
     } else if (b.t === 'fwdn') {
       const n = Math.max(0, Math.min(FWDN_MAX, ctx.bag()));
       for (let k = 1; k <= n; k++) yield { cmd: 'fwd', path, rep: k, repN: n };
@@ -206,13 +210,17 @@ export function simulate(level, program, opts = {}) {
       steps.push({ ...c, x, y, face, event: 'turn', remaining: left(), spelled: st.spelled, money: st.money, bag: st.bag });
       continue;
     }
-    const d = DIRS[c.cmd === 'fwd' ? face : c.cmd];
-    if (c.cmd !== 'fwd' && level.turtle) face = c.cmd;
+    let d;
+    if (c.cmd === 'jump') d = { dx: c.to.x - x, dy: c.to.y - y };
+    else {
+      d = DIRS[c.cmd === 'fwd' ? face : c.cmd];
+      if (c.cmd !== 'fwd' && level.turtle) face = c.cmd;
+    }
     const nx = x + d.dx, ny = y + d.dy;
     const r = enter(level, map, goal, st, nx, ny);
     if (r.block) {
       crash = r.block;
-      steps.push({ ...c, x, y, face, dx: d.dx, dy: d.dy, event: 'crash', crash, toward: { x: nx, y: ny }, need: r.need ?? goal.word[st.spelled], money: st.money, bag: st.bag });
+      steps.push({ ...c, x, y, face, dx: Math.sign(d.dx), dy: Math.sign(d.dy), event: 'crash', crash, toward: { x: nx, y: ny }, need: r.need ?? goal.word[st.spelled], money: st.money, bag: st.bag });
       result = 'crash';
       break;
     }
@@ -311,6 +319,7 @@ export function tokens(program) {
     else if (b.t === 'if') out.push(`I${b.c}(`, ...tokens(b.body), ')');
     else if (b.t === 'call') out.push('*');
     else if (b.t === 'set' || b.t === 'add') out.push(`${b.t}${b.v}`);
+    else if (b.t === 'jump') out.push(`J${b.x},${b.y}`);
     else out.push(b.t);
   }
   return out;
@@ -370,6 +379,7 @@ export function describe(program, word = 'Lặp', labels = null, words = {}) {
     : b.t === 'until' ? `${words.until || 'Lặp tới đích'} [ ${describe(b.body, word, labels, words)} ]`
       : b.t === 'if' ? `${words.if || 'Nếu'} ${PADS[b.c].icon} [ ${describe(b.body, word, labels, words)} ]`
         : b.t === 'call' ? '⭐'
+          : b.t === 'jump' ? `🦘${'ABCDEFGH'[b.x]}${words.h ? words.h - b.y : b.y}`
           : b.t === 'set' ? `🎒=${b.v}` : b.t === 'add' ? `🎒+${b.v}` : b.t === 'fwdn' ? '⬆🎒'
           : TURNS[b.t] ? TURNS[b.t].icon
             : (labels?.[b.t] || DIRS[b.t].icon)).join('  ');

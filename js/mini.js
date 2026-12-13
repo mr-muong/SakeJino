@@ -11,6 +11,8 @@
 //   pay     : pay a price (or give change) with Vietnamese money notes.
 //   listen  : hear an English word, drag the right picture into the cart.
 import { wordPool } from './words.js';
+import { VI_GENS } from './vietnamese.js';
+import { GRID_GENS } from './grid.js';
 
 const sub = (s, v) => s.replace(/\[(\w+)\]/g, (m, k) => (k in v ? v[k] : m));
 const pair = (vi, en, v = {}) => [sub(vi, v), sub(en, v)];
@@ -1128,7 +1130,7 @@ export const NUM_SENTENCES = [
   ['I can count to one hundred', '💯', 'Tôi đếm được tới một trăm.'], ['There are fifty eggs in the box', '🥚', 'Có năm mươi quả trứng trong hộp.'],
 ];
 
-export const MINI_GENS = { lab: genLab, box: genBox, piggy: genPiggy, secret: genSecret, signs: genSigns, cashier: genCashier, bars: genBars, numword: genNumword, jugs: genJugs, weigh: genWeigh, place: genPlace, clock: genClock, pyramid: genPyramid, sudoku: genSudoku, balance: genBalance, crossword: genCrossword, cipher: genCipher, builder: genBuilder, pattern: genPattern, machine: genMachine, group: genGroup, compound: genCompound, order: genOrder, guess: genGuess, jigsaw: genJigsaw, fixsum: genFixSum, sort: genSort, rules: genRules, pay: genPay, listen: genListen };
+export const MINI_GENS = { ...VI_GENS, ...GRID_GENS, lab: genLab, box: genBox, piggy: genPiggy, secret: genSecret, signs: genSigns, cashier: genCashier, bars: genBars, numword: genNumword, jugs: genJugs, weigh: genWeigh, place: genPlace, clock: genClock, pyramid: genPyramid, sudoku: genSudoku, balance: genBalance, crossword: genCrossword, cipher: genCipher, builder: genBuilder, pattern: genPattern, machine: genMachine, group: genGroup, compound: genCompound, order: genOrder, guess: genGuess, jigsaw: genJigsaw, fixsum: genFixSum, sort: genSort, rules: genRules, pay: genPay, listen: genListen };
 export const MINI_KINDS = new Set(Object.keys(MINI_GENS));
 
 // Runs a conveyor program: rules [{ c: emoji, d: dir }], otherwise dir (or null). Returns where each item goes.

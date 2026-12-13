@@ -5,6 +5,12 @@ import { parseGrid, simulate, shortestPath, countBlocks, describe, referenceSolu
 import { materialize } from '../js/gen.js';
 import { MINI_KINDS, beltOk, minSwaps, fewestNotes, pyramidSolve, sudokuCount, jugSolve, jugMoves, weighWays, labLength, LAB_RANGE, applyRule, ruleName, signPaths, numberWord } from '../js/mini.js';
 import { CHARACTERS } from '../js/characters.js';
+import { SPELL, spellOptions, WORD_KINDS, PATTERNS, OPPOSITES, SAMES } from '../js/vietnamese.js';
+import { cellName, shapeCells, perimeter, COMPASS } from '../js/grid.js';
+
+// Vietnamese: the letter right after the initial, without tone marks (for the ngh / gh / k rule)
+const baseAfter = (w, head) => w.slice(head.length).normalize('NFD').replace(/[\u0300-\u036f]/g, '')[0];
+const RULE_SETS = { ngngh: ['ngh', 'ng'], ggh: ['gh', 'g'], ck: ['k', 'c'] };
 
 let fail = 0;
 const bad = (id, msg) => { fail++; console.log(`  ✗ ${id}: ${msg}`); return null; };
@@ -266,6 +272,83 @@ function checkMini(lv, id) {
       }
       return `sơ đồ: ${lv.expr}`;
     }
+    case 'vspell': {
+      for (const rd of lv.rounds) {
+        if (rd.options.filter(o => o === rd.answer).length !== 1 || new Set(rd.options).size !== rd.options.length || rd.options.length < 2) return bad(id, `lựa chọn sai: ${rd.full}`);
+        if (!rd.phrase.includes('~') || rd.full !== rd.phrase.replace('~', rd.answer)) return bad(id, `cụm từ sai: ${rd.phrase}`);
+        const rule = RULE_SETS[rd.set];
+        if (rule) {
+          const long = rd.answer.startsWith(rule[0]);
+          const front = 'iee'.includes(baseAfter(rd.answer, long ? rule[0] : rule[1]));
+          if (long !== front) return bad(id, `từ "${rd.answer}" trái luật ${rule.join('/')}`);
+        }
+      }
+      return `chính tả ${lv.sets.join('+')}: ${lv.rounds.map(x => `${x.full} [${x.options.join('|')}]`).join(', ')}`;
+    }
+    case 'vsort': {
+      const keys = lv.baskets.map(b => b.k);
+      if (keys.some(k => !lv.items.some(i => i.g === k))) return bad(id, 'có giỏ không có thẻ nào');
+      if (new Set(lv.items.map(i => i.text)).size !== lv.items.length) return bad(id, 'thẻ trùng');
+      const lists = lv.set === 'pattern' ? Object.entries(PATTERNS).map(([k, p]) => [k, p.sentences]) : Object.entries(WORD_KINDS).map(([k, p]) => [k, p.words]);
+      for (const it of lv.items) { const owners = lists.filter(([, l]) => l.includes(it.text)).map(([k]) => k); if (owners.length !== 1 || owners[0] !== it.g) return bad(id, `"${it.text}" thuộc ${owners}`); }
+      return `phân loại ${lv.set}: ${lv.items.map(i => `${i.text}→${i.g}`).join(', ')}`;
+    }
+    case 'punct': {
+      for (const rd of lv.rounds) {
+        if (!lv.options.includes(rd.mark)) return bad(id, 'thiếu dấu để kéo');
+        if (rd.mark === ',' ? !/[.?!]$/.test(rd.after) : rd.after !== '') return bad(id, `câu sai: ${rd.full}`);
+      }
+      if (new Set(lv.rounds.map(r => r.full)).size !== lv.rounds.length) return bad(id, 'câu trùng');
+      return `dấu câu: ${lv.rounds.map(r => r.full).join(' ')}`;
+    }
+    case 'pairs': {
+      for (const rd of lv.rounds) {
+        const vals = Object.values(rd.match);
+        if ([...vals].sort().join() !== [...rd.right].sort().join() || new Set(vals).size !== vals.length) return bad(id, 'thẻ nối không khớp');
+        if (rd.left.some(w => rd.right.includes(w))) return bad(id, 'một từ nằm cả hai bên');
+        const book = rd.mode === 'opp' ? OPPOSITES : SAMES;
+        for (const [a, b] of Object.entries(rd.match)) if (!book.some(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a))) return bad(id, `cặp lạ ${a}–${b}`);
+        // no left word may also fit another card (e.g. to–nhỏ and lớn–bé in one opposite round)
+        for (const a of rd.left) for (const b of rd.right) if (b !== rd.match[a] && book.some(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a))) return bad(id, `hai cách nối: ${a}–${b}`);
+      }
+      return `nối từ: ${lv.expr}`;
+    }
+    case 'vread': {
+      for (const q of lv.qs) if (q.options.filter(o => o === q.answer).length !== 1 || new Set(q.options).size !== q.options.length || q.options.length < 3) return bad(id, `câu hỏi sai: ${q.q}`);
+      return `đọc hiểu "${lv.title2}": ${lv.qs.map(q => q.q).join(' / ')}`;
+    }
+    case 'coord': {
+      for (const rd of lv.rounds) {
+        if (rd.label !== cellName(rd.x, rd.y, lv.h) || rd.x < 0 || rd.x >= lv.w || rd.y < 0 || rd.y >= lv.h) return bad(id, 'tên ô sai');
+        if (rd.mode === 'name' && (rd.options.filter(o => o === rd.label).length !== 1 || new Set(rd.options).size !== rd.options.length || rd.options.length < 3)) return bad(id, `lựa chọn sai ${rd.options}`);
+      }
+      return `tọa độ: ${lv.rounds.map(r => `${r.mode} ${r.label}${r.options ? ` [${r.options}]` : ''}`).join(', ')}`;
+    }
+    case 'gridword': {
+      for (const rd of lv.rounds) {
+        if (rd.path.map(p => rd.grid[p.y][p.x]).join('') !== rd.word) return bad(id, `chữ không khớp ${rd.word}`);
+        if (new Set(rd.path.map(p => p.label)).size !== rd.path.length) return bad(id, 'ô trùng');
+        if (rd.path.some(p => p.label !== cellName(p.x, p.y, lv.h))) return bad(id, 'tên ô sai');
+      }
+      return `ô chữ: ${lv.rounds.map(r => `${r.word}=${r.path.map(p => p.label).join('-')}`).join(', ')}`;
+    }
+    case 'fence': {
+      for (const rd of lv.rounds) {
+        const cells = shapeCells(rd);
+        const ans = rd.mode === 'perim' ? perimeter(cells) : cells.length;
+        if (ans !== rd.answer || rd.options.filter(o => o === ans).length !== 1 || new Set(rd.options).size !== rd.options.length || rd.options.some(o => o <= 0)) return bad(id, `đáp án sai ${rd.mode} ${rd.w}×${rd.h}`);
+        if (rd.mode === 'perim' && !rd.cut && ans !== 2 * (rd.w + rd.h)) return bad(id, 'chu vi hình chữ nhật sai');
+      }
+      return `rào vườn: ${lv.rounds.map(r => `${r.mode} ${r.w}×${r.h}${r.cut ? `-${r.cut.w}×${r.cut.h}` : ''}=${r.answer} [${r.options}]`).join(', ')}`;
+    }
+    case 'compass': {
+      for (const rd of lv.rounds) {
+        let x = rd.start.x, y = rd.start.y;
+        for (const [d, m] of rd.moves) { x += COMPASS[d][0] * m; y += COMPASS[d][1] * m; if (x < 0 || y < 0 || x >= lv.w || y >= lv.h) return bad(id, 'đi ra ngoài lưới'); }
+        if (x !== rd.end.x || y !== rd.end.y || (x === rd.start.x && y === rd.start.y)) return bad(id, 'đích sai');
+      }
+      return `chỉ đường: ${lv.expr}`;
+    }
     case 'numword': {
       for (const rd of lv.rounds) {
         if (numberWord(rd.n) !== rd.word) return bad(id, 'chữ số tiếng Anh sai');
@@ -304,6 +387,7 @@ function turtleShortest(lv) {
   return null;
 }
 function checkTurtle(lv, id, palette) {
+  if (palette.includes('jump')) return checkJump(lv, id, palette);
   const ref = referenceSolution(lv);
   const run = simulate(lv, ref);
   if (run.result !== 'win') return bad(id, `lời giải mẫu không thắng (${run.result} ${run.crash || ''}, còn ${run.remaining})`);
@@ -316,6 +400,21 @@ function checkTurtle(lv, id, palette) {
   if (palette.includes('until') && ref.some(b => b.body?.some(c => c.t === 'if')) && simulate(lv, [{ t: 'until', body: [{ t: 'fwd' }] }]).result === 'win') return bad(id, 'chỉ Lặp tới đích [Đi tới] đã thắng');
   const map = parseGrid(lv.grid, lv.tokens);
   return `${map.w}×${map.h} rẽ hướng (nhìn ${lv.face || 'right'})  3 sao = ${run.blocks} khối, ${run.steps.length} bước  ${describe(ref, 'Lặp', null, { if: 'Nếu', until: 'Lặp tới đích' })}  không Lặp cần ${sp} khối`;
+}
+
+// Jump levels (zone 10): the model answer wins within the limit, and the level really needs the jump block.
+function checkJump(lv, id, palette) {
+  const ref = lv.solution;
+  const run = simulate(lv, ref);
+  if (run.result !== 'win') return bad(id, `lời giải mẫu không thắng (${run.result} ${run.crash || ''})`);
+  for (const k of usedKinds(ref)) if (!palette.includes(k)) return bad(id, `lời giải dùng khối ${k} không có trong bảng khối`);
+  if (run.blocks > lv.maxBlocks) return bad(id, `lời giải mẫu ${run.blocks} khối > giới hạn ${lv.maxBlocks}`);
+  const sp = turtleShortest(lv);
+  if (sp != null && sp <= lv.maxBlocks) return bad(id, `không cần nhảy: đi bộ mất ${sp} khối`);
+  const map = parseGrid(lv.grid, lv.tokens);
+  const items = map.batteries.length + map.picks.length;
+  if (lv.loops !== false && palette.includes('loop') && items <= lv.maxBlocks) return bad(id, `chỉ nhảy tới từng món (${items} khối) cũng đủ`);
+  return `${map.w}×${map.h} nhảy tới ô  3 sao = ${run.blocks} khối  ${describe(ref, 'Lặp', null, { h: map.h })}  đi bộ: ${sp == null ? 'không tới được' : sp + ' khối'}`;
 }
 
 function check(lv, id) {

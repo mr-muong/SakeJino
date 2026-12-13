@@ -100,4 +100,10 @@ export function speakEn(text, { force = false } = {}) {
   return say(text, 'en', 0.8);
 }
 
+// Read Vietnamese with a Vietnamese voice, whatever the UI language (Vietnamese lessons).
+export function speakVi(text, { force = false } = {}) {
+  if (!synth || (!state.voice && !force)) return false;
+  return say(text, 'vi', 0.9, 1.05);
+}
+
 export function stopSpeaking() { if (synth) synth.cancel(); }

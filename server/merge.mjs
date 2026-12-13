@@ -35,7 +35,7 @@ export function mergeProgress(server, client) {
     ? { date: sp.date || '', ms: maxNum(sp.ms, cp.ms), bonus: maxNum(sp.bonus, cp.bonus) }
     : (String(cp.date || '') > String(sp.date || '') ? cp : sp);
   const sl = obj(s.log), cl = obj(c.log);
-  out.log = { w: mergeMap(sl.w, cl.w, maxPair), m: mergeMap(sl.m, cl.m, maxPair) };
+  out.log = { w: mergeMap(sl.w, cl.w, maxPair), m: mergeMap(sl.m, cl.m, maxPair), v: mergeMap(sl.v, cl.v, maxPair) };
   // Levels the kid designed: union by id; the newer copy (or a deleted mark) wins. At most 40 kept.
   const byId = new Map();
   for (const it of [...(Array.isArray(s.custom) ? s.custom : []), ...(Array.isArray(c.custom) ? c.custom : [])]) {

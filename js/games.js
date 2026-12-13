@@ -2,13 +2,14 @@
 // Data comes from mini.js; app.js passes its shared helpers in `H`.
 import { NOTES, beltOk, runBelt, minSwaps, LAB_RANGE, applyRule, ruleName } from './mini.js';
 import { shortestPath } from './engine.js';
+import { SCREENS2 } from './games2.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 // ── Drag and drop: [data-drag] elements onto [data-drop] elements. A tap selects, a second tap on a target drops. ──
-function dragDrop(root, onDrop) {
+export function dragDrop(root, onDrop) {
   let d = null, sel = null;
   const clearSel = () => { sel?.classList.remove('sel'); sel = null; $$('.drop-hot', root).forEach(e => e.classList.remove('drop-hot')); };
   const targetAt = (x, y) => document.elementFromPoint(x, y)?.closest('[data-drop]');
@@ -70,7 +71,7 @@ function dragDrop(root, onDrop) {
 }
 
 // Common page frame. Returns the elements the game fills.
-function frame(def, lv, H, body, { hintCount = 2 } = {}) {
+export function frame(def, lv, H, body, { hintCount = 2 } = {}) {
   const zone = H.zoneById(def.zone);
   const num = H.levelsOfZone(def.zone).indexOf(def) + 1;
   H.app.innerHTML = `${H.topbar({ back: `#/vung/${def.zone}`, title: `${def.zone}-${num}<span class="t-name"> · ${H.tr(def.title)}</span>`,
@@ -100,10 +101,10 @@ function frame(def, lv, H, body, { hintCount = 2 } = {}) {
   const nope = el => { H.sfx.oops(); el?.classList.remove('nope'); void el?.offsetWidth; el?.classList.add('nope'); };
   return { game, fb, say, nope };
 }
-const starsFrom = mistakes => Math.max(1, 3 - mistakes);
+export const starsFrom = mistakes => Math.max(1, 3 - mistakes);
 
 export function renderGame(def, lv, H) {
-  const R = { lab, box, piggy, secret, signs, cashier, bars, numword, jugs, weigh, place, clock, order, guess, jigsaw, fixsum, sort, rules, pay, listen, pattern, machine, group, compound, pyramid, sudoku, balance, crossword, cipher, builder }[lv.kind];
+  const R = { lab, box, piggy, secret, signs, cashier, bars, numword, jugs, weigh, place, clock, order, guess, jigsaw, fixsum, sort, rules, pay, listen, pattern, machine, group, compound, pyramid, sudoku, balance, crossword, cipher, builder, ...SCREENS2 }[lv.kind];
   const stop = R(def, lv, H);
   return stop;
 }
@@ -148,23 +149,24 @@ function order(def, lv, H) {
   });
   $('[data-act="check"]', game).onclick = () => {
     if (slots.some(s => s == null)) { say(H.t('fillAll'), 'warn'); H.sfx.oops(); return; }
-    const bad = slots.map((id, i) => id !== i);
+    const built = slots.map(id => lv.cards[id].big).join(' ');
+    const bad = lv.words && [lv.sentence, ...(lv.alts || [])].includes(built) ? slots.map(() => false) : slots.map((id, i) => lv.cards[id].big !== lv.cards[i].big);
     if (bad.some(Boolean)) {
       wrongChecks++;
       $$('.oslot', game).forEach((s, i) => bad[i] && s.classList.add('wrong'));
       nope(null);
       say(H.t('orderWrong', { n: bad.filter(Boolean).length }));
       if (lv.numbers) H.logResult('m', lv.expr, false);
-      if (lv.words) H.logResult('w', lv.sentence, false);
+      if (lv.words) H.logResult(lv.vi ? 'v' : 'w', lv.sentence, false);
       return;
     }
     if (lv.numbers) H.logResult('m', lv.expr, true);
     let stars = starsFrom(wrongChecks);
     if (fix && swaps > minSwaps(lv.start) + 1) stars = Math.min(stars, 2);
     if (lv.words) { // read the finished sentence aloud in English
-      H.logResult('w', lv.sentence, true);
-      setTimeout(() => H.speakEn(lv.sentence, { force: true }), 1500);
-      H.win(def, stars, wrongChecks, `<p class="equation">${lv.sentence}.</p><p>${H.tr(lv.title2)}</p>`, H.t('orderRight'));
+      H.logResult(lv.vi ? 'v' : 'w', lv.sentence, true);
+      setTimeout(() => (lv.vi ? H.speakVi(built, { force: true }) : H.speakEn(lv.sentence, { force: true })), 1500);
+      H.win(def, stars, wrongChecks, `<p class="equation">${built}.</p><p>${H.tr(lv.title2)}</p>`, H.t('orderRight'));
       return;
     }
     H.win(def, stars, wrongChecks, `<p>${H.t('orderRight')}</p>`, H.t('orderRight'));

@@ -9,7 +9,7 @@ import { state, save, recordWin, skipLevel, bump, totalStars, addPlay, minutesLe
 import { acct, init, login, register, logout, isParent, unlockParent, changePassword, addKid, editKid, deleteKid, enterKid, leaveKid, resetKidOnServer, refresh, lockParent } from './account.js';
 import { t, tr, fill, AGES, THEMES } from './i18n.js';
 import { CHARACTERS, characterById } from './characters.js';
-import { sfx, speak, speakEn, stopSpeaking, hasVoice } from './sound.js';
+import { sfx, speak, speakEn, speakVi, stopSpeaking, hasVoice } from './sound.js';
 import * as art from './art.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -58,6 +58,7 @@ function topbar({ back = null, title = '', extra = '' } = {}) {
     <h1 class="top-title">${title}</h1>
     <div class="top-right">
       ${extra}
+      ${back ? '' : `<button class="btn icon reload-btn" data-act="reload" aria-label="${t('reload')}" title="${t('reload')}">⟳</button>`}
       <span class="pill star-pill" title="${t('stars')}">★ ${totalStars()}</span>
       <button class="btn lang" data-act="lang" aria-label="${t('language')}">${state.lang === 'vi' ? 'VI' : 'EN'}</button>
     </div>
@@ -148,7 +149,13 @@ function render() {
   renderMap();
 }
 
+// Reload the page with the newest files (after an update on the server), without closing the browser.
+async function reloadApp() {
+  try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch { /* offline: plain reload */ }
+  location.reload();
+}
 document.addEventListener('click', e => {
+  if (e.target.closest('[data-act="reload"]')) { reloadApp(); return; }
   const b = e.target.closest('[data-act="lang"]');
   if (!b) return;
   state.lang = state.lang === 'vi' ? 'en' : 'vi'; save(); sfx.tap();
@@ -409,7 +416,7 @@ function renderZone(z) {
       <div><p class="skill-tag">${tr(zone.skill)}</p><p>${tr(zone.intro)}</p></div>
       <button class="btn icon" data-act="say" aria-label="${t('listen')}">🔊</button>
     </section>
-    ${zone.tree ? growTree(list) : ''}
+    ${zone.tree ? growTree(list) : ''}${zone.bridge ? growBridge(list) : ''}
     <section class="level-grid">
       ${list.map((l, i) => {
         const open = levelOpen(l);
@@ -456,10 +463,28 @@ function growTree(list) {
   </section>`;
 }
 
+// Coordinate Bridge: every level won (or skipped) lays one more plank across the river.
+function growBridge(list) {
+  const n = list.filter(l => state.stars[l.id]).length, all = list.length;
+  const span = 160, x0 = 20, w = span / all;
+  const planks = Array.from({ length: n }, (_, i) => `<rect x="${x0 + i * w + 0.6}" y="58" width="${w - 1.2}" height="14" rx="2" fill="${i % 2 ? '#a16207' : '#b45309'}"/>`).join('');
+  return `<section class="tree-card card">
+    <svg viewBox="0 0 200 110" class="grow-tree grow-bridge" aria-hidden="true">
+      <rect x="0" y="70" width="200" height="40" fill="#60a5fa"/>
+      <path d="M0 84 q10 -4 20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0" stroke="#bfdbfe" stroke-width="2" fill="none"/>
+      <rect x="0" y="54" width="${x0}" height="56" fill="#65a30d"/><rect x="${x0 + span}" y="54" width="${200 - x0 - span}" height="56" fill="#65a30d"/>
+      <line x1="${x0}" y1="56" x2="${x0 + span}" y2="56" stroke="#78350f" stroke-width="1.5" stroke-dasharray="3 3" opacity=".5"/>
+      ${planks}
+      ${n >= all ? '<text x="100" y="40" text-anchor="middle" font-size="26">🎉</text>' : ''}
+    </svg>
+    <div><p class="tree-box">🌉 = <b>${n}</b> / ${all}</p><p class="muted small">${t(n >= all ? 'bridgeDone' : 'bridgeGrow')}</p></div>
+  </section>`;
+}
+
 // ───────────────────────── Màn chơi ─────────────────────────
 const SPEED = { slow: 700, normal: 430, fast: 220 };
-const levelIcon = l => (l.paint ? '🎨' : l.turtle && l.zone === 9 ? '🎒' : l.turtle && l.blocks?.includes('until') ? '🧭' : l.turtle ? '↻' : l.gen?.bug || l.bugged ? '🐞' : l.kind === 'predict' ? '🔮' : KIND_ICON[l.gen?.kind] || (l.ifs ? '🚦' : l.fnLevel ? '⭐' : ''));
-const KIND_ICON = { lab: '🧪', box: '📦', piggy: '🐷', secret: '🕵️', signs: '🪧', cashier: '🧾', bars: '📊', numword: '🔢', pyramid: '🔺', sudoku: '🔲', balance: '⚖️', crossword: '✏️', cipher: '🔐', builder: '🛠️', spell: '🔤', hundred: '🔢', predict: '🔮', findbug: '🐞', shop: '💰', pick: '🧺', times: '✖️', pattern: '📿', machine: '⚙️', group: '📦', compound: '🧱', order: '🗂️', guess: '🔤', jigsaw: '🧩', fixsum: '🧮', sort: '🧺', rules: '🚦', pay: '💵', listen: '🎧', place: '💯', clock: '🕒', jugs: '🫗', weigh: '🌾' };
+const levelIcon = l => (l.paint ? '🎨' : l.blocks?.includes('jump') ? '🦘' : l.turtle && l.zone === 9 ? '🎒' : l.turtle && l.blocks?.includes('until') ? '🧭' : l.turtle ? '↻' : l.gen?.bug || l.bugged ? '🐞' : l.kind === 'predict' ? '🔮' : KIND_ICON[l.gen?.kind] || (l.ifs ? '🚦' : l.fnLevel ? '⭐' : ''));
+const KIND_ICON = { vspell: '✍️', vsort: '🧺', punct: '❓', pairs: '↔️', vread: '📖', vorder: '🗂️', coord: '📍', gridword: '🔠', fence: '🪵', compass: '🧭', lab: '🧪', box: '📦', piggy: '🐷', secret: '🕵️', signs: '🪧', cashier: '🧾', bars: '📊', numword: '🔢', pyramid: '🔺', sudoku: '🔲', balance: '⚖️', crossword: '✏️', cipher: '🔐', builder: '🛠️', spell: '🔤', hundred: '🔢', predict: '🔮', findbug: '🐞', shop: '💰', pick: '🧺', times: '✖️', pattern: '📿', machine: '⚙️', group: '📦', compound: '🧱', order: '🗂️', guess: '🔤', jigsaw: '🧩', fixsum: '🧮', sort: '🧺', rules: '🚦', pay: '💵', listen: '🎧', place: '💯', clock: '🕒', jugs: '🫗', weigh: '🌾' };
 
 // ── Levels the kid designed (zone 6 builder). state.custom = [{ id, grid, from, stars, at, deleted? }] ──
 const myLevels = () => (state.custom || []).filter(c => !c.deleted);
@@ -494,9 +519,13 @@ function newPuzzle(id) { seedFor(id, true); sfx.tap(); route(); }
 // Block face: arrow, or number step with a small arrow under it on the hundred board.
 const label = (lv, d) => (d === 'fwdn' ? `<span class="ti">⬆🎒</span><span class="tw">${tr(VARS.fwdn.name)}</span>` : TURNS[d] ? `<span class="ti">${TURNS[d].icon}</span><span class="tw">${tr(TURNS[d].name)}</span>`
   : lv.labels ? `${lv.labels[d]}<small class="arr">${DIRS[d].icon}</small>` : DIRS[d].icon);
-const blockName = d => (VARS[d] ? tr(VARS[d].name) : TURNS[d] ? tr(TURNS[d].name) : DIRS[d].name);
+const blockName = d => (d === 'jump' ? t('jumpTo') : VARS[d] ? tr(VARS[d].name) : TURNS[d] ? tr(TURNS[d].name) : DIRS[d].name);
 // Number box blocks: "🎒 = 3", "🎒 + 1". The number is a button that opens a picker (in the editor).
 const varFace = (b, btn = '') => `<span class="bag-ico">🎒</span><b class="var-op">${b.t === 'set' ? '=' : '+'}</b>${btn || `<span class="count-btn">${b.v}</span>`}`;
+// Jump block (zone 10): "🦘 C4". The square name is a button that opens a picker (in the editor).
+const COLS = 'ABCDEFGH';
+const sqName = (lv, x, y) => (x == null ? '?' : `${COLS[x]}${lv.grid.length - y}`);
+const jumpFace = (lv, b, btn = '') => `<span class="jump-ico">🦘</span>${btn || `<span class="count-btn">${sqName(lv, b.x, b.y)}</span>`}`;
 const usesBag = (lv, map, palette) => palette.some(b => VARS[b]) || map.doors.length > 0 || map.bagpicks.length > 0;
 // "If" face: pad colour, or a sensor with its words (Leaf Isle)
 const ifFace = c => (PADS[c].sensor ? `<span class="pad-chip">${PADS[c].icon}</span><small class="sense">${tr(PADS[c].name)}</small>` : `<span class="pad-chip">${PADS[c].icon}</span>`);
@@ -518,12 +547,16 @@ function boardHtml(lv, zone, map) {
         : tk.bag ? `<span class="emo">${tk.emoji}</span><small class="bag-plus">+${tk.bag}</small>` : `<span class="emo">${tk.emoji}</span>`;
     return `<div class="pickup token ${tk.coin ? 'coin' : tk.door ? 'door' : 'thing'} ${extra}" data-k="${key(p.x, p.y)}" style="--x:${p.x};--y:${p.y}">${face}</div>`;
   };
-  return `<div class="board hero-${art.current().id} ${lv.paint ? 'paint' : ''} ${numbers ? 'numbers' : ''} ${lv.kind === 'predict' ? 'pickable' : ''}"
+  // Coordinate Bridge: column letters along the top row, row numbers (1 at the bottom) down the left column
+  const axes = lv.coords ? [...Array.from({ length: map.w }, (_, x) => `<span class="axl col" style="--x:${x};--y:0">${COLS[x]}</span>`),
+    ...Array.from({ length: map.h }, (_, y) => `<span class="axl row" style="--x:0;--y:${y}">${map.h - y}</span>`)].join('') : '';
+  return `<div class="board hero-${art.current().id} ${lv.coords ? 'coords' : ''} ${lv.paint ? 'paint' : ''} ${numbers ? 'numbers' : ''} ${lv.kind === 'predict' ? 'pickable' : ''}"
       style="--w:${map.w};--h:${map.h};--g1:${art.ground(zone.theme)[0]};--g2:${art.ground(zone.theme)[1]}">
     ${lv.grid.map((row, y) => [...row].map((c, x) => `<div class="cell c-${cls(c)}" data-k="${key(x, y)}">${inner(c, x, y)}</div>`).join('')).join('')}
     ${map.batteries.map(b => `<div class="pickup" data-k="${key(b.x, b.y)}" style="--x:${b.x};--y:${b.y}">${art.item()}${numbers ? `<span class="num">${numAt(lv, b.x, b.y)}</span>` : ''}</div>`).join('')}
     ${map.letters.map(l => `<div class="pickup letter" data-k="${key(l.x, l.y)}" style="--x:${l.x};--y:${l.y}"><span>${l.ch.toUpperCase()}</span></div>`).join('')}
     ${[...map.coins, ...map.picks, ...map.bads, ...map.doors, ...map.bagpicks].map(p => tokenHtml(p)).join('')}
+    ${axes}
     <div class="robot ${lv.turtle && (lv.face || 'right') === 'left' ? 'face-left' : ''}" style="--x:${map.start.x};--y:${map.start.y}" ${lv.turtle ? `data-face="${lv.face || 'right'}"` : ''}>${art.hero()}${lv.turtle ? '<span class="face-arrow" aria-hidden="true">➜</span>' : ''}${numbers ? `<span class="bubble-num">${numAt(lv, map.start.x, map.start.y)}</span>` : ''}</div>
   </div>`;
 }
@@ -547,6 +580,7 @@ function progView(lv, prog, prefix = '', tap = false) {
     }
     if (b.t === 'call') return `<${tag} class="blk call" data-path="${path}" ${tap ? `data-pick="${path}"` : ''}>⭐</${tag}>`;
     if (b.t === 'set' || b.t === 'add') return `<${tag} class="blk var-blk" data-path="${path}" ${tap ? `data-pick="${path}"` : ''}>${varFace(b)}</${tag}>`;
+    if (b.t === 'jump') return `<${tag} class="blk jump-blk" data-path="${path}" ${tap ? `data-pick="${path}"` : ''}>${jumpFace(lv, b)}</${tag}>`;
     return `<${tag} class="blk dir-${b.t}" data-path="${path}" ${tap ? `data-pick="${path}"` : ''}>${label(lv, b.t)}</${tag}>`;
   }).join('');
 }
@@ -638,6 +672,22 @@ function valPicker(b, onPick) {
   $$('[data-n]', w).forEach(x => x.onclick = () => { closeModal(); onPick(+x.dataset.n); });
 }
 
+// Square picker for the jump block: a small copy of the lettered board.
+function sqPicker(lv, b, onPick) {
+  const h = lv.grid.length, w = Math.max(...lv.grid.map(r => r.length));
+  let cells = '<span></span>' + Array.from({ length: w }, (_, x) => `<span class="sq-ax">${COLS[x]}</span>`).join('');
+  for (let y = 0; y < h; y++) {
+    cells += `<span class="sq-ax">${h - y}</span>`;
+    for (let x = 0; x < w; x++) {
+      const c = lv.grid[y][x] || '.';
+      const blocked = c === '#' || c === '~' || c === 'T';
+      cells += `<button class="btn sq-btn ${b.x === x && b.y === y ? 'primary' : ''} ${blocked ? 'blocked' : ''}" data-x="${x}" data-y="${y}">${COLS[x]}${h - y}</button>`;
+    }
+  }
+  const wv = modal(`<h2>🦘 ${t('chooseSq')}</h2><div class="sq-pick" style="--w:${w}">${cells}</div>`, { cls: 'count-modal sq-modal' });
+  $$('[data-x]', wv).forEach(x => x.onclick = () => { closeModal(); onPick(+x.dataset.x, +x.dataset.y); });
+}
+
 // Which blocks may go inside which: root takes all; Repeat takes arrows, If and ⭐; If takes arrows and ⭐.
 // The ⭐ block's own body never contains ⭐.
 // "Repeat until the goal" (Leaf Isle) only sits in the main program and holds anything but itself.
@@ -652,11 +702,11 @@ function canHold(parentKind, childKind, inFn) {
 }
 const kindOf = cmd => (cmd === 'loop' || cmd === 'until' ? cmd : cmd.startsWith('if') ? 'if' : cmd === 'call' ? 'call' : 'dir');
 const kindOfNode = b => (b.t === 'loop' || b.t === 'until' || b.t === 'if' || b.t === 'call' ? b.t : 'dir');
-const newBlock = cmd => (cmd === 'set' || cmd === 'add' ? { t: cmd, v: 1 } : cmd === 'loop' ? { t: 'loop', n: 2, body: [] } : cmd === 'until' ? { t: 'until', body: [] } : cmd.startsWith('if') ? { t: 'if', c: cmd.slice(2), body: [] } : { t: cmd });
+const newBlock = cmd => (cmd === 'jump' ? { t: 'jump', x: null, y: null } : cmd === 'set' || cmd === 'add' ? { t: cmd, v: 1 } : cmd === 'loop' ? { t: 'loop', n: 2, body: [] } : cmd === 'until' ? { t: 'until', body: [] } : cmd.startsWith('if') ? { t: 'if', c: cmd.slice(2), body: [] } : { t: cmd });
 
 // Shared helpers handed to the mini-game screens (games.js)
 const gameHelpers = () => ({
-  app, topbar, t, tr, sfx, speak, speakEn, hasVoice, toast, modal, closeModal, logResult, bump, newPuzzle, zoneById, levelsOfZone,
+  app, topbar, t, tr, sfx, speak, speakEn, speakVi, hasVoice, toast, modal, closeModal, logResult, bump, newPuzzle, zoneById, levelsOfZone,
   shuffle: arr => { const b = [...arr]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; },
   speedMs: () => SPEED[state.speed] + 150,
   win: (def, stars, n, html, sayText) => winDialog(def, stars, n, html, sayText, () => {}),
@@ -714,6 +764,7 @@ function renderLevel(def) {
           ? `<button class="blk pal loop-pal" data-cmd="loop">🔁 ${t('repeat')}</button>`
           : b === 'until' ? `<button class="blk pal loop-pal until-pal" data-cmd="until">🔁 ${t('untilGoal')}</button>`
           : b === 'set' || b === 'add' ? `<button class="blk pal var-blk" data-cmd="${b}" aria-label="${blockName(b)}">${varFace({ t: b, v: '?' })}</button>`
+          : b === 'jump' ? `<button class="blk pal jump-blk" data-cmd="jump" aria-label="${blockName(b)}"><span class="ti">🦘</span><small class="tw">${t('jumpTo')}</small></button>`
           : b.startsWith('if') ? `<button class="blk pal if-pal pad-${b.slice(2)}" data-cmd="${b}">${t('ifWord')} ${ifFace(b.slice(2))}</button>`
             : b === 'call' ? `<button class="blk pal call" data-cmd="call" aria-label="${t('myBlock')}">⭐</button>`
               : `<button class="blk pal dir-${b}" data-cmd="${b}" aria-label="${blockName(b)}">${label(lv, b)}</button>`).join('')}
@@ -796,6 +847,7 @@ function renderLevel(def) {
       </div>`;
     }
     if (b.t === 'call') return `<button class="blk call" data-path="${path}" aria-label="${t('myBlock')}">⭐</button>`;
+    if (b.t === 'jump') return `<div class="blk jump-blk" data-path="${path}" role="button" aria-label="${blockName(b.t)} ${sqName(lv, b.x, b.y)}">${jumpFace(lv, b, `<button class="count-btn" data-sq="${path}" aria-label="${t('chooseSq')}">${sqName(lv, b.x, b.y)}</button>`)}</div>`;
     if (b.t === 'set' || b.t === 'add') return `<div class="blk var-blk" data-path="${path}" role="button" aria-label="${blockName(b.t)} ${b.v}">${varFace(b, `<button class="count-btn" data-val="${path}" aria-label="${t('chooseNum')}">${b.v}</button>`)}</div>`;
     return `<button class="blk dir-${b.t}" data-path="${path}" aria-label="${blockName(b.t)}">${label(lv, b.t)}</button>`;
   }
@@ -871,6 +923,7 @@ function renderLevel(def) {
     contArr(tp).push(node);
     if (node.body) g.target = node;
     edited();
+    if (cmd === 'jump') sqPicker(lv, node, (x, y) => { node.x = x; node.y = y; sfx.tap(); edited(); });
   }
   function takeAt(path) {
     const parts = String(path).split('.');
@@ -895,7 +948,7 @@ function renderLevel(def) {
   const DRAG_PX = 8;
   const clearMark = () => $$('.drop-mark', app).forEach(m => m.remove());
   function onDown(e) {
-    if (g.running || e.button > 0 || e.target.closest('[data-count],[data-val],[data-del],[data-act]')) return;
+    if (g.running || e.button > 0 || e.target.closest('[data-count],[data-val],[data-sq],[data-del],[data-act]')) return;
     const pal = e.target.closest('.palette [data-cmd]');
     const blk = !pal && e.target.closest('.program .blk[data-path]');
     const head = !pal && !blk && e.target.closest('.program .loop-head, .program .if-head');
@@ -980,6 +1033,8 @@ function renderLevel(def) {
     const del = e.target.closest('[data-del]'); if (del) return removeAt(del.dataset.del);
     const cnt = e.target.closest('[data-count]');
     if (cnt) { const n = nodeAt(cnt.dataset.count); return countPicker(n.n, v => { n.n = v; sfx.tap(); edited(); }, Math.max(maxLoop(lv.solution), maxLoop(lv.solutionFn), n.n) > 9 ? 15 : 9); }
+    const sq = e.target.closest('[data-sq]');
+    if (sq) { const n = nodeAt(sq.dataset.sq); return sqPicker(lv, n, (x, y) => { n.x = x; n.y = y; sfx.tap(); edited(); }); }
     const vb = e.target.closest('[data-val]');
     if (vb) { const n = nodeAt(vb.dataset.val); return valPicker(n, v => { n.v = v; sfx.tap(); edited(); }); }
     if (e.target.closest('[data-act="doneloop"]')) {
@@ -1495,9 +1550,9 @@ function renderParent() {
 function mistakesHtml() {
   const top = (book, fmt) => Object.entries(book || {}).filter(([, v]) => v[1] > 0).sort((a, b) => b[1][1] - a[1][1]).slice(0, 8)
     .map(([k, v]) => `<li><b>${fmt(k)}</b> <span class="muted small">✗ ${v[1]} · ✓ ${v[0]}</span></li>`).join('');
-  const words = top(state.log.w, k => esc(k)), sums = top(state.log.m, k => esc(k));
-  if (!words && !sums) return `<p class="muted">${t('mistakesNone')}</p>`;
-  return `${words ? `<h3>🔤 ${t('mWords')}</h3><ul class="miss">${words}</ul>` : ''}${sums ? `<h3>🔢 ${t('mSums')}</h3><ul class="miss">${sums}</ul>` : ''}`;
+  const words = top(state.log.w, k => esc(k)), sums = top(state.log.m, k => esc(k)), vi = top(state.log.v, k => esc(k));
+  if (!words && !sums && !vi) return `<p class="muted">${t('mistakesNone')}</p>`;
+  return `${vi ? `<h3>✍️ ${t('mVi')}</h3><ul class="miss">${vi}</ul>` : ''}${words ? `<h3>🔤 ${t('mWords')}</h3><ul class="miss">${words}</ul>` : ''}${sums ? `<h3>🔢 ${t('mSums')}</h3><ul class="miss">${sums}</ul>` : ''}`;
 }
 
 // ───────────────────────── Giờ chơi mỗi ngày ─────────────────────────
@@ -1522,7 +1577,23 @@ let installEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
 
 if ('serviceWorker' in navigator && isSecureContext) {
-  navigator.serviceWorker.register('sw.js').catch(() => { /* vẫn chơi được khi có mạng */ });
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    // A new version was put on the server: offer a reload button instead of closing and reopening the browser.
+    const hadController = !!navigator.serviceWorker.controller;
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing;
+      w?.addEventListener('statechange', () => { if (w.state === 'activated' && hadController) showUpdateBar(); });
+    });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => { /* vẫn chơi được khi có mạng */ });
+}
+function showUpdateBar() {
+  if ($('#update-bar')) return;
+  const bar = document.createElement('div');
+  bar.id = 'update-bar'; bar.setAttribute('role', 'status');
+  bar.innerHTML = `<span>✨ ${t('updateReady')}</span><button class="btn primary" data-act="reload">⟳ ${t('reload')}</button><button class="btn icon" data-x aria-label="${t('close')}">✕</button>`;
+  bar.querySelector('[data-x]').onclick = () => bar.remove();
+  document.body.append(bar);
 }
 
 window.addEventListener('hashchange', route);

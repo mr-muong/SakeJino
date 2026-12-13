@@ -13,7 +13,7 @@ import { createApi } from './api.mjs';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json; charset=utf-8', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8',
 };
 const COMPRESS = new Set(['.html', '.js', '.mjs', '.css', '.svg', '.json', '.webmanifest', '.txt']);
@@ -57,7 +57,7 @@ export function start({ port = 5173, root, dataDir, host = '127.0.0.1', quiet = 
       ...SECURITY,
       'Content-Type': TYPES[ext] || 'application/octet-stream',
       // HTML, JS, CSS, sw.js luôn kiểm tra bản mới để cập nhật từ GitHub hiện ra ngay; ảnh được lưu 1 ngày
-      'Cache-Control': ext === '.png' ? 'public, max-age=86400' : 'no-cache',
+      'Cache-Control': ext === '.png' || ext === '.webp' ? 'public, max-age=86400' : 'no-cache',
       'Last-Modified': info.mtime.toUTCString(),
     };
     if (req.headers['if-modified-since'] && new Date(req.headers['if-modified-since']) >= new Date(info.mtime.toUTCString())) {

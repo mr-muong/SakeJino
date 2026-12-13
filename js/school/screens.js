@@ -9,6 +9,7 @@ import * as art from '../art.js';
 import { sfx, speak } from '../sound.js';
 import { renderTeach, hasTeach, teachSeen } from './teach.js';
 import { COVERS, tray, it } from './pics.js';
+import { allMedals } from './exam.js';
 
 addText({
   doorsAsk: ['Hôm nay {name} muốn mở cửa nào?', 'Which door will {name} open today?'],
@@ -37,7 +38,6 @@ addText({
   review: ['Ôn tập', 'Review'],
   reviewDone: ['Đã ôn xong', 'Reviewed'],
   examTitle: ['Lâu đài thi', 'Test castle'],
-  examSoon: ['Thi giữa kì và cuối kì từng môn, có đồng hồ đếm giờ và huy chương. Sắp mở!', 'Mid-term and end-of-term tests for each subject, with a timer and medals. Coming soon!'],
   topicSoon: ['Sắp có bài', 'Lessons coming soon'],
   nextLesson: ['Bài tiếp', 'Next lesson'],
   toReview: ['Ôn tập chủ đề', 'Review the topic'],
@@ -64,7 +64,9 @@ const gradeHome = () => (myGrade()?.soon ? '#/hoc' : `#/hoc/${myGrade().id}`);
 // School year: term 1 runs from August to January
 const autoTerm = () => { const m = new Date().getMonth() + 1; return m >= 8 || m === 1 ? 1 : 2; };
 let term = 0;
-const curTerm = () => term || autoTerm();
+export const curTerm = () => term || autoTerm();
+// Medals won in the grade's tests (the gold board)
+const medalBoard = () => allMedals().join('');
 const termTabs = () => `<div class="term-tabs" role="tablist">${[1, 2].map(n => `<button class="chip ${curTerm() === n ? 'on' : ''}" data-term="${n}" role="tab" aria-selected="${curTerm() === n}">${t('term' + n)}</button>`).join('')}</div>`;
 const bindTerms = H => $$('[data-term]').forEach(b => b.onclick = () => { term = +b.dataset.term; sfx.tap(); H.route(); });
 const schoolStars = () => GRADES.flatMap(g => g.subjects.flatMap(s => s.topics.flatMap(tp => [...tp.lessons.map(l => l.id), ...(tp.review ? [tp.review.id] : [])])));
@@ -156,11 +158,11 @@ export function renderSchool(H, gid) {
         ${bar(doneCount(ls), ls.length)}
       </a>`;
     }).join('')}</div>
-    <section class="exam-card card">
+    <a class="exam-card card" href="#/thi/k${tm}">
       <span class="castle" aria-hidden="true">🏰</span>
-      <div><h3>${t('examTitle')}</h3><p class="muted small">${t('examSoon')}</p></div>
-      <span class="medals" aria-hidden="true">🥉🥈🥇</span>
-    </section>
+      <div><h3>${t('examTitle')}</h3><p class="muted small">${t('examSub')}</p></div>
+      <span class="medals" aria-hidden="true">${medalBoard(g.id) || '🥉🥈🥇'}</span>
+    </a>
   </main>`;
   bindTerms(H);
 }

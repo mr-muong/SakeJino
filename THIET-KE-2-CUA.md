@@ -1,8 +1,7 @@
 # Thiết kế: hai cửa (Học tập / Năng khiếu lập trình)
 
-Trạng thái: **đã duyệt hướng đi** (2026-12-13). **Đợt 1 xong** (2026-12-14, chưa đẩy lên): trang chủ hai cửa, menu Năng khiếu,
-Cửa 1 lớp 2 (chọn lớp, trường, 3 môn, 85 bài, ôn tập theo chủ đề), Ba Mẹ chọn lớp. Đợt 2–4 chưa làm.
-**Bám sách** (2026-12-14, chưa đẩy lên): bài học theo đúng tên và số bài trong sách (mục 3a); 169 bài, 312 phần chơi.
+Trạng thái: **đã duyệt hướng đi** (2026-12-13). **Đợt 1 xong:** trang chủ hai cửa, menu Năng khiếu, Cửa 1 lớp 2, Ba Mẹ chọn lớp.
+**Bám sách cả năm:** 193 bài theo đúng số và tên bài trong sách (mục 3a). **Đợt 2 (thi) xong** (2026-12-13, mục 3b). Đợt 3 chưa làm.
 
 ## 1. Vì sao tách
 
@@ -78,6 +77,27 @@ quy ra thang 10. Cần thêm vào mỗi trò kiểu "một lượt" (đa số tr
   ba điểm thẳng hàng, một ngày 24 giờ, bảng nhân / chia (thừa số, tích, số bị chia…), cộng trừ cột số có ba chữ số, khối trụ / khối cầu.
   Chính tả thêm 17 bộ vần của sách (iên/yên/uyên, ai/ay, ao/au, ac/at, iu/ưu, ăt/ăc, uc/ut, iêt/iêc, uôt/uôc, ươc/ươt, êt/êch, eo/oe, ên/ênh,
   ip/iêp, im/iêm, iu/iêu, in/inh). Từ vựng tiếng Anh thêm Unit 9–16.
+
+### 3b. Thi đã làm (đợt 2, 2026-12-13)
+- **Một kiểu đề, một màn làm bài** cho mọi đề (người dùng quyết định 2026-12-13: không tách "đề của cô", đề tự sinh theo đúng khuôn đề của lớp).
+- Lâu đài thi (`#/thi`, `#/thi/k1`, `#/thi/k2`, `#/thi/<mã>`): mỗi môn, mỗi học kì có **Thi giữa kì** và **Thi cuối kì** tự sinh (đề mới mỗi lần),
+  và ở học kì 1 thêm **45 đề ôn của lớp 2C6** (Ban Phụ Huynh soạn từ tài liệu cô chủ nhiệm; dùng trong gia đình), giữ nguyên câu, thứ tự, điểm.
+  Mã đề: `h2-toan-k1-gk` (tự sinh), `2c6-math-1` (đề của lớp).
+- Ba dạng câu: **chọn đáp án**, **điền vào ô** (chọn sẵn hoặc gõ số) do máy chấm; **tự luận** (giải toán có lời văn, viết câu, đoạn văn,
+  nghe – viết) con làm ra giấy, nộp bài xong Ba Mẹ chấm theo đáp án (đủ / nửa / chưa / bỏ qua).
+- Khuôn đề tự sinh (`js/school/exam-gen.js`), theo đề của lớp:
+  - Toán: 10 câu, 10 điểm. Câu 1–6 chọn đáp án, câu 7 tính 4 phép, câu 8 điền (dãy tính, Đ/S, >, <, =, tháp số), câu 9–10 toán có lời văn
+    (cuối kì: câu 10 hai bước). Nội dung theo chủ đề trong phạm vi bài thi.
+  - Tiếng Việt: 12 câu, 16 điểm. Bài đọc (của mình) với 3 câu đọc hiểu + 1 câu từ loại (0,5 điểm mỗi câu), 1 câu trả lời (1), từ chỉ
+    sự vật / hoạt động / đặc điểm (1), kiểu câu (1), viết câu theo tình huống (1), 2 câu chính tả theo các bài đã học (0,5), viết đoạn văn (6),
+    nghe – viết (3).
+  - Tiếng Anh: 8 câu nhìn hình chọn từ, rồi câu thiếu một từ (có nghĩa tiếng Việt): giữa kì 10 câu, cuối kì 12 câu.
+  - Phạm vi: giữa kì tới mốc ôn tập giữa kì của sách (Toán CĐ 1–3 / 8–10, Tiếng Việt chủ điểm 1–2 / 5–6, Tiếng Anh Unit 1–4 / 9–12;
+    ghi ở `mid` trong `lop-2.js`), cuối kì cả học kì.
+- Điểm quy về thang 10, làm tròn 0,5. 🥉 5–6, 🥈 7–8, 🥇 9–10; dưới 5 chưa đạt. Giữ điểm cao nhất, số lần, câu sai. Sau khi nộp: xem lại từng câu.
+- Đồng hồ đếm ngược: Toán 40 phút, Tiếng Việt 60, Tiếng Anh 35. Góc Ba Mẹ: nút **"Thi: hết giờ thì nộp bài"** (mặc định bật) và bảng **Điểm thi**.
+- Điểm lưu `state.exams`, đồng bộ lên server (gộp: điểm cao nhất, lần thi mới nhất). Code: `js/school/exam.js` (danh sách, màn làm bài, chấm),
+  `js/school/exam-gen.js` (sinh đề). Đề của lớp: `de-co/de.json` + `de-co/img/` (chuyển từ bản tải về, bản gốc ở `SakeJino-TaiLieu/`).
 
 ## 4. Xếp các màn học hiện có vào Lớp 2
 

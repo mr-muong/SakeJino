@@ -144,7 +144,7 @@ js/app.js                                 các màn hình, kéo thả
 js/engine.js                              bộ máy chạy chương trình (dùng được trong Node để kiểm thử)
 js/levels.js, js/zones/zone-NN.js         danh sách vùng; mỗi vùng một file (thẻ vùng + các màn)
 js/school/                               Cửa 1 "Học mà chơi": lop-2.js (môn → chủ đề → bài theo số bài trong sách, bài đọc tự soạn), index.js (mã, tra cứu, phần của bài, ôn tập),
-                                          screens.js (trang chủ hai cửa, menu, bài, ôn tập), teach.js + teach-lop2.js (Bíp giảng bài), pics.js (hình động)
+                                          screens.js (trang chủ hai cửa, menu, bài, ôn tập), teach.js + teach-lop2.js (Bíp giảng bài), pics.js (hình động), exam.js (Lâu đài thi: danh sách đề, màn làm bài, chấm), exam-gen.js (sinh đề giữa kì / cuối kì theo khuôn đề lớp 2C6; đề của lớp ở de-co/)
 js/engine.js                              chạy chương trình (Lặp, Nếu, ⭐), đường ngắn nhất, chấm sao, đếm số chỗ sửa
 js/games/<kind>.js                        mỗi trò kéo thả một file (sinh đề, màn hình, kiểm tra, chữ, CSS); index.js đăng ký
 js/games/kit.js, js/games/shared.js       phần dùng chung của các trò (khung, kéo thả; dữ liệu chung)

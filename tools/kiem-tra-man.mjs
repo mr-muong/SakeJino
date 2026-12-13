@@ -6,6 +6,10 @@ import { materialize } from '../js/gen.js';
 import { MINI_KINDS, CHECKS } from '../js/games/index.js';
 import { CHARACTERS } from '../js/characters.js';
 import { allLessons, reviewPart, partOf, allTopics, reviewLessons } from '../js/school/index.js';
+import { autoPoints } from '../js/school/exam.js';
+import { makeTest } from '../js/school/exam-gen.js';
+import { readFileSync, existsSync } from 'node:fs';
+import { GRADES } from '../js/school/index.js';
 
 
 let fail = 0;
@@ -202,6 +206,45 @@ for (const def of [...LEVELS, ...SCHOOL]) {
     if (seed <= 2) samples.push(lv);
   }
   if (ok === 150 && !def.id.includes('~')) console.log(`  ✓ ${def.id.padEnd(5)} [150 bài sinh ngẫu nhiên] ví dụ: ${first}`);
+}
+// Door 1 tests: one layout for every test. A question is well formed, its pictures exist and the key gets full points.
+function checkQ(at, q) {
+  if (!q.prompt || !(q.points > 0) || /undefined|NaN|null/.test(JSON.stringify(q))) return bad(at, `đề hỏng: ${JSON.stringify(q).slice(0, 160)}`);
+  if (q.img && !existsSync(new URL(`../de-co/img/${q.img}`, import.meta.url))) return bad(at, `thiếu hình ${q.img}`);
+  if (q.type === 'choice') {
+    if (!(q.options?.length > 1 && q.correct >= 0 && q.correct < q.options.length)) return bad(at, 'đáp án sai chỗ');
+    if (new Set(q.options).size !== q.options.length) return bad(at, `đáp án trùng: ${q.options.join(' | ')}`);
+    if (autoPoints(q, q.correct) !== q.points) return bad(at, 'chấm sai');
+  } else if (q.type === 'fields') {
+    if (!q.fields?.length || q.fields.some(f => !f.answer || (f.choices && (!f.choices.includes(f.answer) || new Set(f.choices).size !== f.choices.length)))) return bad(at, `ô điền hỏng: ${JSON.stringify(q.fields).slice(0, 160)}`);
+    if (Math.abs(autoPoints(q, q.fields.map(f => f.answer)) - q.points) > 1e-9) return bad(at, 'chấm sai');
+  } else if (q.type === 'manual') { if (!q.answer) return bad(at, 'thiếu đáp án cho Ba Mẹ'); }
+  else return bad(at, `dạng câu lạ ${q.type}`);
+  return true;
+}
+{
+  const co = JSON.parse(readFileSync(new URL('../de-co/de.json', import.meta.url), 'utf8'));
+  let n = 0;
+  for (const e of co.exams) for (const q of e.questions) { n++; checkQ(`${e.id} câu ${q.number}`, q); }
+  console.log(`  ✓ ${co.exams.length} đề ôn của lớp 2C6: ${n} câu đúng dạng, đủ hình`);
+  // Generated tests follow the same layout: Toán 10 câu / 10 điểm, Tiếng Việt 12 câu / 16 điểm, Tiếng Anh 10–12 câu
+  const SHAPE = { toan: [10, 10], tv: [12, 16], ta: [null, null] };
+  let made = 0, qs = 0;
+  for (const g of GRADES.filter(g => !g.soon)) for (const sj of g.subjects) for (const term of [1, 2]) for (const end of [false, true]) {
+    const name = `${sj.id} k${term} ${end ? 'ck' : 'gk'}`;
+    for (let seed = 1; seed <= 300; seed++) {
+      const tst = makeTest({ grade: g.id, subject: sj.id, term, end }, seed);
+      const total = tst.questions.reduce((a, q) => a + q.points, 0), [cnt, pt] = SHAPE[sj.id];
+      if (cnt && (tst.questions.length !== cnt || Math.abs(total - pt) > 1e-9)) { bad(`${name} seed ${seed}`, `${tst.questions.length} câu / ${total} điểm`); break; }
+      if (sj.id === 'ta' && tst.questions.length !== (end ? 12 : 10)) { bad(`${name} seed ${seed}`, `${tst.questions.length} câu`); break; }
+      if (sj.id === 'tv' && !tst.passage) { bad(`${name} seed ${seed}`, 'thiếu bài đọc'); break; }
+      const texts = tst.questions.map(q => q.prompt + (q.options || []).join() + JSON.stringify(q.fields || ''));
+      if (new Set(texts).size !== texts.length) { bad(`${name} seed ${seed}`, 'hai câu giống hệt nhau'); break; }
+      if (!tst.questions.every((q, k) => checkQ(`${name} seed ${seed} câu ${k + 1}`, q))) break;
+      made++; qs += tst.questions.length;
+    }
+  }
+  console.log(`  ✓ ${made} đề tự sinh (3 môn × 2 học kì × giữa / cuối kì × 300): ${qs} câu đúng khuôn đề`);
 }
 // Every {token} in level and zone texts must exist in every character's vocabulary, in both languages.
 const texts = [];

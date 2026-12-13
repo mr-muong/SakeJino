@@ -1,0 +1,374 @@
+// Generated tests for door 1, built on the same layout as the class 2C6 tests (de-co/de.json), so every test plays the
+// same way. Questions are written fresh each time from our own templates, word lists and passages:
+//   Toán (10 câu, 10 điểm): 6 multiple choice, 1 "tính" with 4 sums, 1 fill-in (chain, Đ/S, >,<,=, number pyramid),
+//                           2 word problems answered on paper and marked by a parent.
+//   Tiếng Việt (16 điểm):   a passage with 4 multiple choice, 1 open answer, word kinds, sentence kinds, write a sentence,
+//                           2 spelling fill-ins, a paragraph (6 điểm) and a dictation (3 điểm) marked by a parent.
+//   Tiếng Anh (10–12 câu):  8 "which word is this picture", then sentences with a missing word (Vietnamese meaning given).
+// The scope follows the term and the mid-term mark of the textbooks (grade.mid in lop-2.js).
+import { rng } from '../gen.js';
+import { subjectOf, gradeById } from './index.js';
+import { UNITS } from '../words.js';
+import { UNIT_SENTENCES } from '../games/order.js';
+import { WORD_KINDS, PATTERNS } from '../games/vsort.js';
+import { SPELL, spellOptions } from '../games/vspell.js';
+
+// ───── helpers ─────
+const W = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
+// Vietnamese reading of 0..999 ("chín mươi tư", "một trăm linh năm")
+export function viNum(n) {
+  const two = x => {
+    const t = Math.floor(x / 10), o = x % 10;
+    if (t === 0) return W[o];
+    if (t === 1) return 'mười' + (o ? ' ' + (o === 5 ? 'lăm' : W[o]) : '');
+    return `${W[t]} mươi` + (o ? ' ' + (o === 1 ? 'mốt' : o === 4 ? 'tư' : o === 5 ? 'lăm' : W[o]) : '');
+  };
+  if (n < 100) return two(n);
+  const h = Math.floor(n / 100), rest = n % 100;
+  if (n === 1000) return 'một nghìn';
+  return `${W[h]} trăm` + (!rest ? '' : rest < 10 ? ` linh ${W[rest]}` : ' ' + two(rest));
+}
+const uniq = arr => [...new Set(arr)];
+// A multiple-choice question: right answer plus distinct wrong ones, shuffled
+function choice(r, prompt, right, wrongs, extra = {}) {
+  const w = uniq(wrongs.map(String)).filter(x => x !== String(right)).slice(0, extra.n || 3);
+  const options = r.shuffle([String(right), ...w]);
+  const { n, ...rest } = extra;
+  return { type: 'choice', prompt, options, correct: options.indexOf(String(right)), answer: String(right), points: 1, ...rest };
+}
+const near = (r, x, spread, lo = 0, hi = 100) => uniq([x + 1, x - 1, x + 10, x - 10, x + spread, x - spread].filter(v => v >= lo && v <= hi && v !== x));
+const sign = op => (op === '+' ? '+' : '−');
+const calc = (a, op, b) => (op === '+' ? a + b : a - b);
+const carries = (a, b) => (a % 10) + (b % 10) >= 10;
+const borrows = (a, b) => (a % 10) < (b % 10);
+// A two-number sum or difference within max: carry = 'no' | 'yes' | 'any'
+function pair(r, op, { max = 100, carry = 'any', min = 0 } = {}) {
+  for (let i = 0; i < 200; i++) {
+    let a = r.int(Math.max(2, min), max), b = r.int(1, max);
+    if (op === '+' && a + b > max) continue;
+    if (op === '-') { if (b >= a) continue; }
+    const c = op === '+' ? carries(a, b) : borrows(a, b);
+    if (carry === 'no' && c) continue;
+    if (carry === 'yes' && !c) continue;
+    if (a < 10 && b < 10 && max > 20 && r() < 0.8) continue;
+    return [a, b];
+  }
+  return op === '+' ? [12, 7] : [19, 7];
+}
+const CLOCK = h => String.fromCodePoint(0x1F550 + ((h + 11) % 12));
+const DAYS = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+
+// ───── Toán ─────
+// Each template: [first textbook topic it needs, maker(r, ctx)]
+const MATH_CHOICE = [
+  [1, r => { const a = r.int(2, 9), b = r.int(0, 9); return choice(r, `Số gồm ${a} chục và ${b} đơn vị là:`, a * 10 + b, [b * 10 + a, a * 10, (a + 1) * 10 + b, a * 10 + b + 1, (a - 1) * 10 + b]); }],
+  [1, r => { const n = r.int(21, 99); return choice(r, `Số ${n} được đọc là:`, viNum(n), [n + 1, n - 1, (n % 10) * 10 + Math.floor(n / 10), n + 10].filter(x => x > 0 && x < 100 && x !== n).map(viNum)); }],
+  [1, r => { const n = r.int(11, 98), before = r() < 0.5; return choice(r, `Số liền ${before ? 'trước' : 'sau'} của số ${n} là:`, before ? n - 1 : n + 1, before ? [n + 1, n - 10, n + 10] : [n - 1, n + 10, n - 10]); }],
+  [1, r => { const xs = []; while (xs.length < 4) { const x = r.int(10, 99); if (!xs.includes(x)) xs.push(x); } const up = [...xs].sort((a, b) => a - b); const big = r() < 0.5;
+    return choice(r, `Sắp xếp các số ${xs.join(', ')} theo thứ tự từ ${big ? 'lớn đến bé' : 'bé đến lớn'}:`, (big ? [...up].reverse() : up).join(', '), [r.shuffle(up).join(', '), (big ? up : [...up].reverse()).join(', '), [up[1], up[0], up[2], up[3]].join(', ')]); }],
+  [1, r => { const [a, b] = pair(r, '-', { carry: 'no' }); const k = r.int(0, 2), names = ['Số bị trừ', 'Số trừ', 'Hiệu'];
+    return choice(r, `Trong phép tính ${a} − ${b} = ${a - b}, số ${[a, b, a - b][k]} được gọi là:`, names[k], [...names.filter((_, i) => i !== k), 'Tổng']); }],
+  [1, r => { const [a, b] = pair(r, '+', { carry: 'no' }); const k = r.int(0, 1);
+    return choice(r, `Trong phép tính ${a} + ${b} = ${a + b}, số ${k ? a + b : a} được gọi là:`, k ? 'Tổng' : 'Số hạng', k ? ['Số hạng', 'Hiệu', 'Số bị trừ'] : ['Tổng', 'Hiệu', 'Số trừ']); }],
+  [1, r => { const [x, y, thing] = r.pick([['Tổ Một', 'Tổ Hai', 'ngôi sao'], ['Lan', 'Hoa', 'bông hoa giấy'], ['Lớp 2A', 'Lớp 2B', 'cây'], ['Anh Nam', 'Bé Na', 'viên bi']]);
+    const a = r.int(25, 89), b = r.int(3, 9), more = r() < 0.5, c = more ? a + b : a - b;
+    if (c > 99) return null;
+    return choice(r, `${x} có ${a} ${thing}, ${y} có ${more ? 'nhiều' : 'ít'} hơn ${x} ${b} ${thing}. ${y} có:`, `${c} ${thing}`, [more ? a - b : a + b, c + 10, c - 10].filter(v => v > 0 && v < 100).map(v => `${v} ${thing}`)); }],
+  [1, r => { const a = r.int(30, 95), b = r.int(10, a - 5); return choice(r, `Số ${a} hơn số ${b} bao nhiêu đơn vị?`, a - b, [a + b > 99 ? a - b + 10 : a + b, a - b + 1, a - b - 10].filter(x => x > 0)); }],
+  [2, r => { const a = r.int(6, 9), b = r.int(11 - a, 9), k = 10 - a; return choice(r, `Điền số thích hợp: ${a} + ${b} = ${a} + ${k} + …`, b - k, [b, k, b - k + 1, b - k - 1].filter(x => x >= 0)); }],
+  [2, r => { const op = r.pick(['+', '-']); const [a, b] = op === '+' ? [r.int(5, 9), r.int(5, 9)] : [r.int(11, 18), r.int(3, 9)]; const c = calc(a, op, b);
+    if (op === '-' && (b >= a || c > 9)) return null; return choice(r, `Kết quả của phép tính ${a} ${sign(op)} ${b} là:`, c, near(r, c, 2, 0, 20)); }],
+  [3, r => { const u = r.pick(['l', 'kg']); const op = r.pick(['+', '-']); const [a, b] = pair(r, op, { carry: r() < 0.5 ? 'yes' : 'no' }); const c = calc(a, op, b);
+    return choice(r, `${a} ${u} ${sign(op)} ${b} ${u} = ?`, `${c} ${u}`, near(r, c, 10).map(x => `${x} ${u}`)); }],
+  [3, r => { const [x, y] = r.pick([['Quả bưởi', 'quả cam'], ['Bao gạo', 'bao ngô'], ['Con ngỗng', 'con gà']]); const a = r.int(5, 12), b = r.int(1, a - 1);
+    return choice(r, `${x} nặng ${a} kg, ${y} nặng ${b} kg. ${x} nặng hơn ${y} bao nhiêu ki-lô-gam?`, `${a - b} kg`, [a + b, a - b + 1, a - b - 1].filter(v => v > 0).map(v => `${v} kg`)); }],
+  [4, r => { const op = r.pick(['+', '-']); const [a, b] = pair(r, op, { carry: 'yes' }); const c = calc(a, op, b);
+    return choice(r, `Kết quả của phép tính ${a} ${sign(op)} ${b} là:`, c, op === '+' ? [c - 10, c + 1, c + 10] : [c + 10, c - 1, c - 10]); }],
+  [4, r => { const [a, b] = pair(r, '+', { carry: 'yes' }); return choice(r, `Số nào điền vào chỗ chấm? ${a} + … = ${a + b}`, b, [b + 10, b - 10, b + 1, a + b + a].filter(x => x > 0 && x < 100)); }],
+  [4, r => { const [a, b] = pair(r, '+', { carry: 'yes' }), s = a + b; return choice(r, `Số ${s} là tổng của hai số nào?`, `${a} và ${b}`, [`${a} và ${b + 10}`, `${a + 1} và ${b}`, `${a - 1} và ${b - 1}`, `${a} và ${b - 10}`].filter(x => !/-|và 0$/.test(x))); }],
+  [5, r => { const segs = Array.from({ length: r.int(2, 3) }, () => r.int(3, 15)); const s = segs.reduce((a, b) => a + b, 0); const names = 'ABCD'.slice(0, segs.length + 1).split('').join('');
+    return choice(r, `Đường gấp khúc ${names} gồm ${segs.length} đoạn thẳng dài ${segs.map(x => x + ' cm').join(', ')}. Độ dài đường gấp khúc ${names} là:`, `${s} cm`, [s + 1, s - 1, s + 10, segs[0] * segs.length + (s === segs[0] * segs.length ? 3 : 0)].filter(x => x > 0).map(x => `${x} cm`)); }],
+  [5, r => { const n = r.int(3, 5), letters = 'ABCDE'.slice(0, n).split('').join(', '); const k = n * (n - 1) / 2;
+    return choice(r, `Trên một đường thẳng có ${n} điểm ${letters}. Hình vẽ có bao nhiêu đoạn thẳng?`, k, [n - 1, n, k + 1, 2 * n].filter(x => x !== k)); }],
+  [6, r => { const h = r.int(13, 21), am = h - 12, part = h >= 18 ? 'tối' : 'chiều';
+    return choice(r, `${h} giờ còn được gọi là:`, `${am} giờ ${part}`, [`${am + 1} giờ ${part}`, `${am} giờ sáng`, `${am - 1} giờ ${part}`, `${h - 10} giờ ${part}`]); }],
+  [6, r => { const d = r.int(1, 6), day = r.int(1, 20), add = r.int(2, 8), want = (d + add) % 7;
+    return choice(r, `Hôm nay là ${DAYS[d].replace('Thứ', 'thứ')} ngày ${day}. Ngày ${day + add} cùng tháng là:`, DAYS[want], [DAYS[(want + 1) % 7], DAYS[(want + 6) % 7], DAYS[d]]); }],
+  [6, r => { const h = r.int(1, 12); return choice(r, 'Đồng hồ trong hình chỉ mấy giờ?', `${h} giờ`, [h % 12 + 1, (h + 10) % 12 + 1, (h + 5) % 12 + 1].map(x => `${x} giờ`), { pic: CLOCK(h) }); }],
+  [6, r => r.pick([
+    () => choice(r, 'Một ngày có bao nhiêu giờ?', '24 giờ', ['12 giờ', '60 giờ', '10 giờ']),
+    () => choice(r, '1 giờ = … phút', '60', ['100', '24', '10']),
+    () => choice(r, 'Tháng 12 có bao nhiêu ngày?', '31 ngày', ['30 ngày', '28 ngày', '12 ngày']),
+  ])()],
+  [8, r => { const k = r.pick([2, 5]), n = r.int(2, 10); return choice(r, `${k} × ${n} = ?`, k * n, near(r, k * n, k, 0, 60)); }],
+  [8, r => { const k = r.pick([2, 5]), n = r.int(2, 5); return choice(r, `Phép nhân ${k} × ${n} ứng với tổng nào?`, Array(n).fill(k).join(' + '), [Array(k).fill(n).join(' + '), Array(n + 1).fill(k).join(' + '), `${k} + ${n}`, `${k} + ${n + 1}`, Array(n + 2).fill(k).join(' + ')]); }],
+  [8, r => { const k = r.pick([2, 5]), n = r.int(2, 9), thing = r.pick(['cái kẹo', 'quả cam', 'quyển vở', 'bông hoa']);
+    return choice(r, `Có ${k * n} ${thing} chia đều cho ${k} bạn. Mỗi bạn được:`, `${n} ${thing}`, [n + 1, n - 1, k * n - k, k].filter(x => x > 0 && x !== n).map(x => `${x} ${thing}`)); }],
+  [9, r => { const kinds = { cầu: ['quả bóng', 'viên bi', 'quả cam'], trụ: ['lon nước ngọt', 'hộp sữa tròn', 'cái trống'], hộp: ['hộp bút', 'viên gạch', 'quyển sách'] };
+    const k = r.pick(['cầu', 'trụ']), other = Object.keys(kinds).filter(x => x !== k);
+    return choice(r, `Đồ vật nào có dạng khối ${k}?`, r.pick(kinds[k]), other.flatMap(o => kinds[o]).slice(0, 6).filter((_, i) => i % 2 === 0)); }],
+  [10, r => { const h = r.int(1, 9), t = r.int(0, 9), o = r.int(0, 9), n = h * 100 + t * 10 + o;
+    return choice(r, `Số gồm ${h} trăm, ${t} chục và ${o} đơn vị là:`, n, [h * 100 + o * 10 + t, h * 100 + t, h * 10 + t * 100 + o, n + 100].filter(x => x < 1000 && x !== n)); }],
+  [10, r => { const n = r.int(101, 999); return choice(r, `Số ${n} được đọc là:`, viNum(n), [n + 1, n + 10, n - 100, Math.floor(n / 100) * 100 + (n % 10) * 10 + Math.floor(n / 10) % 10].filter(x => x > 100 && x < 1000 && x !== n).map(viNum)); }],
+  [10, r => { const xs = []; while (xs.length < 4) { const x = r.int(100, 999); if (!xs.includes(x)) xs.push(x); } const big = r() < 0.5;
+    const right = big ? Math.max(...xs) : Math.min(...xs); return choice(r, `Số ${big ? 'lớn' : 'bé'} nhất trong các số ${xs.join(', ')} là:`, right, xs.filter(x => x !== right)); }],
+  [11, r => r.pick([
+    () => choice(r, '1 m = … cm', '100', ['10', '1000', '60']),
+    () => choice(r, '1 m = … dm', '10', ['100', '1000', '1']),
+    () => choice(r, '1 km = … m', '1000', ['100', '10', '60']),
+    () => { const d = r.int(2, 9); return choice(r, `${d} dm = … cm`, d * 10, [d, d * 100, d + 10]); },
+  ])()],
+  [12, r => { const op = r.pick(['+', '-']); const [a, b] = pair(r, op, { max: 999, min: 100, carry: r() < 0.5 ? 'yes' : 'no' }); const c = calc(a, op, b);
+    return choice(r, `Kết quả của phép tính ${a} ${sign(op)} ${b} là:`, c, [c + 10, c - 10, c + 100, c - 1].filter(x => x > 0 && x <= 1000)); }],
+  [13, r => { const [col, other] = r.pick([['đỏ', 'xanh'], ['vàng', 'trắng']]); const k = r.int(0, 2), n = r.int(3, 6);
+    const box = k === 0 ? `${n} viên bi ${col}` : k === 1 ? `${n} viên bi ${col} và ${n - 1} viên bi ${other}` : `${n} viên bi ${col}`;
+    const ask = k === 2 ? other : col; const right = k === 0 ? 'chắc chắn' : k === 1 ? 'có thể' : 'không thể';
+    return choice(r, `Trong hộp có ${box}. Lấy ra 1 viên bi. Khả năng lấy được viên bi ${ask} là:`, right, ['chắc chắn', 'có thể', 'không thể']); }],
+];
+
+// "Tính" with four sums for the term and the scope
+function mathCompute(r, ctx) {
+  const ops = [];
+  const add = (a, op, b) => ops.push({ label: `${a} ${sign(op)} ${b} =`, answer: String(calc(a, op, b)) });
+  if (ctx.term === 1) {
+    for (const op of ['+', '+', '-', '-']) {
+      const [a, b] = ctx.T >= 4 ? pair(r, op, { carry: 'yes' }) : (r() < 0.5 ? pair(r, op, { carry: 'no' }) : (op === '+' ? [r.int(5, 9), r.int(5, 9)] : [r.int(11, 18), r.int(2, 9)]));
+      add(a, op, b);
+    }
+  } else if (ctx.T < 12) {
+    const k = r.pick([2, 5]), n = r.int(3, 10);
+    ops.push({ label: `${k} × ${n} =`, answer: String(k * n) });
+    const k2 = k === 2 ? 5 : 2, n2 = r.int(2, 10);
+    ops.push({ label: `${k2 * n2} : ${k2} =`, answer: String(n2) });
+    const h1 = r.int(1, 5) * 100, h2 = r.int(1, 4) * 100;
+    add(h1, '+', h2); add(h1 + h2 + r.int(0, 9) * 10, '-', r.int(1, 3) * 100);
+  } else {
+    for (const op of ['+', '+', '-', '-']) { const [a, b] = pair(r, op, { max: 999, min: 100, carry: r() < 0.6 ? 'yes' : 'no' }); add(a, op, b); }
+  }
+  return { type: 'fields', prompt: 'Tính kết quả của từng phép tính. Con có thể đặt tính ở bảng nháp.', fields: ops, answer: ops.map(f => `${f.label} ${f.answer}`).join('; '), points: 1, tag: 'Đặt tính rồi tính' };
+}
+
+// The fill-in question (question 8)
+function mathFill(r, ctx) {
+  const big = ctx.term === 2 && ctx.T >= 12;
+  const kinds = ['chain', 'ds', 'cmp', ...(ctx.T >= 4 && ctx.term === 1 ? ['pyramid'] : [])];
+  const k = r.pick(kinds);
+  if (k === 'chain') {
+    let x = big ? r.int(120, 400) : r.int(15, 50); const steps = [], fields = [];
+    for (let i = 0; i < 3; i++) {
+      const op = i % 2 ? '-' : '+'; const b = big ? r.int(1, 9) * 10 + r.int(0, 9) : r.int(6, 29);
+      const y = calc(x, op, b); if (y < 0 || y > (big ? 999 : 100)) return mathFill(r, ctx);
+      steps.push(`${sign(op)} ${b}`); fields.push({ label: `Ô thứ ${['nhất', 'hai', 'ba'][i]}`, answer: String(y) }); x = y;
+    }
+    const start = +fields[0].answer - (+steps[0].slice(2));
+    return { type: 'fields', prompt: `Số? Viết số thích hợp vào ô trống:\n${start} → ${steps[0]} → ☐ → ${steps[1]} → ☐ → ${steps[2]} → ☐`, fields, answer: fields.map(f => `${f.label}: ${f.answer}`).join('; '), points: 1, tag: 'Điền số' };
+  }
+  if (k === 'ds') {
+    const fields = [], lines = [];
+    for (const [i, op] of ['+', '-', '+', '-'].entries()) {
+      const [a, b] = big ? pair(r, op, { max: 999, min: 100 }) : pair(r, op, { carry: 'yes' }); const c = calc(a, op, b); const ok = r() < 0.5;
+      const shown = ok ? c : c + r.pick([10, -10, 1, -1]);
+      lines.push(`${'abcd'[i]}) ${a} ${sign(op)} ${b} = ${shown}`); fields.push({ label: `${'abcd'[i]}) ${a} ${sign(op)} ${b} = ${shown}`, answer: ok ? 'Đ' : 'S', choices: ['Đ', 'S'] });
+    }
+    return { type: 'fields', prompt: 'Đúng ghi Đ, sai ghi S:', fields, answer: fields.map(f => `${f.label}: ${f.answer}`).join('; '), points: 1, tag: 'Đúng / sai' };
+  }
+  if (k === 'cmp') {
+    const fields = [];
+    for (let i = 0; i < 3; i++) {
+      const op = r.pick(['+', '-']); const [a, b] = big ? pair(r, op, { max: 999, min: 100 }) : pair(r, op, {}); const c = calc(a, op, b);
+      const other = c + r.pick([0, 1, -1, 10, -10]); const ans = c > other ? '>' : c < other ? '<' : '=';
+      fields.push({ label: `${a} ${sign(op)} ${b} … ${other}`, answer: ans, choices: ['>', '<', '='] });
+    }
+    return { type: 'fields', prompt: 'Điền dấu >, < hoặc =:', fields, answer: fields.map(f => `${f.label}: ${f.answer}`).join('; '), points: 1, tag: 'So sánh' };
+  }
+  const b = [r.int(10, 30), r.int(10, 30), r.int(10, 30)], m = [b[0] + b[1], b[1] + b[2]], top = m[0] + m[1];
+  if (top > 100) return mathFill(r, ctx);
+  const fields = [{ label: 'Hàng giữa bên trái', answer: String(m[0]) }, { label: 'Hàng giữa bên phải', answer: String(m[1]) }, { label: 'Ô trên đỉnh', answer: String(top) }];
+  return { type: 'fields', prompt: `Tháp số: mỗi ô bằng tổng hai ô ngay bên dưới. Hàng dưới cùng là ${b.join(', ')}. Viết số thích hợp vào ô trống.`, fields, answer: fields.map(f => `${f.label}: ${f.answer}`).join('; '), points: 1, tag: 'Tháp số' };
+}
+
+// Word problems, answered on paper; the key reads like a teacher's model answer
+const KEY = (sol, expr, c, unit) => `${sol}: ${expr} = ${c} (${unit}). Đáp số: ${c} ${unit}. (Lời giải 0,25đ; phép tính 0,5đ; đáp số 0,25đ)`;
+const WP1 = [ // [topic, maker]
+  [1, (r, big) => { const [a, b] = big ? pair(r, '-', { max: 999, min: 200 }) : pair(r, '-', { min: 30 }); const [what, unit] = r.pick([['chiếc xe đạp', 'chiếc xe đạp'], ['quả trứng', 'quả trứng'], ['quyển truyện', 'quyển truyện']]);
+    return { prompt: `Cửa hàng có ${a} ${what}, đã bán ${b} ${what}. Hỏi cửa hàng còn lại bao nhiêu ${what}?`, answer: KEY(`Cửa hàng còn lại số ${what} là`, `${a} − ${b}`, a - b, unit) }; }],
+  [1, (r, big) => { const [a, b] = big ? pair(r, '+', { max: 999, min: 100 }) : pair(r, '+', { min: 20 }); const [x, y] = r.pick([['Lớp 2A', 'Lớp 2B'], ['Tổ Một', 'Tổ Hai'], ['Thôn Đông', 'Thôn Đoài']]);
+    return { prompt: `${x} trồng được ${a} cây, ${y} trồng được nhiều hơn ${x} ${b} cây. Hỏi ${y} trồng được bao nhiêu cây?`, answer: KEY(`${y} trồng được số cây là`, `${a} + ${b}`, a + b, 'cây') }; }],
+  [1, (r, big) => { const [a, b] = big ? pair(r, '-', { max: 999, min: 200 }) : pair(r, '-', { min: 30 });
+    return { prompt: `Lan có ${a} nhãn vở, Mai có ít hơn Lan ${b} nhãn vở. Hỏi Mai có bao nhiêu nhãn vở?`, answer: KEY('Mai có số nhãn vở là', `${a} − ${b}`, a - b, 'nhãn vở') }; }],
+  [1, (r, big) => { const [a, b] = big ? pair(r, '+', { max: 999, min: 100 }) : pair(r, '+', { min: 20 });
+    return { prompt: `Buổi sáng cửa hàng bán được ${a} gói kẹo, buổi chiều bán được ${b} gói kẹo. Hỏi cả hai buổi cửa hàng bán được bao nhiêu gói kẹo?`, answer: KEY('Cả hai buổi cửa hàng bán được số gói kẹo là', `${a} + ${b}`, a + b, 'gói kẹo') }; }],
+  [3, r => { const [a, b] = pair(r, '-', { min: 30 });
+    return { prompt: `Bao gạo to nặng ${a} kg, bao gạo nhỏ nhẹ hơn bao gạo to ${b} kg. Hỏi bao gạo nhỏ nặng bao nhiêu ki-lô-gam?`, answer: KEY('Bao gạo nhỏ nặng là', `${a} − ${b}`, a - b, 'kg') }; }],
+  [3, r => { const [a, b] = pair(r, '+', { min: 10 });
+    return { prompt: `Can thứ nhất đựng ${a} l dầu, can thứ hai đựng ${b} l dầu. Hỏi cả hai can đựng bao nhiêu lít dầu?`, answer: KEY('Cả hai can đựng số lít dầu là', `${a} + ${b}`, a + b, 'l') }; }],
+  [5, r => { const [a, b] = pair(r, '-', { min: 40 });
+    return { prompt: `Sợi dây dài ${a} cm, bố cắt đi ${b} cm. Hỏi sợi dây còn lại dài bao nhiêu xăng-ti-mét?`, answer: KEY('Sợi dây còn lại dài là', `${a} − ${b}`, a - b, 'cm') }; }],
+  [6, r => { const a = r.int(6, 9), b = a + r.int(2, 3);
+    return { prompt: `Bố đi thăm bạn lúc ${a} giờ sáng và về nhà lúc ${b} giờ sáng. Hỏi bố đi thăm bạn hết mấy giờ?`, answer: KEY('Bố đi thăm bạn hết số giờ là', `${b} − ${a}`, b - a, 'giờ') }; }],
+  [8, r => { const k = r.pick([2, 5]), n = r.int(3, 9);
+    return { prompt: `Mỗi bàn có ${k} bạn ngồi. Hỏi ${n} bàn như thế có bao nhiêu bạn?`, answer: KEY(`${n} bàn có số bạn là`, `${k} × ${n}`, k * n, 'bạn') }; }],
+  [8, r => { const k = r.pick([2, 5]), n = r.int(3, 9);
+    return { prompt: `Có ${k * n} quả cam xếp đều vào ${k} đĩa. Hỏi mỗi đĩa có bao nhiêu quả cam?`, answer: KEY('Mỗi đĩa có số quả cam là', `${k * n} : ${k}`, n, 'quả cam') }; }],
+  [11, r => { const a = r.int(200, 600), b = r.int(100, 300);
+    return { prompt: `Quãng đường từ nhà Nam đến trường dài ${a} m, từ trường đến nhà bà dài hơn ${b} m. Hỏi quãng đường từ trường đến nhà bà dài bao nhiêu mét?`, answer: KEY('Quãng đường từ trường đến nhà bà dài là', `${a} + ${b}`, a + b, 'm') }; }],
+];
+const WP2 = [ // harder, two steps or a twist (question 10 of an end-of-term test)
+  [1, (r, big) => { const [a, b] = big ? pair(r, '+', { max: 400, min: 100 }) : pair(r, '+', { max: 49, min: 10 });
+    return { prompt: `Huy có ${a} ngôi sao, Minh có nhiều hơn Huy ${b} ngôi sao. Hỏi cả hai bạn có tất cả bao nhiêu ngôi sao?`,
+      answer: `Số ngôi sao của Minh là: ${a} + ${b} = ${a + b} (ngôi sao). Cả hai bạn có số ngôi sao là: ${a} + ${a + b} = ${2 * a + b} (ngôi sao). Đáp số: ${2 * a + b} ngôi sao. (Mỗi bước 0,5 điểm)` }; }],
+  [1, r => { const f = r.int(28, 40), c = r.int(6, 9), y = r.int(2, 5);
+    return { prompt: `Năm nay bố ${f} tuổi, con ${c} tuổi. Hỏi: a) Bố hơn con bao nhiêu tuổi? b) Sau ${y} năm nữa, bố hơn con bao nhiêu tuổi?`,
+      answer: `a) Bố hơn con số tuổi là: ${f} − ${c} = ${f - c} (tuổi). b) Sau ${y} năm nữa, bố vẫn hơn con ${f - c} tuổi (vì mỗi năm ai cũng thêm 1 tuổi). Đáp số: a) ${f - c} tuổi; b) ${f - c} tuổi. (Mỗi phần 0,5 điểm)` }; }],
+  [4, r => { const x = r.int(20, 50), a = r.int(10, 39), b = r.int(5, 25); if (x + a - b > 99 || x + a > 99) return null;
+    return { prompt: `Tìm một số, biết rằng lấy số đó cộng với ${a} rồi trừ đi ${b} thì được ${x + a - b}.`,
+      answer: `Số trước khi trừ ${b} là: ${x + a - b} + ${b} = ${x + a}. Số cần tìm là: ${x + a} − ${a} = ${x}. Đáp số: ${x}. (Mỗi bước 0,5 điểm)` }; }],
+  [8, r => { const k = r.pick([2, 5]), n = r.int(3, 8), m = r.int(2, 6);
+    return { prompt: `Mỗi hộp có ${k} cái bánh. Mẹ mua ${n} hộp bánh, cả nhà đã ăn ${m} cái. Hỏi còn lại bao nhiêu cái bánh?`,
+      answer: `Mẹ mua số cái bánh là: ${k} × ${n} = ${k * n} (cái). Còn lại số cái bánh là: ${k * n} − ${m} = ${k * n - m} (cái). Đáp số: ${k * n - m} cái bánh. (Mỗi bước 0,5 điểm)` }; }],
+];
+
+function pickTemplates(r, list, ctx, n) {
+  const ok = list.filter(([t]) => t <= ctx.T);
+  const recent = ctx.term === 2 ? ok.filter(([t]) => t >= 8) : ok;
+  const out = [], used = new Set();
+  for (let guard = 0; out.length < n && guard < 400; guard++) {
+    const src = ctx.term === 2 && out.length < Math.ceil(n * 0.7) ? recent : ok;
+    const i = list.indexOf(r.pick(src));
+    if (used.has(i) && guard < 300) continue;
+    const q = list[i][1](r, ctx.term === 2);
+    if (!q) continue;
+    used.add(i); out.push(q);
+  }
+  return out;
+}
+
+function mathTest(r, ctx) {
+  const qs = [...pickTemplates(r, MATH_CHOICE, ctx, 6), mathCompute(r, ctx), mathFill(r, ctx)];
+  const easy = pickTemplates(r, WP1, ctx, 2), hard = ctx.end ? pickTemplates(r, WP2, ctx, 1)[0] : null;
+  for (const w of [easy[0], hard || easy[1]]) qs.push({ type: 'manual', points: 1, tag: 'Toán có lời văn', ...w });
+  return { questions: qs };
+}
+
+// ───── Tiếng Việt ─────
+const SITUATIONS = [
+  ['Nếu em là {who}, em sẽ nói gì để cảm ơn bạn đã giúp mình? Viết 1 câu.', 'Ví dụ: Cảm ơn bạn đã giúp tớ nhé! (Viết thành câu, đúng ý: 1 điểm; đúng ý nhưng chưa thành câu: 0,5 điểm.)'],
+  ['Bạn vừa vẽ xong một bức tranh rất đẹp. Em hãy viết một lời khen dành cho bạn.', 'Ví dụ: Bức tranh của bạn đẹp quá! (Viết thành câu, đúng ý: 1 điểm.)'],
+  ['Em lỡ làm rơi bút của bạn. Em sẽ nói gì với bạn? Viết 1 câu.', 'Ví dụ: Tớ xin lỗi, tớ lỡ làm rơi bút của bạn. (Có lời xin lỗi, viết thành câu: 1 điểm.)'],
+  ['Bạn em được giải nhất cuộc thi kể chuyện. Em hãy viết lời chúc mừng bạn.', 'Ví dụ: Chúc mừng bạn đã đạt giải nhất! (Viết thành câu: 1 điểm.)'],
+  ['Em muốn mượn bạn chiếc thước kẻ. Em sẽ nói thế nào cho lịch sự? Viết 1 câu.', 'Ví dụ: Bạn cho tớ mượn chiếc thước kẻ một lát nhé! (Lịch sự, thành câu: 1 điểm.)'],
+  ['Bạn em buồn vì làm mất chiếc bút yêu thích. Em hãy nói một lời an ủi bạn.', 'Ví dụ: Bạn đừng buồn nữa, tớ cho bạn mượn bút của tớ nhé! (Viết thành câu: 1 điểm.)'],
+  ['Em nhìn thấy một cầu vồng rực rỡ sau cơn mưa. Em sẽ nói gì? Viết 1 câu thể hiện sự ngạc nhiên.', 'Ví dụ: Ôi, cầu vồng đẹp quá! (Có từ thể hiện ngạc nhiên, dấu chấm than: 1 điểm.)'],
+  ['Hết giờ chơi ở nhà bạn, em chuẩn bị về. Em hãy nói lời chào tạm biệt bạn và bố mẹ bạn.', 'Ví dụ: Cháu chào hai bác ạ! Tạm biệt bạn, mai gặp lại nhé! (Lễ phép, thành câu: 1 điểm.)'],
+];
+const PARAGRAPHS = {
+  1: [
+    ['giới thiệu một đồ dùng học tập của em', ['Em muốn giới thiệu đồ dùng học tập nào?', 'Nó có hình dáng, màu sắc thế nào?', 'Em dùng nó để làm gì?', 'Em giữ gìn nó ra sao?']],
+    ['kể về một việc em đã làm cùng người thân', ['Em đã làm việc gì? Làm cùng ai?', 'Em và người thân làm việc đó thế nào?', 'Em cảm thấy thế nào khi làm việc đó?']],
+    ['tả một đồ chơi mà em yêu thích', ['Đó là đồ chơi gì? Ai tặng em?', 'Đồ chơi có hình dáng, màu sắc ra sao?', 'Em thường chơi với nó thế nào?', 'Em giữ gìn đồ chơi ra sao?']],
+    ['kể về thầy cô giáo của em', ['Thầy (cô) tên là gì? Dạy em lớp mấy?', 'Thầy (cô) có điểm gì đáng nhớ?', 'Em nhớ nhất điều gì về thầy (cô)?', 'Tình cảm của em với thầy (cô).']],
+    ['kể về một hoạt động em tham gia cùng các bạn ở trường', ['Đó là hoạt động gì? Ở đâu?', 'Em và các bạn đã làm gì?', 'Em cảm thấy thế nào?']],
+  ],
+  2: [
+    ['tả một loài cây hoặc một loài hoa mà em thích', ['Đó là cây (hoa) gì? Trồng ở đâu?', 'Thân, lá, hoa có đặc điểm gì?', 'Em thích cây (hoa) ấy vì sao?']],
+    ['kể về một con vật nuôi trong nhà em', ['Đó là con vật gì? Nhà em nuôi từ bao giờ?', 'Nó có đặc điểm gì nổi bật?', 'Em chăm sóc nó thế nào?']],
+    ['kể về một việc tốt em đã làm để bảo vệ môi trường', ['Em đã làm việc gì? Ở đâu?', 'Em làm việc đó thế nào?', 'Sau khi làm xong, em cảm thấy thế nào?']],
+    ['giới thiệu về quê hương hoặc nơi em ở', ['Quê em (nơi em ở) ở đâu?', 'Ở đó có cảnh vật gì đẹp?', 'Em yêu nhất điều gì ở đó?']],
+    ['kể về một ngày hội hoặc một chuyến đi chơi đáng nhớ', ['Đó là ngày hội (chuyến đi) nào? Đi cùng ai?', 'Em đã thấy và làm những gì?', 'Điều gì làm em nhớ nhất?']],
+  ],
+};
+const lower1 = s => s[0].toLowerCase() + s.slice(1);
+
+function tvParts(ctx) {
+  const s = subjectOf(2, 'tv');
+  const topics = s.topics.filter(tp => tp.term === ctx.term && tp.n <= ctx.T);
+  const lessons = topics.flatMap(tp => tp.lessons);
+  const passages = uniq(lessons.flatMap(l => l.parts.filter(g => g.kind === 'vread' && g.passage).map(g => g.passage)));
+  const sets = uniq(lessons.flatMap(l => l.parts.filter(g => g.kind === 'vspell').flatMap(g => g.sets || [])));
+  return { passages, sets };
+}
+function spellFill(r, set) {
+  const items = r.shuffle(SPELL[set] || []).map(([phrase, answer, , wrong]) => ({ phrase, answer, wrong: wrong || spellOptions(set, answer) })).filter(x => x.wrong.length);
+  const pick = []; const seen = new Set();
+  for (const x of items) { if (pick.length >= 4) break; if (seen.has(x.answer)) continue; seen.add(x.answer); pick.push(x); }
+  if (pick.length < 3) return null;
+  const fields = pick.map(x => ({ label: x.phrase.replace('~', '……'), answer: x.answer, choices: r.shuffle([x.answer, ...x.wrong.slice(0, 2)]) }));
+  return { type: 'fields', prompt: 'Chính tả · Chọn chữ viết đúng chính tả cho mỗi chỗ chấm:', fields, answer: fields.map(f => f.label.replace('……', f.answer)).join(', '), points: 0.5, tag: 'Chính tả' };
+}
+function dictation(text) {
+  const sent = text.match(/[^.!?]+[.!?]+["”]?/g) || [text];
+  let out = '';
+  for (const x of sent) { if (out && (out + x).split(/\s+/).length > 40) break; out += x; }
+  return out.trim();
+}
+
+function tvTest(r, ctx) {
+  const { passages, sets } = tvParts(ctx);
+  const p = r.pick(passages), other = r.pick(passages.filter(x => x !== p)) || p;
+  const qs = r.shuffle(p.qs).slice(0, 3).map(([q, right, ...wrong]) => ({ ...choice(r, q, right, wrong), points: 0.5, tag: 'Đọc hiểu' }));
+  const k = r.pick(['vat', 'hd', 'dd']), otherK = ['vat', 'hd', 'dd'].filter(x => x !== k);
+  qs.push({ ...choice(r, `Từ nào dưới đây là ${lower1(WORD_KINDS[k].name[0])}?`, r.pick(WORD_KINDS[k].words), otherK.map(o => r.pick(WORD_KINDS[o].words))), points: 0.5, tag: 'Luyện từ' });
+  qs.push({ type: 'manual', points: 1, tag: 'Đọc hiểu', prompt: `Em thích nhân vật hoặc chi tiết nào nhất trong bài "${p.title}"? Vì sao? Viết 1 – 2 câu.`,
+    answer: 'Con nêu được nhân vật (chi tiết) có trong bài và nói vì sao thích, viết thành câu: 1 điểm; nêu đúng nhưng chưa nói lí do hoặc chưa thành câu: 0,5 điểm.' });
+  const kinds = r.shuffle(['vat', 'hd', 'dd', r.pick(['vat', 'hd', 'dd'])]);
+  const words = uniq(kinds.map(x => r.pick(WORD_KINDS[x].words)));
+  const NAMES = { vat: 'sự vật', hd: 'hoạt động', dd: 'đặc điểm' };
+  const kindOf = w => Object.keys(WORD_KINDS).find(x => WORD_KINDS[x].words.includes(w));
+  const f1 = words.map(w => ({ label: w, answer: NAMES[kindOf(w)], choices: ['sự vật', 'hoạt động', 'đặc điểm'] }));
+  qs.push({ type: 'fields', points: 1, tag: 'Từ chỉ sự vật, hoạt động, đặc điểm', prompt: 'Mỗi từ dưới đây là từ chỉ sự vật, hoạt động hay đặc điểm?', fields: f1, answer: f1.map(f => `${f.label}: ${f.answer}`).join('; ') });
+  const PN = { la: 'Câu giới thiệu', lam: 'Câu nêu hoạt động', the: 'Câu nêu đặc điểm' };
+  const f2 = r.shuffle(Object.keys(PATTERNS)).map(x => ({ label: r.pick(PATTERNS[x].sentences), answer: PN[x], choices: Object.values(PN) }));
+  qs.push({ type: 'fields', points: 1, tag: 'Kiểu câu', prompt: 'Mỗi câu dưới đây thuộc kiểu câu nào?', fields: f2, answer: f2.map(f => `${f.label} → ${f.answer}`).join('; ') });
+  const [sit, key] = r.pick(SITUATIONS);
+  qs.push({ type: 'manual', points: 1, tag: 'Viết câu', prompt: sit.replace('{who}', 'một bạn trong bài'), answer: key });
+  for (const set of r.shuffle(sets).slice(0, 4)) { if (qs.filter(q => q.tag === 'Chính tả').length >= 2) break; const q = spellFill(r, set); if (q) qs.push(q); }
+  const [topic, hints] = r.pick(PARAGRAPHS[ctx.term]);
+  qs.push({ type: 'manual', points: 6, tag: 'Viết đoạn văn', prompt: `Viết đoạn văn (từ 3 đến 5 câu) ${topic}.\nGợi ý:\n${hints.map(h => '– ' + h).join('\n')}`,
+    answer: 'Đúng chủ đề, đủ ý theo gợi ý: 3 điểm; câu văn đúng ngữ pháp, dùng từ phù hợp: 1,5 điểm; chữ viết, chính tả, dấu câu: 1,5 điểm. Đoạn chưa đủ 3 câu hoặc lạc đề: tối đa 2 điểm.' });
+  const text = dictation(other.text);
+  qs.push({ type: 'manual', points: 3, tag: 'Nghe – viết', prompt: `Nghe – viết: Ba Mẹ mở phần "Dành cho Ba Mẹ" bên dưới, đọc chậm từng cụm từ cho con viết vào vở bài "${other.title}".`,
+    answer: `Đoạn đọc: ${text} (Viết đúng, đủ, sạch đẹp: 3 điểm; mỗi lỗi chính tả trừ 0,25 điểm.)` });
+  return { passageTitle: p.title, passage: p.text, questions: qs };
+}
+
+// ───── Tiếng Anh ─────
+const DIST = {
+  is: ['are', 'am'], are: ['is', 'am'], am: ['is', 'are'], "isn't": ["aren't", "don't"], "can't": ["don't", "isn't"], "don't": ["can't", "isn't"],
+  "Let's": ['Can', 'Is'], What: ['Where', 'How'], Where: ['What', 'How'], How: ['What', 'Where'], on: ['in', 'under'], in: ['on', 'under'], near: ['on', 'under'], some: ['a', 'an'],
+};
+function enTest(r, ctx) {
+  const units = UNITS.filter(u => u.n >= (ctx.term === 1 ? 1 : 9) && u.n <= ctx.T * 2);
+  const words = units.flatMap(u => u.words.map(([en, vi, emoji]) => ({ en, vi, emoji, unit: u.n })));
+  const qs = [];
+  for (const w of r.shuffle(words).slice(0, 8)) {
+    const same = words.filter(x => x.unit === w.unit && x.en !== w.en), rest = words.filter(x => x.unit !== w.unit);
+    qs.push(choice(r, 'Bức tranh này là từ nào?', w.en, r.shuffle([...r.shuffle(same).slice(0, 2), ...r.shuffle(rest)]).map(x => x.en), { pic: w.emoji, speak: w.en, tag: `Unit ${w.unit}` }));
+  }
+  const vocab = new Set(words.map(w => w.en));
+  const sentences = r.shuffle(units.flatMap(u => (UNIT_SENTENCES[u.n] || []).map(s => ({ s, unit: u.n }))));
+  for (const { s: [en, , vi], unit } of sentences) {
+    if (qs.length >= (ctx.end ? 12 : 10)) break;
+    const toks = en.split(' ');
+    const idx = r.shuffle(toks.map((_, i) => i)).find(i => { const t = toks[i].replace(/,$/, ''); return DIST[t] || vocab.has(t.toLowerCase()); });
+    if (idx == null) continue;
+    const tok = toks[idx].replace(/,$/, ''), comma = toks[idx].endsWith(',') ? ',' : '';
+    const wrong = DIST[tok] || r.shuffle(words.filter(w => w.en !== tok.toLowerCase() && !w.en.includes(' '))).slice(0, 2).map(w => w.en);
+    const end = /^(What|Is|Can|Do|Where|How|Are)\b/.test(en) ? '?' : '.';
+    const shown = toks.map((x, i) => (i === idx ? '___' + comma : x)).join(' ') + end;
+    qs.push(choice(r, `${vi}\n${shown}`, tok, wrong, { tag: `Unit ${unit} · Mẫu câu` }));
+  }
+  return { questions: qs };
+}
+
+// ───── one test ─────
+// spec: { grade, subject: 'toan' | 'tv' | 'ta', term: 1 | 2, end: bool }
+export function makeTest(spec, seed = Math.floor(Math.random() * 2 ** 31)) {
+  const r = rng(seed);
+  const s = subjectOf(spec.grade, spec.subject);
+  const terms = s.topics.filter(tp => tp.term === spec.term);
+  const T = spec.end ? Math.max(...terms.map(tp => tp.n)) : gradeById(spec.grade).mid[spec.subject][spec.term - 1];
+  const ctx = { term: spec.term, end: spec.end, T };
+  const made = spec.subject === 'toan' ? mathTest(r, ctx) : spec.subject === 'tv' ? tvTest(r, ctx) : enTest(r, ctx);
+  made.questions.forEach((q, i) => { q.number = i + 1; });
+  return { ...made, seed };
+}

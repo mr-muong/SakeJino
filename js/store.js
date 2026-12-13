@@ -23,11 +23,13 @@ const DEFAULTS = {
   stats: {},             // { '1-1': { runs, hints } }
   log: { w: {}, m: {}, v: {} }, // English words / maths: { key: [right, wrong] }
   skipped: {},           // { '9-3': 1 } coding levels the kid chose to skip for now (still open, no stars)
+  exams: {},             // door 1 tests: { 'h2-toan-k1-gk': { best, last, sec, tries, at, late, weak } } (school/exam.js)
+  examStop: true,        // tests: time-up hands the test in (parents can turn it off)
   custom: [],            // levels the kid designed (zone 6): [{ id, grid, from, stars, at, deleted? }]
   play: { date: '', ms: 0, bonus: 0 },
   settingsAt: 0,         // when a setting last changed (sync keeps the newest)
 };
-const SETTINGS = ['lang', 'age', 'theme', 'voice', 'sound', 'speed', 'limit', 'enUnit', 'hero', 'unlockAll', 'grade'];
+const SETTINGS = ['lang', 'age', 'theme', 'voice', 'sound', 'speed', 'limit', 'enUnit', 'hero', 'unlockAll', 'grade', 'examStop'];
 
 const read = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or private mode */ } };
@@ -66,7 +68,7 @@ export function noKid() {
 export function adopt(data) {
   if (!data || typeof data !== 'object') return false;
   const before = JSON.stringify(kidData());
-  for (const k of ['stars', 'best', 'stats', 'log', 'play', 'custom', 'skipped']) if (data[k] != null) state[k] = data[k];
+  for (const k of ['stars', 'best', 'stats', 'log', 'play', 'custom', 'skipped', 'exams']) if (data[k] != null) state[k] = data[k];
   if ((data.settingsAt || 0) > (state.settingsAt || 0)) {
     for (const k of SETTINGS) if (k in data) state[k] = data[k];
     state.settingsAt = data.settingsAt;
@@ -107,7 +109,7 @@ export function legacyProgress() {
 export const clearLegacy = () => localStorage.removeItem(LEGACY);
 
 export function resetProgress() {
-  state.stars = {}; state.best = {}; state.stats = {}; state.skipped = {}; state.log = { w: {}, m: {}, v: {} };
+  state.stars = {}; state.best = {}; state.stats = {}; state.skipped = {}; state.exams = {}; state.log = { w: {}, m: {}, v: {} };
   save();
 }
 

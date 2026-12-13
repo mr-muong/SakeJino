@@ -144,6 +144,8 @@ const P = {
 
 export const grade = {
   id: 2, name: ['Lớp 2', 'Grade 2'],
+  // Tests (school/exam.js): the last topic of the mid-term test, [term 1, term 2]. Like the book's "Ôn tập giữa học kì".
+  mid: { toan: [3, 10], tv: [2, 6], ta: [2, 6] },
   subjects: [
     {
       id: 'toan', icon: '🔢', name: ['Toán', 'Maths'], color: '#ff8a3d',

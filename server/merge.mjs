@@ -1,7 +1,7 @@
 // Merge a kid's progress from two places (server copy + a device that played offline).
 // Progress never goes backwards: best stars, fewest blocks, largest counters win.
 // Settings follow whichever side changed them last (settingsAt).
-const SETTINGS = ['lang', 'age', 'theme', 'voice', 'sound', 'speed', 'limit', 'enUnit', 'hero', 'name', 'unlockAll', 'grade'];
+const SETTINGS = ['lang', 'age', 'theme', 'voice', 'sound', 'speed', 'limit', 'enUnit', 'hero', 'name', 'unlockAll', 'grade', 'examStop'];
 const MAX_KEYS = 500;
 
 const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -30,6 +30,11 @@ export function mergeProgress(server, client) {
   out.best = mergeMap(s.best, c.best, minNum);
   out.stats = mergeMap(s.stats, c.stats, maxFields);
   out.skipped = mergeMap(s.skipped, c.skipped, maxNum);
+  // Tests: the newest attempt's details, the best score and the most tries of both copies
+  out.exams = mergeMap(s.exams, c.exams, (x, y) => {
+    const a = obj(x), b = obj(y), newer = num(b.at) > num(a.at) ? b : a;
+    return { ...newer, best: maxNum(a.best, b.best), tries: maxNum(a.tries, b.tries) };
+  });
   const sp = obj(s.play), cp = obj(c.play);
   out.play = sp.date === cp.date
     ? { date: sp.date || '', ms: maxNum(sp.ms, cp.ms), bonus: maxNum(sp.bonus, cp.bonus) }

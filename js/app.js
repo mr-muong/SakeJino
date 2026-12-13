@@ -10,7 +10,9 @@ import { t, tr, fill, AGES, THEMES, addText } from './i18n.js';
 import { CHARACTERS, characterById } from './characters.js';
 import { sfx, speak, speakEn, speakVi, stopSpeaking, hasVoice } from './sound.js';
 import * as art from './art.js';
-import { renderHome, renderTalent, renderGrades, renderSchool, renderSubject, renderLesson, renderReview, renderTeachPage, schoolProgressHtml, GRADE_OPTIONS } from './school/screens.js';
+import { renderHome, renderTalent, renderGrades, renderSchool, renderSubject, renderLesson, renderReview, renderTeachPage, schoolProgressHtml, GRADE_OPTIONS, curTerm } from './school/screens.js';
+import { renderCastle, renderExam, examParentsHtml } from './school/exam.js';
+import { gradeById } from './school/index.js';
 
 addText(GAME_TEXT);
 
@@ -139,7 +141,7 @@ function render() {
   const scene = zn >= 3 ? zoneById(zn)?.theme : null;
   if (scene) document.documentElement.dataset.scene = scene; else delete document.documentElement.dataset.scene;
   // Home (two doors) and door 1 (school) keep the kid look with their own background
-  const place = ['hoc', 'bai', 'on-tap', 'giang'].includes(page) ? 'school' : ['', 'nang-khieu'].includes(page) ? 'doors' : '';
+  const place = ['hoc', 'bai', 'on-tap', 'giang', 'thi'].includes(page) ? 'school' : ['', 'nang-khieu'].includes(page) ? 'doors' : '';
   if (place) document.documentElement.dataset.place = place; else delete document.documentElement.dataset.place;
   if (!acct.user) return renderAuth();
   if (page === 'ai-choi') { if (state.setup) leaveKid(); return renderWho(); }
@@ -162,6 +164,13 @@ function render() {
   if (page === 'bai' && arg) return renderLesson(schoolH(), arg);
   if (page === 'on-tap' && arg) return renderReview(schoolH(), arg);
   if (page === 'giang' && arg) return renderTeachPage(schoolH(), arg);
+  // Tests: #/thi (castle, this term), #/thi/k2 (castle, term 2), #/thi/<test id>
+  if (page === 'thi') {
+    const g = gradeById(+state.grade || 2);
+    if (!g || g.soon) { location.replace('#/hoc'); return; }
+    if (!arg || /^k[12]$/.test(arg)) return renderCastle(schoolH(), g.id, arg ? +arg[1] : curTerm());
+    return renderExam(schoolH(), arg);
+  }
   renderHome(schoolH());
 }
 
@@ -1509,6 +1518,7 @@ function renderParent() {
       }).join('')}
       <h3>📚 ${t('doorLearn')}</h3>
       ${schoolProgressHtml({ starRow })}
+      ${examParentsHtml()}
       <p class="today">⏱ ${t('today')}: <b>${played} ${t('minutes')}</b>${state.limit ? ` / ${state.limit + playToday().bonus}` : ''}</p>
     </section>
 
@@ -1523,6 +1533,7 @@ function renderParent() {
       <label class="tog"><span>${t('voiceOn')}${hasVoice() ? '' : ` <small class="muted">(${t('noVoice')})</small>`}</span>${tog('s-voice', state.voice)}</label>
       <label class="tog"><span>${t('soundOn')}</span>${tog('s-sound', state.sound)}</label>
       <label class="tog"><span>${t('unlockAll')}</span>${tog('s-unlock', state.unlockAll)}</label>
+      <label class="tog"><span>${t('examStopSet')}</span>${tog('s-examstop', state.examStop !== false)}</label>
       <p class="muted small">${offline}</p>
       ${installEvt ? `<button class="btn" id="install">📲 ${t('install')}</button>` : ''}
     </section>
@@ -1562,6 +1573,7 @@ function renderParent() {
   on('s-voice', el => state.voice = el.checked);
   on('s-sound', el => state.sound = el.checked);
   on('s-unlock', el => state.unlockAll = el.checked);
+  on('s-examstop', el => state.examStop = el.checked);
   const ins = $('#install'); if (ins) ins.onclick = async () => { installEvt.prompt(); installEvt = null; };
   $('#reset').onclick = async () => {
     if (!confirm(t('resetConfirm', { name: state.name }))) return;

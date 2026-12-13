@@ -4,8 +4,8 @@ import { L, P } from './helpers.js';
 
 export const zone = {
   id: 3, name: ['Hang Gỡ Lỗi', 'Debug Cave'], skill: ['Sửa lỗi', 'Debugging'], theme: 'cave', ready: true,
-  intro: ['Trong hang có rất nhiều "con bọ" 🐞: chương trình đi sai, các bước bị đảo lộn, chữ tiếng Anh viết sai, bài toán sai đáp số. Tìm ra chỗ sai và sửa lại nhé!',
-    'The cave is full of "bugs" 🐞: programs that go wrong, steps in the wrong order, misspelled English words, sums with wrong answers. Find each mistake and fix it!'],
+  intro: ['Trong hang có rất nhiều "con bọ" 🐞: chương trình đi sai, thiếu bước, thừa bước, lặp sai hướng, các bước bị đảo lộn. Chạy thử, tìm ra chỗ sai và sửa lại nhé!',
+    'The cave is full of "bugs" 🐞: programs that go wrong, a missing step, an extra step, a Repeat the wrong way, steps out of order. Run, find each mistake and fix it!'],
   blocks: ['up', 'right', 'down', 'left', 'loop'],
 };
 
@@ -22,10 +22,31 @@ export const levels = [
       ['Chạm vào khối cuối để xóa, rồi thêm ↓.', 'Tap the last block to remove it, then add ↓.']],
   },
   { id: '3-2', zone: 3, title: ['Sửa thứ tự các bước', 'Fix the steps'], gen: { kind: 'order', fix: true, swaps: 1 } },
-  { id: '3-3', zone: 3, title: ['Đoán chữ còn thiếu', 'Missing letters'], gen: { kind: 'guess', mode: 'fill', hide: 1, len: [3, 4], decoys: 2 } },
-  { id: '3-4', zone: 3, title: ['Ghép hình phép cộng', 'Adding jigsaw'], gen: { kind: 'jigsaw', size: 2, op: '+', carry: false } },
+  {
+    id: '3-13', zone: 3, title: ['Thiếu một bước', 'A missing step'], fixes: 1,
+    say: ['Chương trình này thiếu mất một mũi tên nên {hero} đâm vào vách hang. Tìm chỗ thiếu và thêm vào nhé!', 'This program is missing one arrow, so {hero} bumps into the cave wall. Find the gap and add it!'],
+    grid: ['S..TT', 'TT.TT', 'TT..B'],
+    solution: P('right', 'right', 'down', 'down', 'right', 'right'),
+    bugged: P('right', 'right', 'down', 'right', 'right'),
+    hints: [['Xem {hero} đụng vào đâu: lúc đó còn phải đi xuống nữa không?', 'Watch where {hero} bumps: should it still go down there?'], ['Cần ↓ hai lần, chương trình mới có một.', 'You need ↓ twice; the program has only one.']],
+  },
+  {
+    id: '3-14', zone: 3, title: ['Thừa một bước', 'One step too many'], fixes: 1,
+    say: ['Lần này có một mũi tên bị thừa. Bỏ nó đi là {hero} tới nơi!', 'This time one arrow is extra. Take it out and {hero} gets there!'],
+    grid: ['TTTTT', 'S..TT', 'TT..B'],
+    solution: P('right', 'right', 'down', 'right', 'right'),
+    bugged: P('right', 'right', 'up', 'down', 'right', 'right'),
+    hints: [['Có một mũi tên chỉ lên: {hero} có cần đi lên không?', 'There is an up arrow: does {hero} need to go up?'], ['Chạm vào ↑ để bỏ nó đi.', 'Tap ↑ to take it out.']],
+  },
   { id: '3-5', zone: 3, title: ['Tìm con bọ', 'Find the bug'], gen: { kind: 'findbug', base: { kind: 'walk', w: 5, h: 4, items: 2, rocks: 2, minPath: 4, maxPath: 8 } } },
-  { id: '3-6', zone: 3, title: ['Bài toán có bọ', 'A bug in the sums'], gen: { kind: 'fixsum', n: 4, op: '+' } },
+  {
+    id: '3-15', zone: 3, title: ['Lặp sai hướng', 'Repeat the wrong way'], loops: true, maxBlocks: 4, fixes: 1,
+    say: ['Khối Lặp thứ hai chứa mũi tên sai hướng. Sửa mũi tên bên trong khối Lặp nhé!', 'The second Repeat holds an arrow pointing the wrong way. Fix the arrow inside the Repeat!'],
+    grid: ['S....', 'TTTT.', 'TTTT.', 'TTTTB'],
+    solution: P(L(4, 'right'), L(3, 'down')),
+    bugged: P(L(4, 'right'), L(3, 'up')),
+    hints: [['{Item} ở phía dưới, không phải phía trên.', 'The {item} is below, not above.'], ['Đổi ↑ trong khối Lặp thứ hai thành ↓.', 'Change ↑ in the second Repeat to ↓.']],
+  },
   {
     id: '3-7', zone: 3, title: ['Đếm sai số lần', 'Wrong count'], loops: true, maxBlocks: 4,
     say: ['Khối Lặp ở đây đếm sai nên {hero} dừng quá sớm. Chạm vào con số trong khối Lặp để sửa nhé!',
@@ -36,10 +57,15 @@ export const levels = [
     hints: [['Đếm số ô {hero} phải {go} sang phải.', 'Count the squares {hero} must {go} to the right.'],
       ['Sang phải 6 ô, nên Lặp 6 lần.', '6 squares to the right, so Repeat 6 times.']],
   },
-  { id: '3-8', zone: 3, title: ['Chữ bị viết sai', 'A wrong letter'], gen: { kind: 'guess', mode: 'fix', len: [3, 5] } },
+  {
+    id: '3-16', zone: 3, title: ['Hai con bọ', 'Two bugs'], fixes: 2,
+    say: ['Khó hơn: chương trình có HAI chỗ sai. Chạy thử từng bước ⏭ để tìm ra cả hai!', 'Harder: the program has TWO mistakes. Use Step ⏭ to find both!'],
+    grid: ['S..TTT', 'TT...T', 'TTTT.B'],
+    solution: P('right', 'right', 'down', 'right', 'right', 'down', 'right'),
+    bugged: P('right', 'right', 'down', 'right', 'down', 'right', 'right'),
+    hints: [['Ở hàng giữa, {hero} phải đi sang phải 2 ô rồi mới xuống.', 'On the middle row, {hero} must go right 2 squares before going down.'], ['Đổi khối thứ 5 thành → và khối thứ 6 thành ↓.', 'Change block 5 to → and block 6 to ↓.']],
+  },
   { id: '3-9', zone: 3, title: ['Xếp lại dãy số', 'Fix the number line'], gen: { kind: 'order', what: 'numbers', n: 5, fix: true, swaps: 2 } },
-  { id: '3-10', zone: 3, title: ['Ghép hình cộng trừ', 'Plus-minus jigsaw'], gen: { kind: 'jigsaw', size: 3, op: 'mix' } },
-  { id: '3-11', zone: 3, title: ['Chữ bị xáo trộn', 'Scrambled word'], gen: { kind: 'guess', mode: 'scramble', len: [4, 5] } },
   {
     id: '3-12', zone: 3, title: ['Thử thách hang', 'Cave challenge'], loops: true, maxBlocks: 9,
     say: ['Màn cuối của hang! Chương trình có vài chỗ sai: có khối bị đổi thứ tự. Bạn sửa được với ít thay đổi nhất không?',

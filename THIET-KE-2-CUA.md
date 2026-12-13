@@ -1,7 +1,7 @@
 # Thiết kế: hai cửa (Học tập / Năng khiếu lập trình)
 
 Trạng thái: **đã duyệt hướng đi** (2026-12-13). **Đợt 1 xong:** trang chủ hai cửa, menu Năng khiếu, Cửa 1 lớp 2, Ba Mẹ chọn lớp.
-**Bám sách cả năm:** 193 bài theo đúng số và tên bài trong sách (mục 3a). **Đợt 2 (thi) xong** (2026-12-13, mục 3b). **Đợt 3 xong** (2026-12-14, mục 5), cả vùng 12 (sự kiện, 2026-12-14). **Đợt 4:** trò lớp 2 đã đủ (thêm 4 bộ vần khó); còn lớp 3.
+**Bám sách cả năm:** 193 bài theo đúng số và tên bài trong sách (mục 3a). **Đợt 2 (thi) xong** (2026-12-13, mục 3b). **Đợt 3 xong** (2026-12-14, mục 5), cả vùng 12 (sự kiện, 2026-12-14). **Đợt 4:** trò lớp 2 đã đủ (thêm 4 bộ vần khó); còn lớp 3. **Chồi Non (vùng 1–6) làm lại như đợt 3** (2026-12-14): bỏ 22 màn học thuần (nghe chọn, đoán chữ, ghép hình phép tính, bài toán có bọ, trả / thối tiền, xếp hộp, nhân chia, ghép từ, ô chữ…), thêm 16 màn lập trình (đi vòng, chữ Z, hành lang chữ L, bậc thang dài, thiếu / thừa bước, lặp sai hướng, hai con bọ, Nếu ô xanh, đi xuống gặp đỏ, ba bậc ⭐, ụ đất ⭐, ⭐ dài hơn, vẽ chữ U); giữ màn Bảng số 100 và ghép chữ (vẫn là lập trình đường đi) và câu đố tư duy. Sao của màn bỏ không còn tính.
 
 ## 1. Vì sao tách
 

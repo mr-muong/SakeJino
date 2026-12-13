@@ -91,7 +91,7 @@ export function frame(def, lv, H, body, { hintCount = 2, dragHelp = true } = {})
   let hintN = 0;
   $('[data-act="hint"]').onclick = () => {
     hintN = Math.min(hintN + 1, hintCount); H.bump(def.id, 'hints');
-    const w = H.modal(`<h2>💡 ${H.t('hintTitle', { n: hintN })}</h2><p class="hint-text">${H.tr(lv.hints[hintN - 1])}</p>
+    const w = H.modal(`<h2>💡 ${H.t('hintTitle', { n: hintN, m: hintCount })}</h2><p class="hint-text">${H.tr(lv.hints[hintN - 1])}</p>
       <div class="row">${hintN < hintCount ? `<button class="btn" data-m="more">${H.t('moreHint')}</button>` : ''}<button class="btn primary" data-m="close">${H.t('close')}</button></div>`);
     H.speak(H.tr(lv.hints[hintN - 1]));
     $('[data-m="close"]', w).onclick = H.closeModal;

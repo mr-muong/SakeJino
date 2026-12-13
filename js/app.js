@@ -10,9 +10,9 @@ import { t, tr, fill, AGES, THEMES, addText } from './i18n.js';
 import { CHARACTERS, characterById } from './characters.js';
 import { sfx, speak, speakEn, speakVi, stopSpeaking, hasVoice } from './sound.js';
 import * as art from './art.js';
-import { renderHome, renderTalent, renderGrades, renderSchool, renderSubject, renderLesson, renderReview, renderTeachPage, schoolProgressHtml, GRADE_OPTIONS, curTerm, schoolStars } from './school/screens.js';
+import { renderHome, renderTalent, renderGrades, renderSchool, renderSubject, renderLesson, renderReview, renderTeachPage, schoolProgressHtml, curTerm, schoolStars } from './school/screens.js';
 import { renderCastle, renderExam, examParentsHtml, bindExamParents, renderBoard } from './school/exam.js';
-import { gradeById } from './school/index.js';
+import { gradeById, gradeName, parseGrade, UNI } from './school/index.js';
 
 addText(GAME_TEXT);
 
@@ -274,7 +274,7 @@ function renderWho() {
     <div class="setup-card who">
       <h1>${kids.length ? t('whoPlays') : t('welcomeFamily')}</h1>
       ${kids.length ? `<div class="hero-cards">${kids.map(k => `<button class="hero-card" data-kid="${k.id}">
-          ${art.hero('idle', characterById(k.hero))}<b>${esc(k.name)}</b><small>${k.hasPin ? '🔒 ' : ''}${ageLabel(k.age)} ${t('years')} · ${t('gradeShort', { g: k.grade || 2 })}</small></button>`).join('')}</div>`
+          ${art.hero('idle', characterById(k.hero))}<b>${esc(k.name)}</b><small>${k.hasPin ? '🔒 ' : ''}${ageLabel(k.age)} ${t('years')} · ${tr(gradeName(k.grade || 2)).toLowerCase()}</small></button>`).join('')}</div>`
         : `<p class="muted">${t('noKids')}</p>`}
       <a class="btn ${kids.length ? 'ghost' : 'primary big'}" href="#/be-moi">＋ ${t('addKid')}</a>
       ${acct.online ? '' : `<p class="muted small">📴 ${t('offlineMode')}</p>`}
@@ -304,7 +304,7 @@ function requireLogout() {
 function renderKidForm(id) {
   const kid = id ? acct.kids.find(k => k.id === id) : null;
   if (id && !kid) { go('#/ba-me'); return; }
-  const f = { name: kid?.name || '', age: kid?.age || 'choi', grade: kid?.grade || 2, hero: kid?.hero || 'bip', lang: state.lang, pin: null };
+  const f = { name: kid?.name || '', age: kid?.age || 'choi', grade: kid?.grade || 2, gradeText: null, hero: kid?.hero || 'bip', lang: state.lang, pin: null };
   const back = kid ? '#/ba-me' : (state.setup ? '#/ba-me' : '#/ai-choi');
   const draw = () => {
     const hasPin = f.pin === null ? !!kid?.hasPin : !!f.pin;
@@ -313,9 +313,10 @@ function renderKidForm(id) {
       <label class="field"><span>${t('kidName')}</span><input id="kname" maxlength="24" value="${esc(f.name)}" required></label>
       <h2>${t('chooseAge')}</h2>
       <div class="chips" data-group="age">${AGES.map(a => `<button class="chip ${f.age === a.id ? 'on' : ''}" data-val="${a.id}">${a.label} ${t('years')}</button>`).join('')}</div>
-      <h2>${t('kidGrade')}</h2>
-      <p class="muted small">${t('kidGradeNote')}</p>
-      <div class="chips" data-group="grade">${GRADE_OPTIONS().map(([id, name]) => `<button class="chip ${f.grade === id ? 'on' : ''}" data-val="${id}">${name}</button>`).join('')}</div>
+      <label class="field grade-field"><span>${t('kidGrade')}</span>
+        <input id="kgrade" inputmode="text" autocomplete="off" maxlength="16" placeholder="${t('gradeHelp')}"
+          value="${esc(f.gradeText ?? (f.grade === UNI ? tr(gradeName(UNI)).toLowerCase() : f.grade))}">
+        <small class="muted">${t('gradeHelp')} · ${t('kidGradeNote')}</small></label>
       <h2>${t('chooseHero')}</h2>
       ${heroCards(f.hero)}
       ${kid ? '' : `<h2>${t('chooseLang')}</h2>${langChips()}`}
@@ -329,9 +330,8 @@ function renderKidForm(id) {
       <p class="feedback bad kid-err" aria-live="polite"></p>
       <div class="row"><a class="btn ghost" href="${back}">${t('cancel')}</a><button class="btn primary big" data-act="savekid">${t('save')}</button></div>
     </div></main>`;
-    const keepName = () => { f.name = $('#kname').value; };
+    const keepName = () => { f.name = $('#kname').value; f.gradeText = $('#kgrade').value; };
     $$('[data-group="age"] button').forEach(b => b.onclick = () => { keepName(); f.age = b.dataset.val; sfx.tap(); draw(); });
-    $$('[data-group="grade"] button').forEach(b => b.onclick = () => { keepName(); f.grade = +b.dataset.val; sfx.tap(); draw(); });
     $$('[data-group="lang"] button').forEach(b => b.onclick = () => { keepName(); f.lang = b.dataset.val; state.lang = f.lang; save(); sfx.tap(); draw(); });
     bindHeroCards(app, h => { keepName(); f.hero = h; draw(); });
     $('[data-act="setpin"]').onclick = () => { keepName(); pinPad(t('pinChoose'), pin => { f.pin = pin; closeModal(); draw(); return true; }); };
@@ -340,6 +340,9 @@ function renderKidForm(id) {
       keepName();
       const name = f.name.trim();
       if (!name) { $('.kid-err').textContent = t('err.bad_name'); sfx.oops(); return; }
+      const g = parseGrade(f.gradeText ?? String(f.grade));
+      if (g === null) { $('.kid-err').textContent = t('gradeBad'); sfx.oops(); $('#kgrade').focus(); return; }
+      f.grade = g;
       try {
         if (kid) {
           await editKid(kid.id, { name, age: f.age, grade: f.grade, hero: f.hero, ...(f.pin === null ? {} : { pin: f.pin }) });
@@ -1282,7 +1285,7 @@ function renderLevel(def) {
         const fnTxt = lv.solutionFn ? `<p class="solution">⭐ = ${describe(lv.solutionFn, t('repeat'), lv.labels, words)}</p>` : '';
         return `<p>${t('showSolution')}:</p>${fnTxt}<p class="solution">${describe(part, t('repeat'), lv.labels, words)} …</p>`;
       })();
-    modal(`<h2>💡 ${t('hintTitle', { n: g.hint })}</h2>${body}
+    modal(`<h2>💡 ${t('hintTitle', { n: g.hint, m: 3 })}</h2>${body}
       <div class="row">${g.hint < 3 ? `<button class="btn" data-m="more">${t('moreHint')}</button>` : ''}<button class="btn primary" data-m="close">${t('close')}</button></div>`);
     if (g.hint <= 2) speak(tr(lv.hints[g.hint - 1]));
     $('[data-m="close"]').onclick = closeModal;
@@ -1432,7 +1435,7 @@ function renderPredict(def, lv) {
   $('[data-act="say"]').onclick = () => { if (!speak(tr(lv.say), { force: true })) toast(t('noVoice')); };
   $('[data-act="hint"]').onclick = () => {
     hintN = Math.min(hintN + 1, 2); bump(def.id, 'hints');
-    modal(`<h2>💡 ${t('hintTitle', { n: hintN })}</h2><p class="hint-text">${tr(lv.hints[hintN - 1])}</p>
+    modal(`<h2>💡 ${t('hintTitle', { n: hintN, m: 2 })}</h2><p class="hint-text">${tr(lv.hints[hintN - 1])}</p>
       <div class="row">${hintN < 2 ? `<button class="btn" data-m="more">${t('moreHint')}</button>` : ''}<button class="btn primary" data-m="close">${t('close')}</button></div>`);
     speak(tr(lv.hints[hintN - 1]));
     $('[data-m="close"]').onclick = closeModal;
@@ -1526,7 +1529,7 @@ function renderFindBug(def, lv) {
   $('[data-act="say"]').onclick = () => { if (!speak(tr(lv.say), { force: true })) toast(t('noVoice')); };
   $('[data-act="hint"]').onclick = () => {
     hintN = Math.min(hintN + 1, 2); bump(def.id, 'hints');
-    modal(`<h2>💡 ${t('hintTitle', { n: hintN })}</h2><p class="hint-text">${tr(lv.hints[hintN - 1])}</p>
+    modal(`<h2>💡 ${t('hintTitle', { n: hintN, m: 2 })}</h2><p class="hint-text">${tr(lv.hints[hintN - 1])}</p>
       <div class="row">${hintN < 2 ? `<button class="btn" data-m="more">${t('moreHint')}</button>` : ''}<button class="btn primary" data-m="close">${t('close')}</button></div>`);
     speak(tr(lv.hints[hintN - 1]));
     $('[data-m="close"]').onclick = closeModal;

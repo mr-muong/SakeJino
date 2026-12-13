@@ -156,3 +156,5 @@ Lập trình là xương sống; Toán và Tiếng Anh nằm trong cách chơi, 
 **2026-12-14:** Vùng 12 Tháp Sự Kiện: khối ⚡ "Khi … thì …" (luật sự kiện đặt cạnh chương trình chính: chạm tường, tới ô 🟥 / 🟦, nhặt được đồ), 8 màn lập trình + 2 câu đố. Lặp trong Lặp được tối đa 2 tầng (theo báo lỗi của phiên Test). Cửa 1 thêm 4 bộ vần khó. Chưa commit.
 
 **2026-12-14 (tối):** Theo ý Ba: độ tuổi và lớp là của hồ sơ từng bé, không ở cài đặt chung của Góc Ba Mẹ. Máy chủ thêm cột `grade` cho bảng kids (chỉ thêm, lấy lớp cũ từ dữ liệu bé); hồ sơ thắng mọi bản đồng bộ cũ (lỗi giao diện không đổi khi sửa tuổi). Cửa 1 chỉ mở lớp của bé. Chưa commit.
+
+**2026-12-14 (khuya):** Theo ý Ba: Chồi Non (vùng 1–6) chỉ còn lập trình và câu đố tư duy như Chồi Lớn: bỏ 22 màn học thuần (đã có ở Cửa 1), thêm 16 màn lập trình; vùng 1: 16, vùng 2: 16, vùng 3: 10, vùng 4: 9, vùng 5: 9, vùng 6: 12 màn. Bảng thi đua tính điểm theo lớp của đề.

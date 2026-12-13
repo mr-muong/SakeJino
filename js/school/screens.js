@@ -19,6 +19,7 @@ addText({
   doorLearnSub: ['{subjects} theo sách {grade}: học bài, ôn tập, thi.', '{subjects} from the {grade} books: lessons, reviews, tests.'],
   doorLearnSoon: ['{Grade} đang được soạn, sắp mở. Ba mẹ chọn lớp trong hồ sơ của bé.', '{Grade} is being prepared and opens soon. Parents set the grade in the kid\'s profile.'],
   andWord: ['và', 'and'],
+  uniPart: ['Phần dành cho sinh viên', 'The university part'],
   doorTalent: ['Năng khiếu', 'Talents'],
   doorTalentSub: ['{open}. Sắp có: {soon}.', '{open}. Coming soon: {soon}.'],
   homeBtn: ['Trang chủ', 'Home'],
@@ -83,7 +84,7 @@ const bar = (a, b) => `<div class="bar"><i style="width:${pct(a, b)}%"></i></div
 // Door texts come from what is really there: the kid's grade and its subjects, the talents that are open
 const listOf = names => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${t('andWord')} ${names[names.length - 1]}`);
 function learnSub(g) {
-  if (g.soon || !g.subjects.length) return t('doorLearnSoon', { Grade: tr(g.name) });
+  if (g.soon || !g.subjects.length) return t('doorLearnSoon', { Grade: g.id === 13 ? t('uniPart') : tr(g.name) });
   return t('doorLearnSub', { subjects: listOf(g.subjects.map(s => tr(s.name))), grade: tr(g.name).toLowerCase() });
 }
 const talentSub = () => t('doorTalentSub', {
@@ -144,10 +145,10 @@ export function renderGrades(H) {
   if (!myGrade().soon) { location.replace(gradeHome()); return; } // straight into the kid's own grade
   H.app.innerHTML = `${H.topbar({ back: '#/', title: `📚 ${t('gradesTitle')}` })}
   <main class="menu-page grades-page">
-    <div class="grades">${GRADES.map(g => {
+    <div class="grades">${(GRADES.some(g => g.id === myGrade().id) ? GRADES : [...GRADES, myGrade()]).map(g => {
       const mine = g.id === myGrade().id;
-      const inner = `<span class="grade-num">${g.id}</span><b>${tr(g.name)}</b>
-        <small>${mine ? `⭐ ${t('myGrade')}` : g.soon ? `🔒 ${t('comingSoon')}` : `🔒 ${t('notMyGrade')}`}</small>`;
+      const inner = `<span class="grade-num">${g.id === 13 ? "🎓" : g.id}</span><b>${tr(g.name)}</b>
+        <small>${mine ? `⭐ ${t('myGrade')}${g.soon ? ` · ${t('comingSoon').toLowerCase()}` : ''}` : g.soon ? `🔒 ${t('comingSoon')}` : `🔒 ${t('notMyGrade')}`}</small>`;
       return `<button class="grade-card soon ${mine ? 'mine' : ''}" data-g="${g.id}">${inner}</button>`;
     }).join('')}</div>
     ${myGrade().soon ? `<p class="muted center">${t('gradeSoon')}</p>` : ''}
@@ -348,4 +349,3 @@ export function schoolProgressHtml(H) {
   }).join('');
 }
 
-export const GRADE_OPTIONS = () => GRADES.map(g => [g.id, `${tr(g.name)}${g.soon ? ` (${t('comingSoon').toLowerCase()})` : ''}`]);

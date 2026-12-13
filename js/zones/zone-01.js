@@ -25,7 +25,12 @@ export const levels = [
   { id: '1-3', zone: 1, title: ['Xếp các bước', 'Steps in order'], gen: { kind: 'order' } },
   { id: '1-4', zone: 1, title: ['Ghép chữ tiếng Anh', 'Spell a word'], gen: { kind: 'spell', len: [3, 3], w: 4, h: 3, maxPath: 9 } },
   { id: '1-5', zone: 1, title: ['Bảng số 100', 'Hundred board'], gen: { kind: 'hundred', tens: [0, 1], ones: [2, 5], sign: '+' } },
-  { id: '1-6', zone: 1, title: ['Nghe và chọn', 'Listen and pick'], gen: { kind: 'listen', rounds: 2, choices: 3 } },
+  {
+    id: '1-17', zone: 1, title: ['Hai {itemS}', 'Two {items}'],
+    say: ['Có hai {item}! Nhặt cả hai nhé: đi xuống dưới trước, rồi sang góc bên phải.', 'Two {items}! Get both: go down first, then to the right corner.'],
+    grid: ['S...', '.TT.', 'B..B'],
+    hints: [['Đi xuống trước để lấy {item} thứ nhất.', 'Go down first to get the first {item}.'], ['↓ ↓, rồi → → →.', '↓ ↓, then → → →.']],
+  },
   {
     id: '1-7', zone: 1, title: ['{Rock} chắn đường', 'A {rock} in the way'],
     say: ['Ôi, có {rock} chắn giữa {hero} và {item}. Tìm đường đi vòng qua nhé!', 'Oh no, a {rock} blocks the way. Find a path around it!'],
@@ -34,7 +39,12 @@ export const levels = [
       ['Thử đi lên trên một ô trước, rồi sang phải.', 'Try going up one square first, then right.']],
   },
   { id: '1-8', zone: 1, title: ['Đoán đích', 'Where will it stop?'], gen: { kind: 'predict', w: 4, h: 3, segs: [2, 3], rocks: 1 } },
-  { id: '1-9', zone: 1, title: ['Đoán chữ còn thiếu', 'Missing letter'], gen: { kind: 'guess', mode: 'fill', len: [3, 4], hide: 1, decoys: 2 } },
+  {
+    id: '1-18', zone: 1, title: ['Đi đường vòng', 'The long way round'],
+    say: ['{Rock} chắn ngang đường tới {item}. {Hero} phải đi vòng xuống dưới rồi mới lên được.', 'A {rock} blocks the way to the {item}. {Hero} must go round underneath, then come back up.'],
+    grid: ['S.#B', '..#.', '....'],
+    hints: [['Không đi thẳng được: thử đi xuống hàng dưới cùng.', 'You cannot go straight: try the bottom row.'], ['↓ ↓, → → →, ↑ ↑.', '↓ ↓, → → →, ↑ ↑.']],
+  },
   {
     id: '1-10', zone: 1, title: ['Vòng qua {waterS}', 'Around the {waterS}'],
     say: ['{Water} chắn ngang đường. {Hero} không qua được, tìm chỗ đi vòng nhé!', 'A {water} blocks the way. {Hero} can\'t cross it, so find a way around!'],
@@ -44,7 +54,12 @@ export const levels = [
   },
   { id: '1-11', zone: 1, title: ['Thêm chục, thêm đơn vị', 'Tens and ones'], gen: { kind: 'hundred', tens: [1, 3], ones: [1, 4], sign: '+' } },
   { id: '1-12', zone: 1, title: ['Đánh vần', 'Spelling path'], gen: { kind: 'spell', len: [4, 4], w: 5, h: 4, decoys: 1, rocks: 1, maxPath: 14 } },
-  { id: '1-13', zone: 1, title: ['Ghép hình phép cộng', 'Sum jigsaw'], gen: { kind: 'jigsaw', size: 2, op: '+', carry: false } },
+  {
+    id: '1-19', zone: 1, title: ['Đường chữ Z', 'Z-shaped road'],
+    say: ['Con đường có hình chữ Z. Đếm từng đoạn: sang phải mấy ô, xuống mấy ô?', 'The road is shaped like a Z. Count each part: how many squares right, how many down?'],
+    grid: ['S.TT', 'T.TT', 'T..B'],
+    hints: [['Đoạn đầu chỉ có 1 ô sang phải.', 'The first part is just 1 square right.'], ['→, ↓ ↓, → →.', '→, ↓ ↓, → →.']],
+  },
   {
     id: '1-14', zone: 1, title: ['Mê cung nhỏ', 'Little maze'],
     say: ['Một mê cung {rockS}! Nhìn kỹ xem đường nào thông tới {item}.', 'A maze of {rockS}! Look closely for the open path.'],

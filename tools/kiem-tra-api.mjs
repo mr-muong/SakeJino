@@ -83,7 +83,7 @@ try {
   const og = await d('PUT', `/api/kids/${k2.json.id}/data`, { data: { grade: 2, settingsAt: 1 } });
   ok((await d('GET', '/api/me')).json.kids.find(k => k.id === k2.json.id).grade === 3, 'danh sách bé có lớp');
   ok(og.json.data.grade === 3 && (await d('GET', `/api/kids/${k2.json.id}/data`)).json.data.grade === 3, 'bản cũ đồng bộ lên không đổi lại lớp');
-  ok((await d('PATCH', `/api/kids/${k2.json.id}`, { grade: 9 })).json?.grade === 2, 'lớp ngoài 1–5 thành lớp 2');
+  ok((await d('PATCH', `/api/kids/${k2.json.id}`, { grade: 13 })).json?.grade === 13 && (await d('PATCH', `/api/kids/${k2.json.id}`, { grade: 14 })).json?.grade === 2, 'lớp 1–12 và sinh viên (13); số khác thành lớp 2');
   const rep = await d('PUT', `/api/kids/${k1.json.id}/data`, { data: { stars: {} }, replace: true });
   ok(rep.status === 200 && !Object.keys(rep.json.data.stars).length, 'Ba Mẹ xóa tiến độ (ghi đè, không gộp)');
   ok((await d('DELETE', `/api/kids/${k2.json.id}`)).status === 200, 'Ba Mẹ xóa hồ sơ bé');
@@ -127,6 +127,10 @@ try {
   const gk = bd.exams['h2-toan-k1-gk'].rows;
   ok(gk.length === 2 && gk[0].name === 'Na' && gk[0].sec === 200 && bd.exams['2c6-math-1'].rows[0].name === 'Na', 'bảng theo đề: điểm cao nhất, bằng điểm thì nhanh hơn đứng trước');
   ok(!Object.keys(bd.kids[0]).some(k => ['family', 'stars', 'data', 'id'].includes(k)), 'bảng: chỉ gửi tên và điểm');
+  // a kid moved up to grade 3 keeps the grade-2 results on the grade-2 board only
+  await f('PATCH', `/api/kids/${fk.json.id}`, { grade: 3 }).then(r => r.status === 403 ? f('POST', '/api/parent', { password: 'matkhau789' }).then(() => f('PATCH', `/api/kids/${fk.json.id}`, { grade: 3 })) : r);
+  const b2 = (await a('GET', '/api/board?grade=2')).json, b3 = (await a('GET', '/api/board?grade=3')).json;
+  ok(b2.kids.some(k => k.name === 'Na') && !b3.kids.length && !Object.keys(b3.exams).length, 'bảng: lên lớp 3 thì điểm thi lớp 2 vẫn ở bảng lớp 2');
 
   // Merge rules
   const m = mergeProgress({ stars: { a: 3 }, best: { a: 4 }, lang: 'vi', settingsAt: 5, log: { w: { cat: [2, 1] } } },

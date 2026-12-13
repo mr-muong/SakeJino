@@ -1,6 +1,6 @@
 // Zone 2: Loop {Place2} ({Place2} Lặp Lại). The zone card and its levels, in play order.
 // Text pairs are [Vietnamese, English]; see helpers.js for the map symbols, {tokens} and block helpers.
-import { L } from './helpers.js';
+import { L, P } from './helpers.js';
 
 export const zone = {
   id: 2, name: ['{Place2} Lặp Lại', 'Loop {Place2}'], skill: ['Vòng lặp', 'Loops'], theme: 'forest', ready: true,
@@ -41,7 +41,13 @@ export const levels = [
   { id: '2-7', zone: 2, title: ['Đoán đích có Lặp', 'Predict with loops'], gen: { kind: 'predict', w: 6, h: 5, segs: [2, 3], loops: true, rocks: 2 } },
   { id: '2-8', zone: 2, title: ['Từ dài hơn', 'Longer words'], gen: { kind: 'spell', len: [4, 5], w: 6, h: 4, decoys: 2, rocks: 2, maxPath: 18 } },
   { id: '2-9', zone: 2, title: ['Cộng bằng Lặp', 'Adding with loops'], loops: true, maxBlocks: 4, gen: { kind: 'hundred', tens: [2, 5], ones: [2, 5], sign: '+', loops: true } },
-  { id: '2-10', zone: 2, title: ['Xếp vào hộp', 'Filling boxes'], gen: { kind: 'group', mode: 'mult', boxes: [2, 3], per: [2, 5, 10] } },
+  {
+    id: '2-17', zone: 2, title: ['Hành lang chữ L', 'L-shaped hall'], loops: true, maxBlocks: 4,
+    say: ['Hành lang dài hình chữ L. Dùng một khối Lặp cho mỗi đoạn thẳng, chỉ 4 khối thôi!', 'A long L-shaped hall. Use one Repeat for each straight part, just 4 blocks!'],
+    grid: ['S.....', 'TTTTT.', 'TTTTT.', 'TTTTT.', 'TTTTTB'],
+    solution: P(L(5, 'right'), L(4, 'down')),
+    hints: [['Đếm: sang phải mấy ô, xuống mấy ô?', 'Count: how many squares right, how many down?'], ['Lặp 5 →, rồi Lặp 4 ↓.', 'Repeat 5 →, then Repeat 4 ↓.']],
+  },
   {
     id: '2-11', zone: 2, title: ['Vòng quanh {lake}', 'Around the {lake}'], loops: true, maxBlocks: 7,
     say: ['Ba {item} ở ba góc {lake}. {Hero} {go} vòng quanh để nhặt hết nhé!', 'The {items} sit on three corners of the {lake}. {Go} around it!'],
@@ -52,7 +58,13 @@ export const levels = [
   },
   { id: '2-12', zone: 2, title: ['Đi lùi: phép trừ', 'Going back: subtraction'], loops: true, maxBlocks: 4, gen: { kind: 'hundred', tens: [2, 5], ones: [2, 5], sign: '-', loops: true } },
   { id: '2-13', zone: 2, title: ['Cộng trừ trong đầu', 'Mental maths'], gen: { kind: 'predict', board: 'hundred', segs: [2, 3], loops: true } },
-  { id: '2-14', zone: 2, title: ['Chữ bị xáo trộn', 'Mixed-up letters'], gen: { kind: 'guess', mode: 'scramble', len: [3, 4] } },
+  {
+    id: '2-18', zone: 2, title: ['Bậc thang dài', 'Long steps'], loops: true, maxBlocks: 4,
+    say: ['Mỗi bậc thang là: sang phải 2 ô rồi xuống 1 ô. Có 3 bậc. Khối Lặp chứa được nhiều mũi tên!', 'Each step is: 2 squares right, then 1 down. There are 3 steps. A Repeat can hold several arrows!'],
+    grid: ['S..TTTT', 'TT...TT', 'TTTT...', 'TTTTTTB'],
+    solution: P(L(3, 'right', 'right', 'down')),
+    hints: [['Một bậc = → → ↓.', 'One step = → → ↓.'], ['Lặp 3 [→ → ↓].', 'Repeat 3 [→ → ↓].']],
+  },
   {
     id: '2-15', zone: 2, title: ['{climbTitle}', '{climbTitle}'], loops: true, maxBlocks: 5,
     say: ['{Hero} {climb} lên cao. Mỗi chặng gồm mấy bước nhỉ?', '{Hero} {climb} up high. How many moves make one stage?'],

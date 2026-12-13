@@ -108,7 +108,7 @@ export function createApi({ db, config, now = () => Date.now() }) {
   const pinText = v => { const p = String(v ?? ''); if (p && !/^[0-8]{3}$/.test(p)) fail(400, 'bad_pin'); return p; };
   const hero = v => (HEROES.has(v) ? v : 'bip');
   const age = v => (AGES.has(v) ? v : 'choi');
-  const grade = v => (Number.isInteger(+v) && +v >= 1 && +v <= 5 ? +v : 2);
+  const grade = v => (Number.isInteger(+v) && +v >= 1 && +v <= 13 ? +v : 2); // 1-12, 13 = university student
   // what the profile decides, put into the progress the device gets (the profile wins over any copy)
   const fromProfile = (d, k) => ({ ...d, age: k.age, grade: k.grade });
   function progress(v) {
@@ -120,21 +120,26 @@ export function createApi({ db, config, now = () => Date.now() }) {
   // ── shared test board: every kid's test scores, for all families (a parent can keep a kid off it: data.boardOff) ──
   // Only names and scores leave the server: no family name, no other progress. Rebuilt at most every 30 seconds.
   let board = null;
+  // grade of a test from its id: generated 'h2-…', class tests '2c6-…'
+  const examGrade = (id, fallback) => Number((/^h?(\d)/.exec(id) || [])[1]) || fallback || 2;
   function buildBoard() {
     const kids = [], exams = {};
     for (const k of q.allKids.all()) {
       let d; try { d = JSON.parse(k.data); } catch { continue; }
       if (!d || d.boardOff === true || !d.exams || typeof d.exams !== 'object') continue;
-      const row = { id: k.id, family: k.family_id, name: String(k.name).slice(0, 24), grade: k.grade || 2, g: 0, s: 0, b: 0, total: 0, tests: 0 };
+      // one row per kid and per grade of the tests: a kid moved up a grade keeps the old results on the old grade's board
+      const rows = new Map();
+      const rowOf = g => rows.get(g) || rows.set(g, { id: k.id, family: k.family_id, name: String(k.name).slice(0, 24), grade: g, g: 0, s: 0, b: 0, total: 0, tests: 0 }).get(g);
       for (const [id, r] of Object.entries(d.exams).slice(0, 300)) {
         if (!/^[\w-]{1,40}$/.test(id) || !r || typeof r !== 'object' || !Number.isFinite(r.best) || !r.name) continue;
+        const eg = examGrade(id, k.grade), row = rowOf(eg);
         const best = Math.max(0, Math.min(10, r.best)), sec = Number.isFinite(r.bestSec) ? r.bestSec : Number.isFinite(r.sec) ? r.sec : 0;
         row.tests++; row.total += best;
         if (best >= 9) row.g++; else if (best >= 7) row.s++; else if (best >= 5) row.b++;
-        const ex = exams[id] || (exams[id] = { name: String(r.name).slice(0, 60), subject: String(r.subject || '').slice(0, 8), term: Number(r.term) || 0, rows: [] });
+        const ex = exams[id] || (exams[id] = { grade: eg, name: String(r.name).slice(0, 60), subject: String(r.subject || '').slice(0, 8), term: Number(r.term) || 0, rows: [] });
         ex.rows.push({ id: k.id, family: k.family_id, best, sec: Math.max(0, Math.round(sec)), tries: Number(r.tries) || 1 });
       }
-      if (row.tests) kids.push(row);
+      kids.push(...rows.values());
     }
     kids.sort((a, b) => b.g - a.g || b.s - a.s || b.b - a.b || b.total - a.total || a.name.localeCompare(b.name));
     for (const ex of Object.values(exams)) ex.rows.sort((a, b) => b.best - a.best || a.sec - b.sec);
@@ -145,12 +150,11 @@ export function createApi({ db, config, now = () => Date.now() }) {
     const names = new Map(board.kids.map(k => [k.id, k.name]));
     const mine = id => board.kids.find(k => k.id === id)?.family === s.family_id;
     const kids = board.kids.filter(k => k.grade === grade);
-    const ids = new Set(kids.map(k => k.id));
     const view = r => ({ name: names.get(r.id), mine: mine(r.id), ...(mine(r.id) ? { kid: r.id } : {}) });
     return {
       kids: kids.map(({ id, family, grade: _g, ...k }) => ({ ...k, ...view({ id }) })),
-      exams: Object.fromEntries(Object.entries(board.exams).map(([id, ex]) => [id, { ...ex, rows: ex.rows.filter(r => ids.has(r.id)).slice(0, 50)
-        .map(r => ({ ...view(r), best: r.best, sec: r.sec, tries: r.tries })) }]).filter(([, ex]) => ex.rows.length)),
+      exams: Object.fromEntries(Object.entries(board.exams).filter(([, ex]) => ex.grade === grade)
+        .map(([id, { grade: _g, ...ex }]) => [id, { ...ex, rows: ex.rows.slice(0, 50).map(r => ({ ...view(r), best: r.best, sec: r.sec, tries: r.tries })) }])),
     };
   }
 

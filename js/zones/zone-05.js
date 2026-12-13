@@ -4,8 +4,8 @@ import { L, STAR, P, FN_BLOCKS } from './helpers.js';
 
 export const zone = {
   id: 5, name: ['Xưởng Hàm', 'Function Workshop'], skill: ['Chia nhỏ vấn đề', 'Decomposition'], theme: 'workshop', ready: true,
-  intro: ['Ở xưởng, việc lớn được chia thành phần nhỏ dùng lại nhiều lần: khối ⭐ tự làm, máy ⭐ biến số, chuỗi hạt lặp lại, chia đồ vào các hộp bằng nhau, ghép hai từ nhỏ thành từ lớn.',
-    'In the workshop, big jobs are split into small parts used again and again: your own ⭐ block, the ⭐ number machine, repeating beads, equal boxes, and small words that build big words.'],
+  intro: ['Ở xưởng, việc lớn được chia thành phần nhỏ dùng lại nhiều lần: khối ⭐ tự làm, máy bí ẩn biến số theo luật, chuỗi hạt lặp lại.',
+    'In the workshop, big jobs are split into small parts used again and again: your own ⭐ block, the mystery machine that changes numbers by a rule, repeating beads.'],
   blocks: ['up', 'right', 'down', 'left', 'loop', 'call'],
 };
 
@@ -20,11 +20,28 @@ export const levels = [
     hints: [['Chạm vào khung "Khối ⭐ của tôi" rồi thêm → → ↓.', 'Tap the "My ⭐ block" box, then add → → ↓.'],
       ['Chạm khung Chương trình chính rồi thêm ⭐ ⭐ ⭐.', 'Tap the Main program box, then add ⭐ ⭐ ⭐.']],
   },
-  { id: '5-2', zone: 5, title: ['Máy ⭐ cộng số', 'The ⭐ number machine'], gen: { kind: 'machine', mode: 'out', rules: [1, 2, 5, 10, 20, -1, -10] } },
+  {
+    id: '5-13', zone: 5, title: ['Ba bậc ⭐', 'Three ⭐ steps'], maxBlocks: 6, fnLevel: true, blocks: FN_BLOCKS,
+    say: ['Mỗi đoạn đường là: xuống, xuống, sang phải. Làm khối ⭐ cho một đoạn rồi dùng nó ba lần.', 'Each part of the road is: down, down, right. Build ⭐ for one part, then use it three times.'],
+    grid: ['STTT', '.TTT', '.BTT', 'T.TT', 'T.BT', 'TT.T', 'TT.B'],
+    solution: P(STAR, STAR, STAR), solutionFn: P('down', 'down', 'right'),
+    hints: [['⭐ = ↓ ↓ →.', '⭐ = ↓ ↓ →.'], ['Chương trình chính: ⭐ ⭐ ⭐.', 'Main program: ⭐ ⭐ ⭐.']],
+  },
   { id: '5-3', zone: 5, title: ['Chuỗi hạt lặp lại', 'Repeating beads'], gen: { kind: 'pattern', unit: [2, 3], gaps: 3 } },
-  { id: '5-4', zone: 5, title: ['Xếp vào hộp', 'Filling boxes'], gen: { kind: 'group', mode: 'mult', boxes: [2, 4], per: [2, 3, 5] } },
-  { id: '5-5', zone: 5, title: ['Phép nhân là cộng lặp lại', 'Times is repeated adding'], blocks: FN_BLOCKS, gen: { kind: 'times', ks: [11, 12, 21], n: [3, 4] } },
-  { id: '5-6', zone: 5, title: ['Ghép từ tiếng Anh', 'Word building'], gen: { kind: 'compound', rounds: 3 } },
+  {
+    id: '5-14', zone: 5, title: ['Nhảy qua ba ụ đất', 'Over three bumps'], maxBlocks: 7, fnLevel: true, blocks: FN_BLOCKS,
+    say: ['Mỗi ụ đất: lên, sang phải, xuống, sang phải. Trên đỉnh mỗi ụ có {item}, và cuối đường còn một {item} nữa!', 'Each bump: up, right, down, right. There is one on top of every bump, and one more at the end of the road!'],
+    grid: ['.B.B.BT', 'S.....B'],
+    solution: P(STAR, STAR, STAR), solutionFn: P('up', 'right', 'down', 'right'),
+    hints: [['⭐ = ↑ → ↓ →.', '⭐ = ↑ → ↓ →.'], ['Chương trình chính: ⭐ ⭐ ⭐.', 'Main program: ⭐ ⭐ ⭐.']],
+  },
+  {
+    id: '5-15', zone: 5, title: ['Khối ⭐ dài hơn', 'A longer ⭐ block'], maxBlocks: 7, fnLevel: true, blocks: FN_BLOCKS,
+    say: ['Ba đoạn giống nhau, mỗi đoạn: sang phải 3 ô rồi xuống 1 ô. Khối ⭐ có 4 mũi tên, dùng nó ba lần!', 'Three identical parts, each: 3 squares right, then 1 down. ⭐ holds 4 arrows; use it three times!'],
+    grid: ['S...TTTTTT', 'TTT....TTT', 'TTTTTT....', 'TTTTTTTTTB'],
+    solution: P(STAR, STAR, STAR), solutionFn: P('right', 'right', 'right', 'down'),
+    hints: [['⭐ = → → → ↓.', '⭐ = → → → ↓.'], ['Chương trình chính: ⭐ ⭐ ⭐.', 'Main program: ⭐ ⭐ ⭐.']],
+  },
   { id: '5-7', zone: 5, title: ['Đoán luật của máy', 'Guess the machine rule'], gen: { kind: 'machine', mode: 'rule', rules: [1, 2, 5, 10, 11, 9, 20, -1, -10] } },
   { id: '5-8', zone: 5, title: ['Đếm cách đều', 'Skip counting'], gen: { kind: 'pattern', mode: 'numbers', steps: [2, 5, 10, 3], gaps: 2 } },
   {
@@ -35,8 +52,6 @@ export const levels = [
     solution: P(L(3, STAR)), solutionFn: P(L(3, 'right'), L(3, 'down'), L(3, 'right'), L(3, 'up')),
     hints: [['⭐ = Lặp 3 →, Lặp 3 ↓, Lặp 3 →, Lặp 3 ↑.', '⭐ = Repeat 3 →, Repeat 3 ↓, Repeat 3 →, Repeat 3 ↑.'], ['Chương trình chính chỉ cần Lặp 3 [⭐].', 'The main program is just Repeat 3 [⭐].']],
   },
-  { id: '5-10', zone: 5, title: ['Ghép hình tiếng Anh', 'English jigsaw'], gen: { kind: 'jigsaw', mode: 'words', size: 3 } },
-  { id: '5-11', zone: 5, title: ['Chia đều', 'Sharing equally'], gen: { kind: 'group', mode: 'divide', boxes: [2, 5], per: [2, 3, 4, 5] } },
   {
     id: '5-12', zone: 5, title: ['Con rắn', 'The snake'], loops: true, maxBlocks: 10, fnLevel: true,
     say: ['{Hero} bò ngoằn ngoèo như con rắn để nhặt hết {itemS}. Hai hàng là một khúc rắn giống nhau.',

@@ -23,13 +23,14 @@ const DEFAULTS = {
   stats: {},             // { '1-1': { runs, hints } }
   log: { w: {}, m: {}, v: {} }, // English words / maths: { key: [right, wrong] }
   skipped: {},           // { '9-3': 1 } coding levels the kid chose to skip for now (still open, no stars)
-  exams: {},             // door 1 tests: { 'h2-toan-k1-gk': { best, last, sec, tries, at, late, weak } } (school/exam.js)
+  exams: {},             // door 1 tests: { 'h2-toan-k1-gk': { best, bestSec, last, sec, tries, at, name, miss, hist: [last 3 attempts] } } (school/exam.js)
   examStop: true,        // tests: time-up hands the test in (parents can turn it off)
+  boardOff: false,       // true = keep this kid off the shared test board of all families (server/api.mjs /api/board)
   custom: [],            // levels the kid designed (zone 6): [{ id, grid, from, stars, at, deleted? }]
   play: { date: '', ms: 0, bonus: 0 },
   settingsAt: 0,         // when a setting last changed (sync keeps the newest)
 };
-const SETTINGS = ['lang', 'age', 'theme', 'voice', 'sound', 'speed', 'limit', 'enUnit', 'hero', 'unlockAll', 'grade', 'examStop'];
+const SETTINGS = ['lang', 'age', 'theme', 'voice', 'sound', 'speed', 'limit', 'enUnit', 'hero', 'unlockAll', 'grade', 'examStop', 'boardOff'];
 
 const read = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or private mode */ } };

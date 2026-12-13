@@ -1,7 +1,7 @@
 // Merge a kid's progress from two places (server copy + a device that played offline).
 // Progress never goes backwards: best stars, fewest blocks, largest counters win.
 // Settings follow whichever side changed them last (settingsAt).
-const SETTINGS = ['lang', 'age', 'theme', 'voice', 'sound', 'speed', 'limit', 'enUnit', 'hero', 'name', 'unlockAll', 'grade', 'examStop'];
+const SETTINGS = ['lang', 'age', 'theme', 'voice', 'sound', 'speed', 'limit', 'enUnit', 'hero', 'name', 'unlockAll', 'grade', 'examStop', 'boardOff'];
 const MAX_KEYS = 500;
 
 const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -30,10 +30,14 @@ export function mergeProgress(server, client) {
   out.best = mergeMap(s.best, c.best, minNum);
   out.stats = mergeMap(s.stats, c.stats, maxFields);
   out.skipped = mergeMap(s.skipped, c.skipped, maxNum);
-  // Tests: the newest attempt's details, the best score and the most tries of both copies
+  // Tests: the newest attempt's details, the best score (and its time), the most tries, the last attempts of both copies
   out.exams = mergeMap(s.exams, c.exams, (x, y) => {
     const a = obj(x), b = obj(y), newer = num(b.at) > num(a.at) ? b : a;
-    return { ...newer, best: maxNum(a.best, b.best), tries: maxNum(a.tries, b.tries) };
+    const top = num(b.best) > num(a.best) || (num(b.best) === num(a.best) && minNum(b.bestSec, a.bestSec) === num(b.bestSec)) ? b : a;
+    const hist = new Map();
+    for (const h of [...(Array.isArray(a.hist) ? a.hist : []), ...(Array.isArray(b.hist) ? b.hist : [])]) if (h && Number.isFinite(h.at)) hist.set(h.at, h);
+    return { ...newer, best: maxNum(a.best, b.best), bestSec: top.bestSec ?? newer.bestSec, tries: maxNum(a.tries, b.tries),
+      hist: [...hist.values()].sort((p, q) => q.at - p.at).slice(0, 3) };
   });
   const sp = obj(s.play), cp = obj(c.play);
   out.play = sp.date === cp.date

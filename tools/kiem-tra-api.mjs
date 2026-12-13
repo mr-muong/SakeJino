@@ -98,6 +98,25 @@ try {
 
   ok(readdirSync(join(dataDir, 'backups')).length === 1, 'có bản sao lưu dữ liệu trong ngày');
 
+  // Shared test board: names and scores of every family's kids, a kid can be kept off, nothing else leaks
+  const ex = (best, sec, name) => ({ best, bestSec: sec, last: best, sec, tries: 1, at: 1, name, subject: 'toan', term: 1 });
+  await a('PUT', `/api/kids/${k1.json.id}/data`, { data: { grade: 2, exams: { 'h2-toan-k1-gk': ex(9, 300, 'Toán · Thi giữa kì 1'), '2c6-math-1': ex(7, 500, 'Toán · Đề số 01') } } });
+  const f = client();
+  await f('POST', '/api/register', { invite: 'test-code-123', username: 'nha-binh', password: 'matkhau789' });
+  const fk = await f('POST', '/api/kids', { name: 'Na', hero: 'bip', age: 'choi' });
+  await f('POST', `/api/kids/${fk.json.id}/enter`, {});
+  await f('PUT', `/api/kids/${fk.json.id}/data`, { data: { grade: 2, exams: { 'h2-toan-k1-gk': ex(9, 200, 'Toán · Thi giữa kì 1'), '2c6-math-1': ex(9, 400, 'Toán · Đề số 01') } } });
+  const fk2 = await f('POST', '/api/kids', { name: 'Ẩn', hero: 'bip', age: 'choi' });
+  await f('PUT', `/api/kids/${fk2.json.id}/data`, { data: { grade: 2, boardOff: true, settingsAt: 1, exams: { 'h2-toan-k1-gk': ex(10, 100, 'Toán · Thi giữa kì 1') } } });
+  ok((await client()('GET', '/api/board')).status === 401, 'bảng thi đua: phải đăng nhập mới xem được');
+  const bd = (await a('GET', '/api/board?grade=2')).json;
+  ok(bd.kids.map(k => k.name).join() === 'Na,An' && bd.kids[0].g === 2 && bd.kids[1].g === 1 && bd.kids[1].s === 1, 'bảng tổng: xếp theo huy chương vàng, bạc, đồng');
+  ok(!bd.kids.some(k => k.name === 'Ẩn') && !JSON.stringify(bd).includes('nha-'), 'bé bị Ba Mẹ tắt không hiện; không lộ tên gia đình');
+  ok(bd.kids.find(k => k.name === 'An').mine && bd.kids.find(k => k.name === 'An').kid === k1.json.id && !bd.kids.find(k => k.name === 'Na').mine && !('kid' in bd.kids.find(k => k.name === 'Na')), 'bảng: chỉ đánh dấu bé của gia đình mình');
+  const gk = bd.exams['h2-toan-k1-gk'].rows;
+  ok(gk.length === 2 && gk[0].name === 'Na' && gk[0].sec === 200 && bd.exams['2c6-math-1'].rows[0].name === 'Na', 'bảng theo đề: điểm cao nhất, bằng điểm thì nhanh hơn đứng trước');
+  ok(!Object.keys(bd.kids[0]).some(k => ['family', 'stars', 'data', 'id'].includes(k)), 'bảng: chỉ gửi tên và điểm');
+
   // Merge rules
   const m = mergeProgress({ stars: { a: 3 }, best: { a: 4 }, lang: 'vi', settingsAt: 5, log: { w: { cat: [2, 1] } } },
     { stars: { a: 1, b: 2 }, best: { a: 6, b: 9 }, lang: 'en', settingsAt: 3, log: { w: { cat: [1, 4] } } });
@@ -105,6 +124,9 @@ try {
   ok(m.lang === 'vi' && m.log.w.cat[0] === 2 && m.log.w.cat[1] === 4, 'gộp: cài đặt theo lần đổi mới nhất, đếm lỗi lấy lớn nhất');
   const u = mergeProgress({ unlockAll: false, settingsAt: 5 }, { unlockAll: true, settingsAt: 9 });
   ok(u.unlockAll === true && mergeProgress(u, { unlockAll: false, settingsAt: 7 }).unlockAll === true, 'gộp: "mở khóa mọi vùng" đồng bộ giữa các máy');
+  const x = mergeProgress({ exams: { t: { best: 8, bestSec: 300, tries: 2, at: 5, hist: [{ at: 5, score: 8 }, { at: 2, score: 6 }] } } },
+    { exams: { t: { best: 8, bestSec: 200, tries: 3, at: 9, hist: [{ at: 9, score: 7 }, { at: 5, score: 8 }] } } }).exams.t;
+  ok(x.best === 8 && x.bestSec === 200 && x.tries === 3 && x.hist.map(h => h.at).join() === '9,5,2', 'gộp điểm thi: điểm cao nhất, thời gian tốt nhất, 3 lần thi gần nhất');
 } finally {
   await new Promise(r => server.close(r));
   rmSync(dataDir, { recursive: true, force: true });

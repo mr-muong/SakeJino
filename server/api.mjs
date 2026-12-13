@@ -57,6 +57,7 @@ export function createApi({ db, config, now = () => Date.now() }) {
     editKid: db.prepare('UPDATE kids SET name = ?, hero = ?, age = ?, updated = ? WHERE id = ?'),
     saveKid: db.prepare('UPDATE kids SET data = ?, hero = ?, age = ?, updated = ? WHERE id = ?'),
     dropKid: db.prepare('DELETE FROM kids WHERE id = ? AND family_id = ?'),
+    allKids: db.prepare('SELECT id, family_id, name, data FROM kids'),
   };
 
   // ── helpers ──
@@ -113,8 +114,50 @@ export function createApi({ db, config, now = () => Date.now() }) {
     return v;
   }
 
+  // ── shared test board: every kid's test scores, for all families (a parent can keep a kid off it: data.boardOff) ──
+  // Only names and scores leave the server: no family name, no other progress. Rebuilt at most every 30 seconds.
+  let board = null;
+  function buildBoard() {
+    const kids = [], exams = {};
+    for (const k of q.allKids.all()) {
+      let d; try { d = JSON.parse(k.data); } catch { continue; }
+      if (!d || d.boardOff === true || !d.exams || typeof d.exams !== 'object') continue;
+      const row = { id: k.id, family: k.family_id, name: String(k.name).slice(0, 24), grade: Number(d.grade) || 2, g: 0, s: 0, b: 0, total: 0, tests: 0 };
+      for (const [id, r] of Object.entries(d.exams).slice(0, 300)) {
+        if (!/^[\w-]{1,40}$/.test(id) || !r || typeof r !== 'object' || !Number.isFinite(r.best) || !r.name) continue;
+        const best = Math.max(0, Math.min(10, r.best)), sec = Number.isFinite(r.bestSec) ? r.bestSec : Number.isFinite(r.sec) ? r.sec : 0;
+        row.tests++; row.total += best;
+        if (best >= 9) row.g++; else if (best >= 7) row.s++; else if (best >= 5) row.b++;
+        const ex = exams[id] || (exams[id] = { name: String(r.name).slice(0, 60), subject: String(r.subject || '').slice(0, 8), term: Number(r.term) || 0, rows: [] });
+        ex.rows.push({ id: k.id, family: k.family_id, best, sec: Math.max(0, Math.round(sec)), tries: Number(r.tries) || 1 });
+      }
+      if (row.tests) kids.push(row);
+    }
+    kids.sort((a, b) => b.g - a.g || b.s - a.s || b.b - a.b || b.total - a.total || a.name.localeCompare(b.name));
+    for (const ex of Object.values(exams)) ex.rows.sort((a, b) => b.best - a.best || a.sec - b.sec);
+    return { at: now(), kids, exams };
+  }
+  function boardFor(s, grade) {
+    if (!board || now() - board.at > 30000) board = buildBoard();
+    const names = new Map(board.kids.map(k => [k.id, k.name]));
+    const mine = id => board.kids.find(k => k.id === id)?.family === s.family_id;
+    const kids = board.kids.filter(k => k.grade === grade);
+    const ids = new Set(kids.map(k => k.id));
+    const view = r => ({ name: names.get(r.id), mine: mine(r.id), ...(mine(r.id) ? { kid: r.id } : {}) });
+    return {
+      kids: kids.map(({ id, family, grade: _g, ...k }) => ({ ...k, ...view({ id }) })),
+      exams: Object.fromEntries(Object.entries(board.exams).map(([id, ex]) => [id, { ...ex, rows: ex.rows.filter(r => ids.has(r.id)).slice(0, 50)
+        .map(r => ({ ...view(r), best: r.best, sec: r.sec, tries: r.tries })) }]).filter(([, ex]) => ex.rows.length)),
+    };
+  }
+
   // ── routes ──
   const routes = {
+    'GET /api/board': async req => {
+      const s = auth(req);
+      const grade = Number(new URL(req.url, 'http://x').searchParams.get('grade')) || 2;
+      return boardFor(s, grade);
+    },
     'POST /api/register': async (req, res) => {
       const b = await body(req);
       if (!config.inviteCode || !sameText(String(b.invite || '').trim().toLowerCase(), String(config.inviteCode).toLowerCase())) { await pause(); fail(403, 'bad_invite'); }
@@ -203,6 +246,7 @@ export function createApi({ db, config, now = () => Date.now() }) {
       const merged = b.replace ? progress(b.data) : mergeProgress(JSON.parse(k.data), progress(b.data));
       const t = now();
       q.saveKid.run(JSON.stringify(merged), hero(merged.hero ?? k.hero), age(merged.age ?? k.age), t, k.id);
+      board = null; // scores may have changed
       return { data: merged, updated: t };
     }
     fail(404, 'not_found');

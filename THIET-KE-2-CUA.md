@@ -98,6 +98,13 @@ quy ra thang 10. Cần thêm vào mỗi trò kiểu "một lượt" (đa số tr
 - Đồng hồ đếm ngược: Toán 40 phút, Tiếng Việt 60, Tiếng Anh 35. Góc Ba Mẹ: nút **"Thi: hết giờ thì nộp bài"** (mặc định bật) và bảng **Điểm thi**.
 - Điểm lưu `state.exams`, đồng bộ lên server (gộp: điểm cao nhất, lần thi mới nhất). Code: `js/school/exam.js` (danh sách, màn làm bài, chấm),
   `js/school/exam-gen.js` (sinh đề). Đề của lớp: `de-co/de.json` + `de-co/img/` (chuyển từ bản tải về, bản gốc ở `SakeJino-TaiLieu/`).
+- **Ba Mẹ xem kết quả theo đề** (2026-12-13): Góc Ba Mẹ chia theo môn, mỗi đề một dòng (điểm cao nhất, số lần, ngày); mở ra thấy 3 lần thi
+  gần nhất (giờ, điểm, thời gian, ⏰ nếu quá giờ) và nút **Xem bài làm**: mở lại cả bài con đã làm, từng câu đúng / sai, con chọn gì, đáp án.
+  Mỗi lần thi lưu bài làm gọn (`hist`: câu trả lời, điểm Ba Mẹ chấm, mã sinh đề `seed`; đề tự sinh dựng lại từ `seed`).
+- **Bảng thi đua chung** (`#/thi/bang`, quyết định 2026-12-13): mọi gia đình cùng xem; mọi bé tự có mặt, Ba Mẹ tắt được từng bé
+  ("Đưa bé lên bảng thi đua chung", `boardOff`). Hiện **tên bé trong hồ sơ**, không hiện tên gia đình, chỉ gửi tên và điểm thi.
+  Hai bảng: **Bảng tổng** (xếp theo số 🥇, rồi 🥈, 🥉, rồi tổng điểm các đề) và **Theo đề** (điểm cao nhất, bằng điểm thì ai nhanh hơn).
+  Chỉ so các bé cùng lớp (lớp Ba Mẹ chọn). Máy chủ: `GET /api/board?grade=2` (phải đăng nhập), tính lại tối đa 30 giây một lần.
 
 ## 4. Xếp các màn học hiện có vào Lớp 2
 

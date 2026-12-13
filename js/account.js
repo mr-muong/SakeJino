@@ -87,6 +87,9 @@ export function lockParent() {
   acct.parentUntil = 0;
   api('POST', '/parent/lock', {}).catch(() => { /* offline: server unlock ends by itself in 15 min */ });
 }
+// Shared test board of all families (names and test scores only)
+export async function getBoard(grade) { return api('GET', `/board?grade=${encodeURIComponent(grade)}`); }
+
 export async function changePassword(password) { await api('POST', '/password', { password }); }
 
 // ── Kids ──

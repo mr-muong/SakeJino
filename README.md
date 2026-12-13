@@ -30,7 +30,7 @@ node tools/kiem-tra-man.mjs
 node tools/kiem-tra-api.mjs
 ```
 
-`kiem-tra-api.mjs` chạy máy chủ thật với thư mục dữ liệu tạm: đăng ký bằng mã mời, đăng nhập, hồ sơ bé, mã hình, đồng bộ, không khóa khi nhập sai (chỉ chờ chưa tới 1 giây mỗi lần sai).
+`kiem-tra-api.mjs` chạy máy chủ thật với thư mục dữ liệu tạm: đăng ký bằng mã mời, đăng nhập, hồ sơ bé, mã hình, đồng bộ, không khóa khi nhập sai (chỉ chờ chưa tới 1 giây mỗi lần sai), bảng thi đua chung (`GET /api/board`: chỉ tên bé và điểm, bé bị Ba Mẹ tắt không hiện).
 `kiem-tra-man.mjs` kiểm tra mọi màn đều giải được, lời giải mẫu thắng, màn vòng lặp bắt buộc phải dùng khối Lặp,
 màn Nếu / ⭐ bắt buộc phải dùng khối đó (chỉ Lặp + mũi tên thì vượt giới hạn khối), màn sửa lỗi có đúng số chỗ sai, màn tìm bọ chỉ có một khối sửa được.
 Mini PC và GitHub Actions đều chạy kiểm tra này trước khi đưa bản mới lên.

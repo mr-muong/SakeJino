@@ -11,7 +11,7 @@ import { CHARACTERS, characterById } from './characters.js';
 import { sfx, speak, speakEn, speakVi, stopSpeaking, hasVoice } from './sound.js';
 import * as art from './art.js';
 import { renderHome, renderTalent, renderGrades, renderSchool, renderSubject, renderLesson, renderReview, renderTeachPage, schoolProgressHtml, GRADE_OPTIONS, curTerm } from './school/screens.js';
-import { renderCastle, renderExam, examParentsHtml } from './school/exam.js';
+import { renderCastle, renderExam, examParentsHtml, bindExamParents, renderBoard } from './school/exam.js';
 import { gradeById } from './school/index.js';
 
 addText(GAME_TEXT);
@@ -169,6 +169,7 @@ function render() {
     const g = gradeById(+state.grade || 2);
     if (!g || g.soon) { location.replace('#/hoc'); return; }
     if (!arg || /^k[12]$/.test(arg)) return renderCastle(schoolH(), g.id, arg ? +arg[1] : curTerm());
+    if (arg === 'bang') return renderBoard(schoolH(), g.id, parts[2]);
     return renderExam(schoolH(), arg);
   }
   renderHome(schoolH());
@@ -1534,6 +1535,7 @@ function renderParent() {
       <label class="tog"><span>${t('soundOn')}</span>${tog('s-sound', state.sound)}</label>
       <label class="tog"><span>${t('unlockAll')}</span>${tog('s-unlock', state.unlockAll)}</label>
       <label class="tog"><span>${t('examStopSet')}</span>${tog('s-examstop', state.examStop !== false)}</label>
+      <label class="tog"><span>${t('boardSet')}</span>${tog('s-board', !state.boardOff)}</label>
       <p class="muted small">${offline}</p>
       ${installEvt ? `<button class="btn" id="install">📲 ${t('install')}</button>` : ''}
     </section>
@@ -1574,6 +1576,8 @@ function renderParent() {
   on('s-sound', el => state.sound = el.checked);
   on('s-unlock', el => state.unlockAll = el.checked);
   on('s-examstop', el => state.examStop = el.checked);
+  on('s-board', el => state.boardOff = !el.checked);
+  bindExamParents(schoolH());
   const ins = $('#install'); if (ins) ins.onclick = async () => { installEvt.prompt(); installEvt = null; };
   $('#reset').onclick = async () => {
     if (!confirm(t('resetConfirm', { name: state.name }))) return;

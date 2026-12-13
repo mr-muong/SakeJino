@@ -16,6 +16,7 @@ import { t, tr, addText } from '../i18n.js';
 import * as art from '../art.js';
 import { sfx, speak, speakEn, speakVi } from '../sound.js';
 import { makeTest } from './exam-gen.js';
+import { acct, getBoard } from '../account.js';
 
 addText({
   examTitle: ['Lâu đài thi', 'Test castle'],
@@ -45,7 +46,9 @@ addText({
   examBoard: ['Bảng vàng', 'Gold board'],
   examMedals: ['{n} huy chương', '{n} medals'],
   examQuit: ['Dừng thi? Bài đang làm sẽ không được tính.', 'Stop the test? This attempt will not count.'],
-  examParents: ['Điểm thi', 'Test scores'],
+  examParents: ['Kết quả thi theo đề', 'Test results, test by test'],
+  examParentsSub: ['{n} đề đã thi', '{n} tests taken'],
+  examSeeWork: ['Xem bài làm', 'See the work'],
   examStopSet: ['Thi: hết giờ thì nộp bài', 'Tests: hand in when time is up'],
   examTries: ['{n} lần thi', '{n} tries'],
   examReading: ['Bài đọc', 'Reading'],
@@ -68,6 +71,19 @@ addText({
   examYour: ['Con chọn', 'Your answer'],
   examKey: ['Đáp án', 'Answer'],
   examMissed: ['Câu sai: ', 'Missed: '],
+  boardTitle: ['Bảng thi đua', 'Leaderboard'],
+  boardSub: ['Các bạn nhỏ của mọi gia đình cùng thi. Thi tốt các đề để lên hạng nhé!', 'Kids from every family take the tests. Do well to climb the board!'],
+  boardAll: ['Bảng tổng', 'Overall'],
+  boardByTest: ['Theo đề', 'By test'],
+  boardRule: ['Xếp theo số huy chương vàng, bạc, đồng, rồi tổng điểm các đề.', 'Ranked by gold, silver and bronze medals, then the total of all test scores.'],
+  boardTestRule: ['Xếp theo điểm cao nhất; bằng điểm thì ai làm nhanh hơn đứng trước.', 'Ranked by best score; on a tie the faster time wins.'],
+  boardPoints: ['{n} điểm · {m} đề', '{n} points · {m} tests'],
+  boardNone: ['Chưa có bạn nào thi. Con hãy là người đầu tiên!', 'Nobody has taken a test yet. Be the first!'],
+  boardPick: ['Chọn một đề để xem ai đứng đầu:', 'Pick a test to see who leads:'],
+  boardPeople: ['{n} bạn đã thi', '{n} kids took it'],
+  boardOffline: ['Cần mạng và tài khoản gia đình để xem bảng thi đua.', 'The leaderboard needs the network and a family account.'],
+  boardYou: ['Con', 'You'],
+  boardSet: ['Đưa bé lên bảng thi đua chung (các gia đình cùng xem tên và điểm thi)', 'Show this child on the shared leaderboard (other families see the name and test scores)'],
   examLoad: ['Không tải được đề. Bé kiểm tra mạng rồi thử lại nhé.', 'Could not load the test. Check the network and try again.'],
 });
 
@@ -143,7 +159,8 @@ export function renderCastle(H, gid, term) {
     <main class="menu-page castle-page">
       <section class="card gold-board"><h2>🏆 ${t('examBoard')}</h2>
         <p class="gold-medals">${medals.length ? medals.join(' ') : '<span class="muted">—</span>'}</p>
-        <p class="muted small">${t('examMedals', { n: medals.length })} · ${t('examSub')}</p></section>
+        <p class="muted small">${t('examMedals', { n: medals.length })} · ${t('examSub')}</p>
+        <a class="btn primary" href="#/thi/bang">🏅 ${t('boardTitle')} →</a></section>
       <div class="term-tabs" role="tablist">${[1, 2].map(n => `<a class="chip ${term === n ? 'on' : ''}" href="#/thi/k${n}" role="tab" aria-selected="${term === n}">${t('term' + n)}</a>`).join('')}</div>
       <div class="exam-list">${g.subjects.map(s => `<section class="exam-subj card" style="--sc:${s.color}">
         <h3>${s.icon} ${tr(s.name)}</h3>
@@ -327,22 +344,45 @@ function markScreen(H) {
   });
 }
 
-function result(H) {
-  const { e, test } = run;
+// Points of every question (null = written answer skipped / not marked), the total and the score out of 10
+function scoreOf(test, ans, marks) {
   let got = 0, total = 0;
   const per = test.questions.map((q, k) => {
     if (q.type === 'manual') {
-      const m = run.marks[k];
+      const m = marks?.[k];
       if (m == null || m === 'skip') return null;
       total += pts(q); const p = pts(q) * +m; got += p; return p;
     }
-    total += pts(q); const p = autoPoints(q, run.ans[k]); got += p; return p;
+    total += pts(q); const p = autoPoints(q, ans?.[k]); got += p; return p;
   });
-  const score = total ? Math.round(got / total * 20) / 2 : 0;   // out of 10, to the half point
+  return { per, got, total, score: total ? Math.round(got / total * 20) / 2 : 0 };   // out of 10, to the half point
+}
+// Every question with the child's answer and, when not fully right, the key
+function reviewHtml(test, ans, per) {
+  return `<ol class="co-review">${test.questions.map((q, k) => {
+    const p = per[k], full = p != null && p >= pts(q), mark = p == null ? '➖' : full ? '✅' : p > 0 ? '🟡' : '❌';
+    let mine = '';
+    if (q.type === 'choice') mine = ans?.[k] != null ? `${'ABCDEF'[ans[k]]}. ${esc(q.options[ans[k]])}` : '—';
+    else if (q.type === 'fields') mine = q.fields.map((f, i) => `${esc(f.label)} <b class="${fieldOk(f, ans?.[k]?.[i]) ? 'ok' : 'bad'}">${esc(ans?.[k]?.[i] || '—')}</b>`).join(' · ');
+    const keyTxt = q.type === 'choice' ? `${'ABCDEF'[q.correct]}. ${esc(q.options[q.correct])}` : q.type === 'fields' ? q.fields.map(f => `${esc(f.label)} <b>${esc(f.answer)}</b>`).join(' · ') : br(q.answer);
+    return `<li value="${q.number}" class="${full ? 'ok' : ''}"><span class="co-mark">${mark}</span> ${br(promptOf(q))}${q.pic ? ` <span class="co-rpic">${q.pic}</span>` : ''}${q.img ? `<br><img class="co-rimg" src="de-co/img/${esc(q.img)}" alt="" loading="lazy">` : ''}
+      ${q.type !== 'manual' ? `<div class="small">${t('examYour')}: ${mine}</div>` : `<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>`}
+      ${!full ? `<div class="small co-keytext">${t('examKey')}: ${keyTxt}</div>` : ''}</li>`;
+  }).join('')}</ol>`;
+}
+const HIST = 3;   // attempts kept per test (answers only; a generated test is rebuilt from its seed)
+const packAns = ans => ans.map(a => (Array.isArray(a) ? a.map(x => String(x ?? '').slice(0, 24)) : a === true ? 1 : a ?? null));
+
+function result(H) {
+  const { e, test } = run;
+  const { per, got, total, score } = scoreOf(test, run.ans, run.marks);
   const miss = test.questions.filter((q, k) => per[k] != null && per[k] < pts(q)).map(q => q.number);
   const old = examRec(e.id) || { best: 0, tries: 0 };
-  (state.exams || (state.exams = {}))[e.id] = { best: Math.max(old.best || 0, score), last: score, sec: run.sec, tries: (old.tries || 0) + 1, at: Date.now(),
-    late: run.over ? 1 : 0, name: fullName(e), miss: [...new Set(miss)].slice(0, 20) };
+  const better = old.tries ? (score > (old.best || 0) || (score === old.best && run.sec < (old.bestSec || 1e9))) : true;
+  const attempt = { at: Date.now(), score, sec: run.sec, ...(e.made ? { seed: test.seed } : {}), ans: packAns(run.ans), marks: run.marks, late: run.over ? 1 : 0 };
+  (state.exams || (state.exams = {}))[e.id] = { best: better ? score : old.best, bestSec: better ? run.sec : old.bestSec, last: score, sec: run.sec,
+    tries: (old.tries || 0) + 1, at: attempt.at, late: attempt.late, name: fullName(e), subject: e.subject, term: e.term,
+    miss: [...new Set(miss)].slice(0, 20), hist: [attempt, ...(old.hist || [])].slice(0, HIST) };
   save();
   const medal = medalOf(score), s = subjectOf(e.grade, e.subject);
   medal ? sfx.win() : sfx.oops();
@@ -355,28 +395,97 @@ function result(H) {
       <p class="muted">${t('examPoints', { a: num(got), b: num(total) })} · ${t('examTime', { t: mmss(run.sec) })}</p>
       <p>${medal ? t('examPass') : t('examFail')}</p>
       <div class="row"><button class="btn" data-act="again">🔄 ${t('examAgain')}</button>
+        <a class="btn" href="#/thi/bang">🏅 ${t('boardTitle')}</a>
         <a class="btn primary" href="#/thi/k${e.term}">🏰 ${t('examTitle')} →</a></div>
     </section>
-    <section class="card"><h3>🔎 ${t('examReview')}</h3><ol class="co-review">${test.questions.map((q, k) => {
-      const p = per[k], full = p != null && p >= pts(q), mark = p == null ? '➖' : full ? '✅' : p > 0 ? '🟡' : '❌';
-      let mine = '';
-      if (q.type === 'choice') mine = run.ans[k] != null ? `${'ABCDEF'[run.ans[k]]}. ${esc(q.options[run.ans[k]])}` : '—';
-      else if (q.type === 'fields') mine = q.fields.map((f, i) => `${esc(f.label)} <b class="${fieldOk(f, run.ans[k]?.[i]) ? 'ok' : 'bad'}">${esc(run.ans[k]?.[i] || '—')}</b>`).join(' · ');
-      const keyTxt = q.type === 'choice' ? `${'ABCDEF'[q.correct]}. ${esc(q.options[q.correct])}` : q.type === 'fields' ? q.fields.map(f => `${esc(f.label)} <b>${esc(f.answer)}</b>`).join(' · ') : br(q.answer);
-      return `<li value="${q.number}" class="${full ? 'ok' : ''}"><span class="co-mark">${mark}</span> ${br(promptOf(q))}
-        ${q.type !== 'manual' ? `<div class="small">${t('examYour')}: ${mine}</div>` : ''}
-        ${!full ? `<div class="small co-keytext">${t('examKey')}: ${keyTxt}</div>` : ''}</li>`;
-    }).join('')}</ol></section>
+    <section class="card"><h3>🔎 ${t('examReview')}</h3>${reviewHtml(test, run.ans, per)}</section>
   </main>`;
   $('[data-act="again"]').onclick = () => { run = null; H.route(); };
 }
 
-// ───── Parents' Corner: the test scores ─────
+// ───── Parents' Corner: results test by test ─────
+// Each test the child took: best, last, tries; the last attempts open again with every answer.
 export function examParentsHtml() {
-  const rows = Object.values(state.exams || {}).filter(r => r && r.name);
-  if (!rows.length) return '';
-  return `<details class="skill" open><summary><b>🏰 ${t('examParents')}</b><small>${rows.length}</small></summary><table>${rows.sort((a, b) => (b.at || 0) - (a.at || 0)).map(r => `<tr>
-    <td>${esc(r.name)}</td><td>${medalOf(r.best) || '📝'} <b>${num(r.best)}</b>/10</td>
-    <td class="muted small">${tr(['lần cuối', 'last'])} ${num(r.last)}/10 · ${mmss(r.sec || 0)}${r.late ? ' ⏰' : ''} · ${t('examTries', { n: r.tries })} · ${new Date(r.at).toLocaleDateString(state.lang === 'vi' ? 'vi-VN' : 'en-GB')}</td>
-    <td class="muted small">${r.miss?.length ? t('examMissed') + r.miss.join(', ') : ''}</td></tr>`).join('')}</table></details>`;
+  const g = gradeById(+state.grade || 2);
+  const recs = Object.entries(state.exams || {}).filter(([, r]) => r && r.name);
+  if (!recs.length || !g) return '';
+  const groups = g.subjects.map(s => ({ s, rows: recs.filter(([id, r]) => (r.subject || id.split('-')[1]) === s.id || CLASS_SUBJ[id.split('-')[1]] === s.id) }))
+    .filter(x => x.rows.length);
+  const other = recs.filter(([id]) => !groups.some(x => x.rows.some(([i2]) => i2 === id)));
+  if (other.length) groups.push({ s: { icon: '📝', name: ['Khác', 'Other'] }, rows: other });
+  return `<details class="skill exam-parents" open><summary><b>🏰 ${t('examParents')}</b><small>${t('examParentsSub', { n: recs.length })}</small></summary>
+    ${groups.map(({ s, rows }) => `<h4>${s.icon} ${tr(s.name)}</h4>${rows.sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).map(([id, r]) => `
+      <details class="exam-prow"><summary><span>${esc(r.name.replace(/^[^·]*· /, ''))}</span><span>${medalOf(r.best) || '📝'} <b>${num(r.best)}</b>/10</span>
+        <small class="muted">${t('examTries', { n: r.tries })} · ${new Date(r.at).toLocaleDateString(state.lang === 'vi' ? 'vi-VN' : 'en-GB')}</small></summary>
+        <table>${(r.hist?.length ? r.hist : [{ at: r.at, score: r.last, sec: r.sec, late: r.late }]).map(h => `<tr>
+          <td>${when(h.at)}</td>
+          <td>${medalOf(h.score) || '📝'} <b>${num(h.score)}</b>/10</td><td class="muted small">⏱ ${mmss(h.sec || 0)}${h.late ? ' ⏰' : ''}</td>
+          <td>${h.ans ? `<button class="btn sm" data-exam-review="${esc(id)}" data-at="${h.at}">🔎 ${t('examSeeWork')}</button>` : ''}</td></tr>`).join('')}</table>
+        ${r.miss?.length ? `<p class="muted small">${t('examMissed')}${r.miss.join(', ')} <span class="muted">(${tr(['lần gần nhất', 'last attempt'])})</span></p>` : ''}
+      </details>`).join('')}`).join('')}
+  </details>`;
+}
+
+const when = at => { const d = new Date(at), p = x => String(x).padStart(2, '0'); return `${p(d.getDate())}/${p(d.getMonth() + 1)} · ${p(d.getHours())}:${p(d.getMinutes())}`; };
+
+// The parents' page calls this after drawing: "see the work" opens one attempt again
+export function bindExamParents(H, root = document) {
+  root.querySelectorAll('[data-exam-review]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.examReview, at = +b.dataset.at;
+    const r = examRec(id), h = r?.hist?.find(x => x.at === at);
+    if (!h) return;
+    await loadClassTests().catch(() => null);
+    const e = examById(+state.grade || 2, id);
+    const test = !e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end }, h.seed) : e.src;
+    if (!test) { H.toast(t('examLoad')); return; }
+    const { per, got, total } = scoreOf(test, h.ans, h.marks);
+    H.modal(`<div class="exam-work"><h2>${esc(r.name)}</h2>
+      <p>${medalOf(h.score) || '📝'} <b>${t('examScore', { s: num(h.score) })}</b> · ${t('examPoints', { a: num(got), b: num(total) })} · ${t('examTime', { t: mmss(h.sec || 0) })}</p>
+      ${test.passage ? `<details><summary>📖 ${esc(test.passageTitle || t('examReading'))}</summary><p>${br(test.passage)}</p></details>` : ''}
+      ${reviewHtml(test, h.ans, per)}
+      <div class="row"><button class="btn primary" data-m="close">OK</button></div></div>`, { cls: 'exam-work-modal' });
+    document.querySelector('.exam-work [data-m="close"]').onclick = () => H.closeModal();
+  });
+}
+
+// ───── the shared leaderboard (#/thi/bang, #/thi/bang/de, #/thi/bang/<test id>) ─────
+const RANK = i => (i < 3 ? ['🥇', '🥈', '🥉'][i] : `<span class="rank-n">${i + 1}</span>`);
+export function renderBoard(H, gid, sub) {
+  stopTicker(); run = null;
+  const tab = !sub ? 'all' : 'test';
+  const head = `${H.topbar({ back: '#/thi', title: `🏅 ${t('boardTitle')}` })}
+  <main class="menu-page board-page">
+    <section class="card"><h2>🏅 ${t('boardTitle')}</h2><p class="muted small">${t('boardSub')}</p></section>
+    <div class="term-tabs" role="tablist"><a class="chip ${tab === 'all' ? 'on' : ''}" href="#/thi/bang">🏆 ${t('boardAll')}</a>
+      <a class="chip ${tab === 'test' ? 'on' : ''}" href="#/thi/bang/de">📝 ${t('boardByTest')}</a></div>
+    <section class="card board-body"><p class="center muted">…</p></section></main>`;
+  H.app.innerHTML = head;
+  const hash = location.hash;
+  getBoard(gid).then(b => {
+    if (location.hash !== hash) return;
+    const box = $('.board-body');
+    const who = r => `${esc(r.name)}${r.kid === acct.kidId ? ` <span class="pill you">${t('boardYou')}</span>` : ''}`;
+    const cls = r => (r.kid === acct.kidId ? 'me' : r.mine ? 'mine' : '');
+    if (tab === 'all') {
+      box.innerHTML = !b.kids.length ? `<p class="center">${t('boardNone')}</p>` : `<p class="muted small">${t('boardRule')}</p>
+        <ol class="board-list">${b.kids.map((k, i) => `<li class="${cls(k)}"><span class="rank">${RANK(i)}</span><b class="nm">${who(k)}</b>
+          <span class="md">🥇${k.g} 🥈${k.s} 🥉${k.b}</span><small class="muted">${t('boardPoints', { n: num(k.total), m: k.tests })}</small></li>`).join('')}</ol>`;
+      return;
+    }
+    const ids = Object.keys(b.exams);
+    if (sub === 'de' || !b.exams[sub]) {
+      const g = gradeById(gid);
+      box.innerHTML = !ids.length ? `<p class="center">${t('boardNone')}</p>` : `<p class="muted small">${t('boardPick')}</p>
+        ${g.subjects.map(s => { const mine = ids.filter(id => b.exams[id].subject === s.id || CLASS_SUBJ[id.split('-')[1]] === s.id); return mine.length ? `<h4>${s.icon} ${tr(s.name)}</h4>
+          <div class="board-tests">${mine.map(id => { const ex = b.exams[id], top = ex.rows[0];
+            return `<a class="exam-btn" href="#/thi/bang/${esc(id)}"><b>${esc(ex.name.replace(/^[^·]*· /, ''))}</b>
+              <small class="muted">${t('boardPeople', { n: ex.rows.length })}</small><small>👑 ${esc(top.name)} · ${num(top.best)}/10</small></a>`; }).join('')}</div>` : ''; }).join('')}`;
+      return;
+    }
+    const ex = b.exams[sub];
+    box.innerHTML = `<h3>📝 ${esc(ex.name)}</h3><p class="muted small">${t('boardTestRule')}</p>
+      <ol class="board-list">${ex.rows.map((r, i) => `<li class="${cls(r)}"><span class="rank">${RANK(i)}</span><b class="nm">${who(r)}</b>
+        <span class="md">${medalOf(r.best) || '📝'} <b>${num(r.best)}</b>/10</span><small class="muted">⏱ ${mmss(r.sec)} · ${t('examTries', { n: r.tries })}</small></li>`).join('')}</ol>
+      <div class="row"><a class="btn" href="#/thi/bang/de">← ${t('boardByTest')}</a><a class="btn primary" href="#/thi/${esc(sub)}">✏️ ${t('examGo')}</a></div>`;
+  }).catch(() => { if (location.hash === hash) $('.board-body').innerHTML = `<p class="center">📡 ${t('boardOffline')}</p>`; });
 }

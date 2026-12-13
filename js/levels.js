@@ -12,11 +12,14 @@ const IF = (c, ...body) => ({ t: 'if', c, body: body.map(t => ({ t })) });
 const STAR = { t: 'call' };
 const P = (...b) => b.map(x => (typeof x === 'string' ? { t: x } : x));
 const FN_BLOCKS = ['up', 'right', 'down', 'left', 'call'];
+// Leaf Isle: the hero faces a way; Forward / Turn left / Turn right, Repeat until the goal, sensors
+const TURTLE = ['fwd', 'tl', 'tr'];
+const UNTIL = (...body) => ({ t: 'until', body: body.map(b => (typeof b === 'string' ? { t: b } : b)) });
 
 export const ISLANDS = [
   { id: 'mam', name: ['Đảo Mầm', 'Sprout Isle'], age: '5–6', icon: '🌱', ready: false },
   { id: 'choi', name: ['Đảo Chồi', 'Bud Isle'], age: '7–8', icon: '🌿', ready: true },
-  { id: 'la', name: ['Đảo Lá', 'Leaf Isle'], age: '9–10', icon: '🍃', ready: false },
+  { id: 'la', name: ['Đảo Lá', 'Leaf Isle'], age: '9–10', icon: '🍃', ready: true },
   { id: 'cay', name: ['Đảo Cây', 'Tree Isle'], age: '11–12', icon: '🌳', ready: false },
   { id: 'rung', name: ['Đảo Rừng Già', 'Old Forest Isle'], age: '13+', icon: '🏝️', ready: false },
 ];
@@ -57,6 +60,23 @@ export const ZONES = [
       'At the peak you do more than solve puzzles, you create: draw pictures with code, crack number pyramids, mystery squares, secret messages and English crosswords, and design your own levels to challenge your parents!'],
     blocks: ['up', 'right', 'down', 'left', 'loop', 'call'],
   },
+  // ───────── Leaf Isle (Đảo Lá, 9–10): zones 7+ ─────────
+  {
+    id: 7, isle: 'la', name: ['Rừng Rẽ Hướng', 'Turning Woods'], skill: ['Hướng nhìn và rẽ', 'Facing and turning'], theme: 'jungle', ready: true,
+    intro: ['Chào mừng tới Đảo Lá! Ở đây {hero} không đi theo mũi tên nữa mà nhìn về một hướng: "Đi tới" là đi thẳng trước mặt, "Rẽ trái" và "Rẽ phải" là quay người tại chỗ. Mũi tên nhỏ cho biết {hero} đang nhìn về đâu. Xen giữa là số đến 1000, xem đồng hồ và xếp câu tiếng Anh.',
+      'Welcome to Leaf Isle! Here {hero} no longer follows arrows but faces a way: "Forward" steps straight ahead, "Turn left" and "Turn right" turn on the spot. The small arrow shows where {hero} is facing. In between: numbers to 1000, telling the time and English sentences.'],
+    blocks: [...TURTLE, 'loop'],
+  },
+  {
+    id: 8, isle: 'la', name: ['Mê Cung Cảm Biến', 'Sensor Maze'], skill: ['Lặp tới khi và cảm biến', 'Repeat until and sensors'], theme: 'maze', ready: true,
+    intro: ['Mê cung quá dài để đếm bước! {Hero} có khối "Lặp tới đích" và các cảm biến: biết phía trước có bị chặn không, bên trái hay bên phải có đường không. Viết một chương trình ngắn để {hero} tự tìm đường, giống robot thật.',
+      'The maze is too long to count steps! {Hero} gets "Repeat until the goal" and sensors: is the way ahead blocked, is there a path on the left or right? Write a short program so {hero} finds the way alone, like a real robot.'],
+    blocks: [...TURTLE, 'until', 'ifF', 'ifLo', 'ifRo'],
+  },
+  { id: 9, isle: 'la', name: ['Thung Lũng Biến Số', 'Variable Valley'], skill: ['Biến số', 'Variables'], theme: 'jungle', ready: false, intro: ['', ''], blocks: [] },
+  { id: 10, isle: 'la', name: ['Cầu Tọa Độ', 'Coordinate Bridge'], skill: ['Tọa độ', 'Coordinates'], theme: 'jungle', ready: false, intro: ['', ''], blocks: [] },
+  { id: 11, isle: 'la', name: ['Xưởng Vẽ Hình', 'Shape Studio'], skill: ['Vẽ hình bằng lệnh', 'Drawing with code'], theme: 'jungle', ready: false, intro: ['', ''], blocks: [] },
+  { id: 12, isle: 'la', name: ['Tháp Sự Kiện', 'Event Tower'], skill: ['Sự kiện', 'Events'], theme: 'maze', ready: false, intro: ['', ''], blocks: [] },
 ];
 
 export const LEVELS = [
@@ -328,6 +348,131 @@ export const LEVELS = [
   { id: '6-10', zone: 6, title: ['Mật thư', 'Secret message'], gen: { kind: 'cipher' } },
   { id: '6-11', zone: 6, title: ['Ô số bí ẩn khó', 'Harder mystery square'], gen: { kind: 'sudoku', blanks: 9 } },
   { id: '6-12', zone: 6, title: ['Đố Ba Mẹ', 'Challenge your parents'], gen: { kind: 'builder', mode: 'challenge', w: 7, h: 5, items: 4, minPath: 12 } },
+
+  // ───────── Zone 7: facing and turning (Leaf Isle) ─────────
+  {
+    id: '7-1', zone: 7, title: ['Đi tới và rẽ phải', 'Forward and turn right'], turtle: true, face: 'right', maxBlocks: 8, blocks: TURTLE,
+    say: ['{Hero} đang nhìn sang phải (xem mũi tên nhỏ). "Đi tới" là bước thẳng trước mặt. Tới góc thì "Rẽ phải" để quay mặt xuống dưới, rồi đi tiếp tới {item}.',
+      '{Hero} is facing right (see the small arrow). "Forward" steps straight ahead. At the corner, "Turn right" to face down, then go on to the {item}.'],
+    grid: ['S...', 'TTT.', 'TTTB'],
+    solution: P('fwd', 'fwd', 'fwd', 'tr', 'fwd', 'fwd'),
+    hints: [['Rẽ không làm {hero} bước đi, chỉ quay người thôi.', 'Turning does not move {hero}, it only turns.'], ['Đi tới 3 lần, Rẽ phải, Đi tới 2 lần.', 'Forward 3 times, Turn right, Forward 2 times.']],
+  },
+  { id: '7-2', zone: 7, title: ['Trăm, chục, đơn vị', 'Hundreds, tens, ones'], gen: { kind: 'place', mode: 'read', rounds: 3 } },
+  {
+    id: '7-3', zone: 7, title: ['Rẽ trái, rẽ phải', 'Left and right turns'], turtle: true, face: 'right', maxBlocks: 9, blocks: TURTLE,
+    say: ['Lần này phải rẽ cả hai phía. Nhớ: rẽ trái hay phải là tính theo hướng {hero} đang nhìn, không phải theo màn hình!',
+      'This time you turn both ways. Remember: left and right depend on where {hero} is facing, not on the screen!'],
+    grid: ['TT..B', 'TT.TT', 'S..TT'],
+    solution: P('fwd', 'fwd', 'tl', 'fwd', 'fwd', 'tr', 'fwd', 'fwd'),
+    hints: [['Đứng sau lưng {hero} mà tưởng tượng: đường đi lên là ở bên tay trái hay tay phải?', 'Imagine standing behind {hero}: is the way up on the left hand or the right hand?'],
+      ['Đi tới 2, Rẽ trái, Đi tới 2, Rẽ phải, Đi tới 2.', 'Forward 2, Turn left, Forward 2, Turn right, Forward 2.']],
+  },
+  { id: '7-4', zone: 7, title: ['Xem đồng hồ', 'Telling the time'], gen: { kind: 'clock', mins: [0, 30], rounds: 3 } },
+  { id: '7-5', zone: 7, title: ['Đong nước', 'Measuring water'], gen: { kind: 'jugs', caps: [[2, 5], [3, 5], [2, 7], [3, 4]], steps: [2, 4] } },
+  {
+    id: '7-6', zone: 7, title: ['Vẽ hình vuông', 'Draw a square'], turtle: true, face: 'right', paint: true, loops: true, maxBlocks: 6, blocks: [...TURTLE, 'loop'],
+    say: ['{Hero} cầm cọ! Một hình vuông có 4 cạnh bằng nhau và 4 góc giống nhau. Vẽ một cạnh và một góc, rồi Lặp lại.',
+      '{Hero} has a brush! A square has 4 equal sides and 4 equal corners. Draw one side and one corner, then Repeat.'],
+    grid: ['SBBB', 'B..B', 'B..B', 'BBBB'],
+    solution: P(L(4, 'fwd', 'fwd', 'fwd', 'tr')),
+    hints: [['Một cạnh là Đi tới 3 lần. Một góc là Rẽ phải.', 'One side is Forward 3 times. One corner is Turn right.'], ['Lặp 4 [Đi tới, Đi tới, Đi tới, Rẽ phải].', 'Repeat 4 [Forward, Forward, Forward, Turn right].']],
+  },
+  { id: '7-7', zone: 7, title: ['So sánh số có ba chữ số', 'Comparing 3-digit numbers'], gen: { kind: 'order', what: 'numbers', n: 5, min: 100, max: 999 } },
+  {
+    id: '7-8', zone: 7, title: ['Nhìn xuống dưới', 'Facing down'], turtle: true, face: 'down', loops: true, maxBlocks: 8, blocks: [...TURTLE, 'loop'],
+    say: ['Khó hơn rồi: {hero} đang nhìn XUỐNG dưới. Khi nhìn xuống mà rẽ trái thì {hero} sẽ quay về phía nào?',
+      'Harder now: {hero} is facing DOWN. Facing down, which way does {hero} face after turning left?'],
+    grid: ['STTTT', '.TTBT', '.TT.T', '....T'],
+    solution: P(L(3, 'fwd'), 'tl', L(3, 'fwd'), 'tl', L(2, 'fwd')),
+    hints: [['Nhìn xuống mà rẽ trái là quay sang phải màn hình. Thử xoay tờ giấy hoặc tự đứng quay người xem!', 'Facing down, a left turn points to the right of the screen. Try turning around yourself!'],
+      ['Lặp 3 [Đi tới], Rẽ trái, Lặp 3 [Đi tới], Rẽ trái, Lặp 2 [Đi tới].', 'Repeat 3 [Forward], Turn left, Repeat 3 [Forward], Turn left, Repeat 2 [Forward].']],
+  },
+  { id: '7-9', zone: 7, title: ['Xếp câu tiếng Anh', 'Build an English sentence'], gen: { kind: 'order', what: 'sentence', len: [3, 4] } },
+  { id: '7-10', zone: 7, title: ['Cân gạo', 'Weighing rice'], gen: { kind: 'weigh', sets: [[1, 2, 5], [1, 2, 4], [2, 3, 5]], rounds: 2 } },
+  {
+    id: '7-11', zone: 7, title: ['Cầu thang', 'Staircase'], turtle: true, face: 'right', loops: true, maxBlocks: 6, blocks: [...TURTLE, 'loop'],
+    say: ['Leo cầu thang và nhặt {items} trên mỗi bậc. Mỗi bậc giống hệt nhau, vậy chỉ cần viết một bậc rồi Lặp.',
+      'Climb the stairs and pick up the {items} on each step. Every step is the same, so write one step and Repeat it.'],
+    grid: ['TTTB', 'TTB.', 'TB.T', 'S.TT'],
+    solution: P(L(3, 'fwd', 'tl', 'fwd', 'tr')),
+    hints: [['Một bậc: đi tới, quay lên, đi tới, quay lại hướng cũ.', 'One step: forward, face up, forward, face the old way again.'], ['Lặp 3 [Đi tới, Rẽ trái, Đi tới, Rẽ phải].', 'Repeat 3 [Forward, Turn left, Forward, Turn right].']],
+  },
+  { id: '7-12', zone: 7, title: ['Tháp số khó', 'Harder number pyramid'], gen: { kind: 'pyramid', rows: 4, holes: 6, lo: 3, hi: 12, bottomHoles: true } },
+  { id: '7-13', zone: 7, title: ['Đồng hồ 15 phút', 'Quarter hours'], gen: { kind: 'clock', mins: [0, 15, 30, 45], rounds: 4 } },
+  {
+    id: '7-14', zone: 7, title: ['Thử thách: vẽ đường rắn', 'Challenge: snake path'], turtle: true, face: 'right', paint: true, loops: true, maxBlocks: 13, blocks: [...TURTLE, 'loop'],
+    say: ['Tô kín cả hình vuông bằng một đường rắn lượn: sang phải, quay xuống, sang trái, quay xuống… Tìm đoạn lặp lại và chỉ dùng 13 khối!',
+      'Paint the whole square with a snake path: right, turn down, left, turn down… Find the part that repeats and use only 13 blocks!'],
+    grid: ['SBBB', 'BBBB', 'BBBB', 'BBBB'],
+    solution: P(L(2, 'fwd', 'fwd', 'fwd', 'tr', 'fwd', 'tr', 'fwd', 'fwd', 'fwd', 'tl', 'fwd', 'tl')),
+    hints: [['Hai hàng đầu (sang phải rồi quay về) giống hệt hai hàng sau.', 'The first two rows (right, then back) are the same as the next two.'],
+      ['Lặp 2 [Đi tới ×3, Rẽ phải, Đi tới, Rẽ phải, Đi tới ×3, Rẽ trái, Đi tới, Rẽ trái].', 'Repeat 2 [Forward ×3, Turn right, Forward, Turn right, Forward ×3, Turn left, Forward, Turn left].']],
+  },
+
+  // ───────── Zone 8: repeat until the goal, sensors ─────────
+  {
+    id: '8-1', zone: 8, title: ['Lặp tới đích', 'Repeat until the goal'], turtle: true, face: 'right', loops: true, maxBlocks: 2, blocks: [...TURTLE, 'loop', 'until'],
+    say: ['Đường dài quá, khối Lặp không đếm hết! Khối "Lặp tới đích" chạy mãi tới khi {hero} tới {item} thì tự dừng. Chỉ dùng 2 khối nhé.',
+      'The path is too long for a counted Repeat! "Repeat until the goal" keeps going until {hero} reaches the {item}, then stops by itself. Use only 2 blocks.'],
+    grid: ['S..............B'],
+    solution: [UNTIL('fwd')],
+    hints: [['Không cần đếm bước: để khối "Lặp tới đích" lo việc đó.', 'No need to count steps: let "Repeat until the goal" do it.'], ['Lặp tới đích [Đi tới].', 'Repeat until the goal [Forward].']],
+  },
+  { id: '8-2', zone: 8, title: ['Tách số', 'Split the number'], gen: { kind: 'place', mode: 'expand', rounds: 3 } },
+  {
+    id: '8-3', zone: 8, title: ['Cảm biến phía trước', 'The front sensor'], turtle: true, face: 'right', loops: true, maxBlocks: 4, blocks: [...TURTLE, 'until', 'ifF'],
+    say: ['{Hero} có cảm biến 🧱: biết phía trước có bị chặn không. Đường xoắn ốc này luôn rẽ phải ở góc. Chỉ 4 khối: Lặp tới đích, Nếu phía trước bị chặn thì Rẽ phải, Đi tới.',
+      '{Hero} has a 🧱 sensor: it knows if the way ahead is blocked. This spiral always turns right at corners. Only 4 blocks: Repeat until the goal, If blocked ahead then Turn right, Forward.'],
+    grid: ['S....', '####.', '..B#.', '.###.', '.....'],
+    solution: [UNTIL(IF('F', 'tr'), 'fwd')],
+    hints: [['Ở mỗi bước, {hero} hỏi: phía trước có bị chặn không? Có thì rẽ phải, rồi đi tới.', 'At every step {hero} asks: is the way ahead blocked? If so turn right, then go forward.'],
+      ['Lặp tới đích [Nếu 🧱 thì Rẽ phải; Đi tới].', 'Repeat until the goal [If 🧱 then Turn right; Forward].']],
+  },
+  { id: '8-4', zone: 8, title: ['Sau bao lâu?', 'How much later?'], gen: { kind: 'clock', mins: [0, 30], add: [30, 60], rounds: 3 } },
+  { id: '8-5', zone: 8, title: ['Đong nước khó', 'Harder measuring'], gen: { kind: 'jugs', caps: [[3, 5], [4, 7], [3, 7], [5, 8], [4, 9]], steps: [5, 8] } },
+  {
+    id: '8-6', zone: 8, title: ['Đường quanh co', 'Winding path'], turtle: true, face: 'right', loops: true, maxBlocks: 6, blocks: [...TURTLE, 'until', 'ifLo', 'ifRo'],
+    say: ['Đường này rẽ trái rồi lại rẽ phải, không đều. Dùng hai cảm biến: bên trái có đường thì rẽ trái, bên phải có đường thì rẽ phải, rồi đi tới.',
+      'This path turns left and right, all mixed up. Use two sensors: path on the left, turn left; path on the right, turn right; then forward.'],
+    grid: ['S..####', '##.#..B', '##.#.##', '##...##'],
+    solution: [UNTIL(IF('Lo', 'tl'), IF('Ro', 'tr'), 'fwd')],
+    hints: [['Ở đoạn thẳng, hai bên đều là cây nên {hero} cứ đi tới. Ở góc chỉ có một bên có đường.', 'On straight parts both sides are blocked, so {hero} just goes forward. At a corner only one side is open.'],
+      ['Lặp tới đích [Nếu ↰ thì Rẽ trái; Nếu ↱ thì Rẽ phải; Đi tới].', 'Repeat until the goal [If ↰ then Turn left; If ↱ then Turn right; Forward].']],
+  },
+  { id: '8-7', zone: 8, title: ['Câu tiếng Anh dài hơn', 'Longer English sentences'], gen: { kind: 'order', what: 'sentence', len: [5, 6] } },
+  {
+    id: '8-8', zone: 8, title: ['Bám tường trái', 'Follow the left wall'], turtle: true, face: 'right', loops: true, maxBlocks: 6, blocks: [...TURTLE, 'until', 'ifF', 'ifLo', 'ifRo'],
+    say: ['Mẹo của người đi mê cung: luôn đưa tay trái chạm tường. Có đường bên trái thì rẽ trái; phía trước bị chặn thì rẽ phải; rồi đi tới.',
+      'A maze trick: always keep your left hand on the wall. Path on the left: turn left; blocked ahead: turn right; then forward.'],
+    grid: ['STTTTTT', '.T...TT', '...T.TT', 'TTTT..B'],
+    solution: [UNTIL(IF('Lo', 'tl'), IF('F', 'tr'), 'fwd')],
+    hints: [['Thứ tự rất quan trọng: hỏi bên trái trước, rồi mới hỏi phía trước.', 'The order matters: ask about the left first, then about the front.'],
+      ['Lặp tới đích [Nếu ↰ thì Rẽ trái; Nếu 🧱 thì Rẽ phải; Đi tới].', 'Repeat until the goal [If ↰ then Turn left; If 🧱 then Turn right; Forward].']],
+  },
+  { id: '8-9', zone: 8, title: ['Mật thư', 'Secret message'], gen: { kind: 'cipher' } },
+  { id: '8-10', zone: 8, title: ['Chia đôi can nước', 'Share the water'], gen: { kind: 'jugs', caps: [[8, 5, 3]], start: [8, 0, 0], tap: false, steps: [5, 8] } },
+  {
+    id: '8-11', zone: 8, title: ['Ô màu chỉ đường', 'Coloured signs'], turtle: true, face: 'right', loops: true, maxBlocks: 6, blocks: [...TURTLE, 'until', 'ifR', 'ifU'],
+    say: ['Trên đường có ô màu: 🟥 nghĩa là rẽ phải, 🟦 nghĩa là rẽ trái. Viết chương trình để {hero} nghe theo các ô màu tới {item}.',
+      'The path has coloured squares: 🟥 means turn right, 🟦 means turn left. Write a program so {hero} follows the squares to the {item}.'],
+    grid: ['S.....R', 'TTTTTT.', 'TTTTTT.', 'TU....R', 'T.TTTTT', 'TBTTTTT'],
+    solution: [UNTIL(IF('R', 'tr'), IF('U', 'tl'), 'fwd')],
+    hints: [['Mỗi bước, {hero} nhìn ô dưới chân: đỏ thì rẽ phải, xanh thì rẽ trái, rồi đi tới.', 'Every step {hero} checks the square underfoot: red, turn right; blue, turn left; then forward.'],
+      ['Lặp tới đích [Nếu 🟥 thì Rẽ phải; Nếu 🟦 thì Rẽ trái; Đi tới].', 'Repeat until the goal [If 🟥 then Turn right; If 🟦 then Turn left; Forward].']],
+  },
+  { id: '8-12', zone: 8, title: ['Ô số bí ẩn rất khó', 'Very hard mystery square'], gen: { kind: 'sudoku', blanks: 10 } },
+  { id: '8-13', zone: 8, title: ['Cân nhiều quả', 'Heavier scales'], gen: { kind: 'balance', rounds: 4 } },
+  { id: '8-14', zone: 8, title: ['Cân gạo hai đĩa', 'Weights on both pans'], gen: { kind: 'weigh', sets: [[1, 2, 5], [1, 3, 9], [2, 5, 10], [1, 4, 6]], both: true, rounds: 2 } },
+  {
+    id: '8-15', zone: 8, title: ['Thử thách: mê cung lớn', 'Challenge: the big maze'], turtle: true, face: 'right', loops: true, maxBlocks: 8, blocks: [...TURTLE, 'until', 'ifF', 'ifLo', 'ifRo'],
+    say: ['Mê cung lớn có cả ngõ cụt! Khi vào ngõ cụt, {hero} phải quay đầu: rẽ phải hai lần. Dùng mẹo bám tường trái và tối đa 8 khối.',
+      'The big maze has dead ends! In a dead end {hero} must turn around: turn right twice. Use the left-wall trick and at most 8 blocks.'],
+    grid: ['S..#....', '#.##.##.', '#....#..', '###.##.#', '#...#..B'],
+    solution: [UNTIL(IF('Lo', 'tl'), IF('F', 'tr'), IF('F', 'tr'), 'fwd')],
+    hints: [['Nếu rẽ phải một lần mà phía trước vẫn bị chặn thì sao? Hỏi lại một lần nữa!', 'What if the way is still blocked after one right turn? Ask again!'],
+      ['Lặp tới đích [Nếu ↰ thì Rẽ trái; Nếu 🧱 thì Rẽ phải; Nếu 🧱 thì Rẽ phải; Đi tới].', 'Repeat until the goal [If ↰ then Turn left; If 🧱 then Turn right; If 🧱 then Turn right; Forward].']],
+  },
 ];
 
 export const levelById = id => LEVELS.find(l => l.id === id);

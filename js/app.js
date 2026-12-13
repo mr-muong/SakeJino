@@ -1,5 +1,5 @@
 // Đảo Khám Phá — điều hướng và giao diện.
-import { DIRS, PADS, parseGrid, simulate, countBlocks, starsFor, parBlocks, referenceSolution, describe, key, fixStars, fixCount, editDistance, endPoint } from './engine.js';
+import { DIRS, PADS, TURNS, parseGrid, simulate, countBlocks, starsFor, parBlocks, referenceSolution, describe, key, fixStars, fixCount, editDistance, endPoint } from './engine.js';
 import { materialize } from './gen.js';
 import { MINI_KINDS } from './mini.js';
 import { renderGame } from './games.js';
@@ -39,6 +39,12 @@ function levelOpen(lv) {
   const i = list.indexOf(lv);
   return state.unlockAll || i === 0 || !!state.stars[list[i - 1].id] || !!state.stars[lv.id];
 }
+// Islands: zones without `isle` are on Bud Isle (choi); Leaf Isle (la) opens with its first zone
+const isleOf = zone => zone?.isle || 'choi';
+const isleZones = isle => ZONES.filter(z => isleOf(z) === isle);
+const isleOpen = isle => isleZones(isle).some(z => zoneOpen(z.id));
+// the map shows Leaf Isle once the kid has got there for real (finished Bud Isle or played on Leaf Isle)
+const homeIsle = () => (isleOpen('la') && (zoneDone(6) || isleZones('la').some(z => zoneStars(z.id) > 0)) ? 'la' : 'choi');
 const zoneStars = z => levelsOfZone(z).reduce((a, l) => a + (state.stars[l.id] || 0), 0);
 const starRow = n => `<span class="stars" aria-label="${n}/3">${[1, 2, 3].map(i => `<i class="${i <= n ? 'on' : ''}">★</i>`).join('')}</span>`;
 
@@ -135,6 +141,7 @@ function render() {
   if (page === 'man' && levelById(arg)) return renderLevel(levelById(arg));
   if (page === 'tu-lam' && customDef(arg)) return renderLevel(customDef(arg));
   if (page === 'ba-me') return requireParent(renderParent);
+  if (page === 'dao' && ISLANDS.some(i => i.id === arg && i.ready) && isleOpen(arg)) return renderMap(arg);
   renderMap();
 }
 
@@ -303,7 +310,9 @@ function renderKidForm(id) {
 }
 
 // ───────────────────────── Bản đồ đảo ─────────────────────────
-function renderMap() {
+function renderMap(isle = homeIsle()) {
+  if (isle === 'la') document.documentElement.dataset.scene = 'jungle'; // Leaf Isle map: jungle look
+  const zones = isleZones(isle);
   const stars = totalStars();
   const stage = art.homeStage(stars);
   const nextAt = art.HOME_STEPS[stage + 1];
@@ -314,9 +323,9 @@ function renderMap() {
             <a class="btn ghost small" href="#/ba-me">🔒<span class="t-name"> ${t('parents')}</span></a>` })}
   <main class="map-page">
     ${state.name ? `<h2 class="map-hello">${t('helloName', { name: esc(state.name) })}</h2>` : ''}
-    <section class="island">
-      ${art.islandMap()}
-      ${ZONES.map((z, i) => {
+    <section class="island isle-${isle}">
+      ${art.islandMap(isle)}
+      ${zones.map((z, i) => {
         const p = art.ZONE_POS[i];
         const open = zoneOpen(z.id);
         const st = z.ready ? zoneStars(z.id) : 0;
@@ -341,7 +350,13 @@ function renderMap() {
       <section class="card">
         <h2>${t('archipelago')}</h2>
         <ul class="isles">
-          ${ISLANDS.map(i => `<li class="${i.ready ? 'here' : ''}"><span>${i.icon}</span><b>${tr(i.name)}</b><small>${i.age} ${t('years')}${i.ready ? '' : ' · ' + t('comingSoon')}</small></li>`).join('')}
+          ${ISLANDS.map(i => {
+            const can = i.ready && isleZones(i.id).length > 0, open = can && isleOpen(i.id);
+            const note = !can ? ' · ' + t('comingSoon') : !open ? ' · 🔒 ' + t('isleLocked') : '';
+            const inner = `<span>${i.icon}</span><b>${tr(i.name)}</b><small>${i.age} ${t('years')}${note}</small>`;
+            return open ? `<li class="here ${i.id === isle ? 'on' : ''}"><a href="#/dao/${i.id}">${inner}</a></li>`
+              : `<li class="${can ? 'locked-isle' : ''}">${inner}</li>`;
+          }).join('')}
         </ul>
       </section>
     </aside>
@@ -384,7 +399,7 @@ function renderZone(z) {
   const zone = zoneById(z);
   if (!zoneOpen(z)) { location.hash = '#/'; return; }
   const list = levelsOfZone(z);
-  app.innerHTML = `${topbar({ back: '#/', title: `${t('zone')} ${z}<span class="t-name"> · ${tr(zone.name)}</span>` })}
+  app.innerHTML = `${topbar({ back: `#/dao/${isleOf(zone)}`, title: `${t('zone')} ${z}<span class="t-name"> · ${tr(zone.name)}</span>` })}
   <main class="zone-page theme-${zone.theme}">
     <section class="zone-intro card">
       <div class="intro-bip">${art.hero('idle')}</div>
@@ -417,8 +432,8 @@ function renderZone(z) {
 
 // ───────────────────────── Màn chơi ─────────────────────────
 const SPEED = { slow: 700, normal: 430, fast: 220 };
-const levelIcon = l => (l.paint ? '🎨' : l.gen?.bug || l.bugged ? '🐞' : l.kind === 'predict' ? '🔮' : KIND_ICON[l.gen?.kind] || (l.ifs ? '🚦' : l.fnLevel ? '⭐' : ''));
-const KIND_ICON = { pyramid: '🔺', sudoku: '🔲', balance: '⚖️', crossword: '✏️', cipher: '🔐', builder: '🛠️', spell: '🔤', hundred: '🔢', predict: '🔮', findbug: '🐞', shop: '💰', pick: '🧺', times: '✖️', pattern: '📿', machine: '⚙️', group: '📦', compound: '🧱', order: '🗂️', guess: '🔤', jigsaw: '🧩', fixsum: '🧮', sort: '🧺', rules: '🚦', pay: '💵', listen: '🎧' };
+const levelIcon = l => (l.paint ? '🎨' : l.turtle && l.blocks?.includes('until') ? '🧭' : l.turtle ? '↻' : l.gen?.bug || l.bugged ? '🐞' : l.kind === 'predict' ? '🔮' : KIND_ICON[l.gen?.kind] || (l.ifs ? '🚦' : l.fnLevel ? '⭐' : ''));
+const KIND_ICON = { pyramid: '🔺', sudoku: '🔲', balance: '⚖️', crossword: '✏️', cipher: '🔐', builder: '🛠️', spell: '🔤', hundred: '🔢', predict: '🔮', findbug: '🐞', shop: '💰', pick: '🧺', times: '✖️', pattern: '📿', machine: '⚙️', group: '📦', compound: '🧱', order: '🗂️', guess: '🔤', jigsaw: '🧩', fixsum: '🧮', sort: '🧺', rules: '🚦', pay: '💵', listen: '🎧', place: '💯', clock: '🕒', jugs: '🫗', weigh: '🌾' };
 
 // ── Levels the kid designed (zone 6 builder). state.custom = [{ id, grid, from, stars, at, deleted? }] ──
 const myLevels = () => (state.custom || []).filter(c => !c.deleted);
@@ -451,7 +466,11 @@ function seedFor(id, fresh = false) {
 function newPuzzle(id) { seedFor(id, true); sfx.tap(); route(); }
 
 // Block face: arrow, or number step with a small arrow under it on the hundred board.
-const label = (lv, d) => (lv.labels ? `${lv.labels[d]}<small class="arr">${DIRS[d].icon}</small>` : DIRS[d].icon);
+const label = (lv, d) => (TURNS[d] ? `<span class="ti">${TURNS[d].icon}</span><span class="tw">${tr(TURNS[d].name)}</span>`
+  : lv.labels ? `${lv.labels[d]}<small class="arr">${DIRS[d].icon}</small>` : DIRS[d].icon);
+const blockName = d => (TURNS[d] ? tr(TURNS[d].name) : DIRS[d].name);
+// "If" face: pad colour, or a sensor with its words (Leaf Isle)
+const ifFace = c => (PADS[c].sensor ? `<span class="pad-chip">${PADS[c].icon}</span><small class="sense">${tr(PADS[c].name)}</small>` : `<span class="pad-chip">${PADS[c].icon}</span>`);
 // Hundred board palette reads as tens first, then ones.
 const paletteOrder = (lv, blocks) => (lv.labels ? ['down', 'up', 'right', 'left', ...blocks.filter(b => !DIRS[b])] : blocks);
 const numAt = (lv, x, y) => lv.first + y * 10 + x;
@@ -474,7 +493,7 @@ function boardHtml(lv, zone, map) {
     ${map.batteries.map(b => `<div class="pickup" data-k="${key(b.x, b.y)}" style="--x:${b.x};--y:${b.y}">${art.item()}${numbers ? `<span class="num">${numAt(lv, b.x, b.y)}</span>` : ''}</div>`).join('')}
     ${map.letters.map(l => `<div class="pickup letter" data-k="${key(l.x, l.y)}" style="--x:${l.x};--y:${l.y}"><span>${l.ch.toUpperCase()}</span></div>`).join('')}
     ${[...map.coins, ...map.picks, ...map.bads].map(p => tokenHtml(p)).join('')}
-    <div class="robot" style="--x:${map.start.x};--y:${map.start.y}">${art.hero()}${numbers ? `<span class="bubble-num">${numAt(lv, map.start.x, map.start.y)}</span>` : ''}</div>
+    <div class="robot ${lv.turtle && (lv.face || 'right') === 'left' ? 'face-left' : ''}" style="--x:${map.start.x};--y:${map.start.y}" ${lv.turtle ? `data-face="${lv.face || 'right'}"` : ''}>${art.hero()}${lv.turtle ? '<span class="face-arrow" aria-hidden="true">➜</span>' : ''}${numbers ? `<span class="bubble-num">${numAt(lv, map.start.x, map.start.y)}</span>` : ''}</div>
   </div>`;
 }
 
@@ -487,8 +506,12 @@ function progView(lv, prog, prefix = '', tap = false) {
       return `<div class="loop" data-path="${path}"><div class="loop-head"><span>🔁 ${t('repeat')}</span><${tag} class="count-btn" ${tap ? `data-pick="${path}"` : ''}>${b.n}</${tag}><span>${t('times')}</span><span class="round"></span></div>
         <div class="loop-body">${progView(lv, b.body, `${path}.`, tap)}</div></div>`;
     }
+    if (b.t === 'until') {
+      return `<div class="loop until" data-path="${path}"><div class="loop-head"><span>🔁 ${t('untilGoal')}</span><span class="round"></span></div>
+        <div class="loop-body">${progView(lv, b.body, `${path}.`, tap)}</div></div>`;
+    }
     if (b.t === 'if') {
-      return `<div class="ifb pad-${b.c}" data-path="${path}"><div class="if-head"><span>${t('ifWord')}</span><span class="pad-chip">${PADS[b.c].icon}</span><span>${t('thenWord')}</span></div>
+      return `<div class="ifb pad-${b.c}" data-path="${path}"><div class="if-head"><span>${t('ifWord')}</span>${ifFace(b.c)}<span>${t('thenWord')}</span></div>
         <div class="if-body">${progView(lv, b.body, `${path}.`, tap)}</div></div>`;
     }
     if (b.t === 'call') return `<${tag} class="blk call" data-path="${path}" ${tap ? `data-pick="${path}"` : ''}>⭐</${tag}>`;
@@ -554,15 +577,19 @@ function countPicker(current, onPick, top = 9) {
 
 // Which blocks may go inside which: root takes all; Repeat takes arrows, If and ⭐; If takes arrows and ⭐.
 // The ⭐ block's own body never contains ⭐.
+// "Repeat until the goal" (Leaf Isle) only sits in the main program and holds anything but itself.
 function canHold(parentKind, childKind, inFn) {
   if (inFn && childKind === 'call') return false;
+  if (childKind === 'until') return parentKind === 'root';
   if (parentKind === 'root') return true;
+  if (parentKind === 'until') return true;
   if (parentKind === 'loop') return childKind !== 'loop';
   if (parentKind === 'if') return childKind !== 'loop' && childKind !== 'if';
   return false;
 }
-const kindOf = cmd => (cmd === 'loop' ? 'loop' : cmd.startsWith('if') ? 'if' : cmd === 'call' ? 'call' : 'dir');
-const newBlock = cmd => (cmd === 'loop' ? { t: 'loop', n: 2, body: [] } : cmd.startsWith('if') ? { t: 'if', c: cmd.slice(2), body: [] } : { t: cmd });
+const kindOf = cmd => (cmd === 'loop' || cmd === 'until' ? cmd : cmd.startsWith('if') ? 'if' : cmd === 'call' ? 'call' : 'dir');
+const kindOfNode = b => (b.t === 'loop' || b.t === 'until' || b.t === 'if' || b.t === 'call' ? b.t : 'dir');
+const newBlock = cmd => (cmd === 'loop' ? { t: 'loop', n: 2, body: [] } : cmd === 'until' ? { t: 'until', body: [] } : cmd.startsWith('if') ? { t: 'if', c: cmd.slice(2), body: [] } : { t: cmd });
 
 // Shared helpers handed to the mini-game screens (games.js)
 const gameHelpers = () => ({
@@ -621,9 +648,10 @@ function renderLevel(def) {
       <div class="palette">
         ${paletteOrder(lv, palette).map(b => b === 'loop'
           ? `<button class="blk pal loop-pal" data-cmd="loop">🔁 ${t('repeat')}</button>`
-          : b.startsWith('if') ? `<button class="blk pal if-pal pad-${b.slice(2)}" data-cmd="${b}">${t('ifWord')} ${PADS[b.slice(2)].icon}</button>`
+          : b === 'until' ? `<button class="blk pal loop-pal until-pal" data-cmd="until">🔁 ${t('untilGoal')}</button>`
+          : b.startsWith('if') ? `<button class="blk pal if-pal pad-${b.slice(2)}" data-cmd="${b}">${t('ifWord')} ${ifFace(b.slice(2))}</button>`
             : b === 'call' ? `<button class="blk pal call" data-cmd="call" aria-label="${t('myBlock')}">⭐</button>`
-              : `<button class="blk pal dir-${b}" data-cmd="${b}" aria-label="${DIRS[b].name}">${label(lv, b)}</button>`).join('')}
+              : `<button class="blk pal dir-${b}" data-cmd="${b}" aria-label="${blockName(b)}">${label(lv, b)}</button>`).join('')}
       </div>
       <div class="controls">
         <button class="btn primary big" data-act="run">▶ ${t('run')}</button>
@@ -674,9 +702,14 @@ function renderLevel(def) {
 
   // ── Drawing ──
   function blockHtml(b, path) {
-    if (b.t === 'loop' || b.t === 'if') {
+    if (b.t === 'loop' || b.t === 'if' || b.t === 'until') {
       const isT = g.target === b;
-      const head = b.t === 'loop'
+      const head = b.t === 'until'
+        ? `<div class="loop-head" data-tgt="${path}">
+            <span>🔁 ${t('untilGoal')}</span><span class="round"></span>
+            <button class="x" data-del="${path}" aria-label="${t('clear')}">✕</button>
+          </div>`
+        : b.t === 'loop'
         ? `<div class="loop-head" data-tgt="${path}">
             <span>🔁 ${t('repeat')}</span>
             <button class="count-btn" data-count="${path}" aria-label="${t('times')}">${b.n}</button>
@@ -684,12 +717,13 @@ function renderLevel(def) {
             <button class="x" data-del="${path}" aria-label="${t('clear')}">✕</button>
           </div>`
         : `<div class="if-head" data-tgt="${path}">
-            <span>${t('ifWord')}</span><span class="pad-chip">${PADS[b.c].icon}</span><span>${t('thenWord')}</span>
+            <span>${t('ifWord')}</span>${ifFace(b.c)}<span>${t('thenWord')}</span>
             <button class="x" data-del="${path}" aria-label="${t('clear')}">✕</button>
           </div>`;
-      return `<div class="${b.t === 'loop' ? 'loop' : `ifb pad-${b.c}`} ${isT ? 'target' : ''}" data-path="${path}">
+      const isLoop = b.t !== 'if';
+      return `<div class="${isLoop ? `loop ${b.t === 'until' ? 'until' : ''}` : `ifb pad-${b.c}`} ${isT ? 'target' : ''}" data-path="${path}">
         ${head}
-        <div class="${b.t === 'loop' ? 'loop-body' : 'if-body'}" data-cont="${path}">
+        <div class="${isLoop ? 'loop-body' : 'if-body'}" data-cont="${path}">
           ${b.body.map((c, j) => blockHtml(c, `${path}.${j}`)).join('')}
           ${isT ? '<span class="caret"></span>' : ''}
           ${b.body.length ? '' : `<span class="loop-empty">${t('loopEmpty')}</span>`}
@@ -697,7 +731,7 @@ function renderLevel(def) {
       </div>`;
     }
     if (b.t === 'call') return `<button class="blk call" data-path="${path}" aria-label="${t('myBlock')}">⭐</button>`;
-    return `<button class="blk dir-${b.t}" data-path="${path}" aria-label="${DIRS[b.t].name}">${label(lv, b.t)}</button>`;
+    return `<button class="blk dir-${b.t}" data-path="${path}" aria-label="${blockName(b.t)}">${label(lv, b.t)}</button>`;
   }
   function drawPane(el, arr, prefix, pane) {
     if (!el) return;
@@ -722,6 +756,7 @@ function renderLevel(def) {
     robot.style.setProperty('--x', x); robot.style.setProperty('--y', y);
     const bn = $('.bubble-num', robot); if (bn) bn.textContent = numAt(lv, x, y);
   }
+  function faceRobot(f) { robot.dataset.face = f; robot.classList.toggle('face-left', f === 'left'); }
   function showMoney(m) {
     if (!lv.price) return;
     $('.money-text').textContent = t('moneyBar', { m, p: lv.price });
@@ -736,6 +771,7 @@ function renderLevel(def) {
     g.steps = null; g.stepIdx = 0;
     placeRobot(map.start.x, map.start.y);
     robot.className = 'robot';
+    if (lv.turtle) faceRobot(lv.face || 'right');
     $$('.pickup', board).forEach(p => p.classList.remove('got', 'bad'));
     if (lv.paint) { $$('.cell.painted', board).forEach(c => c.classList.remove('painted')); $(`.cell[data-k="${key(map.start.x, map.start.y)}"]`, board).classList.add('painted'); }
     $$('.slots i', app).forEach(i => i.classList.remove('on'));
@@ -816,7 +852,7 @@ function renderLevel(def) {
     findDrop(e.clientX, e.clientY);
   }
   function findDrop(x, y) {
-    const kind = drag.src.kind === 'new' ? kindOf(drag.src.cmd) : (b => (b.t === 'loop' ? 'loop' : b.t === 'if' ? 'if' : b.t === 'call' ? 'call' : 'dir'))(nodeAt(drag.src.path));
+    const kind = drag.src.kind === 'new' ? kindOf(drag.src.cmd) : kindOfNode(nodeAt(drag.src.path));
     const under = document.elementFromPoint(x, y);
     clearMark(); drag.drop = null;
     let cont = under?.closest('[data-cont]');
@@ -901,20 +937,22 @@ function renderLevel(def) {
     const el = $(`[data-path="${s.path}"]`, editor); el && el.classList.add('running');
     if (s.loopPath) {
       const lp = $(`.loop[data-path="${s.loopPath}"]`, editor);
-      if (lp) { lp.classList.add('active'); $('.round', lp).textContent = `${s.round}/${s.loopN}`; }
+      if (lp) { lp.classList.add('active'); $('.round', lp).textContent = s.loopN ? `${s.round}/${s.loopN}` : `${s.round}`; }
     }
     if (s.ifPath) $(`.ifb[data-path="${s.ifPath}"]`, editor)?.classList.add('active');
     if (s.callPath) $(`.blk.call[data-path="${s.callPath}"]`, editor)?.classList.add('active');
     if (s.event === 'crash') {
-      robot.style.setProperty('--dx', DIRS[s.cmd].dx); robot.style.setProperty('--dy', DIRS[s.cmd].dy);
+      robot.style.setProperty('--dx', s.dx); robot.style.setProperty('--dy', s.dy);
       robot.classList.remove('hop'); void robot.offsetWidth; robot.classList.add('bump');
       el && el.classList.add('bad');
       if (s.crash === 'wrong' || s.crash === 'over') $(`.pickup[data-k="${key(s.toward.x, s.toward.y)}"]`, board)?.classList.add('bad');
       sfx.crash();
       return;
     }
-    if (s.cmd === 'left') robot.classList.add('face-left');
-    if (s.cmd === 'right') robot.classList.remove('face-left');
+    if (lv.turtle) faceRobot(s.face);
+    else if (s.cmd === 'left') robot.classList.add('face-left');
+    else if (s.cmd === 'right') robot.classList.remove('face-left');
+    if (s.event === 'turn') { robot.classList.remove('spin'); void robot.offsetWidth; robot.classList.add('spin'); sfx.tap(); return; }
     placeRobot(s.x, s.y);
     robot.classList.remove('hop'); void robot.offsetWidth; robot.classList.add('hop');
     if (lv.paint) $(`.cell[data-k="${key(s.x, s.y)}"]`, board)?.classList.add('painted');
@@ -1025,7 +1063,7 @@ function renderLevel(def) {
       ? `<p class="hint-text">${tr(lv.hints[g.hint - 1])}</p>`
       : (() => {
         const ref = referenceSolution(lv);
-        const words = { if: t('ifWord') };
+        const words = { if: t('ifWord'), until: t('untilGoal') };
         const part = lv.loops || fixing ? ref.slice(0, Math.max(1, Math.ceil(ref.length / 2))) : ref.slice(0, Math.ceil(ref.length / 2));
         const fnTxt = lv.solutionFn ? `<p class="solution">⭐ = ${describe(lv.solutionFn, t('repeat'), lv.labels, words)}</p>` : '';
         return `<p>${t('showSolution')}:</p>${fnTxt}<p class="solution">${describe(part, t('repeat'), lv.labels, words)} …</p>`;

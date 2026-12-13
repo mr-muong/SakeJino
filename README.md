@@ -71,6 +71,14 @@ Trò chơi không dùng bản đồ (`js/mini.js` sinh đề, `js/games.js` vẽ
   `cipher` 🔐 mật thư (phép tính → số → chữ), `builder` 🛠️ bé tự thiết kế màn (`mode: 'challenge'` = Đố Ba Mẹ: bé phải tự giải trước).
   Hand levels with `paint: true` 🎨 colour every cell the hero walks on. Kid-made levels live in `state.custom` (route `#/tu-lam/<id>`,
   merged on the server by id in `server/merge.mjs`).
+- Leaf Isle (Đảo Lá, 9–10; zones with `isle: 'la'`, map route `#/dao/la`, opens after zone 6): hand levels with `turtle: true` and `face`
+  use relative blocks `fwd` / `tl` / `tr` (the hero faces a way, a small arrow shows it), `until` = Repeat until the goal (main program only),
+  and sensor Ifs `ifF` (blocked ahead), `ifLo` / `ifRo` (path on the left / right). Scenes `jungle` (zone 7) and `maze` (zone 8).
+  New mini-games: `place` 💯 hundreds / tens / ones (`mode: 'read' | 'expand'`), `clock` 🕒 read the time (`mins`, `add` = minutes later),
+  `order` with `what: 'sentence'` (English word cards make a sentence, read aloud at the end).
+  Measuring (animated): `jugs` 🫗 fill / pour / empty water cans to get exactly N litres (`caps` pairs, `steps` = fewest-move range,
+  `tap: false` + `start` = share the water with no tap), 3 stars at the fewest moves; `weigh` 🌾 weigh N kg of rice on a pan balance
+  with kg weights (`sets`, `both: true` = the answer needs a weight on the rice pan, e.g. 4 = 5 − 1).
 - `jigsaw` với `mode: 'words'`: ghép hình bằng từ tiếng Anh thay cho phép tính.
 - Thêm `bug: n` vào bất kỳ loại nào để có màn sửa lỗi: chương trình đúng bị làm sai n chỗ (màn ⭐ thì sai trong khối ⭐).
 Script kiểm tra chạy 150 bài sinh ngẫu nhiên cho mỗi màn loại này.

@@ -3,7 +3,7 @@
 import { LEVELS, ZONES } from '../js/levels.js';
 import { parseGrid, simulate, shortestPath, countBlocks, describe, referenceSolution, endPoint, editDistance, loopOnlyCost, fixCount } from '../js/engine.js';
 import { materialize } from '../js/gen.js';
-import { MINI_KINDS, beltOk, minSwaps, fewestNotes, pyramidSolve, sudokuCount } from '../js/mini.js';
+import { MINI_KINDS, beltOk, minSwaps, fewestNotes, pyramidSolve, sudokuCount, jugSolve, jugMoves, weighWays } from '../js/mini.js';
 import { CHARACTERS } from '../js/characters.js';
 
 let fail = 0;
@@ -21,6 +21,7 @@ function checkMini(lv, id) {
     case 'order': {
       if (lv.cards.some((c, i) => c.id !== i)) return bad(id, 'thẻ sai số thứ tự');
       if (lv.numbers) { const v = lv.cards.map(c => +c.big); if (new Set(v).size !== v.length) return bad(id, 'số trùng'); }
+      if (lv.words) { if (new Set(lv.cards.map(c => c.big)).size !== lv.cards.length) return bad(id, 'câu có hai từ giống nhau'); if (lv.cards.map(c => c.big).join(' ') !== lv.sentence) return bad(id, 'câu sai'); }
       if (lv.start && (minSwaps(lv.start) !== lv.gen.swaps || lv.start.every((x, i) => x === i))) return bad(id, 'thứ tự sai ban đầu không đúng số lần đổi');
       return `xếp thẻ: ${lv.cards.map(c => c.big).join(' ')}${lv.start ? `  (bắt đầu ${lv.start.join('')})` : ''}`;
     }
@@ -146,6 +147,49 @@ function checkMini(lv, id) {
       if (lv.code.map(c => c.c).join('') !== lv.word) return bad(id, 'từ sai');
       return `mật thư: ${lv.word} (${lv.code.map(c => c.sum).join(', ')})`;
     }
+    case 'place': {
+      for (const r of lv.rounds) {
+        if (r.h * 100 + r.t * 10 + r.o !== r.n || r.n < 100 || r.n > 999) return bad(id, `số sai ${r.n}`);
+        const want = lv.mode === 'expand' ? [r.h * 100, r.t * 10, r.o] : [r.h, r.t, r.o];
+        if (want.some((w, i) => r.answers[i] !== w)) return bad(id, `đáp án sai ${r.n}`);
+        const tray = [...r.tray];
+        for (const a of r.answers) { const i = tray.indexOf(a); if (i < 0) return bad(id, `thiếu thẻ ${a}`); tray.splice(i, 1); }
+        if (lv.mode === 'expand' && new Set(r.tray).size !== r.tray.length) return bad(id, 'thẻ trùng');
+      }
+      return `trăm-chục-đơn vị (${lv.mode}): ${lv.rounds.map(r => `${r.n} = ${r.answers.join(' + ')} [${r.tray}]`).join(' | ')}`;
+    }
+    case 'clock': {
+      for (const r of lv.rounds) {
+        const tot = r.h * 60 + r.m + r.add, ah = ((Math.floor(tot / 60) - 1) % 12) + 1, am = tot % 60;
+        if (r.answer !== `${ah}:${am}`) return bad(id, `giờ sai ${r.h}:${r.m}+${r.add}`);
+        if (r.choices.filter(c => c.k === r.answer).length !== 1 || new Set(r.choices.map(c => c.k)).size !== r.choices.length || r.choices.length < 3) return bad(id, 'đáp án đồng hồ không duy nhất');
+        if (r.choices.some(c => { const [x, y] = c.k.split(':').map(Number); return x < 1 || x > 12 || y % 15; })) return bad(id, 'giờ lựa chọn sai');
+      }
+      return `đồng hồ: ${lv.expr}`;
+    }
+    case 'jugs': {
+      const plan = jugSolve(lv.caps, lv.start, lv.target, lv.tap);
+      if (!plan || plan.length !== lv.min) return bad(id, 'số bước ít nhất sai');
+      // replay the model answer move by move
+      let st = [...lv.start];
+      for (const mv of lv.plan) {
+        const next = jugMoves(lv.caps, st, lv.tap).find(([m]) => m.a === mv.a && m.i === mv.i && m.j === mv.j);
+        if (!next) return bad(id, 'bước mẫu không làm được');
+        st = next[1];
+      }
+      if (!st.includes(lv.target) || lv.caps.includes(lv.target) || lv.start.includes(lv.target)) return bad(id, 'đích sai');
+      return `đong nước: can ${lv.caps.join(', ')} L${lv.tap ? '' : ' (không vòi)'} → ${lv.target} L, ít nhất ${lv.min} bước`;
+    }
+    case 'weigh': {
+      for (const r of lv.rounds) {
+        const ways = weighWays(r.weights, r.target);
+        const one = ways.some(w => !w.includes(-1));
+        if (!ways.length || (lv.both && one) || (!lv.both && !one)) return bad(id, `cân ${r.target} kg không đúng kiểu`);
+        if (r.weights.includes(r.target)) return bad(id, 'một quả cân đã bằng đích');
+        if (r.way.reduce((a, s, k) => a + s * r.weights[k], 0) !== r.target) return bad(id, 'cách mẫu sai');
+      }
+      return `cân gạo${lv.both ? ' (hai đĩa)' : ''}: ${lv.expr}`;
+    }
     case 'builder': return `tự thiết kế ${lv.w}×${lv.h}, cần ${lv.items} món, đường ≥ ${lv.minPath}`;
     case 'listen': {
       for (const r of lv.rounds) {
@@ -158,6 +202,47 @@ function checkMini(lv, id) {
   return bad(id, 'loại trò chơi lạ ' + lv.kind);
 }
 
+// Leaf Isle: fewest Forward / Turn blocks (no loops) that win a turtle level, by search over (x, y, facing, items taken).
+const ROUND = ['up', 'right', 'down', 'left'], STEP = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] };
+function turtleShortest(lv) {
+  const map = parseGrid(lv.grid, lv.tokens);
+  const items = map.batteries.map(b => `${b.x},${b.y}`);
+  const all = (1 << items.length) - 1;
+  const free = (x, y) => { const c = map.cell(x, y); return c !== null && !'#~T'.includes(c); };
+  const start = [map.start.x, map.start.y, ROUND.indexOf(lv.face || 'right'), 0];
+  const seen = new Set([start.join()]);
+  let q = [start];
+  for (let d = 0; q.length && d < 80; d++) {
+    const next = [];
+    for (const [x, y, f, m] of q) {
+      if (m === all) return d;
+      for (const mv of ['fwd', 'tl', 'tr']) {
+        let nx = x, ny = y, nf = f, nm = m;
+        if (mv === 'fwd') { nx += STEP[ROUND[f]][0]; ny += STEP[ROUND[f]][1]; if (!free(nx, ny)) continue; const i = items.indexOf(`${nx},${ny}`); if (i >= 0) nm |= 1 << i; }
+        else nf = (f + (mv === 'tl' ? 3 : 1)) % 4;
+        const k = [nx, ny, nf, nm].join();
+        if (!seen.has(k)) { seen.add(k); next.push([nx, ny, nf, nm]); }
+      }
+    }
+    q = next;
+  }
+  return null;
+}
+function checkTurtle(lv, id, palette) {
+  const ref = referenceSolution(lv);
+  const run = simulate(lv, ref);
+  if (run.result !== 'win') return bad(id, `lời giải mẫu không thắng (${run.result} ${run.crash || ''}, còn ${run.remaining})`);
+  for (const k of usedKinds(ref)) if (!palette.includes(k)) return bad(id, `lời giải dùng khối ${k} không có trong bảng khối`);
+  if (lv.maxBlocks && run.blocks > lv.maxBlocks) return bad(id, `lời giải mẫu ${run.blocks} khối > giới hạn ${lv.maxBlocks}`);
+  const sp = turtleShortest(lv);
+  if (sp == null) return bad(id, 'KHÔNG GIẢI ĐƯỢC');
+  if (lv.loops && sp <= lv.maxBlocks) return bad(id, `không cần Lặp: đi tới / rẽ chỉ mất ${sp} khối ≤ ${lv.maxBlocks}`);
+  // a "Repeat until" level must not be won by just going forward
+  if (palette.includes('until') && ref.some(b => b.body?.some(c => c.t === 'if')) && simulate(lv, [{ t: 'until', body: [{ t: 'fwd' }] }]).result === 'win') return bad(id, 'chỉ Lặp tới đích [Đi tới] đã thắng');
+  const map = parseGrid(lv.grid, lv.tokens);
+  return `${map.w}×${map.h} rẽ hướng (nhìn ${lv.face || 'right'})  3 sao = ${run.blocks} khối, ${run.steps.length} bước  ${describe(ref, 'Lặp', null, { if: 'Nếu', until: 'Lặp tới đích' })}  không Lặp cần ${sp} khối`;
+}
+
 function check(lv, id) {
   if (MINI_KINDS.has(lv.kind)) return checkMini(lv, id);
   const map = parseGrid(lv.grid, lv.tokens);
@@ -168,6 +253,7 @@ function check(lv, id) {
   const zone = ZONES.find(z => z.id === lv.zone);
   if (!zone) return bad(id, 'vùng không tồn tại');
   const palette = lv.blocks || zone.blocks;
+  if (lv.turtle) return checkTurtle(lv, id, palette);
   if (lv.kind === 'predict') {
     const end = endPoint(lv, lv.program, lv.fn);
     if (end.crash) return bad(id, 'chương trình đoán đích bị đụng');

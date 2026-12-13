@@ -68,11 +68,38 @@ const peakBottom = svg('0 0 1200 300',
   `<path d='M0 300 L0 190 L140 110 L240 170 L380 60 L520 180 L640 120 L760 200 L900 80 L1040 170 L1200 120 L1200 300Z' fill='#140f3a'/>` +
   `<path d='M380 60 L420 95 L395 92 L380 110 L362 90 L345 96Z M900 80 L940 112 L915 108 L900 124 L884 106 L866 112Z' fill='#ffffff' opacity='.7'/>`);
 
+
+// ── Jungle (Leaf Isle): hanging vines above, big leaves below ──
+let vines = '';
+for (let i = 0; i < 22; i++) {
+  const x = 30 + i * 74 + ((i * 31) % 30), len = 50 + ((i * 47) % 90);
+  vines += `<path d='M${x} 0 Q${x + 14} ${len / 2} ${x} ${len}' stroke='#052e16' stroke-width='4' fill='none'/>` +
+    [0.35, 0.7].map(f => `<ellipse cx='${x + 8}' cy='${len * f}' rx='11' ry='6' fill='#14532d' transform='rotate(30 ${x + 8} ${len * f})'/>`).join('');
+}
+const jungleTop = svg('0 0 1600 150', vines, 'xMidYMin slice');
+const leaf = (x, y, r, a, c) => `<path d='M0 0 Q${r * .55} ${-r * .5} ${r} 0 Q${r * .55} ${r * .5} 0 0Z' fill='${c}' transform='translate(${x} ${y}) rotate(${a})'/>`;
+let leaves = `<path d='M0 300 L0 250 Q200 225 400 250 Q600 272 800 246 Q1000 222 1200 248 Q1400 270 1600 244 L1600 300Z' fill='#052e16'/>`;
+[[90, 260, 170, -70], [150, 270, 150, -40], [330, 275, 130, -110], [1240, 270, 160, -60], [1330, 268, 180, -100], [1460, 275, 150, -130], [700, 285, 110, -80], [900, 285, 100, -105]]
+  .forEach(([x, y, r, a], i) => { leaves += leaf(x, y, r, a, i % 2 ? '#14532d' : '#052e16'); });
+leaves += [260, 520, 1080, 1380].map(x => `<circle cx='${x}' cy='232' r='6' fill='#fde047' opacity='.5'/>`).join('');
+const jungleBottom = svg('0 0 1600 300', leaves, 'xMidYMax slice');
+
+// ── Maze (Leaf Isle): stone walls of a hedge maze seen from the side ──
+let walls = `<path d='M0 300 L0 230 L1600 230 L1600 300Z' fill='#1c1917'/>`;
+for (let x = 0, i = 0; x < 1600; i++) {
+  const w = 90 + ((i * 41) % 80), h = 40 + ((i * 59) % 70);
+  walls += `<rect x='${x}' y='${230 - h}' width='${w}' height='${h + 2}' fill='${i % 2 ? '#292524' : '#1c1917'}'/>`;
+  for (let k = 0; k < Math.floor(w / 30); k++) walls += `<rect x='${x + 6 + k * 30}' y='${222 - h}' width='18' height='10' fill='${i % 2 ? '#292524' : '#1c1917'}'/>`;
+  x += w + 26 + ((i * 17) % 30);
+}
+walls += [300, 760, 1220].map(x => `<rect x='${x}' y='250' width='60' height='20' rx='3' fill='#a3e635' opacity='.3'/>`).join('');
+const mazeBottom = svg('0 0 1600 300', walls, 'xMidYMax slice');
+
 const G = 'html[data-scene]:is([data-theme="choi"], [data-theme="mam"])';
 const scene = (name, v) => `html[data-scene="${name}"]:is([data-theme="choi"], [data-theme="mam"]) {\n  ${v.trim().replace(/\n\s*/g, '\n  ')}\n}`;
 
-const css = `/* ═════════ Zones 3–6: a more grown-up, livelier look (used over the cartoon looks for 5–8).
-   app.js sets data-scene (cave | market | workshop | peak) on <html>; each scene only sets colours and its picture. ═════════ */
+const css = `/* ═════════ Zones 3–6: a more grown-up, livelier look (used over the cartoon looks for 5–8; also zones 7+ on Leaf Isle).
+   app.js sets data-scene (cave | market | workshop | peak | jungle | maze) on <html>; each scene only sets colours and its picture. ═════════ */
 :root { --ground-peak: #eef0fb; --ground-peak2: #e6e9f8; }
 ${G} {
   --font: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
@@ -112,6 +139,20 @@ ${scene('workshop', `
   --btn: linear-gradient(135deg, #fbbf24, #f97316); --num: linear-gradient(135deg, #2563eb, #06b6d4);
   --tint: rgba(219, 234, 254, .9); --bar: rgba(10, 16, 36, .6); --star: #fde68a;
   --scene: ${shopBottom} bottom / 100% 34vh no-repeat;`)}
+${scene('jungle', `
+  --bg: #052e16; --primary: #a3e635; --primary-ink: #052e16; --accent: #16a34a;
+  --sky: linear-gradient(170deg, #052e16, #166534 50%, #0f766e);
+  --glow-a: rgba(163, 230, 53, .45); --glow-b: rgba(45, 212, 191, .4); --glow-c: rgba(253, 224, 71, .35);
+  --btn: linear-gradient(135deg, #bef264, #4ade80); --num: linear-gradient(135deg, #16a34a, #0d9488);
+  --tint: rgba(220, 252, 231, .9); --bar: rgba(5, 46, 22, .6); --star: #fde68a;
+  --scene: ${jungleTop} top / 100% 18vh no-repeat, ${jungleBottom} bottom / 100% 32vh no-repeat;`)}
+${scene('maze', `
+  --bg: #1c1917; --primary: #a3e635; --primary-ink: #1c1917; --accent: #65a30d;
+  --sky: linear-gradient(165deg, #1c1917, #3f6212 55%, #365314);
+  --glow-a: rgba(163, 230, 53, .4); --glow-b: rgba(250, 204, 21, .35); --glow-c: rgba(34, 197, 94, .35);
+  --btn: linear-gradient(135deg, #d9f99d, #a3e635); --num: linear-gradient(135deg, #65a30d, #ca8a04);
+  --tint: rgba(236, 252, 203, .9); --bar: rgba(28, 25, 23, .65); --star: #fde68a;
+  --scene: ${mazeBottom} bottom / 100% 30vh no-repeat;`)}
 ${G} body { background: var(--bg); color: var(--ink); }
 /* moving sky with soft glows + the scene picture */
 ${G} body::before {

@@ -111,6 +111,8 @@ Giao diện là file tĩnh (khoảng vài trăm KB). Máy chủ Node lưu tài k
 | 4 | Đảo Mầm (cho em nhỏ hơn hoặc bạn bè) | 2–3 ngày |
 | 5+ | Đảo Lá, Đảo Cây… mở dần khi bé lớn | theo năm học |
 
+**2026-12-13:** Đảo Lá bắt đầu với vùng 7 (Rừng Rẽ Hướng: đi tới / rẽ trái / rẽ phải, số đến 1000, đồng hồ, câu tiếng Anh) và vùng 8 (Mê Cung Cảm Biến: lặp tới đích, cảm biến). Vùng 9–12 (biến số, tọa độ, vẽ hình, sự kiện) để sau.
+
 ---
 
 ## Kết hợp Toán và Tiếng Anh (quyết định 2026-12-12)

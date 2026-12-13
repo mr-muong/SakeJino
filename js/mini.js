@@ -92,6 +92,20 @@ function genOrder(def, r) {
         pair('Thẻ đầu tiên là [first].', 'The first card is [first].', v)],
     };
   }
+  if (g.what === 'sentence') {
+    const [lo, hi] = g.len || [3, 4];
+    const pool = SENTENCES.filter(x => { const n = x[0].split(' ').length; return n >= lo && n <= hi; });
+    const [text, emoji, vi] = r.pick(pool);
+    const words = text.split(' ');
+    const cards = words.map((w, i) => ({ id: i, big: w, vi: '', en: '' }));
+    const v = { first: words[0], s: text };
+    return {
+      kind: 'order', cards, start: null, words: true, sentence: text, title2: [`${emoji} ${vi}`, `${emoji} ${vi}`],
+      say: pair('Xếp các thẻ thành một câu tiếng Anh có nghĩa như dòng ở trên.', 'Put the cards in order to make the English sentence that means the line above.', v),
+      hints: [pair('Câu tiếng Anh thường bắt đầu bằng người hoặc vật (I, We, The …), rồi tới việc làm.', 'An English sentence usually starts with who or what (I, We, The …), then what they do.', v),
+        pair('Từ đầu tiên là "[first]".', 'The first word is "[first]".', v)],
+    };
+  }
   const rt = r.pick(ROUTINES);
   const cards = rt.steps.map(([emoji, vi, en], i) => ({ id: i, big: emoji, vi, en }));
   const start = g.fix ? swapsFrom(r, cards.map(c => c.id), g.swaps || 1) : null;
@@ -667,7 +681,209 @@ function genBuilder(def, r) {
   };
 }
 
-export const MINI_GENS = { pyramid: genPyramid, sudoku: genSudoku, balance: genBalance, crossword: genCrossword, cipher: genCipher, builder: genBuilder, pattern: genPattern, machine: genMachine, group: genGroup, compound: genCompound, order: genOrder, guess: genGuess, jigsaw: genJigsaw, fixsum: genFixSum, sort: genSort, rules: genRules, pay: genPay, listen: genListen };
+
+// ═════════ Leaf Isle (9–10 look, grade-2 maths pushed further) ═════════
+
+// ───────── place: hundreds, tens and ones (numbers to 1000) ─────────
+// gen: { mode: 'read' (blocks -> digits) | 'expand' (347 = 300 + 40 + 7), rounds }
+function genPlace(def, r) {
+  const g = def.gen;
+  const rounds = [];
+  const used = new Set();
+  while (rounds.length < (g.rounds || 3)) {
+    const h = r.int(1, 9), t = r.int(1, 9), o = r.int(1, 9);
+    const n = h * 100 + t * 10 + o;
+    if (used.has(n)) continue;
+    used.add(n);
+    if (g.mode === 'expand') {
+      const answers = [h * 100, t * 10, o];
+      const decoys = [t * 100, h * 10, o * 10, h, t].filter(x => !answers.includes(x));
+      rounds.push({ n, h, t, o, answers, tray: r.shuffle([...answers, ...r.shuffle([...new Set(decoys)]).slice(0, 2)]) });
+    } else {
+      const answers = [h, t, o];
+      const decoys = r.shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9].filter(x => !answers.includes(x))).slice(0, 2);
+      rounds.push({ n, h, t, o, answers, tray: r.shuffle([...answers, ...decoys]) });
+    }
+  }
+  const v = { n: rounds[0].n, h: rounds[0].h, t: rounds[0].t, o: rounds[0].o };
+  return {
+    kind: 'place', mode: g.mode || 'read', rounds, expr: rounds.map(x => x.n).join(', '),
+    say: g.mode === 'expand'
+      ? pair('Tách mỗi số thành trăm + chục + đơn vị. Kéo số đúng vào từng ô.', 'Split each number into hundreds + tens + ones. Drag the right numbers into the boxes.', v)
+      : pair('Mỗi tấm 💯 là 100, mỗi thanh là 10, mỗi khối nhỏ là 1. Đếm rồi kéo chữ số đúng vào hàng trăm, hàng chục, hàng đơn vị.',
+        'Each 💯 square is 100, each bar is 10, each small cube is 1. Count them, then drag the right digit into the hundreds, tens and ones.', v),
+    hints: g.mode === 'expand'
+      ? [pair('Chữ số đầu tiên cho biết có mấy trăm: [h] trăm là [h]00.', 'The first digit tells the hundreds: [h] hundreds is [h]00.', v),
+        pair('[n] = [h]00 + [t]0 + [o].', '[n] = [h]00 + [t]0 + [o].', v)]
+      : [pair('Đếm số tấm 💯 trước: đó là chữ số hàng trăm.', 'Count the 💯 squares first: that is the hundreds digit.', v),
+        pair('Số đầu tiên là [n]: [h] trăm, [t] chục, [o] đơn vị.', 'The first number is [n]: [h] hundreds, [t] tens, [o] ones.', v)],
+  };
+}
+
+// ───────── clock: read the time, or the time after a while ─────────
+// gen: { mins: [0, 30] | [0, 15, 30, 45], add: [30, 60] (elapsed mode), rounds }
+export const clockText = (h, m) => [`${h} giờ${m ? ` ${m} phút` : ''}`, `${h}:${String(m).padStart(2, '0')}`];
+function genClock(def, r) {
+  const g = def.gen;
+  const mins = g.mins || [0, 30];
+  const rounds = [];
+  const seen = new Set();
+  const wrap = h => ((h - 1 + 12) % 12) + 1;
+  while (rounds.length < (g.rounds || 3)) {
+    const h = r.int(1, 12), m = r.pick(mins);
+    if (seen.has(h * 60 + m)) continue;
+    seen.add(h * 60 + m);
+    const add = g.add ? r.pick(g.add) : 0;
+    const tot = h * 60 + m + add;
+    const ah = wrap(Math.floor(tot / 60)), am = tot % 60;
+    const key = (x, y) => `${x}:${y}`;
+    const opts = new Map([[key(ah, am), [ah, am]]]);
+    for (const [x, y] of r.shuffle([[wrap(ah + 1), am], [wrap(ah - 1), am], [ah, (am + 30) % 60], [am / 5 || 12, ah * 5 % 60], [h, m]])) {
+      if (opts.size >= 4) break;
+      if (Number.isInteger(x) && !opts.has(key(x, y)) && mins.concat(g.add ? [0, 15, 30, 45] : []).includes(y)) opts.set(key(x, y), [x, y]);
+    }
+    rounds.push({ h, m, add, answer: key(ah, am), choices: r.shuffle([...opts.entries()].map(([k, [x, y]]) => ({ k, vi: clockText(x, y)[0], en: clockText(x, y)[1] }))) });
+  }
+  const v = { a: g.add ? g.add.join(' / ') : '' };
+  return {
+    kind: 'clock', rounds, expr: rounds.map(x => `${x.h}:${String(x.m).padStart(2, '0')}${x.add ? ` + ${x.add}′` : ''} → ${x.answer}`).join(', '),
+    say: g.add
+      ? pair('Nhìn đồng hồ rồi tính: thêm một khoảng thời gian nữa thì là mấy giờ? Kéo giờ đúng vào ô.', 'Read the clock, then work out the time after a while. Drag the right time into the box.', v)
+      : pair('Kim ngắn chỉ giờ, kim dài chỉ phút. Đồng hồ chỉ mấy giờ? Kéo giờ đúng vào ô.', 'The short hand shows the hour, the long hand the minutes. What time is it? Drag the right time into the box.', v),
+    hints: [pair('Kim dài chỉ số 12 là giờ đúng, chỉ số 6 là 30 phút, số 3 là 15 phút, số 9 là 45 phút.', 'Long hand on 12: o\'clock; on 6: 30 minutes; on 3: 15; on 9: 45.', v),
+      g.add ? pair('60 phút là 1 giờ. Thêm 30 phút thì kim dài đi nửa vòng.', '60 minutes is 1 hour. 30 more minutes: the long hand goes half way round.', v)
+        : pair('Khi kim dài chỉ số 6, kim ngắn nằm giữa hai số: đọc số nhỏ hơn.', 'When the long hand is on 6, the short hand is between two numbers: read the smaller one.', v)],
+  };
+}
+
+// ───────── English sentences for the order cards (our own) ─────────
+export const SENTENCES = [
+  ['I like apples', '🍎', 'Tôi thích táo.'], ['The cat is big', '🐱', 'Con mèo thì to.'], ['I can swim', '🏊', 'Tôi biết bơi.'],
+  ['This is my dog', '🐶', 'Đây là con chó của tôi.'], ['We play football', '⚽', 'Chúng tôi chơi bóng đá.'], ['It is sunny today', '☀️', 'Hôm nay trời nắng.'],
+  ['I have two pens', '✏️', 'Tôi có hai cây bút.'], ['The bird can fly', '🐦', 'Con chim biết bay.'], ['She has a red bag', '👜', 'Bạn ấy có một cái túi màu đỏ.'],
+  ['My mum is a teacher', '👩‍🏫', 'Mẹ tôi là cô giáo.'], ['Look at the fish', '🐟', 'Nhìn con cá kìa.'], ['I am seven years old', '🎂', 'Tôi bảy tuổi.'],
+  ['The duck is in the pond', '🦆', 'Con vịt ở trong ao.'], ['Can you see the moon', '🌙', 'Bạn có thấy mặt trăng không?'], ['We go to school by bus', '🚌', 'Chúng tôi đi học bằng xe buýt.'],
+  ['There are three frogs', '🐸', 'Có ba con ếch.'], ['I brush my teeth every day', '🪥', 'Tôi đánh răng mỗi ngày.'], ['The kite is in the sky', '🪁', 'Con diều ở trên trời.'],
+];
+
+
+// ───────── jugs: measure water with cans (fill from the tap, pour, empty) ─────────
+// gen: { caps: [[3, 5], …] pairs to pick from, steps: [lo, hi] fewest moves, tap: false + start: [...] = no tap / no sink }
+// A move: { a: 'fill' | 'empty' | 'pour', i, j }. Win: some can holds exactly `target` litres.
+export function jugMoves(caps, st, tap = true) {
+  const out = [];
+  caps.forEach((c, i) => {
+    if (tap && st[i] < c) { const n = [...st]; n[i] = c; out.push([{ a: 'fill', i }, n]); }
+    if (tap && st[i] > 0) { const n = [...st]; n[i] = 0; out.push([{ a: 'empty', i }, n]); }
+    caps.forEach((cj, j) => {
+      if (i === j || st[i] === 0 || st[j] === cj) return;
+      const k = Math.min(st[i], cj - st[j]); const n = [...st]; n[i] -= k; n[j] += k; out.push([{ a: 'pour', i, j }, n]);
+    });
+  });
+  return out;
+}
+// fewest moves from `start` to a state with `target` in some can (null if impossible), with the moves
+export function jugSolve(caps, start, target, tap = true) {
+  const seen = new Map([[start.join(), null]]);
+  let q = [start];
+  while (q.length) {
+    const next = [];
+    for (const st of q) {
+      if (st.includes(target)) {
+        const plan = []; let k = st.join();
+        while (seen.get(k)) { const [prev, mv] = seen.get(k); plan.unshift(mv); k = prev; }
+        return plan;
+      }
+      for (const [mv, n] of jugMoves(caps, st, tap)) { const k = n.join(); if (!seen.has(k)) { seen.set(k, [st.join(), mv]); next.push(n); } }
+    }
+    q = next;
+  }
+  return null;
+}
+export const jugWords = (mv, caps) => mv.a === 'fill' ? [`đổ đầy can ${caps[mv.i]} lít`, `fill the ${caps[mv.i]} L can`]
+  : mv.a === 'empty' ? [`đổ bỏ can ${caps[mv.i]} lít`, `empty the ${caps[mv.i]} L can`]
+    : [`rót can ${caps[mv.i]} lít sang can ${caps[mv.j]} lít`, `pour the ${caps[mv.i]} L can into the ${caps[mv.j]} L can`];
+function genJugs(def, r) {
+  const g = def.gen;
+  const tap = g.tap !== false;
+  for (let tries = 0; tries < 200; tries++) {
+    const caps = [...r.pick(g.caps)];
+    const start = g.start ? [...g.start] : caps.map(() => 0);
+    const targets = r.shuffle(Array.from({ length: Math.max(...caps) }, (_, i) => i + 1).filter(t => !caps.includes(t) && !start.includes(t)));
+    for (const target of targets) {
+      const plan = jugSolve(caps, start, target, tap);
+      if (!plan || plan.length < g.steps[0] || plan.length > g.steps[1]) continue;
+      const v = { t: target, a: caps[0], b: caps[1], c: caps[2] ?? '', n: plan.length };
+      const steps = plan.map(m => jugWords(m, caps));
+      const list = i => steps.map(x => x[i]).join(' → ');
+      return {
+        kind: 'jugs', caps, start, tap, target, min: plan.length, plan,
+        expr: `${caps.join(' L, ')} L → ${target} L`,
+        say: tap
+          ? pair(`Có ${caps.map(c => `can ${c} lít`).join(' và ')}. Hãy lấy đúng [t] lít nước! Kéo vòi 🚰 vào can để đổ đầy, kéo can này sang can kia để rót, kéo can vào chậu để đổ bỏ.`,
+            `You have ${caps.map(c => `a ${c} L can`).join(' and ')}. Get exactly [t] litres! Drag the tap 🚰 onto a can to fill it, a can onto another to pour, a can onto the basin to empty it.`, v)
+          : pair(`Chia nước: can to đang đầy. Chỉ được rót qua lại giữa các can (không có vòi, không đổ bỏ). Hãy làm cho một can có đúng [t] lít!`,
+            `Share the water: the big can is full. You may only pour between cans (no tap, no emptying). Make one can hold exactly [t] litres!`, v),
+        hints: [pair('Rót sang can nhỏ cho tới khi can nhỏ đầy: phần còn lại trong can to là số lít bằng hiệu hai can.', 'Pour into the small can until it is full: what is left in the big can is the difference.', v),
+          [`Cách nhanh nhất ([n] bước): ${list(0)}.`.replace('[n]', plan.length), `Fastest way (${plan.length} moves): ${list(1)}.`]],
+      };
+    }
+  }
+  throw new Error('jugs: no puzzle');
+}
+
+// ───────── weigh: measure rice on a pan balance with kilogram weights ─────────
+// gen: { sets: [[1, 2, 5], …], both: true = the answer needs weights on both pans, rounds }
+// A weight on the rice pan takes away; on the other pan adds: rice = right − left weights.
+export function weighWays(weights, target) {
+  const ways = [];
+  const go = (i, side) => {
+    if (i === weights.length) {
+      const sum = side.reduce((a, s, k) => a + s * weights[k], 0);
+      if (sum === target) ways.push([...side]);
+      return;
+    }
+    for (const s of [0, 1, -1]) { side[i] = s; go(i + 1, side); }
+  };
+  go(0, []);
+  return ways; // each: per weight 1 = other pan, -1 = rice pan, 0 = unused
+}
+function genWeigh(def, r) {
+  const g = def.gen;
+  const rounds = [];
+  const used = new Set();
+  for (let tries = 0; rounds.length < (g.rounds || 2) && tries < 500; tries++) {
+    const weights = [...r.pick(g.sets)];
+    const total = weights.reduce((a, b) => a + b, 0);
+    const target = r.int(1, total);
+    if (used.has(`${weights}:${target}`) || weights.includes(target)) continue;
+    const ways = weighWays(weights, target);
+    const oneSide = ways.filter(w => !w.includes(-1));
+    if (g.both ? (oneSide.length || !ways.length) : !oneSide.length) continue;
+    used.add(`${weights}:${target}`);
+    const way = (g.both ? ways : oneSide).sort((a, b) => a.filter(Boolean).length - b.filter(Boolean).length)[0];
+    rounds.push({ weights, target, way });
+  }
+  const r0 = rounds[0];
+  const v = { t: r0.target, w: r0.weights.join(', ') };
+  const tell = rd => {
+    const on = s => rd.weights.filter((_, k) => rd.way[k] === s);
+    const right = on(1), left = on(-1);
+    return [`${rd.target} kg: ${right.join(' kg + ')} kg ở đĩa bên kia${left.length ? `, ${left.join(' kg + ')} kg đặt cùng đĩa với gạo` : ''}.`,
+      `${rd.target} kg: ${right.join(' kg + ')} kg on the other pan${left.length ? `, ${left.join(' kg + ')} kg on the rice pan` : ''}.`];
+  };
+  return {
+    kind: 'weigh', both: !!g.both, rounds,
+    expr: rounds.map(x => `${x.target} kg [${x.weights}]`).join(', '),
+    say: pair(`Cân đúng [t] kg gạo! Kéo quả cân lên đĩa cân, kéo bao gạo 🌾 vào đĩa gạo để xúc thêm gạo (chạm vào gạo để bớt). Khi cân thăng bằng là xong.${g.both ? ' Mẹo: quả cân cũng có thể đặt cùng đĩa với gạo!' : ''}`,
+      `Weigh exactly [t] kg of rice! Drag weights onto the pans, drag the rice sack 🌾 onto the rice pan to add rice (tap the rice to take some back). When the scale balances, you are done.${g.both ? ' Tip: a weight can also go on the rice pan!' : ''}`, v),
+    hints: [g.both ? pair('Quả cân đặt cùng đĩa với gạo thì bị trừ đi: gạo = (quả cân đĩa kia) − (quả cân đĩa gạo).', 'A weight on the rice pan takes away: rice = (weights on the other pan) − (weights on the rice pan).', v)
+      : pair('Chọn vài quả cân cộng lại bằng [t] kg, đặt sang đĩa bên kia, rồi đổ gạo tới khi thăng bằng.', 'Pick weights that add up to [t] kg, put them on the other pan, then add rice until it balances.', v),
+      tell(r0)],
+  };
+}
+
+export const MINI_GENS = { jugs: genJugs, weigh: genWeigh, place: genPlace, clock: genClock, pyramid: genPyramid, sudoku: genSudoku, balance: genBalance, crossword: genCrossword, cipher: genCipher, builder: genBuilder, pattern: genPattern, machine: genMachine, group: genGroup, compound: genCompound, order: genOrder, guess: genGuess, jigsaw: genJigsaw, fixsum: genFixSum, sort: genSort, rules: genRules, pay: genPay, listen: genListen };
 export const MINI_KINDS = new Set(Object.keys(MINI_GENS));
 
 // Runs a conveyor program: rules [{ c: emoji, d: dir }], otherwise dir (or null). Returns where each item goes.

@@ -103,7 +103,7 @@ function frame(def, lv, H, body, { hintCount = 2 } = {}) {
 const starsFrom = mistakes => Math.max(1, 3 - mistakes);
 
 export function renderGame(def, lv, H) {
-  const R = { order, guess, jigsaw, fixsum, sort, rules, pay, listen, pattern, machine, group, compound, pyramid, sudoku, balance, crossword, cipher, builder }[lv.kind];
+  const R = { jugs, weigh, place, clock, order, guess, jigsaw, fixsum, sort, rules, pay, listen, pattern, machine, group, compound, pyramid, sudoku, balance, crossword, cipher, builder }[lv.kind];
   const stop = R(def, lv, H);
   return stop;
 }
@@ -117,7 +117,7 @@ function order(def, lv, H) {
   let wrongChecks = 0, swaps = 0;
   const card = id => {
     const c = lv.cards[id];
-    return `<div class="ocard ${lv.numbers ? 'numcard' : ''}" data-drag="${id}" data-drop="c${id}"><b>${c.big}</b>${c.vi ? `<small>${H.tr([c.vi, c.en])}</small>` : ''}</div>`;
+    return `<div class="ocard ${lv.numbers ? 'numcard' : ''} ${lv.words ? 'wordcard' : ''}" data-drag="${id}" data-drop="c${id}"><b>${c.big}</b>${c.vi ? `<small>${H.tr([c.vi, c.en])}</small>` : ''}</div>`;
   };
   const { game, say, nope } = frame(def, lv, H, `
     ${lv.title2 ? `<h2 class="center">${H.tr(lv.title2)}</h2>` : ''}
@@ -155,11 +155,18 @@ function order(def, lv, H) {
       nope(null);
       say(H.t('orderWrong', { n: bad.filter(Boolean).length }));
       if (lv.numbers) H.logResult('m', lv.expr, false);
+      if (lv.words) H.logResult('w', lv.sentence, false);
       return;
     }
     if (lv.numbers) H.logResult('m', lv.expr, true);
     let stars = starsFrom(wrongChecks);
     if (fix && swaps > minSwaps(lv.start) + 1) stars = Math.min(stars, 2);
+    if (lv.words) { // read the finished sentence aloud in English
+      H.logResult('w', lv.sentence, true);
+      setTimeout(() => H.speakEn(lv.sentence, { force: true }), 1500);
+      H.win(def, stars, wrongChecks, `<p class="equation">${lv.sentence}.</p><p>${H.tr(lv.title2)}</p>`, H.t('orderRight'));
+      return;
+    }
     H.win(def, stars, wrongChecks, `<p>${H.t('orderRight')}</p>`, H.t('orderRight'));
   };
   return stop;
@@ -802,4 +809,220 @@ function builder(def, lv, H) {
   };
   draw();
   return () => window.removeEventListener('pointerup', stopPaint);
+}
+
+
+// ───────── Place value: hundreds, tens, ones ─────────
+const placeBlocks = (h, t, o) => `<div class="pv-blocks">
+  <div class="pv-col">${Array.from({ length: h }, () => '<i class="pv-h">💯</i>').join('')}</div>
+  <div class="pv-col tens">${Array.from({ length: t }, () => '<i class="pv-t"></i>').join('')}</div>
+  <div class="pv-col ones">${Array.from({ length: o }, () => '<i class="pv-o"></i>').join('')}</div></div>`;
+function place(def, lv, H) {
+  let mistakes = 0, round = 0, filled = [];
+  const { game, say, nope } = frame(def, lv, H, `<div class="pv-q"></div><div class="tray"></div><p class="center muted round-n"></p>`);
+  const heads = [H.t('pvH'), H.t('pvT'), H.t('pvO')];
+  const draw = () => {
+    const r = lv.rounds[round];
+    filled = [null, null, null];
+    $('.pv-q', game).innerHTML = lv.mode === 'expand'
+      ? `<p class="pv-eq"><b>${r.n}</b> = ${[0, 1, 2].map(i => `<span class="mslot" data-drop="s${i}">?</span>`).join(' + ')}</p>`
+      : `${placeBlocks(r.h, r.t, r.o)}
+         <div class="pv-slots">${[0, 1, 2].map(i => `<div class="pv-slot"><small>${heads[i]}</small><span class="mslot" data-drop="s${i}">?</span></div>`).join('')}</div>`;
+    $('.tray', game).innerHTML = r.tray.map((n, i) => `<span class="chip-num" data-drag="${i}">${n}</span>`).join('');
+    $('.round-n', game).textContent = `${round + 1} / ${lv.rounds.length}`;
+  };
+  draw();
+  return dragDrop(game, (el, tgt) => {
+    const k = tgt.dataset.drop; if (!k?.startsWith('s')) return;
+    const r = lv.rounds[round], i = +k.slice(1), n = r.tray[+el.dataset.drag];
+    if (filled[i] != null) return;
+    if (n !== r.answers[i]) {
+      mistakes++; nope(tgt); H.logResult('m', `${r.n} = ${r.answers.join(' + ')}`, false);
+      say(H.t('pvNo', { w: heads[i].toLowerCase() }));
+      return;
+    }
+    filled[i] = n; tgt.textContent = n; tgt.classList.add('right'); el.remove(); H.sfx.collect(); say('', 'good', false);
+    if (filled.some(x => x == null)) return;
+    H.logResult('m', `${r.n} = ${r.answers.join(' + ')}`, true);
+    say(`${r.n} = ${r.h} ${H.t('pvH').toLowerCase()} ${r.t} ${H.t('pvT').toLowerCase()} ${r.o} ${H.t('pvO').toLowerCase()} ✓`, 'good', false);
+    round++;
+    if (round === lv.rounds.length) { H.win(def, starsFrom(mistakes), mistakes, `<p class="equation">${r.n} = ${r.h * 100} + ${r.t * 10} + ${r.o}</p><p>${H.t('pvDone')}</p>`, H.t('pvDone')); return; }
+    setTimeout(() => { if (game.isConnected) draw(); }, 1200);
+  });
+}
+
+// ───────── Clock ─────────
+const clockSvg = (h, m) => {
+  const ha = ((h % 12) + m / 60) * 30, ma = m * 6;
+  const nums = Array.from({ length: 12 }, (_, i) => { const a = (i + 1) * Math.PI / 6; return `<text x="${50 + 37 * Math.sin(a)}" y="${50 - 37 * Math.cos(a) + 4}">${i + 1}</text>`; }).join('');
+  const ticks = Array.from({ length: 60 }, (_, i) => { const a = i * Math.PI / 30, r1 = i % 5 ? 45 : 43; return `<line x1="${50 + r1 * Math.sin(a)}" y1="${50 - r1 * Math.cos(a)}" x2="${50 + 47 * Math.sin(a)}" y2="${50 - 47 * Math.cos(a)}"/>`; }).join('');
+  return `<svg class="clock" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" class="face"/><g class="ticks">${ticks}</g><g class="nums">${nums}</g>
+    <line class="hand h" x1="50" y1="50" x2="50" y2="27" transform="rotate(${ha} 50 50)"/>
+    <line class="hand m" x1="50" y1="50" x2="50" y2="12" transform="rotate(${ma} 50 50)"/><circle cx="50" cy="50" r="3" class="pin"/></svg>`;
+};
+function clock(def, lv, H) {
+  let mistakes = 0, round = 0;
+  const { game, say, nope } = frame(def, lv, H, `<div class="clock-q"></div><div class="tray"></div><p class="center muted round-n"></p>`);
+  const label = c => H.tr([c.vi, c.en]);
+  const draw = () => {
+    const r = lv.rounds[round];
+    $('.clock-q', game).innerHTML = `${clockSvg(r.h, r.m)}
+      <p class="center clock-ask">${r.add ? H.t('clockAfter', { n: r.add }) : H.t('clockWhat')} <span class="mslot wide" data-drop="ans">?</span></p>`;
+    $('.tray', game).innerHTML = r.choices.map(c => `<span class="chip-num wide" data-drag="${c.k}">${label(c)}</span>`).join('');
+    $('.round-n', game).textContent = `${round + 1} / ${lv.rounds.length}`;
+  };
+  draw();
+  return dragDrop(game, (el, tgt) => {
+    if (tgt.dataset.drop !== 'ans') return;
+    const r = lv.rounds[round], k = el.dataset.drag;
+    const expr = `${r.h}:${String(r.m).padStart(2, '0')}${r.add ? ` + ${r.add}′` : ''} = ${r.answer}`;
+    if (k !== r.answer) { mistakes++; nope(tgt); H.logResult('m', expr, false); say(H.t(r.add ? 'clockNoAdd' : 'clockNo')); return; }
+    H.logResult('m', expr, true);
+    const c = r.choices.find(x => x.k === k);
+    tgt.textContent = label(c); tgt.classList.add('right'); el.remove(); H.sfx.collect();
+    say(`🕒 ${label(c)} ✓`, 'good', false);
+    round++;
+    if (round === lv.rounds.length) { H.win(def, starsFrom(mistakes), mistakes, `<p>${H.t('clockDone')}</p>`, H.t('clockDone')); return; }
+    setTimeout(() => { if (game.isConnected) draw(); }, 1200);
+  });
+}
+
+
+// ───────── Jugs: fill, pour, empty ─────────
+function jugs(def, lv, H) {
+  let amt = [...lv.start], moves = 0, busy = false, done = false;
+  const big = Math.max(...lv.caps);
+  const { game, say } = frame(def, lv, H, `
+    <p class="center jug-goal">🎯 ${H.t('jugGoal', { t: lv.target })}</p>
+    <div class="jug-row">
+      ${lv.tap ? `<div class="tap" data-drag="tap"><span>🚰</span><small>${H.t('jugTap')}</small></div>` : ''}
+      ${lv.caps.map((c, i) => `<div class="jug-cell"><div class="jug" data-drag="j${i}" data-drop="j${i}" style="--cap:${c};--h:${(c / big) * 100}%">
+          <div class="jug-body"><div class="water"></div><div class="marks"></div><b class="jug-now"></b></div>
+          <span class="jug-handle"></span></div><small class="jug-cap">${H.t('jugCan', { c })}</small></div>`).join('')}
+      ${lv.tap ? `<div class="sink" data-drop="sink"><span>🪣</span><small>${H.t('jugSink')}</small></div>` : ''}
+    </div>
+    <div class="row center"><span class="pill jug-moves"></span><button class="btn small" data-act="redo">↺ ${H.t('jugRedo')}</button></div>`);
+  const draw = () => {
+    $$('.jug', game).forEach((j, i) => {
+      $('.water', j).style.height = `${(amt[i] / lv.caps[i]) * 100}%`;
+      $('.jug-now', j).textContent = `${amt[i]} L`;
+      j.classList.toggle('goal', amt[i] === lv.target);
+    });
+    $('.jug-moves', game).textContent = H.t('jugMoves', { n: moves });
+  };
+  draw();
+  const finish = () => {
+    done = true; H.sfx.collect(); say('🎉 ' + H.t('jugDoneShort', { t: lv.target }), 'good', false);
+    H.logResult('m', lv.expr, true);
+    const stars = moves <= lv.min ? 3 : moves <= lv.min + 2 ? 2 : 1;
+    setTimeout(() => H.win(def, stars, moves - lv.min, `<p class="equation">${lv.target} L ✓</p><p>${H.t('jugDone', { n: moves, m: lv.min })}</p>`, H.t('jugDoneShort', { t: lv.target })), 700);
+  };
+  const act = async mv => {
+    busy = true; moves++;
+    const j = i => $$('.jug', game)[i];
+    if (mv.a === 'fill') {
+      j(mv.i).classList.add('filling'); H.sfx.tap(); amt[mv.i] = lv.caps[mv.i]; draw(); await wait(700); j(mv.i).classList.remove('filling');
+    } else if (mv.a === 'empty') {
+      j(mv.i).classList.add('emptying'); H.sfx.trash(); await wait(350); amt[mv.i] = 0; draw(); await wait(500); j(mv.i).classList.remove('emptying');
+    } else {
+      const k = Math.min(amt[mv.i], lv.caps[mv.j] - amt[mv.j]);
+      const a = j(mv.i), b = j(mv.j);
+      const dir = a.getBoundingClientRect().left < b.getBoundingClientRect().left ? 1 : -1;
+      a.style.setProperty('--tilt-dir', dir); a.classList.add('pouring'); b.classList.add('getting'); H.sfx.tap();
+      await wait(350); amt[mv.i] -= k; amt[mv.j] += k; draw(); await wait(700);
+      a.classList.remove('pouring'); b.classList.remove('getting');
+    }
+    busy = false;
+    if (amt.includes(lv.target)) finish();
+    else say(H.t('jugNow', { s: amt.map((x, i) => `${x}/${lv.caps[i]} L`).join(' · ') }), 'info', false);
+  };
+  $('[data-act="redo"]', game).onclick = () => {
+    if (busy || done) return;
+    amt = [...lv.start]; moves = 0; H.sfx.trash(); say('', 'info', false); draw();
+  };
+  return dragDrop(game, (el, tgt) => {
+    if (busy || done) return;
+    const src = el.dataset.drag, to = tgt.dataset.drop;
+    const i = src === 'tap' ? -1 : +src.slice(1);
+    if (src === 'tap' && to.startsWith('j')) {
+      const k = +to.slice(1);
+      if (amt[k] === lv.caps[k]) { say(H.t('jugFull')); return; }
+      act({ a: 'fill', i: k }); return;
+    }
+    if (to === 'sink' && i >= 0) {
+      if (!amt[i]) { say(H.t('jugEmptyAlready')); return; }
+      act({ a: 'empty', i }); return;
+    }
+    if (i >= 0 && to.startsWith('j') && +to.slice(1) !== i) {
+      const k = +to.slice(1);
+      if (!amt[i]) { say(H.t('jugEmptyAlready')); return; }
+      if (amt[k] === lv.caps[k]) { say(H.t('jugFull')); return; }
+      act({ a: 'pour', i, j: k });
+    }
+  });
+}
+
+// ───────── Weigh rice on a pan balance ─────────
+function weigh(def, lv, H) {
+  let round = 0, mistakes = 0, rice = 0, where = [], done = false, lastBal = false;
+  const { game, say } = frame(def, lv, H, `
+    <p class="center jug-goal"></p>
+    <div class="scale-wrap"></div>
+    <div class="weigh-shelf">
+      <div class="sack" data-drag="rice"><span>🌾</span><small>${H.t('riceSack')}</small></div>
+      <div class="wshelf" data-drop="shelf"></div>
+    </div>
+    <p class="center muted round-n"></p>`);
+  const wt = (w, k) => `<span class="kg" data-drag="w${k}" style="--s:${0.8 + w * 0.05}">${w}<small>kg</small></span>`;
+  const draw = () => {
+    const rd = lv.rounds[round];
+    const left = rd.weights.reduce((a, w, k) => a + (where[k] === 'l' ? w : 0), rice);
+    const right = rd.weights.reduce((a, w, k) => a + (where[k] === 'r' ? w : 0), 0);
+    const tilt = Math.max(-1, Math.min(1, (left - right) / 3));
+    $('.jug-goal', game).innerHTML = `🎯 ${H.t('riceGoal', { t: rd.target })}`;
+    $('.scale-wrap', game).innerHTML = `
+      <div class="scale" style="--tilt:${tilt}">
+        <div class="beam"><div class="pan l" data-drop="l">${rice ? `<span class="rice" style="--n:${rice}"></span>` : `<small class="muted">${H.t('ricePan')}</small>`}${rd.weights.map((w, k) => (where[k] === 'l' ? wt(w, k) : '')).join('')}</div>
+          <div class="pan r" data-drop="r">${rd.weights.map((w, k) => (where[k] === 'r' ? wt(w, k) : '')).join('')}</div></div>
+        <div class="post"></div>
+      </div>`;
+    $('.wshelf', game).innerHTML = rd.weights.map((w, k) => (where[k] ? '' : wt(w, k))).join('') || `<span class="muted small">${H.t('shelfEmpty')}</span>`;
+    $('.round-n', game).textContent = `${round + 1} / ${lv.rounds.length}`;
+    return { left, right };
+  };
+  const start = () => { rice = 0; where = lv.rounds[round].weights.map(() => null); lastBal = false; draw(); };
+  const check = () => {
+    const rd = lv.rounds[round];
+    const { left, right } = draw();
+    if (left !== right || !rice || !where.some(Boolean)) { lastBal = false; return; }
+    if (rice === rd.target) {
+      H.logResult('m', `${rd.target} kg [${rd.weights}]`, true); H.sfx.collect();
+      say(`⚖️ ${H.t('riceOk', { t: rd.target })}`, 'good', false);
+      round++; done = true;
+      if (round === lv.rounds.length) { setTimeout(() => H.win(def, starsFrom(mistakes), mistakes, `<p>${H.t('riceDone')}</p>`, H.t('riceDone')), 900); return; }
+      setTimeout(() => { if (!game.isConnected) return; done = false; start(); }, 1600);
+      return;
+    }
+    if (!lastBal) { mistakes++; H.logResult('m', `${rd.target} kg [${rd.weights}]`, false); H.sfx.oops(); say(H.t('riceWrong', { t: rd.target })); }
+    lastBal = true;
+  };
+  // tap the rice to take one scoop back
+  game.addEventListener('click', e => {
+    if (done || !e.target.closest('.rice')) return;
+    rice = Math.max(0, rice - 1); H.sfx.trash(); check();
+  });
+  start();
+  return dragDrop(game, (el, tgt) => {
+    if (done) return;
+    const src = el.dataset.drag, to = tgt.dataset.drop;
+    if (src === 'rice') {
+      if (to !== 'l') { say(H.t('riceWhere')); return; }
+      if (rice < 30) { rice++; H.sfx.tap(); check(); }
+      return;
+    }
+    if (src.startsWith('w')) {
+      const k = +src.slice(1);
+      where[k] = to === 'l' ? 'l' : to === 'r' ? 'r' : null; H.sfx.drop(); check();
+    }
+  });
 }

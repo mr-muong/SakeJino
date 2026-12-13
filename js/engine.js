@@ -14,6 +14,10 @@
 //   { t: 'loop', n, body: [...] }       repeat body n times
 //   { t: 'if', c: 'R' | 'U', body }     run body only when the hero stands on that pad
 //   { t: 'call' }                       run the child's own block ⭐ (the `fn` program)
+// Leaf Isle ("turtle" levels, level.turtle): the hero faces a direction (level.face, default right).
+//   { t: 'fwd' } one step the way it faces · { t: 'tl' } / { t: 'tr' } turn left / right on the spot
+//   { t: 'until', body }                repeat body until the level is won (no count)
+//   If conditions besides the pads: 'F' blocked ahead · 'Lo' open on the left · 'Ro' open on the right
 
 export const DIRS = {
   up: { dx: 0, dy: -1, icon: '↑', name: 'Lên' },
@@ -22,7 +26,23 @@ export const DIRS = {
   left: { dx: -1, dy: 0, icon: '←', name: 'Trái' },
 };
 
-export const PADS = { R: { icon: '🟥', name: ['ô đỏ', 'red square'] }, U: { icon: '🟦', name: ['ô xanh', 'blue square'] } };
+export const PADS = {
+  R: { icon: '🟥', name: ['ô đỏ', 'red square'] }, U: { icon: '🟦', name: ['ô xanh', 'blue square'] },
+  // sensors (Leaf Isle): what the hero sees around it
+  F: { icon: '🧱', name: ['phía trước bị chặn', 'blocked ahead'], sensor: true },
+  Lo: { icon: '↰', name: ['bên trái có đường', 'path on the left'], sensor: true },
+  Ro: { icon: '↱', name: ['bên phải có đường', 'path on the right'], sensor: true },
+};
+
+// Turning blocks: forward and turns, relative to where the hero faces.
+export const TURNS = {
+  fwd: { icon: '⬆', name: ['Đi tới', 'Forward'] },
+  tl: { icon: '↺', name: ['Rẽ trái', 'Turn left'] },
+  tr: { icon: '↻', name: ['Rẽ phải', 'Turn right'] },
+};
+const ROUND = ['up', 'right', 'down', 'left'];
+export const turnFrom = (face, by) => ROUND[(ROUND.indexOf(face) + by + 4) % 4];
+const isMove = t => !!DIRS[t] || !!TURNS[t];
 
 const BLOCKING = { '#': 'rock', '~': 'water', 'T': 'tree' };
 const isDigit = c => c >= '1' && c <= '9';
@@ -84,17 +104,27 @@ function* walk(blocks, prefix, ctx, inFn = false) {
       for (let r = 0; r < b.n; r++) {
         for (const s of walk(b.body, path + '.', ctx, inFn)) yield { ...s, loopPath: path, round: r + 1, loopN: b.n };
       }
+    } else if (b.t === 'until') {
+      // repeat until the level is won; stop when a whole round does nothing (no endless loop)
+      for (let r = 1; r <= 400 && !ctx.done(); r++) {
+        let any = false;
+        for (const s of walk(b.body, path + '.', ctx, inFn)) { any = true; yield { ...s, loopPath: path, round: r, loopN: 0 }; if (ctx.done()) break; }
+        if (!any) break;
+      }
     } else if (b.t === 'if') {
-      ctx.checks.push({ path, ok: ctx.here() === b.c });
-      if (ctx.here() === b.c) for (const s of walk(b.body, path + '.', ctx, inFn)) yield { ...s, ifPath: path };
+      const ok = ctx.test(b.c);
+      ctx.checks.push({ path, ok });
+      if (ok) for (const s of walk(b.body, path + '.', ctx, inFn)) yield { ...s, ifPath: path };
     } else if (b.t === 'call') {
       if (inFn) continue; // ⭐ inside ⭐ is not allowed (no endless loops)
       for (const s of walk(ctx.fn || [], 'f.', ctx, true)) yield { ...s, callPath: path };
-    } else if (DIRS[b.t]) {
+    } else if (isMove(b.t)) {
       yield { cmd: b.t, path };
     }
   }
 }
+
+const blockedAt = (map, x, y) => { const c = map.cell(x, y); return c === null || !!BLOCKING[c]; };
 
 // What the level asks for, and how far the hero got. Used by simulate() and shortestPath().
 function goalOf(level, map) {
@@ -133,22 +163,31 @@ export function simulate(level, program, opts = {}) {
   const map = parseGrid(level.grid, level.tokens);
   const goal = goalOf(level, map);
   let { x, y } = map.start;
+  let face = level.face || 'right';
   const st = { got: new Set(), spelled: 0, money: 0 };
   let items = goal.items;
   const left = () => items + goal.word.length - st.spelled + (goal.price && st.money !== goal.price ? 1 : 0);
   const done = () => goal.targets > 0 && left() === 0; // 0 targets (predict levels): run every command
   const steps = [];
   const checks = [];
-  const ctx = { here: () => map.cell(x, y), fn: opts.fn, checks };
+  const look = by => { const d = DIRS[turnFrom(face, by)]; return blockedAt(map, x + d.dx, y + d.dy); };
+  const test = c => (c === 'F' ? look(0) : c === 'Lo' ? !look(-1) : c === 'Ro' ? !look(1) : map.cell(x, y) === c);
+  const ctx = { here: () => map.cell(x, y), test, done, fn: opts.fn, checks };
   let result = 'incomplete', crash = null, n = 0;
   for (const c of walk(program, '', ctx)) {
     if (n++ >= maxSteps) break;
-    const d = DIRS[c.cmd];
+    if (c.cmd === 'tl' || c.cmd === 'tr') { // turn on the spot
+      face = turnFrom(face, c.cmd === 'tl' ? -1 : 1);
+      steps.push({ ...c, x, y, face, event: 'turn', remaining: left(), spelled: st.spelled, money: st.money });
+      continue;
+    }
+    const d = DIRS[c.cmd === 'fwd' ? face : c.cmd];
+    if (c.cmd !== 'fwd' && level.turtle) face = c.cmd;
     const nx = x + d.dx, ny = y + d.dy;
     const r = enter(level, map, goal, st, nx, ny);
     if (r.block) {
       crash = r.block;
-      steps.push({ ...c, x, y, event: 'crash', crash, toward: { x: nx, y: ny }, need: goal.word[st.spelled], money: st.money });
+      steps.push({ ...c, x, y, face, dx: d.dx, dy: d.dy, event: 'crash', crash, toward: { x: nx, y: ny }, need: goal.word[st.spelled], money: st.money });
       result = 'crash';
       break;
     }
@@ -160,11 +199,11 @@ export function simulate(level, program, opts = {}) {
       else if (r.collect === 'coin') { st.money += r.value; event = 'coin'; }
       else { st.spelled++; event = 'letter'; }
     }
-    steps.push({ ...c, x, y, event, remaining: left(), spelled: st.spelled, money: st.money });
+    steps.push({ ...c, x, y, face, dx: d.dx, dy: d.dy, event, remaining: left(), spelled: st.spelled, money: st.money });
     if (done()) { result = 'win'; break; }
   }
   return {
-    steps, result, crash, x, y, remaining: left(), money: st.money, checks,
+    steps, result, crash, x, y, face, remaining: left(), money: st.money, checks,
     blocks: countBlocks(program) + countBlocks(opts.fn || []),
     total: goal.targets,
   };
@@ -242,6 +281,7 @@ export function tokens(program) {
   const out = [];
   for (const b of program) {
     if (b.t === 'loop') out.push(`L${b.n}(`, ...tokens(b.body), ')');
+    else if (b.t === 'until') out.push('U(', ...tokens(b.body), ')');
     else if (b.t === 'if') out.push(`I${b.c}(`, ...tokens(b.body), ')');
     else if (b.t === 'call') out.push('*');
     else out.push(b.t);
@@ -300,9 +340,11 @@ export function loopOnlyCost(moves) {
 export function describe(program, word = 'Lặp', labels = null, words = {}) {
   return program.map(b => b.t === 'loop'
     ? `${word} ${b.n} × [ ${describe(b.body, word, labels, words)} ]`
-    : b.t === 'if' ? `${words.if || 'Nếu'} ${PADS[b.c].icon} [ ${describe(b.body, word, labels, words)} ]`
-      : b.t === 'call' ? '⭐'
-        : (labels?.[b.t] || DIRS[b.t].icon)).join('  ');
+    : b.t === 'until' ? `${words.until || 'Lặp tới đích'} [ ${describe(b.body, word, labels, words)} ]`
+      : b.t === 'if' ? `${words.if || 'Nếu'} ${PADS[b.c].icon} [ ${describe(b.body, word, labels, words)} ]`
+        : b.t === 'call' ? '⭐'
+          : TURNS[b.t] ? TURNS[b.t].icon
+            : (labels?.[b.t] || DIRS[b.t].icon)).join('  ');
 }
 
 // Where the hero ends up (used by "predict" levels).

@@ -73,9 +73,10 @@ export function dragDrop(root, onDrop) {
 
 // Common page frame. Returns the elements the game fills.
 export function frame(def, lv, H, body, { hintCount = 2, dragHelp = true } = {}) {
-  const zone = H.zoneById(def.zone);
-  const num = H.levelsOfZone(def.zone).indexOf(def) + 1;
-  H.app.innerHTML = `${H.topbar({ back: `#/vung/${def.zone}`, title: `${def.zone}-${num}<span class="t-name"> · ${H.tr(def.title)}</span>`,
+  // School lessons (door 1) bring their own back link, tag and look
+  const zone = def.school ? { theme: 'school' } : H.zoneById(def.zone);
+  const tag = def.tag || `${def.zone}-${H.levelsOfZone(def.zone).indexOf(def) + 1}`;
+  H.app.innerHTML = `${H.topbar({ back: def.back || `#/vung/${def.zone}`, title: `${tag}<span class="t-name"> · ${H.tr(def.title)}</span>`,
     extra: `<button class="btn icon" data-act="new" aria-label="${H.t('newPuzzle')}" title="${H.t('newPuzzle')}">🔄</button><button class="btn icon" data-act="hint" aria-label="${H.t('hint')}">💡</button><button class="btn icon" data-act="say" aria-label="${H.t('listen')}">🔊</button>` })}
   <main class="game-page theme-${zone.theme}">
     <p class="say card">${H.tr(lv.say)}</p>

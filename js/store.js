@@ -10,6 +10,7 @@ const DEFAULTS = {
   lang: 'vi',            // 'vi' | 'en'
   age: 'choi',           // mam | choi | la | cay | teen -> picks the look
   hero: 'bip',           // bip | rex | shark (characters.js)
+  grade: 2,              // school grade for door 1 "Học mà chơi" (school/index.js)
   enUnit: 0,             // English unit studied at school (words.js), 0 = all
   theme: 'auto',         // 'auto' = follow age, or a fixed look
   voice: true,
@@ -26,7 +27,7 @@ const DEFAULTS = {
   play: { date: '', ms: 0, bonus: 0 },
   settingsAt: 0,         // when a setting last changed (sync keeps the newest)
 };
-const SETTINGS = ['lang', 'age', 'theme', 'voice', 'sound', 'speed', 'limit', 'enUnit', 'hero', 'unlockAll'];
+const SETTINGS = ['lang', 'age', 'theme', 'voice', 'sound', 'speed', 'limit', 'enUnit', 'hero', 'unlockAll', 'grade'];
 
 const read = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or private mode */ } };

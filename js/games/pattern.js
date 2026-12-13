@@ -12,7 +12,7 @@ function genPattern(def, r) {
     const step = r.pick(g.steps || [2, 5, 10]);
     const len = 7;
     const top = 100 - Math.abs(step) * (len - 1);
-    let a = g.round ? step * r.int(0, Math.floor(top / step)) : r.int(g.min ?? 0, top); // round: 0, 10, 20… or 0, 5, 10…
+    let a = g.table ? step * r.int(1, 4) : g.round ? step * r.int(0, Math.floor(top / step)) : r.int(g.min ?? 0, top); // round: 0, 10, 20… or 0, 5, 10…
     if (step < 0) a = 100 - a; // going down: start high
     const seq = Array.from({ length: len }, (_, i) => a + step * i);
     const gaps = r.shuffle([2, 3, 4, 5, 6]).slice(0, g.gaps || 2).sort((x, y) => x - y);

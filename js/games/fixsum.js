@@ -8,7 +8,7 @@ function genFixSum(def, r) {
   const g = def.gen;
   const n = g.n || 4;
   const ops = g.op === 'mix' ? ['+', '-'] : [g.op || '+'];
-  const rows = Array.from({ length: n }, () => makeSum(r, r.pick(ops), { carry: g.carry !== false }));
+  const rows = Array.from({ length: n }, () => makeSum(r, r.pick(ops), { carry: g.carry !== false, max: g.max || 0, over10: !!g.over10 }));
   const bug = r.int(0, n - 1);
   const right = rows[bug].c;
   const off = r.pick([-10, 10, -1, 1, -2, 2]);

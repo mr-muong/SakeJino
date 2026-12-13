@@ -28,7 +28,19 @@ export const signed = (a, op, b) => `${a} ${op === '+' ? '+' : '−'} ${b}`;
 export const calc = (a, op, b) => (op === '+' ? a + b : a - b);
 
 // A sum in range 0..100 for grade 2. kind: 'easy' (no carrying), 'any'
-export function makeSum(r, op, { carry = true } = {}) {
+// `max` (school lessons): keep every number up to max, e.g. 20 for "phép cộng, phép trừ trong phạm vi 20".
+// `over10` (grade 2 "qua 10"): one-digit numbers whose sum passes 10, or a teen minus a one-digit number that crosses 10.
+export function makeSum(r, op, { carry = true, max = 0, over10 = false } = {}) {
+  if (over10) {
+    if (op === '+') { const a = r.int(2, 9), b = r.int(Math.max(2, 11 - a), 9); return { a, op, b, c: a + b }; }
+    const a = r.int(11, 18), b = r.int(Math.max(a % 10 + 1, a - 9), 9); return { a, op, b, c: a - b };
+  }
+  if (max) {
+    for (;;) {
+      if (op === '+') { const a = r.int(2, max - 2), b = r.int(1, max - a); if (!carry && (a % 10) + (b % 10) >= 10) continue; return { a, op, b, c: a + b }; }
+      const a = r.int(Math.min(11, max - 1), max), b = r.int(1, a - 1); if (!carry && (a % 10) < (b % 10)) continue; return { a, op, b, c: a - b };
+    }
+  }
   for (;;) {
     if (op === '+') {
       const a = r.int(10, 89), b = r.int(2, 99 - a);

@@ -60,7 +60,63 @@ export const SPELL = {
   hoinga: [['~ tranh', 'vẽ', '🎨'], ['cái ~', 'mũ', '🧢'], ['~ cửa', 'gõ', '🚪'], ['mạnh ~', 'mẽ', '💪'], ['cốc ~', 'sữa', '🥛'], ['~ ràng', 'rõ', '👀'], ['con ~', 'muỗi', '🦟'], ['suy ~', 'nghĩ', '🤔'],
     ['~ ngơi', 'nghỉ', '🛌'], ['~ chuyện', 'kể', '📖'], ['màu ~', 'đỏ', '🔴'], ['con ~', 'thỏ', '🐰'], ['bãi ~', 'cỏ', '🌿'], ['dũng ~', 'cảm', '🦸'], ['quả ~', 'vải', '🍒'], ['~ xe', 'sửa', '🔧'], ['~ bé', 'nhỏ', '🐣']],
 };
+// Rhyme sets: [phrase, answer, picture, [wrong spellings]] (our own word lists)
+Object.assign(SPELL, {
+  ienyen: [['chim ~', 'yến', '🐦', ['iến']], ['bình ~', 'yên', '😌', ['iên']], ['con ~', 'kiến', '🐜', ['kyến']], ['đồng ~', 'tiền', '🪙', ['tyền']],
+    ['con ~', 'thuyền', '⛵', ['thuiền']], ['lời ~', 'khuyên', '🗣️', ['khuiên']], ['bà ~', 'tiên', '🧚', ['tyên']], ['bóng ~', 'chuyền', '🏐', ['chuiền']]],
+  aiay: [['bàn ~', 'tay', '✋', ['tai']], ['cái ~', 'tai', '👂', ['tay']], ['máy ~', 'bay', '✈️', ['bai']], ['con ~', 'nai', '🦌', ['nay']],
+    ['~ bạn', 'hai', '👫', ['hay']], ['cái ~', 'chai', '🍾', ['chay']], ['~ áo', 'may', '🧵', ['mai']], ['hoa ~', 'mai', '🌼', ['may']]],
+  aoau: [['ngôi ~', 'sao', '⭐', ['sau']], ['phía ~', 'sau', '🔙', ['sao']], ['con ~', 'dao', '🔪', ['dau']], ['~ lớn', 'cao', '📏', ['cau']],
+    ['~ muống', 'rau', '🥬', ['rao']], ['con ~', 'báo', '🐆', ['báu']], ['chim ~', 'sáo', '🐦', ['sáu']], ['số ~', 'sáu', '6️⃣', ['sáo']]],
+  acat: [['bản ~', 'nhạc', '🎵', ['nhạt']], ['cái ~', 'bát', '🥣', ['bác']], ['~ sĩ', 'bác', '👨‍⚕️', ['bát']], ['bãi ~', 'cát', '🏖️', ['các']],
+    ['~ gạo', 'hạt', '🌾', ['hạc']], ['ca ~', 'hát', '🎤', ['hác']], ['gió ~', 'mát', '🌬️', ['mác']]],
+  iuuu: [['~ điện', 'bưu', '📮', ['biu']], ['cái ~', 'rìu', '🪓', ['rừu']], ['con ~', 'cừu', '🐑', ['cìu']], ['nặng ~', 'trĩu', '🍇', ['trữu']],
+    ['nhỏ ~', 'xíu', '🐜', ['xứu']], ['bạn ~', 'hữu', '🤝', ['hĩu']], ['quả ~', 'lựu', '🔴', ['lịu']]],
+  atac: [['~ đèn', 'tắt', '💡', ['tắc']], ['màu ~', 'sắc', '🎨', ['sắt']], ['~ thang', 'bậc', '🪜', ['bật']], ['~ lửa', 'bật', '🔥', ['bậc']],
+    ['quả ~', 'gấc', '🔴', ['gất']], ['mặt ~', 'đất', '🌍', ['đấc']], ['~ tay', 'bắt', '🤝', ['bắc']], ['phía ~', 'bắc', '🧭', ['bắt']]],
+});
+
+Object.assign(SPELL, {
+  ucut: [['bông ~', 'cúc', '🌼', ['cút']], ['máy ~', 'xúc', '🚜', ['xút']], ['~ bóng', 'sút', '⚽', ['súc']], ['cây ~', 'bút', '🖊️', ['búc']],
+    ['~ Tết', 'chúc', '🧧', ['chút']], ['một ~', 'chút', '🤏', ['chúc']], ['~ gỗ', 'khúc', '🪵', ['khút']]],
+  ietiec: [['~ học', 'tiết', '📚', ['tiếc']], ['bữa ~', 'tiệc', '🎉', ['tiệt']], ['~ chữ', 'viết', '✏️', ['viếc']], ['công ~', 'việc', '🧹', ['việt']],
+    ['hiểu ~', 'biết', '💡', ['biếc']], ['xanh ~', 'biếc', '🌊', ['biết']]],
+  uotuoc: [['~ chạy', 'cuộc', '🏃', ['cuột']], ['con ~', 'chuột', '🐭', ['chuộc']], ['~ lúa', 'tuốt', '🌾', ['tuốc']], ['~ dây', 'buộc', '🎀', ['buột']],
+    ['trơn ~', 'tuột', '🛝', ['tuộc']], ['bạch ~', 'tuộc', '🐙', ['tuột']], ['viên ~', 'thuốc', '💊', ['thuốt']]],
+  uocuot: [['~ mơ', 'ước', '🌠', ['ướt']], ['~ sũng', 'ướt', '💦', ['ước']], ['~ chân', 'bước', '👣', ['bướt']], ['cái ~', 'lược', '🪮', ['lượt']],
+    ['đến ~', 'lượt', '🔁', ['lược']], ['~ khó', 'vượt', '🧗', ['vược']], ['~ kẻ', 'thước', '📏', ['thướt']]],
+  etech: [['con ~', 'ếch', '🐸', ['ết']], ['~ vải', 'dệt', '🧵', ['dệch']], ['~ tóc', 'tết', '💇', ['tếch']], ['chênh ~', 'lệch', '⚖️', ['lệt']], ['~ mỏi', 'mệt', '😩', ['mệch']]],
+  eooe: [['con ~', 'mèo', '🐱', ['mòe']], ['sức ~', 'khỏe', '💪', ['khẻo']], ['~ cây', 'leo', '🧗', ['loe']], ['tròn ~', 'xoe', '👀', ['xeo']],
+    ['chích ~', 'chòe', '🐦', ['chèo']], ['~ thuyền', 'chèo', '🚣', ['chòe']], ['viên ~', 'kẹo', '🍬', ['kọe']]],
+  enenh: [['~ cao', 'lên', '⬆️', ['lênh']], ['bồng ~', 'bềnh', '🛟', ['bền']], ['~ xe', 'bến', '🚏', ['bếnh']], ['ra ~', 'lệnh', '📢', ['lện']],
+    ['gọi ~', 'tên', '📛', ['tênh']], ['nhẹ ~', 'tênh', '🪶', ['tên']]],
+  ipiep: [['~ trống', 'nhịp', '🥁', ['nhiệp']], ['đến ~ giờ', 'kịp', '⏱️', ['kiệp']], ['~ khách', 'tiếp', '🤝', ['típ']], ['tấm ~', 'thiệp', '💌', ['thịp']], ['nghề ~', 'nghiệp', '👷', ['nghịp']]],
+  imiem: [['trái ~', 'tim', '❤️', ['tiêm']], ['~ thuốc', 'tiêm', '💉', ['tim']], ['~ kiếm', 'tìm', '🔍', ['tiềm']], ['~ khâu', 'kim', '🪡', ['kiêm']],
+    ['con ~', 'chim', '🐦', ['chiêm']], ['~ tốn', 'khiêm', '🙇', ['khim']]],
+  iuieu: [['~ khó', 'chịu', '💪', ['chiệu']], ['canh ~ cua', 'riêu', '🦀', ['rìu']], ['rất ~', 'nhiều', '🔢', ['nhìu']], ['thả ~', 'diều', '🪁', ['dìu']],
+    ['~ dắt', 'dìu', '🤝', ['diều']], ['buổi ~', 'chiều', '🌇', ['chìu']]],
+  ininh: [['~ đẹp', 'xinh', '🌸', ['xin']], ['~ lỗi', 'xin', '🙏', ['xinh']], ['số ~', 'chín', '9️⃣', ['chính']], ['học ~', 'sinh', '🧒', ['sin']],
+    ['~ tức', 'tin', '📰', ['tinh']], ['~ khôn', 'tinh', '🧠', ['tin']]],
+});
+
 export const SPELL_SETS = {
+  ucut: { name: ['uc hay ut', 'uc or ut'], rule: ['Vần uc kết thúc ở cuống họng (cúc, xúc), vần ut kết thúc ở đầu lưỡi (bút, sút).', '"uc" ends in the throat (cúc), "ut" at the tongue tip (bút).'] },
+  ietiec: { name: ['iêt hay iêc', 'iêt or iêc'], rule: ['iêt kết thúc ở đầu lưỡi (viết, biết), iêc kết thúc ở cuống họng (việc, tiệc).', '"iêt" ends at the tongue tip (viết), "iêc" in the throat (việc).'] },
+  uotuoc: { name: ['uôt hay uôc', 'uôt or uôc'], rule: ['uôt kết thúc ở đầu lưỡi (chuột, tuột), uôc kết thúc ở cuống họng (cuộc, thuốc).', '"uôt" ends at the tongue tip (chuột), "uôc" in the throat (thuốc).'] },
+  uocuot: { name: ['ươc hay ươt', 'ươc or ươt'], rule: ['ươc kết thúc ở cuống họng (ước, bước), ươt kết thúc ở đầu lưỡi (ướt, lượt).', '"ươc" ends in the throat (bước), "ươt" at the tongue tip (ướt).'] },
+  etech: { name: ['êt hay êch', 'êt or êch'], rule: ['êt kết thúc ở đầu lưỡi (mệt, tết), êch kết thúc ở cuống họng (ếch, lệch).', '"êt" ends at the tongue tip (mệt), "êch" in the throat (ếch).'] },
+  eooe: { name: ['eo hay oe', 'eo or oe'], rule: ['eo: môi kéo ngang rồi tròn lại (mèo, leo). oe: môi tròn trước rồi mở ra (khỏe, xoe).', '"eo" starts flat then rounds (mèo); "oe" starts round then opens (khỏe).'] },
+  enenh: { name: ['ên hay ênh', 'ên or ênh'], rule: ['ên kết thúc khi đầu lưỡi chạm răng (lên, tên), ênh kết thúc khi miệng còn mở (bềnh, tênh).', '"ên" ends with the tongue on the teeth (lên); "ênh" ends open (bềnh).'] },
+  ipiep: { name: ['ip hay iêp', 'ip or iêp'], rule: ['ip ngắn và gọn (nhịp, kịp), iêp dài hơn (tiếp, thiệp). Đọc to cả cụm từ để chọn.', '"ip" is short (kịp), "iêp" longer (thiệp). Read the phrase aloud.'] },
+  imiem: { name: ['im hay iêm', 'im or iêm'], rule: ['im ngắn (tim, kim), iêm dài hơn (tiêm, khiêm). Nhớ nghĩa của cả cụm từ.', '"im" is short (tim), "iêm" longer (tiêm). Think of the whole phrase.'] },
+  iuieu: { name: ['iu hay iêu', 'iu or iêu'], rule: ['iu ngắn (dìu, chịu), iêu dài hơn (diều, chiều). Đọc to cả cụm từ để chọn.', '"iu" is short (dìu), "iêu" longer (diều). Read the phrase aloud.'] },
+  ininh: { name: ['in hay inh', 'in or inh'], rule: ['in kết thúc khi đầu lưỡi chạm răng (xin, tin), inh kết thúc khi miệng còn mở (xinh, sinh).', '"in" ends with the tongue on the teeth (xin); "inh" ends open (xinh).'] },
+  ienyen: { name: ['iên, yên hay uyên', 'iên, yên or uyên'], rule: ['Viết yê khi không có âm đầu (yên, yến) hoặc đứng sau u (khuyên, thuyền). Có âm đầu thì viết iê (kiến, tiền).', 'Write yê with no first consonant (yên) or after u (khuyên); after a consonant write iê (kiến).'] },
+  aiay: { name: ['ai hay ay', 'ai or ay'], rule: ['Đọc kỹ: vần ai miệng mở rộng (tai, hai), vần ay ngắn và gọn (tay, bay). Nhớ nghĩa của cả cụm từ.', 'Listen: "ai" is long and open (tai), "ay" is short (tay). Think of the whole phrase.'] },
+  aoau: { name: ['ao hay au', 'ao or au'], rule: ['Vần ao miệng tròn dần (sao, cao), vần au ngắn hơn (sau, rau). Đọc cả cụm từ để chọn.', '"ao" ends round (sao), "au" is shorter (sau). Read the whole phrase.'] },
+  acat: { name: ['ac hay at', 'ac or at'], rule: ['Vần ac kết thúc ở cuống họng (nhạc, bác), vần at kết thúc ở đầu lưỡi (hát, mát).', '"ac" ends in the throat (nhạc), "at" ends with the tongue tip (hát).'] },
+  iuuu: { name: ['iu hay ưu', 'iu or ưu'], rule: ['Đọc to: iu môi kéo ngang (xíu, rìu), ưu môi hơi tròn (cừu, bưu).', 'Say it: "iu" with flat lips (xíu), "ưu" with rounder lips (cừu).'] },
+  atac: { name: ['ăt / ăc, ât / âc', 'ăt / ăc, ât / âc'], rule: ['Vần có c ở cuối kết thúc ở cuống họng (sắc, bậc), vần có t ở cuối kết thúc ở đầu lưỡi (tắt, đất).', 'Endings with c close in the throat (sắc), with t at the tongue tip (tắt).'] },
   ngngh: { name: ['ng hay ngh', 'ng or ngh'], rule: ['Viết ngh trước i, e, ê. Còn lại viết ng.', 'Write ngh before i, e, ê. Otherwise write ng.'] },
   ggh: { name: ['g hay gh', 'g or gh'], rule: ['Viết gh trước i, e, ê. Còn lại viết g.', 'Write gh before i, e, ê. Otherwise write g.'] },
   ck: { name: ['c hay k', 'c or k'], rule: ['Viết k trước i, e, ê. Còn lại viết c.', 'Write k before i, e, ê. Otherwise write c.'] },
@@ -93,7 +149,7 @@ function genVspell(def, r) {
   const g = def.gen;
   const sets = g.sets || ['ngngh'];
   const n = g.rounds || 5;
-  const pool = sets.flatMap(s => SPELL[s].map(e => ({ set: s, phrase: e[0], answer: e[1], emoji: e[2] })));
+  const pool = sets.flatMap(s => SPELL[s].map(e => ({ set: s, phrase: e[0], answer: e[1], emoji: e[2], wrong: e[3] })));
   const picked = [];
   const seen = new Set();
   for (const e of r.shuffle(pool)) {
@@ -104,7 +160,7 @@ function genVspell(def, r) {
   }
   // mix rounds so each set shows up
   if (sets.some(s => !picked.some(p => p.set === s))) return null;
-  const rounds = picked.map(e => ({ ...e, options: r.shuffle([e.answer, ...spellOptions(e.set, e.answer)]), full: e.phrase.replace('~', e.answer) }));
+  const rounds = picked.map(({ wrong, ...e }) => ({ ...e, options: r.shuffle([e.answer, ...(wrong || spellOptions(e.set, e.answer))]), full: e.phrase.replace('~', e.answer) }));
   const names = sets.map(s => SPELL_SETS[s].name);
   const v = { what: names.map(x => x[0]).join(', '), whatEn: names.map(x => x[1]).join(', ') };
   return {

@@ -6,6 +6,8 @@ import { $, frame, starsFrom, esc, pair } from './kit.js';
 export function vread(def, lv, H) {
   let q = 0, mistakes = 0, busy = false;
   const { game, say, nope } = frame(def, lv, H, `
+    <div class="vr-scene" aria-hidden="true"><span class="vr-sun">☀️</span><span class="vr-cloud c1">☁️</span><span class="vr-cloud c2">☁️</span>
+      ${(lv.scene || SCENES[lv.title2] || [lv.emoji]).map((e, i) => `<span class="vr-prop p${i}" style="--i:${i}">${e}</span>`).join('')}<i class="vr-ground"></i></div>
     <article class="vr-text"><h2>${lv.emoji} ${esc(lv.title2)} <button class="btn icon" data-act="readvi" aria-label="${H.t('listen')}">🔊</button></h2><p>${esc(lv.text)}</p></article>
     <div class="vr-q"></div>`);
   $('[data-act="readvi"]', game).onclick = () => { if (!H.speakVi(`${lv.title2}. ${lv.text}`, { force: true })) H.toast(H.t('noVoice')); };
@@ -33,6 +35,18 @@ export function vread(def, lv, H) {
   });
   return () => {};
 }
+
+// Pictures for the little animated scene above each passage
+const SCENES = {
+  'Cây cầu tre': ['🌉', '🚶', '🌊'],
+  'Chú mèo Mướp': ['🐱', '🐭', '🧶'],
+  'Vườn rau của bà': ['👵', '🥬', '🥕'],
+  'Ngày hội thể thao': ['🏃', '🏅', '🚩'],
+  'Cơn mưa mùa hạ': ['🌧️', '🐸', '☂️'],
+  'Bạn mới': ['🧒', '🤝', '👧'],
+  'Kiến và ve sầu': ['🐜', '🦗', '❄️'],
+  'Về quê': ['🪁', '🐃', '🌾'],
+};
 
 // ───────── Reading ─────────
 // Our own short passages. Each question: [question, right answer, wrong, wrong]. level 1 = shorter.
@@ -74,10 +88,10 @@ export const PASSAGES = [
 function genVread(def, r) {
   const g = def.gen;
   const pool = PASSAGES.filter(p => !g.level || p.level <= g.level);
-  const p = r.pick(g.level === 2 ? PASSAGES.filter(x => x.level === 2) : pool);
+  const p = g.passage || r.pick(g.level === 2 ? PASSAGES.filter(x => x.level === 2) : pool);
   const qs = r.shuffle(p.qs).slice(0, g.qs || 3).map(q => ({ q: q[0], answer: q[1], options: r.shuffle(q.slice(1)) }));
   return {
-    kind: 'vread', title2: p.title, emoji: p.emoji, text: p.text, qs, expr: p.title,
+    kind: 'vread', title2: p.title, emoji: p.emoji, scene: p.scene, text: p.text, qs, expr: p.title,
     say: pair('Đọc đoạn văn (bấm 🔊 để nghe), rồi trả lời từng câu hỏi bên dưới.', 'Read the passage (press 🔊 to hear it), then answer each question below.'),
     hints: [pair('Câu trả lời luôn có trong đoạn văn. Tìm câu có từ giống trong câu hỏi.', 'The answer is always in the passage. Find the sentence with the same words as the question.'),
       pair('Đọc lại chậm từng câu, lấy ngón tay dò theo dòng chữ.', 'Read each sentence again slowly, following the line with your finger.')],
@@ -92,6 +106,16 @@ export function check(lv, id, bad) {
 
 // Look of this game (added to the page once, after css/style.css).
 export const css = `
+.vr-scene { position: relative; height: 6.5rem; border-radius: 14px; overflow: hidden; background: linear-gradient(#bfe6ff, #eaf7ff); margin-bottom: .6rem; }
+.vr-ground { position: absolute; left: 0; right: 0; bottom: 0; height: 1.6rem; background: #9fdf7f; }
+.vr-sun { position: absolute; top: .3rem; right: 1rem; font-size: 2rem; animation: vr-spin 14s linear infinite; }
+.vr-cloud { position: absolute; font-size: 2rem; opacity: .9; animation: vr-drift 18s linear infinite; }
+.vr-cloud.c1 { top: .4rem; } .vr-cloud.c2 { top: 1.6rem; animation-duration: 26s; animation-delay: -9s; }
+.vr-prop { position: absolute; bottom: .7rem; left: calc(18% + var(--i) * 24%); font-size: 2.6rem; line-height: 1; animation: vr-bob 2s ease-in-out calc(var(--i) * .4s) infinite; }
+.vr-prop.p0 { font-size: 3.2rem; }
+@keyframes vr-drift { from { left: -15%; } to { left: 110%; } }
+@keyframes vr-spin { to { transform: rotate(360deg); } }
+@keyframes vr-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 .vr-text { background: color-mix(in srgb, var(--card) 92%, #fde68a); border-radius: 16px; padding: .8rem 1rem; border: 2px solid var(--line); }
 .vr-text h2 { display: flex; align-items: center; gap: .5rem; margin: 0 0 .4rem; }
 .vr-text p { font-size: clamp(1.05rem, 3.6vw, 1.25rem); line-height: 1.7; margin: 0; }

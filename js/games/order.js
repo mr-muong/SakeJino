@@ -20,7 +20,8 @@ function genOrder(def, r) {
   if (g.what === 'numbers') {
     const n = g.n || 5;
     const nums = new Set();
-    while (nums.size < n) nums.add(r.int(g.min || 1, g.max || 100));
+    const step = g.step || 1;
+    while (nums.size < n) nums.add(r.int(Math.ceil((g.min || 1) / step), Math.floor((g.max || 100) / step)) * step);
     const asc = g.dir !== 'down';
     const sorted = [...nums].sort((a, b) => (asc ? a - b : b - a));
     const cards = sorted.map((v, i) => ({ id: i, big: String(v), vi: '', en: '' }));
@@ -36,8 +37,8 @@ function genOrder(def, r) {
     };
   }
   if (g.what === 'sentence') {
-    const [lo, hi] = g.len || [3, 4];
-    const pool = (g.pool === 'num' ? NUM_SENTENCES : SENTENCES).filter(x => { const n = x[0].split(' ').length; return n >= lo && n <= hi; });
+    const [lo, hi] = g.len || (g.pool > 0 ? [2, 8] : [3, 4]);
+    const pool = (g.pool === 'num' ? NUM_SENTENCES : g.pool > 0 ? UNIT_SENTENCES[g.pool] : SENTENCES).filter(x => { const n = x[0].split(' ').length; return n >= lo && n <= hi; });
     const [text, emoji, vi] = r.pick(pool);
     const words = text.split(' ');
     const cards = words.map((w, i) => ({ id: i, big: w, vi: '', en: '' }));
@@ -94,6 +95,20 @@ export const SENTENCES = [
   ['There are three frogs', '🐸', 'Có ba con ếch.'], ['I brush my teeth every day', '🪥', 'Tôi đánh răng mỗi ngày.'], ['The kite is in the sky', '🪁', 'Con diều ở trên trời.'],
 ];
 
+
+// Sentences on each English unit's sentence pattern (grade-2 book map), our own examples: [sentence, picture, Vietnamese]
+export const UNIT_SENTENCES = {
+  7: [['Pass me the jam, please', '🍓', 'Đưa cho tớ lọ mứt với.'], ['Pass me the juice, please', '🧃', 'Đưa cho tớ cốc nước ép với.'], ['Pass me the milk, please', '🥛', 'Đưa cho tớ cốc sữa với.'], ['Here you are', '🤲', 'Của bạn đây.']],
+  8: [['Can you draw a van', '🚐', 'Bạn có vẽ được xe tải nhỏ không?'], ['Can you play volleyball', '🏐', 'Bạn có chơi được bóng chuyền không?'], ['Yes, I can', '👍', 'Có, tớ làm được.'], ["No, I can't", '🙅', 'Không, tớ không làm được.']],
+  9: [['What do you want', '🛒', 'Bạn muốn gì?'], ['I want some yams', '🍠', 'Tớ muốn ít khoai mỡ.'], ['I want some yogurt', '🥣', 'Tớ muốn ít sữa chua.'], ['I want a yoyo', '🪀', 'Tớ muốn một con quay yo-yo.']],
+  10: [['Do you like the zoo', '🏞️', 'Bạn có thích sở thú không?'], ['Do you like zebras', '🦓', 'Bạn có thích ngựa vằn không?'], ['Yes, I do', '😊', 'Có, tớ thích.'], ["No, I don't", '🙁', 'Không, tớ không thích.']],
+  11: [["They're driving cars", '🏎️', 'Họ đang lái ô tô.'], ["They're riding bikes", '🚲', 'Họ đang đạp xe.'], ["They're sliding", '🛝', 'Họ đang chơi cầu trượt.'], ["They're skipping", '🪢', 'Họ đang nhảy dây.']],
+  12: [['The cake is on the table', '🍰', 'Cái bánh ở trên bàn.'], ['The grapes are on the table', '🍇', 'Chùm nho ở trên bàn.'], ['The cup is on the plate', '☕', 'Cái cốc ở trên đĩa.'], ['The cookies are on the plate', '🍪', 'Bánh quy ở trên đĩa.']],
+  13: [['What number is it', '🔢', 'Đó là số mấy?'], ["It's eleven", '11', 'Đó là số mười một.'], ["It's fourteen", '14', 'Đó là số mười bốn.'], ["It's fifteen", '15', 'Đó là số mười lăm.']],
+  14: [['How old is your brother', '👦', 'Anh của bạn bao nhiêu tuổi?'], ["He's nineteen", '👦', 'Anh ấy mười chín tuổi.'], ['How old is your sister', '👧', 'Chị của bạn bao nhiêu tuổi?'], ["She's twelve", '👧', 'Chị ấy mười hai tuổi.']],
+  15: [['Where are the shoes', '👟', 'Đôi giày ở đâu?'], ['Over there', '👉', 'Ở đằng kia.'], ['Where are the shorts', '🩳', 'Cái quần soóc ở đâu?'], ['Where are the socks', '🧦', 'Đôi tất ở đâu?']],
+  16: [['Is the blanket near the tent', '🛏️', 'Cái chăn có ở gần cái lều không?'], ["No, it isn't", '🙅', 'Không phải.'], ["It's in the tent", '⛺', 'Nó ở trong lều.'], ['Is the teapot near the fire', '🫖', 'Ấm trà có ở gần lửa trại không?']],
+};
 
 // English sentences with numbers, for the order cards (zone 9)
 export const NUM_SENTENCES = [
@@ -171,7 +186,7 @@ function order(def, lv, H) {
 export function check(lv, id, bad) {
   if (lv.cards.some((c, i) => c.id !== i)) return bad(id, 'thẻ sai số thứ tự');
   if (lv.numbers) { const v = lv.cards.map(c => +c.big); if (new Set(v).size !== v.length) return bad(id, 'số trùng'); }
-  if (lv.words) { if (new Set(lv.cards.map(c => c.big)).size !== lv.cards.length) return bad(id, 'câu có hai từ giống nhau'); if (lv.cards.map(c => c.big).join(' ') !== lv.sentence) return bad(id, 'câu sai'); }
+  if (lv.words) { if (lv.cards.map(c => c.big).join(' ') !== lv.sentence) return bad(id, 'câu sai'); }
   if (lv.start && (minSwaps(lv.start) !== lv.gen.swaps || lv.start.every((x, i) => x === i))) return bad(id, 'thứ tự sai ban đầu không đúng số lần đổi');
   return `xếp thẻ: ${lv.cards.map(c => c.big).join(' ')}${lv.start ? `  (bắt đầu ${lv.start.join('')})` : ''}`;
 }

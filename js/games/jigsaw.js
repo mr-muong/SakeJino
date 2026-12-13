@@ -31,7 +31,7 @@ function genJigsaw(def, r, opts) {
   const pieces = [];
   const used = new Set();
   while (pieces.length < n) {
-    const s = makeSum(r, r.pick(ops), { carry: g.carry !== false });
+    const s = makeSum(r, r.pick(ops), { carry: g.carry !== false, max: g.max || 0, over10: !!g.over10 });
     if (used.has(s.c)) continue;
     used.add(s.c);
     pieces.push({ id: pieces.length, label: signed(s.a, s.op, s.b), answer: s.c, expr: `${signed(s.a, s.op, s.b)} = ${s.c}` });

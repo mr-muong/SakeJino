@@ -8,7 +8,9 @@ Con dẫn robot **Bíp** đi nhặt pin bằng các khối lệnh: tuần tự, 
 - Dùng tốt trên điện thoại, iPad, tablet: kéo thả bằng ngón tay, nút to, rung phản hồi, cài lên màn hình chính
 - Tài khoản gia đình (cần **mã mời** để tạo), mỗi bé một hồ sơ riêng, mã hình 3 hình tùy chọn; dữ liệu lưu trên mini PC (SQLite), sao lưu hằng ngày
 - Chơi ngoại tuyến rồi tự đồng bộ khi có mạng, gộp tiến độ không mất sao; không quảng cáo
-- Góc Ba Mẹ (mật khẩu gia đình): tiến độ theo kỹ năng, từ / phép tính bé hay sai, giới hạn phút chơi, quản lý hồ sơ bé
+- Góc Ba Mẹ (mật khẩu gia đình): tiến độ theo kỹ năng, từ / phép tính bé hay sai, giới hạn phút chơi, lớp của bé, quản lý hồ sơ bé
+- Trang chủ có **hai cửa** (THIET-KE-2-CUA.md): 📚 **Học mà chơi** (Toán, Tiếng Việt, Tiếng Anh theo sách lớp 2: chủ đề, bài học, ôn tập)
+  và 🚀 **Năng khiếu** (💻 Lập trình = các đảo; âm nhạc, vẽ, cờ, khoa học sau này)
 
 ## Thử trên máy
 
@@ -141,6 +143,8 @@ css/style.css                             giao diện + 5 bộ màu theo tuổi 
 js/app.js                                 các màn hình, kéo thả
 js/engine.js                              bộ máy chạy chương trình (dùng được trong Node để kiểm thử)
 js/levels.js, js/zones/zone-NN.js         danh sách vùng; mỗi vùng một file (thẻ vùng + các màn)
+js/school/                               Cửa 1 "Học mà chơi": lop-2.js (môn → chủ đề → bài theo số bài trong sách, bài đọc tự soạn), index.js (mã, tra cứu, phần của bài, ôn tập),
+                                          screens.js (trang chủ hai cửa, menu, bài, ôn tập), teach.js + teach-lop2.js (Bíp giảng bài), pics.js (hình động)
 js/engine.js                              chạy chương trình (Lặp, Nếu, ⭐), đường ngắn nhất, chấm sao, đếm số chỗ sửa
 js/games/<kind>.js                        mỗi trò kéo thả một file (sinh đề, màn hình, kiểm tra, chữ, CSS); index.js đăng ký
 js/games/kit.js, js/games/shared.js       phần dùng chung của các trò (khung, kéo thả; dữ liệu chung)

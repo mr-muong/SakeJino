@@ -5,6 +5,7 @@ import { parseGrid, simulate, shortestPath, countBlocks, describe, referenceSolu
 import { materialize } from '../js/gen.js';
 import { MINI_KINDS, CHECKS } from '../js/games/index.js';
 import { CHARACTERS } from '../js/characters.js';
+import { allLessons, reviewPart, partOf, allTopics, reviewLessons } from '../js/school/index.js';
 
 
 let fail = 0;
@@ -185,12 +186,14 @@ function check(lv, id) {
 }
 
 const samples = [];  // generated levels, for the text check below
-for (const def of LEVELS) {
+// Door 1 lessons (and their shorter review parts) are generated levels too
+const SCHOOL = [...allLessons().flatMap(l => l.parts.map((_, k) => partOf(l, k))), ...allTopics().filter(tp => tp.review).flatMap(tp => reviewLessons(tp).map(reviewPart))];
+for (const def of [...LEVELS, ...SCHOOL]) {
   if (!def.gen) { const r = check(def, def.id); if (r) console.log(`  ✓ ${def.id.padEnd(5)} ${r}`); continue; }
   // Generated: try many seeds (and every English unit for spelling)
   let ok = 0, first = null;
   for (let seed = 1; seed <= 150; seed++) {
-    const unit = seed % 9;
+    const unit = def.unit ?? seed % 9;
     let lv;
     try { lv = materialize(def, seed, { unit }); } catch (e) { bad(def.id, e.message); break; }
     const r = check(lv, `${def.id} (seed ${seed})`);
@@ -198,7 +201,7 @@ for (const def of LEVELS) {
     ok++; first = first || r;
     if (seed <= 2) samples.push(lv);
   }
-  if (ok === 150) console.log(`  ✓ ${def.id.padEnd(5)} [150 bài sinh ngẫu nhiên] ví dụ: ${first}`);
+  if (ok === 150 && !def.id.includes('~')) console.log(`  ✓ ${def.id.padEnd(5)} [150 bài sinh ngẫu nhiên] ví dụ: ${first}`);
 }
 // Every {token} in level and zone texts must exist in every character's vocabulary, in both languages.
 const texts = [];
@@ -220,5 +223,5 @@ for (const ch of CHARACTERS) {
 }
 console.log(`  ${tokenFail ? '✗' : '✓'} Lời thoại đủ từ cho ${CHARACTERS.length} nhân vật × 2 ngôn ngữ`);
 
-console.log(fail ? `\n${fail} lỗi` : `\nTất cả ${LEVELS.length} màn đều ổn.`);
+console.log(fail ? `\n${fail} lỗi` : `\nTất cả ${LEVELS.length} màn và ${allLessons().length} bài học (Cửa 1) đều ổn.`);
 process.exit(fail ? 1 : 0);

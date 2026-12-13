@@ -30,6 +30,7 @@ Quần đảo có **5 độ tuổi, mỗi tuổi 2 đảo** (đảo Non dễ hơ
 
 - Đảo mới của tuổi lớn hơn mở đầu bằng ôn tập lớp trước (Lá Non bắt đầu bằng vài màn ôn lớp 2).
 - Cuối Chồi Lớn (vùng 12) có 1–2 màn làm quen kiến thức lớp 3.
+- Chủ đề từng lớp (bộ Kết nối tri thức, chỉ tên chủ đề) và phần còn thiếu cho vùng 12: xem `CHUONG-TRINH.md`.
 
 ### Chi tiết Đảo Chồi (7–8 tuổi) — 6 vùng
 
@@ -48,7 +49,8 @@ Quần đảo có **5 độ tuổi, mỗi tuổi 2 đảo** (đảo Non dễ hơ
 
 ```
 sakejino.com/
-├── #/                 Bản đồ quần đảo: các vùng, nhà của Bíp lớn dần theo số sao
+├── #/                 Trang chủ hai cửa: 📚 Học mà chơi (#/hoc → #/hoc/2 → #/hoc/2/toan → #/bai/ID, #/on-tap/ID) và 🚀 Năng khiếu (#/nang-khieu)
+├── #/lap-trinh        Bản đồ quần đảo: các vùng, nhà của Bíp lớn dần theo số sao
 ├── #/vung/1           Danh sách màn của một vùng (sao đạt được, màn khóa/mở)
 ├── #/man/1-3          Màn chơi: lưới + bảng lệnh + Chạy / Từng bước / Gợi ý
 └── #/ba-me            Góc Ba Mẹ (có câu hỏi khóa): tiến độ, giới hạn giờ chơi, ngôn ngữ, độ tuổi, giao diện
@@ -131,6 +133,10 @@ Giao diện là file tĩnh (khoảng vài trăm KB). Máy chủ Node lưu tài k
 **2026-12-14:** Theo ý Ba: thêm nhiều tiếng Việt (bám chủ đề sách lớp 2–3, không chép đề của trang lớp): chính tả (ng/ngh, g/gh, c/k, ch/tr, s/x, r/d/gi, dấu hỏi/ngã), từ chỉ sự vật / hoạt động / đặc điểm, ba kiểu câu, dấu câu, từ cùng nghĩa / trái nghĩa, đọc hiểu, xếp câu; đề tự sinh mới mỗi lần chơi. Vùng 8, 9 mỗi vùng thêm 4 màn tiếng Việt (19 màn). Vùng 10 Cầu Tọa Độ (15 màn: 8 tiếng Việt, 4 tọa độ / chu vi / diện tích / chỉ đường tiếng Anh, 3 lập trình với khối 🦘 Nhảy tới ô); cây cầu dài thêm theo số màn thắng. Thêm nút ⟳ tải lại trang và thanh báo "Có bản mới".
 
 **2026-12-13 (tối):** Đổi tên đảo (Chồi Non / Chồi Lớn, các đảo sau cũng tách đôi). Vùng 11 Xưởng Vẽ Hình (15 màn): 4 màn lập trình với cây bút (✏️↑ nhấc bút, ✏️↓ hạ bút, đi ra ngoài hình khi bút đang hạ là lem), Toán lớp 2 phần khó (đường gấp khúc, đo cm/dm/m/km, xem lịch, biểu đồ tranh, chắc chắn / có thể / không thể, hình tứ giác), chính tả l/n và an/ang, từ theo chủ đề, xếp câu, nghe tiếng Anh. Popup hết giờ thêm nút Góc Ba Mẹ (xem kết quả, đăng xuất) và Đổi người chơi.
+
+**2026-12-14 (tối):** Tách hai cửa (THIET-KE-2-CUA.md), đợt 1: trang chủ hai cửa (📚 Học mà chơi, 🚀 Năng khiếu), menu Năng khiếu (Lập trình mở, các năng khiếu khác "sắp mở"), Cửa 1 lớp 2: Trường Đảo với Học kì 1 / 2, Toán (10 chủ đề có bài, 37 bài), Tiếng Việt (9 chủ điểm, 33 bài), Tiếng Anh (5 chủ đề, 15 bài), ôn tập từng chủ đề (rương báu), Ba Mẹ chọn lớp của bé. Bài học dùng lại các trò kéo thả có sẵn; trò ghép hình và sửa phép tính có thêm phạm vi số (vd. phạm vi 20). Vùng 1–11 chưa đổi.
+
+**2026-12-14 (khuya):** Cửa 1 bám sách từng bài (theo ý Ba: "bám sát chương trình để bé học theo bài trong sách", làm kỹ từ Bài 25, Tiếng Anh từ Unit 7): mỗi bài mang đúng số và tên bài của sách, có thể nhiều phần; Toán Bài 7–18, 25–75, Tiếng Việt tập một Bài 1–8, 25–32, tập hai Bài 1–30 (38 bài đọc tự soạn), Tiếng Anh Unit 7–16 (từ mới, mẫu câu, âm, Fun time / Review). 8 trò mới, 17 bộ vần chính tả, từ vựng Unit 9–16, Bíp giảng bài có hình động cho 25 bài. Chi tiết: THIET-KE-2-CUA.md mục 3a.
 
 **2026-12-14 (sau):** Tách code theo module cho dễ sửa: mỗi vùng một file (`js/zones/`), mỗi trò kéo thả một file tự đủ (`js/games/`: sinh đề, màn hình, kiểm tra, chữ, CSS). Cách chơi không đổi (đề sinh ra và giao diện so lại giống hệt).
 

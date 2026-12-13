@@ -6,7 +6,7 @@ import { $, dragDrop, frame, starsFrom, esc, pair } from './kit.js';
 export function vsort(def, lv, H) {
   let mistakes = 0, left = lv.items.length;
   const { game, say, nope } = frame(def, lv, H, `
-    <div class="tray s-tray vsort-tray">${lv.items.map(it => `<div class="scard vcard ${lv.set === 'pattern' ? 'long' : ''}" data-drag="${it.id}"><b>${esc(it.text)}</b></div>`).join('')}</div>
+    <div class="tray s-tray vsort-tray">${lv.items.map(it => `<div class="scard vcard ${lv.set === 'pattern' ? 'long' : ''}" data-drag="${it.id}">${WORD_PIC[it.text] ? `<i class="vpic" aria-hidden="true">${WORD_PIC[it.text]}</i>` : ''}<b>${esc(it.text)}</b></div>`).join('')}</div>
     <div class="baskets n${lv.baskets.length}">
       ${lv.baskets.map(b => `<div class="basket" data-drop="${b.k}"><span class="b-head">${H.tr(b.name)}</span><small class="b-ask">${H.tr(b.ask)}</small><div class="b-in"></div></div>`).join('')}
     </div>`);
@@ -24,6 +24,20 @@ export function vsort(def, lv, H) {
     if (--left === 0) H.win(def, starsFrom(mistakes), mistakes, `<p>${H.t('sortDone')}</p>`, H.t('sortDone'));
   });
 }
+
+// A picture for each word card (sorting games), so the kid sees the word as well as reads it
+export const WORD_PIC = {
+  'cái bàn': '🪑', 'quyển vở': '📒', 'con mèo': '🐱', 'bông hoa': '🌸', 'cây bút': '🖊️', 'dòng sông': '🏞️', 'ngôi nhà': '🏠', 'cô giáo': '👩‍🏫',
+  'bác sĩ': '🧑‍⚕️', 'chiếc lá': '🍃', 'con đường': '🛣️', 'mặt trời': '☀️', 'quả bóng': '⚽', 'chú bộ đội': '💂', 'cái cặp': '🎒', 'con trâu': '🐃',
+  'chạy': '🏃', 'nhảy dây': '🤸', 'đọc sách': '📖', 'viết bài': '✍️', 'hát': '🎤', 'bơi': '🏊', 'quét nhà': '🧹', 'tưới cây': '🪴',
+  'nấu cơm': '🍚', 'vẽ tranh': '🎨', 'đá bóng': '⚽', 'ngủ': '😴', 'múa': '💃', 'học bài': '📚', 'leo cây': '🧗', 'gấp quần áo': '👕',
+  'xanh biếc': '💙', 'cao': '🦒', 'thấp': '🐢', 'đỏ thắm': '🌹', 'chăm chỉ': '🐝', 'ngọt': '🍬', 'nhanh nhẹn': '🐇', 'tròn': '🔵',
+  'xinh xắn': '🎀', 'hiền lành': '🐑', 'thơm': '🌺', 'mềm mại': '🧸', 'dài': '🐍', 'nhỏ xíu': '🐜', 'vàng óng': '🌾', 'thông minh': '🦉',
+  'bảng đen': '⬛', 'phấn trắng': '🖍️', 'thước kẻ': '📏', 'cặp sách': '🎒', 'sân trường': '🏫', 'bút chì': '✏️', 'lớp học': '🧑‍🎓', 'thầy giáo': '👨‍🏫',
+  'bạn cùng lớp': '🧒', 'giờ ra chơi': '⛹️', 'thư viện': '📚', 'trống trường': '🥁',
+  'ông bà': '👴', 'bố mẹ': '👨‍👩‍👧', 'anh chị': '👫', 'em bé': '👶', 'bữa cơm': '🍲', 'phòng khách': '🛋️', 'gian bếp': '🍳', 'mái nhà': '🏠',
+  'cái giường': '🛏️', 'tủ lạnh': '🧊', 'ảnh gia đình': '🖼️', 'cô chú': '👩',
+};
 
 // ───────── Word kinds and sentence patterns ─────────
 export const WORD_KINDS = {
@@ -95,6 +109,9 @@ export function check(lv, id, bad) {
 // Look of this game (added to the page once, after css/style.css).
 export const css = `
 .vcard b { font-size: clamp(1rem, 3.6vw, 1.3rem); }
+.vcard { display: inline-flex; align-items: center; gap: .35rem; }
+.vpic { font-style: normal; font-size: 1.6rem; line-height: 1; animation: vpic-bob 2s ease-in-out infinite; }
+@keyframes vpic-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 .vcard.long { max-width: 100%; }
 .vcard.long b { font-size: clamp(.95rem, 3.4vw, 1.15rem); font-weight: 700; }
 .basket .b-ask { display: block; font-size: .78rem; color: var(--muted); margin-bottom: .3rem; }

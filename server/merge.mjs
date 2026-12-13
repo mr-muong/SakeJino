@@ -1,7 +1,7 @@
 // Merge a kid's progress from two places (server copy + a device that played offline).
 // Progress never goes backwards: best stars, fewest blocks, largest counters win.
 // Settings follow whichever side changed them last (settingsAt).
-const SETTINGS = ['lang', 'age', 'theme', 'voice', 'sound', 'speed', 'limit', 'enUnit', 'hero', 'name', 'unlockAll'];
+const SETTINGS = ['lang', 'age', 'theme', 'voice', 'sound', 'speed', 'limit', 'enUnit', 'hero', 'name', 'unlockAll', 'grade'];
 const MAX_KEYS = 500;
 
 const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});

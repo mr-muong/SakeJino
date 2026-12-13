@@ -10,6 +10,7 @@ import { t, tr, fill, AGES, THEMES, addText } from './i18n.js';
 import { CHARACTERS, characterById } from './characters.js';
 import { sfx, speak, speakEn, speakVi, stopSpeaking, hasVoice } from './sound.js';
 import * as art from './art.js';
+import { renderHome, renderTalent, renderGrades, renderSchool, renderSubject, renderLesson, renderReview, renderTeachPage, schoolProgressHtml, GRADE_OPTIONS } from './school/screens.js';
 
 addText(GAME_TEXT);
 
@@ -113,7 +114,7 @@ function parentGate(onOk, onCancel) {
 // Show a page only to a parent; others see the password box first.
 function requireParent(show) {
   if (isParent()) return show();
-  if (state.setup) renderMap(); else renderWho();
+  if (state.setup) renderHome(schoolH()); else renderWho();
   parentGate(() => route(), () => { location.hash = state.setup ? '#/' : '#/ai-choi'; });
 }
 
@@ -131,11 +132,15 @@ function render() {
   stopSpeaking(); closeModal();
   applyLook();
   const h = location.hash.replace(/^#\/?/, '');
-  const [page, arg] = h.split('/');
+  const parts = h.split('/');
+  const [page, arg] = parts;
   // Zones 3–6 get the grown-up scene look (cave, market, workshop, peak)
   const zn = page === 'vung' ? +arg : page === 'man' ? levelById(arg)?.zone : page === 'tu-lam' ? 6 : 0;
   const scene = zn >= 3 ? zoneById(zn)?.theme : null;
   if (scene) document.documentElement.dataset.scene = scene; else delete document.documentElement.dataset.scene;
+  // Home (two doors) and door 1 (school) keep the kid look with their own background
+  const place = ['hoc', 'bai', 'on-tap', 'giang'].includes(page) ? 'school' : ['', 'nang-khieu'].includes(page) ? 'doors' : '';
+  if (place) document.documentElement.dataset.place = place; else delete document.documentElement.dataset.place;
   if (!acct.user) return renderAuth();
   if (page === 'ai-choi') { if (state.setup) leaveKid(); return renderWho(); }
   if (page === 'be-moi') return requireParent(() => renderKidForm(null));
@@ -148,7 +153,16 @@ function render() {
   if (page === 'ba-me') return requireParent(renderParent);
   if (page === 'dao' && arg === 'la') { location.replace('#/dao/choi2'); return; } // old link: Leaf Isle became Big Bud Isle
   if (page === 'dao' && ISLANDS.some(i => i.id === arg && i.ready) && isleOpen(arg)) return renderMap(arg);
-  renderMap();
+  // Door 2: talents (coding = the island map); door 1: school
+  if (page === 'nang-khieu') return renderTalent(schoolH());
+  if (page === 'lap-trinh') return renderMap();
+  if (page === 'hoc' && parts[2]) return renderSubject(schoolH(), +arg, parts[2]);
+  if (page === 'hoc' && arg) return renderSchool(schoolH(), +arg);
+  if (page === 'hoc') return renderGrades(schoolH());
+  if (page === 'bai' && arg) return renderLesson(schoolH(), arg);
+  if (page === 'on-tap' && arg) return renderReview(schoolH(), arg);
+  if (page === 'giang' && arg) return renderTeachPage(schoolH(), arg);
+  renderHome(schoolH());
 }
 
 // Reload the page with the newest files (after an update on the server), without closing the browser.
@@ -330,9 +344,7 @@ function renderMap(isle = homeIsle()) {
   const nextAt = art.HOME_STEPS[stage + 1];
   const stageNames = art.current().homeStages;
   app.innerHTML = `${topbar({ title: state.name ? t('helloName', { name: esc(state.name) }) : '',
-    extra: `<button class="btn icon hero-btn" data-act="hero" aria-label="${t('changeHero')}" title="${t('changeHero')}">${art.hero('mini')}</button>
-            <a class="btn small switch-kid" href="#/ai-choi" title="${t('switchKid')}">👥<span class="t-name"> ${t('switchKidShort')}</span></a>
-            <a class="btn ghost small" href="#/ba-me">🔒<span class="t-name"> ${t('parents')}</span></a>` })}
+    extra: `<a class="btn icon" href="#/" aria-label="${t('homeBtn')}" title="${t('homeBtn')}">🏠</a>${homeExtras()}` })}
   <main class="map-page">
     ${state.name ? `<h2 class="map-hello">${t('helloName', { name: esc(state.name) })}</h2>` : ''}
     <section class="island isle-${isle}">
@@ -377,6 +389,20 @@ function renderMap(isle = homeIsle()) {
   $$('[data-act="hero"]').forEach(b => b.onclick = heroPicker);
 }
 
+// Top bar buttons of the home page and the island map: hero, switch kid, parents
+const homeExtras = () => `<button class="btn icon hero-btn" data-act="hero" aria-label="${t('changeHero')}" title="${t('changeHero')}">${art.hero('mini')}</button>
+            <a class="btn small switch-kid" href="#/ai-choi" title="${t('switchKid')}">👥<span class="t-name"> ${t('switchKidShort')}</span></a>
+            <a class="btn ghost small" href="#/ba-me">🔒<span class="t-name"> ${t('parents')}</span></a>`;
+
+// Helpers handed to the door 1 / home screens (js/school/screens.js)
+const schoolH = () => ({
+  app, topbar, toast, modal, closeModal, starRow, route, homeExtras, seedFor, newPuzzle,
+  bindHomeExtras: () => $$('[data-act="hero"]').forEach(b => b.onclick = heroPicker),
+  resetSeed: id => { genSeeds[id] = 0; },
+  setCleanup: fn => { cleanup = fn; },
+  gameHelpers,
+});
+
 // ───────────────────────── Character picker ─────────────────────────
 function heroCards(selected = state.hero) {
   const stars = totalStars();
@@ -409,7 +435,7 @@ function heroPicker() {
 // ───────────────────────── Danh sách màn của một vùng ─────────────────────────
 function renderZone(z) {
   const zone = zoneById(z);
-  if (!zoneOpen(z)) { location.hash = '#/'; return; }
+  if (!zoneOpen(z)) { location.hash = '#/lap-trinh'; return; }
   const list = levelsOfZone(z);
   app.innerHTML = `${topbar({ back: `#/dao/${isleOf(zone)}`, title: `${t('zone')} ${z}<span class="t-name"> · ${tr(zone.name)}</span>` })}
   <main class="zone-page theme-${zone.theme}">
@@ -621,7 +647,7 @@ function winDialog(def, stars, blocks, html, sayText, onAgain) {
       ${zoneJustDone ? `<p class="zone-done">🎉 ${t('zoneDone')}</p>` : ''}
       <div class="row">
         ${def.gen ? `<button class="btn" data-m="new">🔄 ${t('newPuzzle')}</button>` : stars < 3 ? `<button class="btn" data-m="again">↺ ${t('again')}</button>` : ''}
-        ${next && levelOpen(next) ? `<a class="btn primary" href="#/man/${next.id}">${t('next')} →</a>` : `<a class="btn primary" href="#/">${t('toMap')}</a>`}
+        ${next && levelOpen(next) ? `<a class="btn primary" href="#/man/${next.id}">${t('next')} →</a>` : `<a class="btn primary" href="#/lap-trinh">${t('toMap')}</a>`}
       </div>
     </div>`, { cls: 'win-modal' });
     const again = $('[data-m="again"]'); if (again) again.onclick = () => { closeModal(); onAgain(); };
@@ -1469,6 +1495,7 @@ function renderParent() {
   <main class="parent-page">
     <section class="card">
       <h2>${t('progress')}</h2>
+      <h3>🚀 ${t('doorTalent')} · 💻 ${t('tCoding')}</h3>
       ${ZONES.map(z => {
         if (!z.ready) return `<div class="skill soon"><b>${tr(z.skill)}</b><small>${tr(z.name)} · ${t('comingSoon')}</small></div>`;
         const ls = levelsOfZone(z.id), st = zoneStars(z.id), mx = ls.length * 3;
@@ -1480,6 +1507,8 @@ function renderParent() {
               <td class="muted small">${s ? `${s.runs || 0} ${t('attempts')} · ${s.hints || 0} ${t('hintsUsed')}` : t('notStarted')}</td></tr>`;
           }).join('')}</table></details>`;
       }).join('')}
+      <h3>📚 ${t('doorLearn')}</h3>
+      ${schoolProgressHtml({ starRow })}
       <p class="today">⏱ ${t('today')}: <b>${played} ${t('minutes')}</b>${state.limit ? ` / ${state.limit + playToday().bonus}` : ''}</p>
     </section>
 
@@ -1488,6 +1517,7 @@ function renderParent() {
       <label><span>${t('language')}</span>${sel('s-lang', [['vi', 'Tiếng Việt'], ['en', 'English']], state.lang)}</label>
       <label><span>${t('ageGroup')}</span>${sel('s-age', AGES.map(a => [a.id, `${a.label} · ${tr(a.name)}`]), state.age)}</label>
       <label><span>${t('look')}</span>${sel('s-theme', [['auto', t('lookAuto')], ...THEMES.map(th => [th.id, tr(th.name)])], state.theme)}</label>
+      <label><span>${t('myGrade')}</span>${sel('s-grade', GRADE_OPTIONS(), state.grade)}</label>
       <label><span>${t('enUnit')}</span>${sel('s-unit', [[0, t('allUnits')], ...UNITS.map(u => [u.n, `Unit ${u.n} · ${tr(u.topic)}`])], state.enUnit)}</label>
       <label><span>${t('dailyLimit')}</span>${sel('s-limit', [[0, t('noLimit')], ...[15, 20, 30, 45, 60].map(m => [m, `${m} ${t('minutes')}`])], state.limit)}</label>
       <label class="tog"><span>${t('voiceOn')}${hasVoice() ? '' : ` <small class="muted">(${t('noVoice')})</small>`}</span>${tog('s-voice', state.voice)}</label>
@@ -1528,6 +1558,7 @@ function renderParent() {
   on('s-theme', el => state.theme = el.value);
   on('s-limit', el => state.limit = +el.value);
   on('s-unit', el => state.enUnit = +el.value);
+  on('s-grade', el => state.grade = +el.value);
   on('s-voice', el => state.voice = el.checked);
   on('s-sound', el => state.sound = el.checked);
   on('s-unlock', el => state.unlockAll = el.checked);

@@ -99,7 +99,32 @@ Object.assign(SPELL, {
     ['~ tức', 'tin', '📰', ['tinh']], ['~ khôn', 'tinh', '🧠', ['tin']]],
 });
 
+// Tiếng Việt 2 tập một, Bài 10–24: the book's pairs (our own word lists)
+Object.assign(SPELL, {
+  vd: [['con ~', 'voi', '🐘'], ['cái ~', 'võng', '🛏️'], ['vui ~', 'vẻ', '😄'], ['~ tranh', 'vẽ', '🎨'], ['quả ~', 'vải', '🍒'], ['~ tay', 'vỗ', '👏'],
+    ['con ~', 'dê', '🐐'], ['~ dàng', 'dễ', '👌'], ['cái ~', 'dù', '☂️'], ['~ học', 'dạy', '👩‍🏫'], ['quả ~', 'dừa', '🥥'], ['đôi ~', 'dép', '🩴']],
+  ieuuou: [['cánh ~', 'diều', '🪁', ['dươu']], ['buổi ~', 'chiều', '🌇', ['chươu']], ['con ~', 'hươu', '🦌', ['hiêu']], ['chim ~', 'khướu', '🐦', ['khiếu']],
+    ['bé ~', 'xíu', '🤏', ['xươu']], ['~ thương', 'yêu', '❤️', ['ươu']]],
+  eneng: [['cái ~', 'kẻng', '🔔', ['kẻn']], ['xà ~', 'beng', '🔧', ['ben']], ['bóng ~', 'đèn', '💡', ['đèng']], ['cái ~', 'xẻng', '🪏', ['xẻn']],
+    ['hoa ~', 'sen', '🪷', ['seng']], ['cuộn ~', 'len', '🧶', ['leng']], ['leng ~', 'keng', '🛎️', ['ken']], ['cái ~', 'chén', '🍵', ['chéng']]],
+  ieniieng: [['~ nói', 'tiếng', '🗣️', ['tiến']], ['~ lên', 'tiến', '⬆️', ['tiếng']], ['cái ~', 'kiềng', '🍳', ['kiền']], ['bà ~', 'tiên', '🧚', ['tiêng']],
+    ['~ năng', 'siêng', '💪', ['siên']], ['cái ~', 'miệng', '👄', ['miện']], ['đồng ~', 'tiền', '🪙', ['tiềng']]],
+  uonuong: [['con ~ chuồn', 'chuồn', '🪰', ['chuồng']], ['~ gà', 'chuồng', '🐔', ['chuồn']], ['cái ~', 'chuông', '🔔', ['chuôn']], ['~ dây', 'cuộn', '🧶', ['cuộng']],
+    ['~ ăn bánh', 'muốn', '🍰', ['muống']], ['rau ~', 'muống', '🥬', ['muốn']], ['~ tóc', 'uốn', '💇', ['uống']], ['~ nước', 'uống', '🥤', ['uốn']]],
+  uonuong2: [['khu ~', 'vườn', '🏡', ['vường']], ['con ~', 'lươn', '🐍', ['lương']], ['~ vai', 'vươn', '🙆', ['vương']],
+    ['quê ~', 'hương', '🏡', ['hươn']], ['con ~', 'đường', '🛣️', ['đườn']], ['khúc ~', 'xương', '🦴', ['xươn']]],
+  aanaang: [['~ cơm', 'ăn', '🍚', ['ăng']], ['ánh ~', 'trăng', '🌕', ['trăn']], ['con ~', 'trăn', '🐍', ['trăng']], ['~ bông', 'chăn', '🛏️', ['chăng']],
+    ['nhà ba ~', 'tầng', '🏢', ['tần']], ['~ niu', 'nâng', '🤲', ['nân']], ['bàn ~', 'chân', '🦶', ['châng']]],
+});
+
 export const SPELL_SETS = {
+  vd: { name: ['v hay d', 'v or d'], rule: ['Đọc rõ: v hơi bặm môi dưới (voi, vẽ), d đặt lưỡi lên (dê, dù). Nhớ mặt chữ của từ quen.', 'Say it: v touches the lower lip (voi), d uses the tongue (dê).'] },
+  ieuuou: { name: ['iêu hay ươu', 'iêu or ươu'], rule: ['iêu môi kéo ngang (diều, chiều), ươu môi tròn lại (hươu, khướu).', '"iêu" has flat lips (diều), "ươu" rounds the lips (hươu).'] },
+  eneng: { name: ['en hay eng', 'en or eng'], rule: ['en kết thúc khi đầu lưỡi chạm răng (sen, đèn), eng kết thúc ở cuống họng (kẻng, xẻng).', '"en" ends with the tongue tip (sen), "eng" in the throat (kẻng).'] },
+  ieniieng: { name: ['iên hay iêng', 'iên or iêng'], rule: ['iên kết thúc khi đầu lưỡi chạm răng (tiên, tiền), iêng kết thúc ở cuống họng (tiếng, siêng).', '"iên" ends with the tongue tip, "iêng" in the throat.'] },
+  uonuong: { name: ['uôn hay uông', 'uôn or uông'], rule: ['uôn kết thúc khi đầu lưỡi chạm răng (muốn, cuộn), uông kết thúc ở cuống họng (chuông, muống).', '"uôn" ends with the tongue tip, "uông" in the throat.'] },
+  uonuong2: { name: ['ươn hay ương', 'ươn or ương'], rule: ['ươn kết thúc khi đầu lưỡi chạm răng (vườn, lươn), ương kết thúc ở cuống họng (hương, đường).', '"ươn" ends with the tongue tip, "ương" in the throat.'] },
+  aanaang: { name: ['ăn / ăng, ân / âng', 'ăn / ăng, ân / âng'], rule: ['Vần có n ở cuối kết thúc khi đầu lưỡi chạm răng (ăn, chân), vần có ng ở cuối kết thúc ở cuống họng (trăng, tầng).', 'n endings use the tongue tip, ng endings the throat.'] },
   ucut: { name: ['uc hay ut', 'uc or ut'], rule: ['Vần uc kết thúc ở cuống họng (cúc, xúc), vần ut kết thúc ở đầu lưỡi (bút, sút).', '"uc" ends in the throat (cúc), "ut" at the tongue tip (bút).'] },
   ietiec: { name: ['iêt hay iêc', 'iêt or iêc'], rule: ['iêt kết thúc ở đầu lưỡi (viết, biết), iêc kết thúc ở cuống họng (việc, tiệc).', '"iêt" ends at the tongue tip (viết), "iêc" in the throat (việc).'] },
   uotuoc: { name: ['uôt hay uôc', 'uôt or uôc'], rule: ['uôt kết thúc ở đầu lưỡi (chuột, tuột), uôc kết thúc ở cuống họng (cuộc, thuốc).', '"uôt" ends at the tongue tip (chuột), "uôc" in the throat (thuốc).'] },
@@ -127,7 +152,7 @@ export const SPELL_SETS = {
   anang: { name: ['an hay ang', 'an or ang'], rule: ['Đọc to cả cụm từ: vần an kết thúc khi đầu lưỡi chạm răng, vần ang kết thúc khi miệng còn mở.', 'Read the phrase aloud: "an" ends with the tongue on the teeth, "ang" ends with the mouth still open.'] },
   hoinga: { name: ['dấu hỏi hay dấu ngã', 'hỏi or ngã tone'], rule: ['Dấu hỏi giống cái móc câu ( ̉ ), dấu ngã giống làn sóng ( ̃ ). Nghe kỹ giọng đọc: dấu ngã đọc lên cao và ngắt.', 'The hỏi mark is a hook ( ̉ ), the ngã mark is a wave ( ̃ ). Listen: ngã rises with a break.'] },
 };
-const INITIALS = { ngngh: ['ngh', 'ng'], ggh: ['gh', 'g'], ck: ['k', 'c'], chtr: ['ch', 'tr'], sx: ['s', 'x'], rdgi: ['gi', 'r', 'd'], ln: ['l', 'n'] };
+const INITIALS = { vd: ['v', 'd'], ngngh: ['ngh', 'ng'], ggh: ['gh', 'g'], ck: ['k', 'c'], chtr: ['ch', 'tr'], sx: ['s', 'x'], rdgi: ['gi', 'r', 'd'], ln: ['l', 'n'] };
 // Swap the tone mark hỏi (U+0309) <-> ngã (U+0303).
 export function swapTone(w) {
   const d = w.normalize('NFD');

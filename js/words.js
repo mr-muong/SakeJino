@@ -16,7 +16,7 @@ export const UNITS = [
     ['river', 'con sông', '🏞️'], ['rainbow', 'cầu vồng', '🌈'], ['road', 'con đường', '🛣️'], ['rain', 'cơn mưa', '🌧️'],
     ['hen', 'gà mái', '🐔'], ['sheep', 'con cừu', '🐑'], ['buffalo', 'con trâu', '🐃'], ['field', 'cánh đồng', '🌾'] ] },
   { n: 5, topic: ['Trong lớp học', 'In the classroom'], sound: 'qu', words: [
-    ['quiz', 'câu đố', '❓'], ['square', 'hình vuông', '🟥'], ['queen', 'nữ hoàng', '👑'], ['book', 'quyển sách', '📘'],
+    ['quiz', 'câu đố', '🧩'], ['question', 'câu hỏi', '❓'], ['square', 'hình vuông', '🟥'], ['queen', 'nữ hoàng', '👑'], ['book', 'quyển sách', '📘'],
     ['pen', 'cây bút', '🖊️'], ['ruler', 'cây thước', '📏'], ['chess', 'cờ vua', '♟️'], ['music', 'âm nhạc', '🎵'] ] },
   { n: 6, topic: ['Ở nông trại', 'On the farm'], sound: 'x', words: [
     ['fox', 'con cáo', '🦊'], ['box', 'cái hộp', '📦'], ['ox', 'con bò đực', '🐂'], ['six', 'số sáu', '6️⃣'],

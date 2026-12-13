@@ -1,7 +1,7 @@
 // Mini-game 'wordprob': grade-2 word problems (our own stories): "thêm / bớt" (add to, take away),
 // "nhiều hơn / ít hơn" (more than, fewer than) and sums with kg or litres. The picture acts the story out;
 // the kid picks the right solution line (operation and answer together), like writing "Bài giải".
-// gen: { modes: ['them', 'bot', 'hon', 'kem', 'kg', 'l'], rounds, max }
+// gen: { modes: ['them', 'bot', 'hon', 'kem', 'hk' (how many more), 'kg', 'l', 'nhan', 'chia'], rounds, max }
 import { quizScreen, pair } from './kit.js';
 import { quizProblem } from './shared.js';
 
@@ -81,6 +81,17 @@ function round(r, mode, max) {
     const L = lines(r, a, b, op, vi.split(' ')[0]);
     return { mode, a, b, e, ask, ...L, log: `${a} ${op === '+' ? '+' : '−'} ${b} = ${L.res} (${mode === 'them' ? 'thêm' : 'bớt'})` };
   }
+  if (mode === 'hk') {
+    // hơn, kém nhau bao nhiêu: both amounts are known, find the difference
+    const [p1, p2] = r.pick(PEOPLE), [vi, en, e] = r.pick(THINGS);
+    const a = r.int(6, max), b = r.int(2, a - 2), d = a - b, cls = vi.split(' ')[0];
+    const right = `${a} − ${b} = ${d} (${cls})`;
+    const wrong = [`${a} + ${b} = ${a + b} (${cls})`, `${a} − ${b} = ${d + 1} (${cls})`, `${a} − ${b} = ${d - 1} (${cls})`].filter(w => !w.includes('= 0 '));
+    const options = r.shuffle([right, ...wrong]);
+    return { mode, a, b, e, p1, p2, res: d, options, answer: options.indexOf(right), log: `${a} − ${b} = ${d} (hơn kém)`,
+      ask: r.int(0, 1) ? [`${p1} có ${a} ${vi}, ${p2} có ${b} ${vi}. Hỏi ${p1} có nhiều hơn ${p2} bao nhiêu ${vi}?`, `${p1} has ${a} ${en} and ${p2} has ${b}. How many more does ${p1} have?`]
+        : [`${p1} có ${a} ${vi}, ${p2} có ${b} ${vi}. Hỏi ${p2} có ít hơn ${p1} bao nhiêu ${vi}?`, `${p1} has ${a} ${en} and ${p2} has ${b}. How many fewer does ${p2} have?`] };
+  }
   // hon / kem: the second has b more (or fewer) than the first
   const [p1, p2] = r.pick(PEOPLE), t = r.pick(THINGS);
   const [vi, en, e] = t;
@@ -107,7 +118,8 @@ function genWordprob(def, r) {
   };
 }
 
-const many = (n, e, cls = '', start = 0) => Array.from({ length: n }, (_, i) => `<span class="p-it ${cls || 'pop'}" style="--d:${start + i * 0.06}s">${e}</span>`).join('');
+// Big numbers (chủ đề 4: within 100) show as one picture with its count instead of a long row
+const many = (n, e, cls = '', start = 0) => n > 20 ? `<span class="wp-tag ${cls}" style="--d:${start}s">${e}<b>${n}</b></span>` : Array.from({ length: n }, (_, i) => `<span class="p-it ${cls || 'pop'}" style="--d:${start + i * 0.06}s">${e}</span>`).join('');
 function picture(rd) {
   if (rd.mode === 'nhan') return `<div class="wp-pic">${Array.from({ length: rd.b }, (_, k) => `<span class="wp-grp" style="--d:${0.2 + k * 0.25}s">${Array(rd.a).fill(rd.e).join('')}</span>`).join('')}</div>`;
   if (rd.mode === 'chia') return `<div class="wp-pic"><div class="wp-row">${Array.from({ length: rd.a }, (_, i) => `<span class="p-it pop" style="--d:${i * 0.04}s">${rd.e}</span>`).join('')}</div><span class="wp-op">:</span><span class="wp-badge">${rd.b}</span></div>`;
@@ -118,6 +130,7 @@ function picture(rd) {
   }
   if (rd.mode === 'them') return `<div class="wp-pic"><div class="wp-row">${many(rd.a, rd.e)}</div><span class="wp-op">+</span><div class="wp-row add">${many(rd.b, rd.e, 'arrive', 0.8)}</div></div>`;
   if (rd.mode === 'bot') return `<div class="wp-pic"><div class="wp-row">${many(rd.a - rd.b, rd.e)}${many(rd.b, rd.e, 'fly', 1)}</div></div>`;
+  if (rd.mode === 'hk') return `<div class="wp-pic col"><div class="wp-line"><b>${rd.p1}</b><div class="wp-row">${many(rd.a, rd.e)}</div></div><div class="wp-line"><b>${rd.p2}</b><div class="wp-row">${many(rd.b, rd.e)}<span class="wp-q">?</span></div></div></div>`;
   return `<div class="wp-pic col"><div class="wp-line"><b>${rd.p1}</b><div class="wp-row">${many(rd.a, rd.e)}</div></div>
     <div class="wp-line"><b>${rd.p2}</b><div class="wp-row q"><span class="wp-q">?</span><span class="wp-badge">${rd.mode === 'hon' ? '+' : '−'}${rd.b}</span></div></div></div>`;
 }
@@ -126,7 +139,7 @@ export function check(lv, id, bad) {
   const p = quizProblem(lv); if (p) return bad(id, p);
   for (const rd of lv.rounds) {
     const want = rd.mode === 'nhan' ? rd.a * rd.b : rd.mode === 'chia' ? rd.a / rd.b
-      : rd.mode === 'them' || rd.mode === 'hon' || (rd.unit && !rd.take) ? rd.a + rd.b : rd.a - rd.b;
+      : rd.mode === 'hk' ? rd.a - rd.b : rd.mode === 'them' || rd.mode === 'hon' || (rd.unit && !rd.take) ? rd.a + rd.b : rd.a - rd.b;
     if (rd.res !== want || want <= 0) return bad(id, `sai: ${rd.log}`);
     if (!String(rd.options[rd.answer]).includes(`= ${want}`)) return bad(id, `đáp án sai: ${rd.options[rd.answer]}`);
   }

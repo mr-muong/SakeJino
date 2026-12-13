@@ -70,8 +70,8 @@ quy ra thang 10. Cần thêm vào mỗi trò kiểu "một lượt" (đa số tr
 - Tiếng Việt: bài lẻ = Đọc (bài đọc tự soạn cùng chủ đề), bài chẵn = Đọc → Chính tả (đúng cặp âm / vần trong sách) → Luyện tập
   (từ ngữ, câu, dấu câu). Tiếng Anh từ Unit 7: mỗi Unit 3 bài (Từ mới, Mẫu câu, Âm), rồi Fun time / Review như sách.
 - Ôn tập chủ đề: tối đa 5 phần, lấy trò luyện tập của các bài (không lấy "Luyện tập chung").
-- **Đã bám sách:** Toán Bài 7–18 và Bài 25–75; Tiếng Việt tập một Bài 1–8, Bài 25–32 và cả tập hai Bài 1–30; Tiếng Anh Unit 7–16.
-  **Chưa:** Toán Bài 1–6, 19–24; Tiếng Việt tập một Bài 9–24; Tiếng Anh Unit 1–6 (vẫn nhóm theo chủ đề như đợt 1).
+- **Đã bám sách cả năm** (2026-12-13): Toán Bài 1–75, Tiếng Việt tập một Bài 1–32 và tập hai Bài 1–30, Tiếng Anh Unit 1–16 (kèm Fun time 1–4, Review 1–4).
+  193 bài. Chưa có: các tuần ôn tập giữa kì / cuối kì của Tiếng Việt (sẽ làm cùng đợt 2, bài kiểm tra).
 - **Bíp giảng bài** (🎬, xem lần đầu trước khi chơi, xem lại được): 25 bài, gồm Bài 7, 10, 11, 14–17, 25, 26, 29, 30 Toán,
   Bài 1, 4, 8, 26 Tiếng Việt, và từ mới của Unit 7–16 (Bíp đọc tiếng Anh).
 - Trò mới cho Cửa 1: toán có lời văn (thêm / bớt, nhiều hơn / ít hơn, kg, lít, nhân, chia), bảng chữ cái, điểm / đoạn thẳng / đường thẳng /

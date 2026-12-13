@@ -182,8 +182,9 @@ Object.assign(TEACH, {
   ],
 });
 
-// ───── Tiếng Anh · new words of each unit (Unit 7–16): one step per word, then Bíp says it in English ─────
-const KEY = { 7: ['jam', 'juice', 'jelly'], 8: ['village', 'van', 'volleyball'], 9: ['yogurt', 'yam', 'yoyo'], 10: ['zoo', 'zebu', 'zebra'], 11: ['sliding', 'riding', 'driving'],
+// ───── Tiếng Anh · new words of each unit (Unit 1–16): one step per word, then Bíp says it in English ─────
+const KEY = { 1: ['pasta', 'popcorn', 'pizza'], 2: ['kite', 'bike', 'kitten'], 3: ['sail', 'sand', 'sea'], 4: ['rainbow', 'river', 'road'],
+  5: ['question', 'square', 'quiz'], 6: ['box', 'fox', 'ox'], 7: ['jam', 'juice', 'jelly'], 8: ['village', 'van', 'volleyball'], 9: ['yogurt', 'yam', 'yoyo'], 10: ['zoo', 'zebu', 'zebra'], 11: ['sliding', 'riding', 'driving'],
   12: ['grapes', 'cake', 'table'], 13: ['eleven', 'thirteen', 'fifteen'], 14: ['brother', 'sister', 'grandmother'], 15: ['shirt', 'shoes', 'shorts'], 16: ['tent', 'teapot', 'blanket'] };
 for (const [n, keys] of Object.entries(KEY)) {
   const u = UNITS.find(x => x.n === +n); if (!u) continue;
@@ -195,4 +196,4 @@ for (const [n, keys] of Object.entries(KEY)) {
     ...words.map(([en, vi, e]) => ({ ...S(`"${en}" nghĩa là ${vi}. Nghe Bíp đọc nhé!`, `"${en}" means ${vi}. Listen!`, () => col(big(e, 'pop'), card(en, 'cap en-word', 0.5))), en })),
   ];
 }
-function TEACH_TA_TOPIC(n) { return n <= 8 ? 4 : n <= 10 ? 5 : n <= 12 ? 6 : n <= 14 ? 7 : 8; }
+function TEACH_TA_TOPIC(n) { return n <= 2 ? 1 : n <= 4 ? 2 : n <= 6 ? 3 : n <= 8 ? 4 : n <= 10 ? 5 : n <= 12 ? 6 : n <= 14 ? 7 : 8; }

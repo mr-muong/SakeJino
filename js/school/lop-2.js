@@ -69,6 +69,38 @@ const P = {
     qs: [['Hồ nước ở đâu?', 'giữa thành phố', 'trên núi', 'ở ngoài biển'], ['Sáng sớm, ông bà làm gì bên hồ?', 'tập thể dục', 'câu cá', 'bán hàng'], ['Chiếc cầu màu gì?', 'màu đỏ', 'màu xanh', 'màu trắng']] },
   h30: { title: 'Một ngày trên đồng', emoji: '🧑‍🌾', scene: ['🧑\u200d🌾', '🐃', '🌾'], text: 'Mẹ em là nông dân. Sáng sớm, mẹ dắt trâu ra đồng. Trưa, mẹ nhổ cỏ, tháo nước cho ruộng lúa. Chiều, mẹ hái rau, bắt cá mang về. Mẹ bảo làm ruộng vất vả nhưng nhìn lúa lên xanh là mẹ vui.',
     qs: [['Mẹ em làm nghề gì?', 'nông dân', 'giáo viên', 'bác sĩ'], ['Sáng sớm, mẹ dắt con gì ra đồng?', 'con trâu', 'con chó', 'con gà'], ['Mẹ vui khi nào?', 'khi nhìn lúa lên xanh', 'khi trời mưa đá', 'khi được ngủ trưa']] },
+  b9: { title: 'Cô giáo của em', emoji: '👩‍🏫', scene: ['👩\u200d🏫', '🏫', '📖'], text: 'Cô giáo lớp em có mái tóc dài và giọng nói rất ấm. Mỗi sáng, cô đứng ở cửa lớp đón chúng em. Cô cầm tay từng bạn, dạy viết những nét chữ đầu tiên. Bạn nào viết đẹp, cô khen và cười hiền. Em rất yêu cô giáo của em.',
+    qs: [['Cô giáo có giọng nói thế nào?', 'rất ấm', 'rất to', 'rất nhỏ'], ['Mỗi sáng, cô đứng ở đâu?', 'ở cửa lớp', 'ở cổng trường', 'ở sân trường'], ['Cô dạy các bạn làm gì?', 'viết những nét chữ', 'hát một bài', 'đá bóng']] },
+  b10: { title: 'Thời khoá biểu của Bin', emoji: '🗓️', scene: ['🗓️', '🎒', '📚'], text: 'Bin dán thời khoá biểu ở góc bàn học. Thứ Hai có Toán, Tiếng Việt và Hoạt động trải nghiệm. Thứ Tư có Âm nhạc, Bin thích nhất. Tối nào Bin cũng xem thời khoá biểu rồi xếp sách vở vào cặp. Nhờ vậy, Bin không bao giờ quên sách.',
+    qs: [['Bin dán thời khoá biểu ở đâu?', 'ở góc bàn học', 'trên cửa', 'trong cặp'], ['Thứ mấy có Âm nhạc?', 'thứ Tư', 'thứ Hai', 'thứ Sáu'], ['Vì sao Bin không quên sách?', 'tối nào cũng xem thời khoá biểu, xếp cặp', 'mẹ xếp giúp', 'Bin không mang sách']] },
+  b11: { title: 'Bác trống trường', emoji: '🥁', scene: ['🥁', '🏫', '🧒'], text: 'Suốt mùa hè, bác trống nằm im trong góc sân, nhớ các bạn nhỏ. Sáng khai giảng, bác được lau sạch bóng. Bác vui quá, gióng lên: "Tùng! Tùng! Tùng!" Các bạn ùa vào lớp. Năm học mới bắt đầu rồi!',
+    qs: [['Suốt mùa hè, bác trống làm gì?', 'nằm im, nhớ các bạn', 'đi du lịch', 'đánh suốt ngày'], ['Bác trống gióng lên khi nào?', 'sáng khai giảng', 'buổi tối', 'giữa trưa hè'], ['Tiếng trống báo điều gì?', 'năm học mới bắt đầu', 'trời sắp mưa', 'đến giờ ăn']] },
+  b12: { title: 'Danh sách đi tham quan', emoji: '📋', scene: ['📋', '🚌', '🦁'], text: 'Lớp 2A sắp đi thăm vườn thú. Cô giáo lập danh sách cả lớp, xếp tên theo thứ tự bảng chữ cái. Bạn An đứng đầu danh sách, bạn Yến đứng cuối. Lên xe, cô đọc danh sách để xem có đủ các bạn chưa. Cả lớp đã có mặt đầy đủ.',
+    qs: [['Lớp 2A sắp đi đâu?', 'thăm vườn thú', 'đi biển', 'về quê'], ['Tên trong danh sách xếp thế nào?', 'theo thứ tự bảng chữ cái', 'theo chiều cao', 'theo tuổi'], ['Ai đứng đầu danh sách?', 'bạn An', 'bạn Yến', 'cô giáo']] },
+  b13: { title: 'Trường em sau kì nghỉ', emoji: '🏫', scene: ['🏫', '🌳', '🎈'], text: 'Sau kì nghỉ hè, trường em được sơn lại màu vàng tươi. Hàng phượng trước cửa lớp xanh mát. Cửa sổ lớp học sáng trong. Sân trường rộn ràng tiếng cười nói của các bạn. Em thầm nói: "Trường ơi, em yêu trường lắm!"',
+    qs: [['Trường được sơn màu gì?', 'màu vàng tươi', 'màu xanh', 'màu hồng'], ['Trước cửa lớp có hàng cây gì?', 'hàng phượng', 'hàng tre', 'hàng dừa'], ['Em thầm nói gì?', 'Trường ơi, em yêu trường lắm!', 'Em muốn nghỉ hè tiếp', 'Em không thích đi học']] },
+  b14: { title: 'Bức tranh biển', emoji: '🎨', scene: ['🎨', '🌊', '⛵'], text: 'Giờ Mĩ thuật, Hà vẽ bức tranh biển. Hà tô mặt biển màu xanh thẳm. Trên biển có chiếc thuyền buồm nhỏ. Bầu trời có ông mặt trời đỏ rực và mấy cánh hải âu. Cô giáo treo tranh của Hà lên bảng lớp.',
+    qs: [['Hà vẽ tranh gì?', 'tranh biển', 'tranh núi', 'tranh trường'], ['Trên biển có gì?', 'chiếc thuyền buồm nhỏ', 'một ngôi nhà', 'con voi'], ['Cô giáo làm gì với bức tranh?', 'treo lên bảng lớp', 'cất vào tủ', 'gửi về nhà']] },
+  b15: { title: 'Cuốn sách tranh', emoji: '📗', scene: ['📗', '🐘', '🧒'], text: 'Bố tặng Nam một cuốn sách tranh. Bìa sách màu xanh, có hình chú voi con. Tên sách in chữ to ở trên bìa. Trang cuối có mục lục ghi tên các câu chuyện. Tối nào Nam cũng đọc một chuyện rồi mới đi ngủ.',
+    qs: [['Ai tặng Nam cuốn sách?', 'bố', 'mẹ', 'cô giáo'], ['Bìa sách có hình gì?', 'chú voi con', 'con mèo', 'ngôi nhà'], ['Mục lục ghi gì?', 'tên các câu chuyện', 'tên các bạn', 'giá tiền']] },
+  b16: { title: 'Trang sách kì diệu', emoji: '📖', scene: ['📖', '🌲', '🐳'], text: 'Mở trang sách đầu, em thấy khu rừng xanh có chim hót. Lật trang sau, em gặp biển rộng và chú cá voi khổng lồ. Trang sách khác đưa em lên cung trăng. Mỗi trang sách là một chuyến đi. Em thích đọc sách lắm.',
+    qs: [['Trang sách đầu có gì?', 'khu rừng xanh có chim hót', 'một cái chợ', 'một ngôi trường'], ['Trang sau em gặp con gì?', 'cá voi khổng lồ', 'con hổ', 'con gà'], ['Mỗi trang sách giống như gì?', 'một chuyến đi', 'một cái bánh', 'một bài hát']] },
+  b17: { title: 'Gà con và vịt con', emoji: '🐥', scene: ['🐥', '🦆', '🌧️'], text: 'Gà con và vịt con là đôi bạn thân. Một hôm trời mưa to, gà con đi lạc trong vườn. Vịt con lạch bạch đi tìm, vừa đi vừa gọi: "Gà ơi! Gà ơi!" Nghe tiếng bạn, gà con chạy ra. Hai bạn cùng về nhà dưới cơn mưa.',
+    qs: [['Gà con và vịt con là gì của nhau?', 'đôi bạn thân', 'hai chị em', 'không quen nhau'], ['Ai bị lạc?', 'gà con', 'vịt con', 'mẹ gà'], ['Vịt con làm gì để tìm bạn?', 'vừa đi vừa gọi bạn', 'ngồi chờ', 'đi ngủ']] },
+  b18: { title: 'Bức thư của Sóc', emoji: '🐿️', scene: ['🐿️', '✉️', '🐰'], text: 'Sóc con chuyển nhà sang khu rừng bên kia sông. Sóc nhớ bạn Thỏ lắm. Sóc viết thư: "Thỏ ơi, tớ nhớ cậu! Ở đây có nhiều hạt dẻ. Hè này cậu sang chơi nhé!" Nhận thư, Thỏ vui sướng nhảy cẫng lên.',
+    qs: [['Sóc con chuyển nhà đi đâu?', 'khu rừng bên kia sông', 'lên núi', 'ra biển'], ['Sóc viết thư cho ai?', 'bạn Thỏ', 'bạn Gấu', 'mẹ Sóc'], ['Nhận thư, Thỏ thế nào?', 'vui sướng nhảy cẫng lên', 'buồn bã', 'giận dỗi']] },
+  b19: { title: 'Những chữ cái tí hon', emoji: '🔤', scene: ['🅰️', '🅱️', '📝'], text: 'Trong hộp bút có những chữ cái tí hon. Chữ M đứng một mình thì chẳng có nghĩa gì. Chữ M gọi chữ È đến đứng cạnh. Chữ O và dấu huyền cũng chạy tới. Thế là các bạn ghép thành chữ "mèo". Các chữ cái reo lên: "Đi cùng nhau, chúng mình làm được nhiều điều!"',
+    qs: [['Chữ M đứng một mình thì sao?', 'chẳng có nghĩa gì', 'thành chữ mèo', 'rất đẹp'], ['Các chữ cái ghép thành chữ gì?', 'mèo', 'mẹ', 'mưa'], ['Các chữ cái học được điều gì?', 'đi cùng nhau làm được nhiều điều', 'đứng một mình là hay nhất', 'nên cãi nhau']] },
+  b20: { title: 'Rùa con tìm bạn', emoji: '🐢', scene: ['🐢', '🐦', '🌳'], text: 'Rùa con rất nhút nhát, chỉ thích rụt cổ vào mai. Một hôm, chim sẻ sà xuống, rủ rùa đi chơi. Rùa ngập ngừng thò đầu ra. Chim sẻ kể chuyện vui, rùa cười khúc khích. Từ đó, rùa và sẻ thành đôi bạn thân.',
+    qs: [['Rùa con có tính thế nào?', 'rất nhút nhát', 'rất nghịch', 'hay cáu'], ['Ai rủ rùa đi chơi?', 'chim sẻ', 'con thỏ', 'con cá'], ['Cuối cùng rùa và sẻ thế nào?', 'thành đôi bạn thân', 'giận nhau', 'không gặp lại']] },
+  b21: { title: 'Bầu trời đầy diều', emoji: '🪁', scene: ['🪁', '☁️', '🌾'], text: 'Chiều hè, gió thổi lồng lộng trên cánh đồng. Bọn trẻ trong xóm rủ nhau ra thả diều. Cánh diều bay lên, chao nghiêng như cánh chim. Tiếng sáo diều vi vu trong gió. Bầu trời xanh như một tấm thảm đầy diều.',
+    qs: [['Bọn trẻ thả diều ở đâu?', 'trên cánh đồng', 'trong lớp học', 'dưới sông'], ['Cánh diều bay giống gì?', 'cánh chim', 'chiếc lá', 'con cá'], ['Tiếng sáo diều thế nào?', 'vi vu trong gió', 'ầm ầm', 'im lặng']] },
+  b22: { title: 'Bộ xếp hình của Khang', emoji: '🧱', scene: ['🧱', '🏠', '🚗'], text: 'Khang có một bộ xếp hình gồm nhiều miếng nhựa nhỏ đủ màu. Khang ghép miếng đỏ, miếng xanh thành một ngôi nhà. Rồi Khang tháo ra, xếp thành chiếc ô tô có bốn bánh. Chơi xong, Khang cất gọn các miếng vào hộp.',
+    qs: [['Bộ xếp hình gồm gì?', 'nhiều miếng nhựa nhỏ đủ màu', 'nhiều viên bi', 'giấy màu'], ['Khang xếp được những gì?', 'ngôi nhà và ô tô', 'con thuyền', 'máy bay'], ['Chơi xong, Khang làm gì?', 'cất gọn các miếng vào hộp', 'để bừa ra nhà', 'vứt đi']] },
+  b23: { title: 'Trò chơi kéo co', emoji: '🪢', scene: ['🪢', '👦', '👧'], text: 'Giờ ra chơi, lớp em chơi kéo co. Các bạn chia thành hai đội, mỗi đội nắm chặt một đầu dây. Cô thổi còi, hai đội cùng kéo. Tiếng hô "Hai, ba! Hai, ba!" vang khắp sân. Đội nào kéo được dây về phía mình thì thắng.',
+    qs: [['Lớp em chơi trò gì?', 'kéo co', 'trốn tìm', 'nhảy dây'], ['Các bạn chia thành mấy đội?', 'hai đội', 'ba đội', 'một đội'], ['Đội nào thắng?', 'đội kéo được dây về phía mình', 'đội hô to nhất', 'đội đông người nhất']] },
+  b24: { title: 'Nặn đất sét', emoji: '🐱', scene: ['🟤', '🐱', '🍊'], text: 'Chủ nhật, Mai lấy đất sét ra nặn đồ chơi. Mai vo tròn một cục đất thành quả cam. Rồi Mai nặn một chú mèo có đôi tai nhọn và cái đuôi dài. Mai xếp mèo và quả cam lên kệ. Em trai thích lắm, cứ ngắm mãi.',
+    qs: [['Mai nặn đồ chơi bằng gì?', 'đất sét', 'giấy', 'gỗ'], ['Chú mèo có gì?', 'đôi tai nhọn, cái đuôi dài', 'bốn cái cánh', 'cái vòi dài'], ['Em trai thế nào?', 'thích lắm, ngắm mãi', 'khóc to', 'đi ngủ']] },
   b25: { title: 'Chiếc ô của chị', emoji: '☂️', scene: ['🌧️', '👧', '🧒'], text: 'Tan học, trời đổ mưa to. Chị Mai chỉ có một chiếc ô nhỏ. Chị kéo em Tú sát vào người, nghiêng ô về phía em. Về đến nhà, vai áo chị ướt sũng, còn Tú vẫn khô ráo. Tú ôm chị và nói: "Em thương chị nhất!"',
     qs: [['Tan học, trời thế nào?', 'đổ mưa to', 'nắng gắt', 'có gió nhẹ'], ['Chị Mai nghiêng ô về phía ai?', 'phía em Tú', 'phía mình', 'phía bạn'],
       ['Về đến nhà, ai bị ướt vai áo?', 'chị Mai', 'em Tú', 'cả hai'], ['Tú nói gì với chị?', 'Em thương chị nhất!', 'Chị đi nhanh lên!', 'Em không cần ô.']] },
@@ -116,11 +148,15 @@ export const grade = {
     {
       id: 'toan', icon: '🔢', name: ['Toán', 'Maths'], color: '#ff8a3d',
       topics: [
-        { n: 1, term: 1, icon: '🔟', name: ['Ôn tập và bổ sung', 'Review and more'], lessons: [
-          L('a', 'Xếp số từ bé đến lớn', 'Numbers from small to big', { kind: 'order', what: 'numbers', n: 5, min: 10, max: 99 }),
-          L('b', 'Số hạng và tổng', 'Addends and sums', { kind: 'jigsaw', size: 2, op: '+', carry: false }),
-          L('c', 'Nhiều hơn, ít hơn', 'More and fewer', { kind: 'bars', modes: ['more', 'less'], min: 6, max: 30 }),
-          L('d', 'Đếm cách đều', 'Skip counting', { kind: 'pattern', mode: 'numbers', steps: [2, 5, 10], gaps: 2 }),
+        // Chủ đề 1 follows the textbook lesson by lesson (Bài 1–6).
+        { n: 1, term: 1, icon: '🔟', book: true, name: ['Ôn tập và bổ sung', 'Review and more'], lessons: [
+          L('b1', 'Ôn tập các số đến 100', 'Numbers to 100', [{ kind: 'num100', modes: ['tens', 'tens', 'cmp'], rounds: 3 }, { kind: 'order', what: 'numbers', n: 5, min: 10, max: 99 }], { bai: 1 }),
+          L('b2', 'Tia số. Số liền trước, số liền sau', 'Number lines. Just before, just after', [{ kind: 'num100', modes: ['line', 'nb'], rounds: 4 }, { kind: 'pattern', mode: 'numbers', steps: [1, 10], gaps: 2 }], { bai: 2 }),
+          L('b3', 'Các thành phần của phép cộng, phép trừ', 'Parts of adding and subtracting', [{ kind: 'num100', modes: ['terms'], rounds: 4 }, { kind: 'jigsaw', size: 2, op: 'mix', carry: false }], { bai: 3 }),
+          L('b4', 'Hơn, kém nhau bao nhiêu', 'How much more, how much less', [{ kind: 'num100', modes: ['diff'], rounds: 3 }, { kind: 'wordprob', modes: ['hk'], rounds: 3, max: 20 }], { bai: 4 }),
+          L('b5', 'Ôn tập phép cộng, phép trừ (không nhớ) trong phạm vi 100', 'Review: + and − within 100 (no carrying)',
+            [{ kind: 'sum3', d2: true, op: 'mix', carry: false, rounds: 4 }, { kind: 'fixsum', n: 3, op: 'mix', carry: false }], { bai: 5 }),
+          L('b6', 'Luyện tập chung', 'Practice', [{ kind: 'num100', modes: ['cmp', 'nb', 'terms'], rounds: 3 }, { kind: 'wordprob', modes: ['them', 'bot', 'hk'], rounds: 3, max: 20 }], { bai: 6, ltc: true }),
         ] },
         // Chủ đề 2 and 3 follow the textbook lesson by lesson (Bài 7–18). `bai` = lesson number in the book;
         // a lesson with several games plays them one after another (like the book's parts of a lesson).
@@ -141,11 +177,17 @@ export const grade = {
             [{ kind: 'weigh', sets: [[1, 2, 5], [1, 3, 9], [2, 5, 10], [1, 4, 6]], both: true, rounds: 2 }, { kind: 'jugs', caps: [[8, 5, 3]], start: [8, 0, 0], tap: false, steps: [5, 8] }], { bai: 17 }),
           L('b18', 'Luyện tập chung', 'Practice', [{ kind: 'wordprob', modes: ['kg', 'l'], rounds: 4, max: 20 }, { kind: 'weigh', sets: [[1, 2, 5], [1, 2, 4]], rounds: 2 }], { bai: 18, ltc: true }),
         ] },
-        { n: 4, term: 1, icon: '🧮', name: ['Phép cộng, phép trừ (có nhớ) trong phạm vi 100', 'Adding and subtracting with carrying within 100'], lessons: [
-          L('a', 'Phép cộng trong phạm vi 100', 'Adding within 100', { kind: 'jigsaw', size: 2, op: '+' }),
-          L('b', 'Phép trừ trong phạm vi 100', 'Subtracting within 100', { kind: 'jigsaw', size: 2, op: '-' }),
-          L('c', 'Tìm lỗi trong bài làm', 'Find the mistakes', { kind: 'fixsum', n: 4, op: 'mix' }),
-          L('d', 'Hộp bí ẩn', 'Mystery box', { kind: 'box', max: 40, rounds: 4 }),
+        { n: 4, term: 1, icon: '🧮', book: true, name: ['Phép cộng, phép trừ (có nhớ) trong phạm vi 100', 'Adding and subtracting with carrying within 100'], lessons: [
+          L('b19', 'Phép cộng (có nhớ) số có hai chữ số với số có một chữ số', 'Adding a one-digit number (carrying)',
+            [{ kind: 'sum3', d2: true, small: true, op: '+', carry: true, rounds: 4 }, { kind: 'jigsaw', size: 2, op: '+' }], { bai: 19 }),
+          L('b20', 'Phép cộng (có nhớ) số có hai chữ số với số có hai chữ số', 'Adding two-digit numbers (carrying)',
+            [{ kind: 'sum3', d2: true, op: '+', carry: true, rounds: 4 }, { kind: 'wordprob', modes: ['them', 'hon'], rounds: 2, max: 60 }], { bai: 20 }),
+          L('b21', 'Luyện tập chung', 'Practice', [{ kind: 'fixsum', n: 4, op: '+' }, { kind: 'box', max: 40, rounds: 3 }], { bai: 21, ltc: true }),
+          L('b22', 'Phép trừ (có nhớ) số có hai chữ số cho số có một chữ số', 'Subtracting a one-digit number (borrowing)',
+            [{ kind: 'sum3', d2: true, small: true, op: '-', carry: true, rounds: 4 }, { kind: 'jigsaw', size: 2, op: '-' }], { bai: 22 }),
+          L('b23', 'Phép trừ (có nhớ) số có hai chữ số cho số có hai chữ số', 'Subtracting two-digit numbers (borrowing)',
+            [{ kind: 'sum3', d2: true, op: '-', carry: true, rounds: 4 }, { kind: 'wordprob', modes: ['bot', 'kem'], rounds: 2, max: 60 }], { bai: 23 }),
+          L('b24', 'Luyện tập chung', 'Practice', [{ kind: 'fixsum', n: 4, op: 'mix' }, { kind: 'wordprob', modes: ['them', 'bot', 'hon', 'kem'], rounds: 4, max: 60 }], { bai: 24, ltc: true }),
         ] },
         { n: 5, term: 1, icon: '📐', book: true, name: ['Làm quen với hình phẳng', 'Flat shapes'], lessons: [
           L('b25', 'Điểm, đoạn thẳng, đường thẳng, đường cong, ba điểm thẳng hàng', 'Points, segments, straight and curved lines, points in a row',
@@ -235,7 +277,7 @@ export const grade = {
     {
       id: 'tv', icon: '✍️', name: ['Tiếng Việt', 'Vietnamese'], color: '#e0457b',
       topics: [
-        // Chủ điểm 1 follows the textbook lesson by lesson (Bài 1–8). Reading passages are our own, on the theme of each lesson.
+        // Tập một follows the textbook lesson by lesson (Bài 1–32). Reading passages are our own, on the theme of each lesson.
         { n: 1, term: 1, icon: '🌱', book: true, name: ['Em lớn lên từng ngày', 'Growing up every day'], lessons: [
           L('b1', 'Tôi là học sinh lớp 2', 'I am in Grade 2', [{ kind: 'vread', qs: 3, passage: P.b1 }], { bai: 1 }),
           L('b2', 'Ngày hôm qua đâu rồi?', 'Where did yesterday go?', [{ kind: 'abc', mode: 'order', n: 5, from: 0, to: 8 }, { kind: 'vsort', set: 'kind2', n: 8 }], { bai: 2 }),
@@ -246,17 +288,33 @@ export const grade = {
           L('b7', 'Cây xấu hổ', 'The shy plant', [{ kind: 'vread', qs: 3, passage: P.b7 }], { bai: 7 }),
           L('b8', 'Cầu thủ dự bị', 'The reserve player', [{ kind: 'vread', qs: 3, passage: P.b8 }, { kind: 'vsort', set: 'kind2', n: 8 }], { bai: 8 }),
         ] },
-        { n: 2, term: 1, icon: '🏫', name: ['Đi học vui sao', 'School is fun'], lessons: [
-          L('a', 'Chính tả: l hay n', 'Spelling: l or n', { kind: 'vspell', sets: ['ln'], rounds: 6 }),
-          L('b', 'Từ chỉ đặc điểm', 'Words for qualities', { kind: 'vsort', set: 'kind3', n: 9 }),
-          L('c', 'Dấu chấm, dấu chấm hỏi', 'Full stop and question mark', { kind: 'punct', marks: ['.', '?'], rounds: 5 }),
-          L('d', 'Từ theo chủ đề', 'Words by topic', { kind: 'vsort', set: 'topic', n: 9 }),
+        { n: 2, term: 1, icon: '🏫', book: true, name: ['Đi học vui sao', 'School is fun'], lessons: [
+          L('b9', 'Cô giáo lớp em', 'Our teacher', [{ kind: 'vread', qs: 3, passage: P.b9 }], { bai: 9 }),
+          L('b10', 'Thời khoá biểu', 'The timetable',
+            [{ kind: 'vread', qs: 3, passage: P.b10 }, { kind: 'vspell', sets: ['ck', 'chtr', 'vd'], rounds: 6 }, { kind: 'vsort', set: 'kind2', n: 8 }], { bai: 10 }),
+          L('b11', 'Cái trống trường em', 'Our school drum', [{ kind: 'vread', qs: 3, passage: P.b11 }], { bai: 11 }),
+          L('b12', 'Danh sách học sinh', 'The class list',
+            [{ kind: 'vread', qs: 3, passage: P.b12 }, { kind: 'vspell', sets: ['ggh', 'sx', 'hoinga'], rounds: 6 }, { kind: 'abc', mode: 'order', n: 5, from: 0, to: 28 }, { kind: 'vsort', set: 'kind3', n: 9 }], { bai: 12 }),
+          L('b13', 'Yêu lắm trường ơi!', 'I love my school!', [{ kind: 'vread', qs: 3, passage: P.b13 }], { bai: 13 }),
+          L('b14', 'Em học vẽ', 'I learn to draw',
+            [{ kind: 'vread', qs: 3, passage: P.b14 }, { kind: 'vspell', sets: ['ngngh', 'rdgi', 'anang'], rounds: 6 }, { kind: 'vsort', set: 'topic', n: 9 }, { kind: 'punct', marks: ['.', '?'], rounds: 5 }], { bai: 14 }),
+          L('b15', 'Cuốn sách của em', 'My book', [{ kind: 'vread', qs: 3, passage: P.b15 }], { bai: 15 }),
+          L('b16', 'Khi trang sách mở ra', 'When the page opens',
+            [{ kind: 'vread', qs: 3, passage: P.b16 }, { kind: 'vspell', sets: ['ln', 'aanaang'], rounds: 6 }, { kind: 'vsort', set: 'kind3', n: 9 }, { kind: 'punct', marks: ['.', '?'], rounds: 5 }], { bai: 16 }),
         ] },
-        { n: 3, term: 1, icon: '🪁', name: ['Niềm vui tuổi thơ', 'Childhood joys'], lessons: [
-          L('a', 'Chính tả: c hay k', 'Spelling: c or k', { kind: 'vspell', sets: ['ck'], rounds: 6 }),
-          L('b', 'Chính tả: g / gh, ng / ngh', 'Spelling: g / gh, ng / ngh', { kind: 'vspell', sets: ['ggh', 'ngngh'], rounds: 6 }),
-          L('c', 'Dấu chấm, chấm hỏi, chấm than', 'Full stop, question and exclamation marks', { kind: 'punct', marks: ['.', '?', '!'], rounds: 5 }),
-          L('d', 'Dấu phẩy', 'Commas', { kind: 'punct', marks: [',', '.'], rounds: 5 }),
+        { n: 3, term: 1, icon: '🪁', book: true, name: ['Niềm vui tuổi thơ', 'Childhood joys'], lessons: [
+          L('b17', 'Gọi bạn', 'Calling a friend', [{ kind: 'vread', qs: 3, passage: P.b17 }], { bai: 17 }),
+          L('b18', 'Tớ nhớ cậu', 'I miss you',
+            [{ kind: 'vread', qs: 3, passage: P.b18 }, { kind: 'vspell', sets: ['ck', 'ieuuou', 'eneng'], rounds: 6 }, { kind: 'punct', marks: ['.', '?', '!'], rounds: 5 }], { bai: 18 }),
+          L('b19', 'Chữ A và những người bạn', 'Letter A and its friends', [{ kind: 'vread', qs: 3, passage: P.b19 }], { bai: 19 }),
+          L('b20', 'Nhím nâu kết bạn', 'Brown hedgehog makes a friend',
+            [{ kind: 'vread', qs: 3, passage: P.b20 }, { kind: 'vspell', sets: ['ggh', 'iuuu', 'ieniieng'], rounds: 6 }, { kind: 'vsort', set: 'kind2', n: 8 }, { kind: 'vorder', len: [4, 6] }], { bai: 20 }),
+          L('b21', 'Thả diều', 'Flying kites', [{ kind: 'vread', qs: 3, passage: P.b21 }], { bai: 21 }),
+          L('b22', 'Tớ là lê-gô', 'I am a Lego brick',
+            [{ kind: 'vread', qs: 3, passage: P.b22 }, { kind: 'vspell', sets: ['ngngh', 'chtr', 'uonuong'], rounds: 6 }, { kind: 'vsort', set: 'kind3', n: 9 }], { bai: 22 }),
+          L('b23', 'Rồng rắn lên mây', 'The dragon-snake game', [{ kind: 'vread', qs: 3, passage: P.b23 }], { bai: 23 }),
+          L('b24', 'Nặn đồ chơi', 'Making clay toys',
+            [{ kind: 'vread', qs: 3, passage: P.b24 }, { kind: 'vspell', sets: ['rdgi', 'sx', 'uonuong2'], rounds: 6 }, { kind: 'vsort', set: 'topic', n: 9 }, { kind: 'punct', marks: [',', '.'], rounds: 5 }], { bai: 24 }),
         ] },
         // Đọc → Viết (chính tả) → Luyện tập, like the book; reading passages are our own on each lesson's theme.
         { n: 4, term: 1, icon: '🏠', book: true, name: ['Mái ấm gia đình', 'A warm family'], lessons: [
@@ -319,23 +377,35 @@ export const grade = {
     {
       id: 'ta', icon: '🔤', name: ['Tiếng Anh', 'English'], color: '#3d7bff',
       topics: [
-        { n: 1, term: 1, icon: '🎂', name: ['Unit 1–2: Sinh nhật, sân sau nhà', 'Units 1–2: Birthday party, backyard'], lessons: [
-          L('a', 'Nghe và chọn', 'Listen and choose', { kind: 'listen', rounds: 3, choices: 3 }, { unit: 2 }),
-          L('b', 'Đoán chữ còn thiếu', 'Missing letters', { kind: 'guess', mode: 'fill', len: [3, 4], hide: 1, decoys: 2 }, { unit: 2 }),
-          L('c', 'Chữ bị xáo trộn', 'Mixed-up letters', { kind: 'guess', mode: 'scramble', len: [3, 4] }, { unit: 2 }),
-        ] },
-        { n: 2, term: 1, icon: '🏖️', name: ['Unit 3–4: Bãi biển, miền quê', 'Units 3–4: Seaside, countryside'], lessons: [
-          L('a', 'Nghe và chọn', 'Listen and choose', { kind: 'listen', rounds: 3, choices: 4 }, { unit: 4 }),
-          L('b', 'Đoán chữ còn thiếu', 'Missing letters', { kind: 'guess', mode: 'fill', len: [3, 5], hide: 1, decoys: 2 }, { unit: 4 }),
-          L('c', 'Ô chữ', 'Crossword', { kind: 'crossword' }, { unit: 4 }),
-        ] },
-        { n: 3, term: 1, icon: '🐄', name: ['Unit 5–6: Lớp học, nông trại', 'Units 5–6: Classroom, farm'], lessons: [
-          L('a', 'Nghe và chọn', 'Listen and choose', { kind: 'listen', rounds: 3, choices: 4 }, { unit: 6 }),
-          L('b', 'Chữ bị xáo trộn', 'Mixed-up letters', { kind: 'guess', mode: 'scramble', len: [3, 5] }, { unit: 6 }),
-          L('c', 'Chữ cái đầu tiên', 'First letters', { kind: 'sort', rule: 'english', n: 8 }, { unit: 6 }),
-        ] },
-        // From Unit 7 the topics follow the book map: each unit has three lessons (new words, sentence pattern, sound),
+        // The topics follow the book map: each unit has three lessons (new words, sentence pattern, sound),
         // then the book's Fun time or Review. `unit: -n` = only that unit's words.
+        { n: 1, term: 1, icon: '🎂', book: true, name: ['Unit 1–2: Sinh nhật, sân sau nhà', 'Units 1–2: Birthday party, backyard'], lessons: [
+          L('u1a', 'Unit 1 · Từ mới: pasta, popcorn, pizza', 'Unit 1 · New words: pasta, popcorn, pizza', [{ kind: 'listen', rounds: 4, choices: 4 }, { kind: 'guess', mode: 'scramble', len: [3, 8] }], { unit: -1 }),
+          L('u1b', 'Unit 1 · Mẫu câu: The popcorn is yummy.', 'Unit 1 · Sentence: The popcorn is yummy.', [{ kind: 'order', what: 'sentence', pool: 1 }, { kind: 'order', what: 'sentence', pool: 1 }], { unit: -1 }),
+          L('u1c', 'Unit 1 · Âm p', 'Unit 1 · The sound p', [{ kind: 'guess', mode: 'fill', len: [3, 8], hide: 1, decoys: 2 }, { kind: 'listen', rounds: 3, choices: 4 }], { unit: -1 }),
+          L('u2a', 'Unit 2 · Từ mới: kite, bike, kitten', 'Unit 2 · New words: kite, bike, kitten', [{ kind: 'listen', rounds: 4, choices: 4 }, { kind: 'guess', mode: 'scramble', len: [3, 8] }], { unit: -2 }),
+          L('u2b', 'Unit 2 · Mẫu câu: Is she flying a kite?', 'Unit 2 · Sentence: Is she flying a kite?', [{ kind: 'order', what: 'sentence', pool: 2 }, { kind: 'order', what: 'sentence', pool: 2 }], { unit: -2 }),
+          L('u2c', 'Unit 2 · Âm k', 'Unit 2 · The sound k', [{ kind: 'guess', mode: 'fill', len: [3, 8], hide: 1, decoys: 2 }, { kind: 'listen', rounds: 3, choices: 4 }], { unit: -2 }),
+          L('f1', 'Fun time 1 · Vui học Unit 1–2', 'Fun time 1 · Units 1–2', [{ kind: 'listen', rounds: 4, choices: 4 }, { kind: 'guess', mode: 'fix', len: [3, 6] }, { kind: 'crossword' }], { unit: 2 }),
+        ] },
+        { n: 2, term: 1, icon: '🏖️', book: true, name: ['Unit 3–4: Bãi biển, miền quê', 'Units 3–4: Seaside, countryside'], lessons: [
+          L('u3a', 'Unit 3 · Từ mới: sail, sand, sea', 'Unit 3 · New words: sail, sand, sea', [{ kind: 'listen', rounds: 4, choices: 4 }, { kind: 'guess', mode: 'scramble', len: [3, 8] }], { unit: -3 }),
+          L('u3b', 'Unit 3 · Mẫu câu: Let’s look at the sea!', 'Unit 3 · Sentence: Let’s look at the sea!', [{ kind: 'order', what: 'sentence', pool: 3 }, { kind: 'order', what: 'sentence', pool: 3 }], { unit: -3 }),
+          L('u3c', 'Unit 3 · Âm s', 'Unit 3 · The sound s', [{ kind: 'guess', mode: 'fill', len: [3, 8], hide: 1, decoys: 2 }, { kind: 'listen', rounds: 3, choices: 4 }], { unit: -3 }),
+          L('u4a', 'Unit 4 · Từ mới: rainbow, river, road', 'Unit 4 · New words: rainbow, river, road', [{ kind: 'listen', rounds: 4, choices: 4 }, { kind: 'guess', mode: 'scramble', len: [3, 8] }], { unit: -4 }),
+          L('u4b', 'Unit 4 · Mẫu câu: What can you see?', 'Unit 4 · Sentence: What can you see?', [{ kind: 'order', what: 'sentence', pool: 4 }, { kind: 'order', what: 'sentence', pool: 4 }], { unit: -4 }),
+          L('u4c', 'Unit 4 · Âm r', 'Unit 4 · The sound r', [{ kind: 'guess', mode: 'fill', len: [3, 8], hide: 1, decoys: 2 }, { kind: 'listen', rounds: 3, choices: 4 }], { unit: -4 }),
+          L('r1', 'Review 1 · Ôn tập Unit 1–4', 'Review 1 · Units 1–4', [{ kind: 'listen', rounds: 4, choices: 4 }, { kind: 'guess', mode: 'fix', len: [3, 6] }, { kind: 'crossword' }], { unit: 4 }),
+        ] },
+        { n: 3, term: 1, icon: '🐄', book: true, name: ['Unit 5–6: Lớp học, nông trại', 'Units 5–6: Classroom, farm'], lessons: [
+          L('u5a', 'Unit 5 · Từ mới: question, square, quiz', 'Unit 5 · New words: question, square, quiz', [{ kind: 'listen', rounds: 4, choices: 4 }, { kind: 'guess', mode: 'scramble', len: [3, 8] }], { unit: -5 }),
+          L('u5b', 'Unit 5 · Mẫu câu: What’s he doing?', 'Unit 5 · Sentence: What’s he doing?', [{ kind: 'order', what: 'sentence', pool: 5 }, { kind: 'order', what: 'sentence', pool: 5 }], { unit: -5 }),
+          L('u5c', 'Unit 5 · Âm q', 'Unit 5 · The sound q', [{ kind: 'guess', mode: 'fill', len: [3, 8], hide: 1, decoys: 2 }, { kind: 'listen', rounds: 3, choices: 4 }], { unit: -5 }),
+          L('u6a', 'Unit 6 · Từ mới: box, fox, ox', 'Unit 6 · New words: box, fox, ox', [{ kind: 'listen', rounds: 4, choices: 4 }, { kind: 'guess', mode: 'scramble', len: [3, 8] }], { unit: -6 }),
+          L('u6b', 'Unit 6 · Mẫu câu: Is there a fox?', 'Unit 6 · Sentence: Is there a fox?', [{ kind: 'order', what: 'sentence', pool: 6 }, { kind: 'order', what: 'sentence', pool: 6 }], { unit: -6 }),
+          L('u6c', 'Unit 6 · Âm x', 'Unit 6 · The sound x', [{ kind: 'guess', mode: 'fill', len: [3, 8], hide: 1, decoys: 2 }, { kind: 'listen', rounds: 3, choices: 4 }], { unit: -6 }),
+          L('f2', 'Fun time 2 · Vui học Unit 5–6', 'Fun time 2 · Units 5–6', [{ kind: 'listen', rounds: 4, choices: 4 }, { kind: 'guess', mode: 'fix', len: [3, 6] }, { kind: 'crossword' }], { unit: 6 }),
+        ] },
         { n: 4, term: 1, icon: '🍯', book: true, name: ['Unit 7–8: Nhà bếp, ngôi làng', 'Units 7–8: In the kitchen, in the village'], lessons: [
           L('u7a', 'Unit 7 · Từ mới: jam, juice, jelly', 'Unit 7 · New words: jam, juice, jelly', [{ kind: 'listen', rounds: 4, choices: 4 }, { kind: 'guess', mode: 'scramble', len: [3, 8] }], { unit: -7 }),
           L('u7b', 'Unit 7 · Mẫu câu: Pass me the jam, please.', 'Unit 7 · Sentence: Pass me the jam, please.', [{ kind: 'order', what: 'sentence', pool: 7 }, { kind: 'order', what: 'sentence', pool: 7 }], { unit: -7 }),

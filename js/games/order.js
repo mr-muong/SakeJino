@@ -98,6 +98,12 @@ export const SENTENCES = [
 
 // Sentences on each English unit's sentence pattern (grade-2 book map), our own examples: [sentence, picture, Vietnamese]
 export const UNIT_SENTENCES = {
+  1: [['The popcorn is yummy', '🍿', 'Bỏng ngô ngon quá.'], ['The pizza is yummy', '🍕', 'Bánh pizza ngon quá.'], ['The pasta is yummy', '🍝', 'Mì Ý ngon quá.'], ['Happy birthday to you', '🎂', 'Chúc mừng sinh nhật bạn.']],
+  2: [['Is she flying a kite', '🪁', 'Bạn ấy có đang thả diều không?'], ['Yes, she is', '👍', 'Có, bạn ấy đang thả.'], ["No, she isn't", '🙅', 'Không, bạn ấy không thả.'], ['Is he riding a bike', '🚲', 'Bạn ấy có đang đạp xe không?']],
+  3: [["Let's look at the sea", '🌊', 'Cùng ngắm biển nào!'], ["Let's look at the sail", '⛵', 'Cùng ngắm cánh buồm nào!'], ["Let's play on the sand", '🏖️', 'Cùng chơi trên cát nào!'], ['I like the sea', '🐚', 'Tớ thích biển.']],
+  4: [['What can you see', '👀', 'Bạn nhìn thấy gì?'], ['I can see a rainbow', '🌈', 'Tớ nhìn thấy cầu vồng.'], ['I can see a river', '🏞️', 'Tớ nhìn thấy dòng sông.'], ['I can see a road', '🛣️', 'Tớ nhìn thấy con đường.']],
+  5: [["What's he doing", '🤔', 'Bạn ấy đang làm gì?'], ["He's doing a quiz", '🧩', 'Bạn ấy đang giải câu đố.'], ["She's drawing a square", '🟥', 'Bạn ấy đang vẽ hình vuông.'], ["He's asking a question", '❓', 'Bạn ấy đang hỏi một câu.']],
+  6: [['Is there a fox', '🦊', 'Có con cáo không?'], ['Yes, there is', '👍', 'Có.'], ["No, there isn't", '🙅', 'Không có.'], ['Is there an ox', '🐂', 'Có con bò đực không?']],
   7: [['Pass me the jam, please', '🍓', 'Đưa cho tớ lọ mứt với.'], ['Pass me the juice, please', '🧃', 'Đưa cho tớ cốc nước ép với.'], ['Pass me the milk, please', '🥛', 'Đưa cho tớ cốc sữa với.'], ['Here you are', '🤲', 'Của bạn đây.']],
   8: [['Can you draw a van', '🚐', 'Bạn có vẽ được xe tải nhỏ không?'], ['Can you play volleyball', '🏐', 'Bạn có chơi được bóng chuyền không?'], ['Yes, I can', '👍', 'Có, tớ làm được.'], ["No, I can't", '🙅', 'Không, tớ không làm được.']],
   9: [['What do you want', '🛒', 'Bạn muốn gì?'], ['I want some yams', '🍠', 'Tớ muốn ít khoai mỡ.'], ['I want some yogurt', '🥣', 'Tớ muốn ít sữa chua.'], ['I want a yoyo', '🪀', 'Tớ muốn một con quay yo-yo.']],

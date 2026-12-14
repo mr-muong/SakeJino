@@ -8,44 +8,94 @@
 
 const QUESTION = /^(?:C[âa]u|Bài)\s*(\d{1,2})\s*[.:)]?\s*/i;
 const OPTION = /^[A-D]\.$/;
+const SUB = /^([a-g])\s*[.)]\s*/;                       // "a. …" / "b) …": a part of one question, typed by hand
+const SECTION = /^(?:[IVX]{1,4}\s*[.\-:]\s*)?PHẦN\b|^[IVX]{1,4}\s*[.\-:]/i;   // "II. PHẦN TỰ LUẬN": a new part of the test
+const POINTS_HOLE = /^[.…\s]*đ(?:iểm)?(?=\s|$)[\s:.]*/i; // "Câu 1: .. đ": the points were left blank
 const DOUBT_CONF = 0.75;
 const WRITE_HINT = /Bài giải|Trả lời|Viết (?:câu|đoạn|bài)|Em hãy viết|Giải bài toán/i;
 const BLANK = /\.{2,}|…|_{3,}/g;
+const ASKS = /[:?]\s*$|\.{3,}|…|_{3,}/;                 // reads like a question (ends with ':' or '?', or has a blank)
+
+// "45;37  B.25;37  C.72;45" (answer A numbered by Word, B and C typed on the same line) -> three options; null if not a row
+export function splitOptionRow(text) {
+  const re = /(?:^|\s)([B-F])\.\s*/g, cuts = [];
+  let m;
+  while ((m = re.exec(text))) if (m[1] === String.fromCharCode(66 + cuts.length)) cuts.push({ at: m.index, end: m.index + m[0].length });
+  if (!cuts.length) return null;
+  const out = [text.slice(0, cuts[0].at)];
+  cuts.forEach((c, i) => out.push(text.slice(c.end, cuts[i + 1] ? cuts[i + 1].at : text.length)));
+  return out.map(x => x.replace(/^A\.\s*/, '').trim());
+}
 
 export function examFromScan(result, { title } = {}) {
   if (result?.schema !== 'doc-scan/1') throw new Error('not a doc-scan/1 result');
   const blocks = result.pages.flatMap((p, k) => p.blocks.map(b => ({ ...b, page: k + 1 })));
   const questions = [];
-  let cur = null, head = [];
+  let cur = null, head = [], group = null, newPart = false;
+  const clean = b => (b.text || '').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, ' ').trim();
   const open = (b, number, rest) => {
-    cur = { number, prompt: rest, options: [], points: b.points ?? null, level: b.difficulty ?? null, pics: [], conf: [b.confidence], doubt: [] };
+    cur = { number, prompt: rest, options: [], points: b.points ?? null, level: b.difficulty ?? null, pics: [], conf: [b.confidence], doubt: [], newPart };
+    newPart = false;
     if (b.confidence != null && b.confidence <= 0.5) cur.doubt.push('số câu đọc không rõ');
     questions.push(cur);
   };
-  for (const b of blocks) {
-    const text = (b.text || '').replace(/\s+/g, ' ').trim();
+  // a part (a, b, c …) of question `group`: the question's own first part reuses it, the next ones are new questions
+  const openPart = (b, text) => {
+    const letter = String.fromCharCode(97 + group.parts);
+    group.parts++;
+    if (cur === group.q && !cur.options.length && !cur.pics.length && group.parts === 1) {
+      cur.prompt = (cur.prompt ? `${cur.prompt}\n` : '') + `${letter}) ${text}`;
+    } else open(b, group.number, `${letter}) ${text}`);
+    cur.part = letter;
+  };
+  // a row of options (inline "A. … B. … C. …") or the first single option "A." comes next
+  const rowOf = b => (b.type === 'list_item' && OPTION.test(b.marker || '')) || (b.type !== 'picture' && /^A\.\s*\S/.test(clean(b))) ? splitOptionRow(clean(b)) : null;
+  const nextOf = i => { let j = i + 1; while (blocks[j]?.type === 'picture') j++; return blocks[j]; };
+  const rowNext = i => { const n = nextOf(i); return !!n && (rowOf(n)?.length || 0) >= 2; };
+  const optionsNext = i => { const n = nextOf(i); return rowNext(i) || (!!n && n.type === 'list_item' && n.marker === 'A.'); };
+  blocks.forEach((b, i) => {
+    let text = clean(b);
     const m = b.type !== 'picture' && QUESTION.exec(text);
-    if (m) { open(b, +m[1], text.slice(m[0].length)); continue; }
-    if (!cur) { if (['title', 'heading', 'header'].includes(b.type) && text) head.push(text); continue; }
+    if (m) {
+      text = text.slice(m[0].length).replace(POINTS_HOLE, '');
+      const sub = SUB.exec(text);
+      open(b, +m[1], sub ? '' : text);
+      cur.head = true;
+      group = { q: cur, number: +m[1], parts: 0 };
+      if (sub) openPart(b, text.slice(sub[0].length));
+      return;
+    }
+    if (b.type !== 'picture' && b.type !== 'list_item' && SECTION.test(text)) { cur = null; group = null; newPart = true; return; }
+    if (!cur) { if (['title', 'heading', 'header'].includes(b.type) && text) head.push(text); return; }
     if (b.points != null && cur.points == null) cur.points = b.points;
     if (b.difficulty && !cur.level) cur.level = b.difficulty;
-    if (b.type === 'list_item' && OPTION.test(b.marker || '')) {
+    if (b.type === 'picture') { if (b.image) cur.pics.push(b.image); return; }
+    const row = rowOf(b);
+    if (row && row.length >= 2) {
+      row.forEach((t, k) => cur.options.push({ key: String.fromCharCode(65 + cur.options.length), text: t, conf: b.confidence, pic: null }));
+    } else if (b.type !== 'list_item' && SUB.test(text) && group && optionsNext(i)) {
+      openPart(b, text.slice(SUB.exec(text)[0].length));          // "e. Trong phép tính …" typed by hand
+    } else if (b.type === 'list_item' && OPTION.test(b.marker || '') && group && (ASKS.test(text) || rowNext(i)) && optionsNext(i)) {
+      openPart(b, text);                                          // a numbered part (Word list a, b, c read as A., B., C.)
+    } else if (b.type === 'list_item' && OPTION.test(b.marker || '')) {
       cur.options.push({ key: b.marker[0], text, conf: b.confidence, pic: b.image || null });
-    } else if (b.type === 'picture') {
-      if (b.image) cur.pics.push(b.image);
     } else if (!['footer', 'header'].includes(b.type) && text) {
       cur.prompt += (cur.prompt ? '\n' : '') + text;
     }
     if (b.confidence != null) cur.conf.push(b.confidence);
-  }
+  });
+  // how many options this test usually gives (grade 2 sheets often have three): fewer than that is worth a look
+  const counts = questions.filter(q => q.options.length >= 2).map(q => q.options.length);
+  const usual = counts.length ? Math.max(...counts.filter(n => counts.filter(x => x === n).length * 2 >= counts.length), 0) || 4 : 4;
   for (const q of questions) {
     const low = q.conf.filter(c => c != null && c < DOUBT_CONF).length;
     if (low) q.doubt.push(`${low} dòng đọc chưa chắc`);
     const keys = q.options.map(o => o.key).join('');
     if (q.options.length >= 2) {
       q.type = 'choice';
-      // school tests almost always give A–D: fewer (or a gap) is worth a look
-      if (keys !== 'ABCD') q.doubt.push(`có ${q.options.length} đáp án (${keys.split('').join(', ')}): đủ chưa?`);
+      // options should run A, B, C … without a gap, and as many as the test usually gives
+      const run = 'ABCDEF'.slice(0, q.options.length);
+      if (keys !== run || q.options.length < usual || q.options.length > 4) q.doubt.push(`có ${q.options.length} đáp án (${keys.split('').join(', ')}): đủ chưa?`);
       q.options = q.options.map(o => o.text || (o.pic ? `Hình ${o.key}` : o.key));
     } else {
       delete q.options;
@@ -59,6 +109,14 @@ export function examFromScan(result, { title } = {}) {
     delete q.conf;
   }
   // numbers should run 1, 2, 3 …: flag gaps and repeats
-  questions.forEach((q, i) => { if (i && q.number !== questions[i - 1].number + 1) q.doubt.push(`số câu không liền (sau câu ${questions[i - 1].number})`); });
+  // (a part a, b … keeps its question's number; a new part of the test "II. …" may start again from 1)
+  const heads = questions.filter(q => q.head);
+  heads.forEach((q, i) => {
+    const prev = heads[i - 1];
+    if (!prev || (q.newPart && q.number === 1)) return;
+    if (q.number !== prev.number + 1) q.doubt.push(`số câu không liền (sau câu ${prev.number})`);
+  });
+  // the test numbers its questions 1, 2, 3 …: the parts become questions of their own, the prompt keeps "a)"
+  questions.forEach((q, i) => { q.number = i + 1; delete q.part; delete q.newPart; delete q.head; });
   return { title: title || head[0] || result.source?.file || 'Đề mới', questions };
 }

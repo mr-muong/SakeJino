@@ -180,8 +180,8 @@ const picUrl = p => (p.startsWith('scan:') ? `/api/admin/scan/${p.slice(5).repla
 function qHtml(q, k) {
   const types = Object.entries(TYPES).map(([v, l]) => [v, tt(l)]);
   const opts = q.type !== 'choice' ? '' : `<div class="aq-opts">${q.options.map((o, i) => `<div class="aq-opt">
-      <label class="aq-right"><input type="radio" name="right-${k}" data-q="${k}" data-right="${i}" ${q.correct === i ? 'checked' : ''}> ${'ABCDEF'[i]}</label>
-      <input data-q="${k}" data-opt="${i}" value="${esc(o)}" maxlength="300" aria-label="${t('iOpt', { k: 'ABCDEF'[i] })}">
+      <label class="aq-right"><input type="radio" name="right-${k}" data-q="${k}" data-right="${i}" ${q.correct === i ? 'checked' : ''}> ${String.fromCharCode(65 + i)}</label>
+      <input data-q="${k}" data-opt="${i}" value="${esc(o)}" maxlength="300" aria-label="${t('iOpt', { k: String.fromCharCode(65 + i) })}">
       <button type="button" class="pbtn sq" data-q="${k}" data-delopt="${i}" aria-label="−">${icon('close', 14)}</button></div>`).join('')}
       ${q.options.length < 6 ? `<button type="button" class="pbtn" data-q="${k}" data-a="addopt">${icon('plus', 14)} ${t('iAddOpt')}</button>` : ''}</div>`;
   const fields = q.type !== 'fields' ? '' : `<div class="aq-opts">${q.fields.map((f, i) => `<div class="aq-opt">

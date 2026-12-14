@@ -66,7 +66,8 @@ export function openDb(dataDir) {
 export function loadConfig(dataDir) {
   const file = join(dataDir, 'config.json');
   let cfg = {};
-  if (existsSync(file)) { try { cfg = JSON.parse(readFileSync(file, 'utf8')); } catch { cfg = {}; } }
+  // a BOM (written by Windows editors and PowerShell) must not make the config unreadable
+  if (existsSync(file)) { try { cfg = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); } catch { cfg = {}; } }
   if (!cfg.inviteCode) {
     const a = randomBytes(6).toString('hex');
     cfg.inviteCode = `${a.slice(0, 4)}-${a.slice(4, 8)}-${a.slice(8)}`;

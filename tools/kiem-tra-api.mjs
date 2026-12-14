@@ -181,6 +181,7 @@ try {
     ok(dme.json.user.role === 'admin' && dme.json.kids.length === 0, 'quản trị: /api/me cho biết vai trò admin');
     const dk = await d('POST', '/api/kids', { name: 'Bé Thử Dev', age: '7-8' });
     ok(dk.status === 200 && (await d('GET', '/api/me')).json.kids.length === 1, 'quản trị: tài khoản Dev có bé thử như một gia đình');
+    ok((await d('GET', '/api/me')).json.user.maxKids === 30, 'quản trị: Dev có chỗ cho 30 bé thử, không theo mức mặc định của gia đình');
     await d('PUT', `/api/kids/${dk.json.id}/data`, { data: { grade: 2, exams: { 'h2-toan-k1-gk': ex(10, 50, 'Toán · Thi giữa kì 1') } } });
     const devB = (await d('GET', '/api/board?grade=2')).json, famB = (await a('GET', '/api/board?grade=2')).json;
     ok(devB.kids.some(k => k.name === 'Bé Thử Dev' && k.mine), 'bảng thi đua: Dev thấy bé thử của mình');

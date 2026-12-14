@@ -118,14 +118,17 @@ Các lệnh khác trên mini PC:
 Mã mời chung cũ (trong `C:\DaoKhamPha\data\config.json`) vẫn dùng được cho tới khi bạn tắt nó ở trang Quản trị → Mã mời;
 sau đó gia đình mới chỉ đăng ký bằng mã mời tạo ở trang Quản trị (dùng mấy lần, hết hạn khi nào).
 
-**Đọc đề giấy (doc-scan), khi đã cài doc-scan trên mini PC:** thêm vào `C:\DaoKhamPha\data\config.json`
-(token của SakeJino để trong một file riêng, không chép vào config):
+**Đọc đề giấy (doc-scan), khi đã cài doc-scan trên mini PC** (đủ 5 bước của doc-scan, có `data\token-sakejino.txt`):
+mở PowerShell "Run as administrator" và chạy
 
-```json
-"docScan": { "url": "http://127.0.0.1:8847/v1", "tokenFile": "D:\\doc-scan-data\\sakejino-token.txt" }
+```
+powershell -ExecutionPolicy Bypass -File C:\DaoKhamPha\repo\deploy\noi-doc-scan.ps1
 ```
 
-rồi khởi động lại tác vụ DaoKhamPha-Web. Chưa có doc-scan thì trang Quản trị → Nhập đề vẫn soạn tay được.
+Script tìm file token, hỏi doc-scan có chạy và nhận token không, ghi `"docScan": { "url": ..., "tokenFile": ... }` vào
+`C:\DaoKhamPha\data\config.json` (giữ phần còn lại, bản cũ lưu ở `config.json.truoc-doc-scan`) rồi khởi động lại
+DaoKhamPha-Web. doc-scan cài ở chỗ khác `C:\doc-scan` thì thêm `-DocScan <thư mục doc-scan>`.
+Chưa có doc-scan thì trang Quản trị → Nhập đề vẫn soạn tay được.
 
 ## Hằng ngày: cập nhật trang
 

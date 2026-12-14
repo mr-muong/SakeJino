@@ -41,6 +41,7 @@ class HttpError extends Error { constructor(status, code) { super(code); this.st
 const fail = (status, code) => { throw new HttpError(status, code); };
 
 const ONLINE_MS = 2 * 60000;   // seen in the last 2 minutes = online
+const ADMIN_MAX_KIDS = 30;
 const DEFAULT_MAX_KIDS = 4;
 const KID_PW_TRIES = 5, KID_PW_WAIT_MS = 60000;   // a kid's text password: 5 wrong tries, then wait a minute
 
@@ -128,7 +129,8 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   const lockOf = k => (!k.pin ? 'none' : String(k.pin).startsWith('scrypt$') ? 'text' : 'pic');
   const admin = s => { if (s.role !== 'admin') fail(403, 'admin'); parent(s); };
   const setting = (key, fallback) => { const r = q.getSetting.get(key); return r ? r.value : fallback; };
-  const maxKids = f => Number(f.max_kids) || Number(setting('defaultMaxKids', DEFAULT_MAX_KIDS)) || DEFAULT_MAX_KIDS;
+  // the admin (Dev) account keeps its own room for test kids; it is not one of the families it manages
+  const maxKids = f => (f.role === 'admin' ? ADMIN_MAX_KIDS : Number(f.max_kids) || Number(setting('defaultMaxKids', DEFAULT_MAX_KIDS)) || DEFAULT_MAX_KIDS);
   // wrong kid passwords: in memory, per kid
   const kidTries = new Map();
   function kidWait(id) { const r = kidTries.get(id); if (r && r.n >= KID_PW_TRIES && now() < r.until) fail(429, 'wait'); }

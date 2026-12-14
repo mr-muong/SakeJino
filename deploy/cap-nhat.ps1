@@ -70,6 +70,8 @@ try {
   # 1) Kiểm tra mọi màn chơi trước khi đưa lên
   $r = Invoke-Tool $node @((Join-Path $repo 'tools\kiem-tra-man.mjs'))
   if ($r.Code -eq 0) { $r = Invoke-Tool $node @((Join-Path $repo 'tools\kiem-tra-api.mjs')) }
+  # ... and run the server the way this machine does (server, site and data in separate folders)
+  if ($r.Code -eq 0 -and (Test-Path (Join-Path $repo 'tools\kiem-tra-trien-khai.mjs'))) { $r = Invoke-Tool $node @((Join-Path $repo 'tools\kiem-tra-trien-khai.mjs')) }
   if ($r.Code -ne 0) {
     Write-Log "KIỂM TRA KHÔNG ĐẠT - giữ nguyên bản cũ. Chi tiết:`r`n$($r.Out)"
     Set-Content -Path $deployedFile -Value "FAILED:$remote" -Encoding ASCII

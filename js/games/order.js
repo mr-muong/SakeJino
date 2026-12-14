@@ -152,14 +152,16 @@ function order(def, lv, H) {
   const slots = fix ? [...lv.start] : Array(n).fill(null);
   let tray = fix ? [] : H.shuffle(lv.cards.map(c => c.id));
   let wrongChecks = 0, swaps = 0;
+  // long steps (a dialogue, a teacher's sentences): one card per line instead of small tiles
+  const long = lv.steps && lv.cards.some(c => String(c.big).replace(/<[^>]*>|&\w+;/g, ' ').length > 24) ? ' olong' : '';
   const card = id => {
     const c = lv.cards[id];
-    return `<div class="ocard ${lv.numbers ? 'numcard' : ''} ${lv.words ? 'wordcard' : ''}" data-drag="${id}" data-drop="c${id}"><b>${c.big}</b>${c.vi ? `<small>${H.tr([c.vi, c.en])}</small>` : ''}</div>`;
+    return `<div class="ocard ${lv.numbers ? 'numcard' : ''} ${lv.words ? 'wordcard' : ''} ${lv.steps ? 'stepcard' : ''}" data-drag="${id}" data-drop="c${id}"><b>${c.big}</b>${c.vi ? `<small>${H.tr([c.vi, c.en])}</small>` : ''}</div>`;
   };
   const { game, say, nope } = frame(def, lv, H, `
     ${lv.title2 ? `<h2 class="center">${H.tr(lv.title2)}</h2>` : ''}
-    <div class="oslots"></div>
-    ${fix ? '' : `<div class="tray" data-drop="tray"></div>`}
+    <div class="oslots${long}"></div>
+    ${fix ? '' : `<div class="tray${long}" data-drop="tray"></div>`}
     <div class="row center"><button class="btn primary big" data-act="check">✓ ${H.t('check')}</button></div>`);
   const draw = () => {
     $('.oslots', game).innerHTML = slots.map((id, i) => `<div class="oslot" data-drop="s${i}"><span class="onum">${i + 1}</span>${id == null ? '' : card(id)}</div>`).join(`<span class="oarrow">→</span>`);
@@ -244,6 +246,12 @@ export const css = `
   .ocard b { font-size: 1.9rem; }
 }
 /* English sentence cards */
+.olong.oslots { flex-direction: column; align-items: stretch; width: 100%; max-width: 40rem; margin-inline: auto; gap: .55rem; }
+.olong .oarrow { display: none; }
+.olong .oslot { width: auto; min-height: 3.4rem; padding: .3rem .3rem .3rem 1.2rem; }
+.tray.olong { flex-direction: column; align-items: stretch; max-width: 40rem; margin-inline: auto; }
+.olong .ocard.stepcard { width: 100%; max-width: none; min-height: 2.8rem; justify-items: start; text-align: start; padding: .45rem .7rem; }
+.olong .ocard.stepcard b { font-size: 1rem; }
 .ocard.wordcard { width: auto; min-width: 4.2rem; min-height: 3.6rem; padding: .3rem .7rem; }
 .ocard.wordcard b { font-size: 1.4rem; }
 .game-order:has(.wordcard) .oarrow { display: none; }

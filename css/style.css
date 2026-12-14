@@ -1865,3 +1865,42 @@ html[data-adult] .kid-form .pgroup.danger { margin-top: 24px; }
 .plinks .prow-t { flex: 1; color: inherit; text-decoration: none; }
 .pjoin .pw-line { display: flex; flex-wrap: wrap; gap: .5rem; }
 .pjoin #j-code { flex: 1; min-width: 9em; }
+
+/* ───── Teacher's course editor (js/course-edit.js) ───── */
+.ce-page .ce-form { display: grid; gap: .8rem; }
+.ce-page .ce-form label, .ce-page .ce-form > div { display: grid; gap: .35rem; }
+.ce-page input, .ce-page textarea, .ce-page select { width: 100%; box-sizing: border-box; font: inherit; padding: .55rem .7rem; border-radius: 10px; border: 1.5px solid var(--line, #cbd5e1); background: var(--card, #fff); color: inherit; }
+.ce-page textarea { resize: vertical; line-height: 1.45; }
+.ce-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.ce-chips .chip { font-size: .95rem; }
+.ce-sw { width: 2rem; height: 2rem; border-radius: 50%; border: 3px solid transparent; cursor: pointer; }
+.ce-sw.on { border-color: var(--ink, #111); }
+.ce-ico { width: 2.3rem; height: 2.3rem; display: grid; place-items: center; border-radius: 10px; font-size: 1.3rem; background: color-mix(in srgb, var(--sc) 22%, transparent); }
+.ce-topic { display: grid; gap: .6rem; margin-bottom: .8rem; }
+.ce-tphead, .ce-acthead { display: flex; gap: .5rem; align-items: center; }
+.ce-tphead input[data-tpf="name"] { flex: 1; font-weight: 700; }
+.ce-tpicon { width: 3.2rem !important; text-align: center; flex: none; }
+.ce-acthead b { flex: 1; }
+.ce-tools { display: flex; gap: .25rem; flex: none; }
+.ce-tools .pbtn.sq { width: 2.1rem; height: 2.1rem; padding: 0; }
+.ce-lessons { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; counter-reset: ls; }
+.ce-lessons li { display: flex; gap: .5rem; align-items: center; padding: .45rem .6rem; border-radius: 10px; border: 1.5px solid var(--line, #e2e8f0); counter-increment: ls; }
+.ce-lessons li::before { content: counter(ls); font-weight: 800; opacity: .6; min-width: 1.2rem; }
+.ce-lessons a { flex: 1; display: grid; color: inherit; text-decoration: none; }
+.ce-lessons small, .ce-act small { opacity: .75; }
+.ce-tests { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.ce-tests select { width: auto; max-width: 100%; }
+.ce-x { border: 0; background: none; cursor: pointer; font: inherit; padding: 0 .1rem; color: inherit; }
+.ce-addtp { margin: .2rem 0 .4rem; }
+.ce-act { margin-bottom: .8rem; }
+.ce-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: .5rem; margin-top: .5rem; }
+.ce-kind { display: grid; justify-items: start; gap: .1rem; text-align: left; padding: .6rem .7rem; border-radius: 12px; border: 1.5px solid var(--line, #e2e8f0); background: var(--card, #fff); color: inherit; cursor: pointer; font: inherit; }
+.ce-kind span { font-size: 1.5rem; }
+.ce-kind small { opacity: .7; font-size: .8rem; }
+.ce-ok.yes { color: #16a34a; } .ce-ok.no { color: #dc2626; }
+.ce-two { display: grid !important; grid-template-columns: 1fr 5rem; gap: .6rem; }
+.ce-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .6rem; }
+.ce-groups > div { display: grid; gap: .35rem; }
+.ce-trybar { position: sticky; bottom: .6rem; display: flex; justify-content: center; padding: .4rem; }
+.ce-save { font-weight: 600; }
+.ocard.stepcard { max-width: 13rem; } .ocard.stepcard b { font-size: 1rem; white-space: normal; line-height: 1.3; }

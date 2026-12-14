@@ -9,6 +9,7 @@ import { mergeProgress } from './merge.mjs';
 import { createLibrary } from './library.mjs';
 import { createPhotos, PHOTO_MB } from './photos.mjs';
 import { createClasses } from './classes.mjs';
+import { createCourses } from './courses.mjs';
 
 const DAY = 86400000;
 const SESSION_MS = 180 * DAY;
@@ -517,6 +518,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     canSee: (s, p) => p.family_id === s.family_id || (s.role === 'class' && classes.teaches(s.family_id, p.kid_id)) })
     : Object.assign(async () => null, { cleanup() {}, dropKid() {}, usage: () => ({ n: 0, bytes: 0, quota: PHOTO_MB * 1048576, byFamily: new Map() }) });
 
+  const courses = createCourses({ db, now, auth, parent, fail, body, classes });
   const library = dataDir ? createLibrary({ db, dataDir, config, now, auth, admin, parent, fail, body, scanQuota })
     : Object.assign(async () => null, { seenBy: () => true, requests: () => [], canAssign: id => !/lib-/.test(id) });
 
@@ -535,7 +537,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
         const origin = req.headers.origin;
         if (origin && new URL(origin).host !== req.headers.host) fail(403, 'origin');
       }
-      for (const mod of [library, photos, classes]) {
+      for (const mod of [library, photos, classes, courses]) {
         const r = await mod(req, res, url);
         if (r) { if (!r.sent) send(200, r.json); return true; }
       }

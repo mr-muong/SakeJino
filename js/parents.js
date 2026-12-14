@@ -13,6 +13,7 @@ import { UNITS } from './words.js';
 import * as art from './art.js';
 import { schoolProgressHtml } from './school/screens.js';
 import { examParentsHtml, bindExamParents, examPending } from './school/exam.js';
+import { renderCoursePages } from './course-edit.js';
 import { gradeName } from './school/index.js';
 
 export const PARENT_TEXT = {
@@ -174,7 +175,7 @@ const limitText = () => (state.limit ? `${t('dailyLimit')} ${state.limit} ${t('m
 
 // H: helpers from app.js { app, toast, route, go, requireLogout, starRow, zoneStars, schoolH, lessonsDone, install, switchKid }
 export function renderParentPage(H, sub, arg) {
-  const pages = { 'tien-do': progressPage, thi: testsPage, 'on-them': missPage, 'cai-dat': settingsPage, 'gia-dinh': familyPage, de: ownTestsPage, lop: studentPage };
+  const pages = { 'tien-do': progressPage, thi: testsPage, 'on-them': missPage, 'cai-dat': settingsPage, 'gia-dinh': familyPage, de: ownTestsPage, lop: studentPage, 'chuong-trinh': (h, arg) => renderCoursePages(h, { head, row, group, icon }, arg) };
   (pages[sub] || hubPage)(H, arg);
   window.scrollTo(0, 0);
   if (sub === 'gia-dinh' && arg) document.getElementById(`p-${arg}`)?.scrollIntoView();
@@ -323,7 +324,7 @@ function familyPage(H) {
     <a class="prow add" href="#/be-moi"><span class="kid-av dash">${icon('plus', 18)}</span><b>${t('pAddKid')}</b></a></div>
     <p class="pnote-s">${t('pKidsNote')}</p></section>
   <section class="pgroup" id="p-lop"><h2>${t(isClass() ? 'pLinkHead' : 'pJoinHead')}</h2><div class="plist pad plinks"><p class="pempty">…</p></div></section>
-  ${group(isClass() ? t('pClassTests') : t('pOwnTests'), testsRow())}
+  ${group(isClass() ? t('pClassTests') : t('pOwnTests'), testsRow() + (isClass() || isAdmin() ? row({ href: '#/ba-me/chuong-trinh', ico: 'test', tint: 'blue', title: t('ceTitle'), sub: t('ceRowSub') }) : ''))}
   ${adminGroup()}
   <section class="pgroup" id="p-tai-khoan"><h2>${t('pAccount')}</h2><div class="plist">
     <div class="pset"><b class="grow">${t('pUser')}</b><span class="muted">${u}</span></div>

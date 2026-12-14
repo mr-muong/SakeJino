@@ -1,0 +1,47 @@
+# Chương trình học do cô giáo tự soạn (Đợt A)
+
+Mục tiêu: tài khoản lớp tự tạo **môn học → chủ đề → bài học** và gắn **đề kiểm tra** vào chủ đề; học sinh trong lớp
+và học sinh học ở nhà đã nối với lớp (đợt 3) học được ngay, có sao và tiến độ như bài thường.
+Cô **không** tạo loại trò chơi mới: cô ghép các trò có sẵn và gõ nội dung của mình.
+
+## Cô soạn ở đâu
+Góc Giáo viên → **Chương trình của lớp** (`#/ba-me/chuong-trinh`).
+- Danh sách môn của lớp: tên, biểu tượng, màu, lớp (1–12, Mầm non, Sinh viên). Thêm, sửa, ẩn môn.
+- Một môn: các chủ đề (tên, biểu tượng), thêm / đổi tên / lên xuống / xóa; trong chủ đề có các bài và các đề kiểm tra.
+- Một bài: tên bài và **1–5 hoạt động**, chơi lần lượt như các phần của bài sách. Nút **Chơi thử** để cô xem như học sinh.
+
+## Các loại hoạt động
+1. **Trò có sẵn**: chọn trong danh mục khoảng 25 trò (Toán, Tiếng Việt, Tiếng Anh) với vài lựa chọn dễ hiểu,
+   ví dụ "Bảng nhân chia: bảng 3, 4; nhân, chia; 5 lượt". Mỗi lần chơi ra đề mới (máy tự sinh).
+2. **Trắc nghiệm**: cô gõ câu hỏi, đáp án đúng và 1–3 đáp án sai, có thể thêm một hình (emoji). Mỗi lần chơi lấy
+   ngẫu nhiên vài câu, xáo đáp án.
+3. **Bài đọc**: một đoạn văn và các câu hỏi chọn đáp án (cùng màn hình "Đọc hiểu" đang có).
+4. **Xếp thứ tự**: các câu (học sinh xếp các từ thành câu) hoặc các bước theo đúng thứ tự.
+5. **Nối cặp**: các cặp (từ – nghĩa, phép tính – kết quả, câu hỏi – câu trả lời…).
+6. **Chia nhóm**: 2–3 nhóm, mỗi nhóm một danh sách từ; học sinh kéo thẻ vào đúng giỏ.
+
+## Đề kiểm tra
+Cô chọn đề trong "Đề của lớp" (đề đã nhập / soạn ở trang đề) để gắn vào cuối chủ đề. Học sinh mở đề như ở Lâu đài thi.
+
+## Học sinh thấy ở đâu
+Trang chủ của bé có thẻ **"🏫 Lớp của cô"** khi lớp của bé có chương trình. Trong đó: các môn của cô → đường chủ đề
+(giống môn trong sách) → bài → chơi. Sao lưu và đồng bộ như bài thường (`c<số môn>-<mã bài>`).
+Ai thấy: học sinh của tài khoản lớp, và học sinh học ở nhà đã nối với lớp.
+
+## Máy chủ
+- Bảng `courses` (chỉ thêm): id, family_id (lớp), grade, name, icon, color, data (JSON chủ đề / bài / hoạt động),
+  hidden, created, updated. Môn ẩn chứ không xóa (sao của học sinh vẫn trỏ vào).
+- `GET /api/courses`: các môn học sinh của tài khoản thấy (của lớp mình, của lớp mà bé đã nối).
+- `GET /api/courses/mine`, `POST`, `PUT /:id`, `PATCH /:id` (ẩn / hiện): chỉ tài khoản lớp (và Dev), cần mật khẩu.
+- Giới hạn: 20 môn mỗi lớp, 30 chủ đề mỗi môn, 40 bài mỗi chủ đề, 5 hoạt động mỗi bài, mỗi môn tối đa 300 KB.
+
+## Để sau (Đợt B, C)
+Bảng tiến độ cho cô, mở bài theo ngày, chép / chia sẻ chương trình, ảnh tải lên cho câu hỏi, đọc mẫu.
+
+## Khung mẫu (đã làm)
+- Khung mẫu nằm ở `server/mau/<id>.json` (`{ id, name, note, course }`), chỉ tài khoản lớp và Dev thấy (GET `/api/courses/templates`); không tải thẳng được từ web.
+- Trang "Chương trình của lớp" có mục "Bắt đầu từ khung mẫu": bấm "Dùng mẫu này" thì lớp có một bản riêng để sửa (POST `/api/courses/mine` với `{ template }`).
+- Mẫu đầu tiên `ta-a1-sv`: Tiếng Anh A1 – Sinh viên (học phần Tiếng Anh căn bản 1), dựng từ sổ tay của cô (tài liệu riêng, không bản quyền, người dùng cho phép dùng):
+  12 unit, mỗi unit 6 bài: Từ vựng (1), (2) (nối từ, chọn nghĩa), Câu ví dụ (xếp từ thành câu), Mẫu câu và câu hỏi, Hội thoại (xếp lời thoại theo thứ tự), Luyện tập (15 câu trắc nghiệm của sổ tay, đáp án do mình xác định).
+  Đề giữa kỳ của cô chưa đưa vào (đoạn email trong đề có vẻ lấy từ giáo trình đã xuất bản).
+- `tools/kiem-tra-chuong-trinh.mjs` chơi thử mọi bài của mọi khung mẫu.

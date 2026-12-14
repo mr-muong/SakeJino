@@ -170,6 +170,7 @@ export function check(lv, id, bad) {
   const keys = lv.baskets.map(b => b.k);
   if (keys.some(k => !lv.items.some(i => i.g === k))) return bad(id, 'có giỏ không có thẻ nào');
   if (new Set(lv.items.map(i => i.text)).size !== lv.items.length) return bad(id, 'thẻ trùng');
+  if (lv.set === 'own') return `nhóm của cô: ${lv.items.map(i => `${i.text}→${i.g}`).join(', ')}`;   // a teacher's groups (own.js)
   const lists = SORT3[lv.set] ? Object.entries(SORT3[lv.set].groups).map(([k, p]) => [k, p.words]) : lv.set === 'pattern' ? Object.entries(PATTERNS).map(([k, p]) => [k, p.sentences]) : lv.set === 'topic' ? Object.entries(TOPICS).map(([k, p]) => [k, p.words]) : Object.entries(WORD_KINDS).map(([k, p]) => [k, p.words]);
   for (const it of lv.items) { const owners = lists.filter(([, l]) => l.includes(it.text)).map(([k]) => k); if (owners.length !== 1 || owners[0] !== it.g) return bad(id, `"${it.text}" thuộc ${owners}`); }
   return `phân loại ${lv.set}: ${lv.items.map(i => `${i.text}→${i.g}`).join(', ')}`;

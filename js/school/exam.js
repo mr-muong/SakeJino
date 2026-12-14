@@ -172,14 +172,18 @@ export function examsOf(gid, sid, term) {
 }
 function examById(gid, id) {
   for (const s of gradeById(gid)?.subjects || []) for (const tm of [1, 2]) { const e = examsOf(gid, s.id, tm).find(x => x.id === id); if (e) return e; }
-  return null;
+  // a library test of another grade: a test a teacher pinned to a topic of the class's own course
+  const x = library.find(e => e.id === id);
+  return x ? { id: x.id, grade: x.grade, subject: x.subject, term: x.term, src: x, title: x.title, level: x.level || '' } : null;
 }
+// a test's subject (a grade still 'coming soon' has none of its own: the grade-2 subject of that id)
+const subjOf = e => subjectOf(e.grade, e.subject) || subjectOf(2, e.subject) || { id: e.subject, icon: '📝', name: ['Đề', 'Test'], color: '#5b7cfa' };
 export const medalOf = s => (s >= 9 ? '🥇' : s >= 7 ? '🥈' : s >= 5 ? '🥉' : '');
 export const examRec = id => state.exams?.[id];
 // A test's grade from its id: h3-… is grade 3, the class tests (2c6-…) are grade 2
 export const examGrade = id => Number((/^h?(\d)/.exec(id) || [])[1]) || 2;
 export const allMedals = gid => Object.entries(state.exams || {}).filter(([id]) => !gid || examGrade(id) === gid).map(([, r]) => medalOf(r.best || 0)).filter(Boolean);
-const fullName = e => `${tr(subjectOf(e.grade, e.subject).name)} · ${e.title}`;
+const fullName = e => `${tr(subjOf(e).name)} · ${e.title}`;
 
 // ───── checking answers ─────
 const norm = s => String(s ?? '').toLowerCase().normalize('NFC').replace(/[−–—]/g, '-').replace(/\s+/g, '').replace(/[.,;]$/, '');
@@ -258,7 +262,7 @@ export function renderExam(H, id, view) {
   withClassTests(H, () => {
     const e = examById(gid, id);
     if (!e) { H.app.innerHTML = `${H.topbar({ back: '#/thi', title: `🏰 ${t('examTitle')}` })}<main class="menu-page"><p class="center">${t('examLoad')}</p></main>`; return; }
-    const s = subjectOf(e.grade, e.subject), rec = examRec(id), min = MINUTES[e.subject] || 40;
+    const s = subjOf(e), rec = examRec(id), min = MINUTES[e.subject] || 40;
     const test = e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end }) : e.src;
     const total = test.questions.reduce((a, q) => a + pts(q), 0), manual = test.questions.filter(q => q.type === 'manual').length;
     const todo = e.made ? e.topics.filter(tp => tp.lessons.some(l => !state.stars[l.id])) : [];
@@ -295,7 +299,7 @@ function viewTest(H, id) {
   withClassTests(H, () => {
     const e = examById(+(state.grade ?? 2), id);
     if (!e) { location.replace('#/thi'); return; }
-    const s = subjectOf(e.grade, e.subject);
+    const s = subjOf(e);
     const test = e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end }) : e.src;
     const ro = html => html.replace(/<input /g, '<input readonly tabindex="-1" ');
     const qHtml = (q, k) => {
@@ -431,7 +435,7 @@ const promptOf = q => q.type !== 'fields' ? q.prompt
 const maxPhotos = q => (pts(q) >= 3 ? 3 : 2);   // a paragraph may take more than one page
 
 function question(H) {
-  const { e, test } = run, q = test.questions[run.i], n = test.questions.length, s = subjectOf(e.grade, e.subject);
+  const { e, test } = run, q = test.questions[run.i], n = test.questions.length, s = subjOf(e);
   const a = run.ans[run.i];
   const pic = noPic(q) ? '' : q.img ? `<img class="co-img" src="${imgSrc(q.img)}" alt="${esc(q.pictureAlt || '')}" loading="lazy">`
     : q.pic ? `<div class="co-pic" aria-hidden="true">${q.pic}</div>` : '';
@@ -584,7 +588,7 @@ function handIn(H) {
 
 // Parents mark the written answers
 function markScreen(H) {
-  const { e, test } = run, s = subjectOf(e.grade, e.subject);
+  const { e, test } = run, s = subjOf(e);
   // the key and the marks are the parent's: ask the password first (or mark later from the Parents' Corner)
   if (H.parentOk && !H.parentOk()) {
     H.app.innerHTML = `${H.topbar({ back: `#/thi/k${e.term}`, title: `👪 ${t('examMark')}` })}
@@ -670,7 +674,7 @@ function result(H) {
     tries: (old.tries || 0) + 1, at: attempt.at, late: attempt.late, name: fullName(e), subject: e.subject, term: e.term,
     miss: [...new Set(miss)].slice(0, 20), hist: [attempt, ...(old.hist || [])].slice(0, HIST) };
   save();
-  const medal = medalOf(score), s = subjectOf(e.grade, e.subject);
+  const medal = medalOf(score), s = subjOf(e);
   medal ? sfx.win() : sfx.oops();
   speak(`${t('examDone')} ${t('examScore', { s: num(score) })}`);
   H.app.innerHTML = `${H.topbar({ back: `#/thi/k${e.term}`, title: `🏰 ${esc(fullName(e))}` })}

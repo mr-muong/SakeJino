@@ -84,6 +84,11 @@ export function openDb(dataDir) {
     );
     CREATE INDEX IF NOT EXISTS class_links_class ON class_links(class_id);
     CREATE INDEX IF NOT EXISTS class_links_family ON class_links(family_id);
+    CREATE TABLE IF NOT EXISTS courses (
+      id TEXT PRIMARY KEY, family_id INTEGER NOT NULL, grade INTEGER NOT NULL DEFAULT 2, name TEXT NOT NULL,
+      data TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS courses_family ON courses(family_id);
     CREATE TABLE IF NOT EXISTS photos (
       id TEXT PRIMARY KEY, kid_id INTEGER NOT NULL, family_id INTEGER NOT NULL, exam_id TEXT NOT NULL,
       att INTEGER NOT NULL, q INTEGER NOT NULL, bytes INTEGER NOT NULL, created INTEGER NOT NULL

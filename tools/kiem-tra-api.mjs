@@ -386,11 +386,40 @@ try {
     const after = (await p2('GET', `/api/kids/${bid}/data`)).json.data.exams['2c6-math-1'];
     ok(after.hist[0].score === 7 && after.hist[0].marks[3] === '1' && !('x' in after.hist[0].marks) && after.hist[0].markedAt > 0 && after.best === 7, 'lớp: điểm giáo viên chấm về tới tiến độ của bé');
     ok((await a('GET', `/api/links/kid/${bid}`)).status === 403, 'lớp: gia đình khác không đọc được kết quả');
+    // Đợt A: the class writes its own course; the linked kid sees it
+    const course = { name: 'Tiếng Anh A1', icon: '🇬🇧', color: '#5b7cfa', grade: 13, topics: [{ id: 't1', name: 'Greetings', icon: '👋', tests: ['lib-x', 'bad id!'],
+      lessons: [{ id: 'b1', title: '<b>Hello</b>', acts: [{ t: 'game', kind: 'listen', p: { unit: 105, rounds: 3, evil: { deep: 1 } } },
+        { t: 'quiz', n: 3, qs: [{ q: 'Hi?', a: ['hello', 'bye'] }, { q: 'only one', a: ['x'] }] }] }] }] };
+    ok((await p2('POST', '/api/courses/mine', { course })).status === 403, 'chương trình: gia đình không tạo được môn (chỉ tài khoản lớp)');
+    const cr = await tc('POST', '/api/courses/mine', { course });
+    const cid = cr.json?.course?.id, acts = cr.json?.course?.topics?.[0]?.lessons?.[0]?.acts;
+    ok(cr.status === 200 && cid && acts.length === 2 && acts[1].qs.length === 1 && !('evil' in acts[0].p) && cr.json.course.topics[0].tests.join() === 'lib-x',
+      'chương trình: lớp tạo môn; máy chủ bỏ câu hỏi thiếu đáp án, cài đặt lạ và mã đề sai');
+    ok((await tc('POST', '/api/courses/mine', { course: { ...course, name: '' } })).status === 400, 'chương trình: môn không tên bị từ chối');
+    ok((await tc('POST', '/api/courses/mine', { course: { ...course, topics: [course.topics[0], course.topics[0]] } })).status === 400, 'chương trình: mã chủ đề / bài trùng bị từ chối');
+    const crsSeen = (await p2('GET', '/api/courses')).json.courses;
+    ok(crsSeen.length === 1 && crsSeen[0].id === cid && crsSeen[0].kids.includes(bid) && crsSeen[0].cls, 'chương trình: học sinh học ở nhà thấy môn của lớp');
+    ok(!(await a('GET', '/api/courses')).json.courses.length, 'chương trình: gia đình khác không thấy');
+    ok((await tc('GET', '/api/courses')).json.courses[0]?.kids === null, 'chương trình: học sinh của lớp thấy môn');
+    ok((await a('PUT', `/api/courses/mine/${cid}`, { course })).status === 403, 'chương trình: gia đình khác không sửa được');
+    const crsEd = await tc('PUT', `/api/courses/mine/${cid}`, { course: { ...course, name: 'Tiếng Anh A1 (sửa)' } });
+    ok(crsEd.status === 200 && crsEd.json.course.name === 'Tiếng Anh A1 (sửa)' && (await p2('GET', '/api/courses')).json.courses[0].name === 'Tiếng Anh A1 (sửa)', 'chương trình: cô sửa môn, học sinh thấy bản mới');
+    ok((await tc('PATCH', `/api/courses/mine/${cid}`, { hidden: true })).json.course.hidden && !(await p2('GET', '/api/courses')).json.courses.length, 'chương trình: ẩn môn thì học sinh không thấy nữa');
+    ok((await tc('GET', '/api/courses/mine')).json.courses.length === 1, 'chương trình: môn ẩn vẫn còn trong danh sách của cô');
+    await tc('PATCH', `/api/courses/mine/${cid}`, { hidden: false });
+    const tpl = await tc('GET', '/api/courses/templates');
+    ok(tpl.status === 200 && tpl.json.templates.some(x => x.id === 'ta-a1-sv' && x.topics === 12), 'chương trình: lớp thấy khung mẫu Tiếng Anh A1');
+    ok((await p2('GET', '/api/courses/templates')).status === 403, 'chương trình: gia đình không thấy khung mẫu');
+    const fromTpl = await tc('POST', '/api/courses/mine', { template: 'ta-a1-sv' });
+    ok(fromTpl.status === 200 && fromTpl.json.course.topics.length === 12 && fromTpl.json.course.grade === 13, 'chương trình: lớp tạo môn từ khung mẫu');
+    ok((await tc('POST', '/api/courses/mine', { template: 'khong-co' })).status === 404, 'chương trình: mẫu không có thì báo không thấy');
+    await tc('PATCH', `/api/courses/mine/${fromTpl.json.course.id}`, { hidden: true });
     // the family ends the link
     const lid = (await p2('GET', '/api/links')).json.links[0].id;
     ok((await p2('DELETE', `/api/links/${lid}`)).json.links.length === 0, 'lớp: Ba Mẹ cho bé rời lớp');
     ok((await tc('GET', `/api/links/kid/${bid}`)).status === 404 && (await tc('GET', `/api/photos/${pid(14)}`)).status === 404, 'lớp: rời lớp rồi thì cô không xem kết quả và ảnh nữa');
     ok(!(await p2('GET', '/api/assign')).json.assigned.some(x => x.fromClass), 'lớp: rời lớp rồi thì không nhận bài giao của lớp');
+    ok(!(await p2('GET', '/api/courses')).json.courses.length, 'chương trình: rời lớp rồi thì không thấy môn của lớp');
     // the profile: preschool, ages up to 22
     const pre = await tc('POST', '/api/kids', { name: 'Bé mầm non', grade: 0, age: 't21' });
     ok(pre.status === 200 && pre.json.grade === 0 && pre.json.age === 't21', 'hồ sơ bé: lớp mầm non và tuổi 21–22');

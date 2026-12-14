@@ -10,7 +10,7 @@ export function pairs(def, lv, H) {
   function draw(i) {
     const rd = lv.rounds[i];
     left = rd.left.length;
-    $('.pr-title', game).textContent = rd.mode === 'opp' ? H.tr(['↔️ Trái nghĩa', '↔️ Opposites']) : H.tr(['🟰 Cùng nghĩa', '🟰 Same meaning']);
+    $('.pr-title', game).textContent = rd.title ? H.tr(rd.title) : rd.mode === 'opp' ? H.tr(['↔️ Trái nghĩa', '↔️ Opposites']) : H.tr(['🟰 Cùng nghĩa', '🟰 Same meaning']);
     $('.pr-board', game).innerHTML = `<div class="pr-left">${rd.left.map((w, k) => `<div class="pr-word" data-drop="${k}"><b>${esc(w)}</b><span class="pr-slot"></span></div>`).join('')}</div>
       <div class="tray pr-tray">${rd.right.map((w, k) => `<span class="chip-word" data-drag="${k}">${esc(w)}</span>`).join('')}</div>`;
     $('.round-n', game).textContent = `${i + 1} / ${lv.rounds.length}`;
@@ -22,7 +22,7 @@ export function pairs(def, lv, H) {
     if (host == null || $('.pr-slot', tgt).textContent) return;
     if (rd.match[host] !== word) {
       mistakes++; nope(el); H.logResult('v', `${host} – ${rd.match[host]}`, false);
-      say(H.tr(rd.mode === 'opp' ? [`"${word}" không trái nghĩa với "${host}".`, `"${word}" is not the opposite of "${host}".`] : [`"${word}" không cùng nghĩa với "${host}".`, `"${word}" does not mean the same as "${host}".`]));
+      say(H.tr(rd.mode === 'own' ? [`"${word}" chưa hợp với "${host}", thử thẻ khác nhé.`, `"${word}" does not go with "${host}". Try another card.`] : rd.mode === 'opp' ? [`"${word}" không trái nghĩa với "${host}".`, `"${word}" is not the opposite of "${host}".`] : [`"${word}" không cùng nghĩa với "${host}".`, `"${word}" does not mean the same as "${host}".`]));
       return;
     }
     H.logResult('v', `${host} – ${word}`, true); H.sfx.collect(); say('', 'good', false);
@@ -88,6 +88,7 @@ export function check(lv, id, bad) {
     const vals = Object.values(rd.match);
     if ([...vals].sort().join() !== [...rd.right].sort().join() || new Set(vals).size !== vals.length) return bad(id, 'thẻ nối không khớp');
     if (rd.left.some(w => rd.right.includes(w))) return bad(id, 'một từ nằm cả hai bên');
+    if (rd.mode === 'own') continue;   // a teacher's pairs (own.js): no word list to check against
     const book = lv.book === 3 ? (rd.mode === 'opp' ? OPPOSITES3 : SAMES3) : rd.mode === 'opp' ? OPPOSITES : SAMES;
     for (const [a, b] of Object.entries(rd.match)) if (!book.some(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a))) return bad(id, `cặp lạ ${a}–${b}`);
     // no left word may also fit another card (e.g. to–nhỏ and lớn–bé in one opposite round)

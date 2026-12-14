@@ -64,6 +64,7 @@ import solids from './solids.js';
 import findx from './findx.js';
 import part from './part.js';
 import math3 from './math3.js';
+import own from './own.js';
 
 export const GAMES = [
   order, guess, jigsaw, fixsum, sort, rules, pay, listen,                          // zones 1-4
@@ -74,7 +75,7 @@ export const GAMES = [
   vspell, vsort, punct, pairs, vread, vorder,                                       // Vietnamese
   coord, gridword, fence, compass,                                                  // zone 10
   polyline, measure, calendar, chart, chance, shapes,                               // zone 11
-  wordprob, abc, lines, dayhours, mtable, sum3, solids, num100, findx, part, math3,                                                                    // school (door 1)
+  wordprob, abc, lines, dayhours, mtable, sum3, solids, num100, findx, part, math3, own,                                                                    // school (door 1)
 ];
 
 const byKind = (key) => Object.fromEntries(GAMES.filter(g => g[key]).map(g => [g.kind, g[key]]));

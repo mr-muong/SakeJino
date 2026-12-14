@@ -13,6 +13,7 @@ import { sfx, speak, speakEn, speakVi, stopSpeaking, hasVoice, onMissingVoice } 
 import * as art from './art.js';
 import { renderTalent, renderGrades, renderSchool, renderSubject, renderLesson, renderReview, renderTeachPage, schoolProgressHtml, curTerm, schoolStars } from './school/screens.js';
 import { renderCastle, renderExam, renderBoard, examsOf } from './school/exam.js';
+import { renderCourse, renderCourseLesson, forgetCourses } from './school/course.js';
 import { gradeById, gradeName, UNI, PRE } from './school/index.js';
 import { PARENT_TEXT, renderParentPage, icon } from './parents.js';
 import { renderKidHome, renderRewards, tabbar, tabOf } from './home.js';
@@ -246,7 +247,7 @@ function renderPage() {
   const scene = zn >= 3 ? zoneById(zn)?.theme : null;
   if (scene) document.documentElement.dataset.scene = scene; else delete document.documentElement.dataset.scene;
   // Home (two doors) and door 1 (school) keep the kid look with their own background
-  const place = ['hoc', 'bai', 'on-tap', 'giang', 'thi'].includes(page) ? 'school' : ['', 'nang-khieu', 'thuong'].includes(page) ? 'doors' : '';
+  const place = ['hoc', 'bai', 'on-tap', 'giang', 'thi', 'lop-co', 'lop-bai'].includes(page) ? 'school' : ['', 'nang-khieu', 'thuong'].includes(page) ? 'doors' : '';
   if (place) document.documentElement.dataset.place = place; else delete document.documentElement.dataset.place;
   if (!acct.user) return renderAuth();
   // the admin (Dev) account is a family too (its own test kids); its admin page is #/quan-tri
@@ -255,7 +256,7 @@ function renderPage() {
   if (page === 'be-moi') return requireParent(() => renderKidForm(null));
   if (page === 'be' && arg) return requireParent(() => renderKidForm(+arg));
   // no kid on this device yet: the corner still opens (family page: kids, their profiles and passwords, account)
-  if (!state.setup && page === 'ba-me') return requireParent(() => renderParentPage(parentH(), ['de', 'lop'].includes(arg) ? arg : 'gia-dinh', parts[2]));
+  if (!state.setup && page === 'ba-me') return requireParent(() => renderParentPage(parentH(), ['de', 'lop', 'chuong-trinh'].includes(arg) ? arg : 'gia-dinh', parts[2]));
   if (!state.setup) return renderWho();
   if (page !== 'ba-me') {
     lockParent(); // back in the game: the parent corner locks again
@@ -278,6 +279,9 @@ function renderPage() {
   if (page === 'bai' && arg) return renderLesson(schoolH(), arg);
   if (page === 'on-tap' && arg) return renderReview(schoolH(), arg);
   if (page === 'giang' && arg) return renderTeachPage(schoolH(), arg);
+  // a teacher's own course (THIET-KE-CHUONG-TRINH.md): #/lop-co/<course>, #/lop-bai/<course>/<lesson>
+  if (page === 'lop-co' && arg) return renderCourse(schoolH(), arg);
+  if (page === 'lop-bai' && arg && parts[2]) return renderCourseLesson(schoolH(), arg, parts[2]);
   // Tests: #/thi (castle, this term), #/thi/k2 (castle, term 2), #/thi/<test id>
   if (page === 'thi') {
     const g = gradeById(+(state.grade ?? 2));

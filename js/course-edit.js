@@ -1,0 +1,384 @@
+// The teacher's course editor in the Teacher's Corner (THIET-KE-CHUONG-TRINH.md), #/ba-me/chuong-trinh[/<where>]:
+//   (none)            the class's courses, make a new one
+//   <course>          one course: name, icon, colour, grade; its topics, their lessons and pinned tests
+//   <course>.<lesson> one lesson: title and its activities (ready-made games or the teacher's own content)
+//   <course>.<lesson>.thu  try the lesson as a kid would (nothing saved)
+// Every change is saved by itself a moment later (PUT /api/courses/mine/<id>); the server cleans what it keeps.
+import { acct, isClass, courses as api, adminLib } from './account.js';
+import { t, tr, addText } from './i18n.js';
+import { gradeName, PRE, UNI } from './school/index.js';
+import { CATALOG, catalogOf, gameValues } from './school/course-kit.js';
+import { playCourseLesson } from './school/course.js';
+
+addText({
+  ceTitle: ['Chương trình của lớp', 'Class courses'],
+  ceSub: ['Môn học, chủ đề, bài học và đề kiểm tra do cô soạn', 'Subjects, topics, lessons and tests you write'],
+  ceRowSub: ['Tự soạn môn học cho học sinh của lớp', 'Write your own subjects for the class'],
+  ceList: ['Các môn của lớp', 'The class\'s subjects'],
+  ceNone: ['Chưa có môn nào. Đặt tên môn rồi bấm Tạo.', 'No subjects yet. Type a name and press Create.'],
+  ceNew: ['Môn mới', 'New subject'],
+  ceNewPh: ['Ví dụ: Tiếng Anh giao tiếp', 'e.g. Spoken English'],
+  ceCreate: ['Tạo', 'Create'],
+  ceTpl: ['Bắt đầu từ khung mẫu', 'Start from a ready-made course'],
+  ceTplSub: ['Tạo một bản của khung để cô sửa tùy ý (bản gốc không đổi).', 'Makes your own copy to change as you like (the original stays).'],
+  ceTplBtn: ['Dùng mẫu này', 'Use it'],
+  ceTplCount: ['{t} chủ đề · {l} bài', '{t} topics · {l} lessons'],
+  ceHidden: ['đang ẩn', 'hidden'],
+  ceCount: ['{t} chủ đề · {l} bài', '{t} topics · {l} lessons'],
+  ceName: ['Tên môn', 'Subject name'],
+  ceIcon: ['Biểu tượng', 'Icon'],
+  ceColor: ['Màu', 'Colour'],
+  ceGrade: ['Dành cho', 'For'],
+  ceTopics: ['Chủ đề và bài học', 'Topics and lessons'],
+  ceTopicPh: ['Tên chủ đề', 'Topic name'],
+  ceAddTopic: ['Thêm chủ đề', 'Add a topic'],
+  ceAddLesson: ['Thêm bài', 'Add a lesson'],
+  ceNewLesson: ['Bài mới', 'New lesson'],
+  ceNewTopic: ['Chủ đề mới', 'New topic'],
+  ceActs: ['{n} hoạt động', '{n} activities'],
+  ceNoActs: ['chưa có hoạt động', 'no activities yet'],
+  ceTests: ['Đề kiểm tra của chủ đề', 'Tests of this topic'],
+  cePinTest: ['Gắn một đề…', 'Pin a test…'],
+  ceNoLib: ['Chưa có đề nào trong "Đề của lớp".', 'No tests in "Class tests" yet.'],
+  ceDelTopic: ['Xóa chủ đề "{name}" và các bài trong đó?', 'Delete the topic "{name}" and its lessons?'],
+  ceDelLesson: ['Xóa bài "{name}"?', 'Delete the lesson "{name}"?'],
+  ceHide: ['Ẩn môn này', 'Hide this subject'],
+  ceShow: ['Hiện lại môn này', 'Show this subject again'],
+  ceHideNote: ['Môn ẩn thì học sinh không thấy nữa, sao đã có vẫn giữ.', 'A hidden subject is not shown to the kids; their stars stay.'],
+  ceSaved: ['Đã lưu', 'Saved'],
+  ceSaving: ['Đang lưu…', 'Saving…'],
+  ceLessonTitle: ['Tên bài', 'Lesson title'],
+  ceActsHead: ['Các hoạt động (chơi lần lượt)', 'Activities (played in turn)'],
+  ceAddAct: ['Thêm hoạt động', 'Add an activity'],
+  ceMaxActs: ['Mỗi bài tối đa 5 hoạt động.', 'At most 5 activities per lesson.'],
+  ceTry: ['Chơi thử bài này', 'Try this lesson'],
+  ceTryEmpty: ['Thêm ít nhất một hoạt động hợp lệ trước đã.', 'Add at least one complete activity first.'],
+  ceDelAct: ['Xóa hoạt động này?', 'Delete this activity?'],
+  ceGame: ['Trò chơi', 'Game'],
+  ceOk: ['✓ {n} câu hợp lệ', '✓ {n} questions ready'],
+  ceOkItems: ['✓ {n} mục', '✓ {n} items'],
+  ceNotOk: ['Chưa đủ nội dung', 'Not enough content yet'],
+  ceRounds: ['Mỗi lần chơi', 'Each time'],
+  ceQs: ['Câu hỏi', 'Questions'],
+  ceQsHelp: ['Mỗi câu: dòng đầu là câu hỏi, dòng "=" là đáp án đúng, các dòng "-" là đáp án sai. Có thể thêm dòng "hình: 🐱". Các câu cách nhau một dòng trống.',
+    'Each question: first line the question, a "=" line the right answer, "-" lines the wrong ones. Optional "hình: 🐱" line. A blank line between questions.'],
+  ceQsPh: ['Thủ đô của Việt Nam là gì?\n= Hà Nội\n- Huế\n- Đà Nẵng\n\nWhat colour is the sky?\n= blue\n- green\n- red', 'What colour is the sky?\n= blue\n- green\n- red'],
+  ceReadTitle: ['Tên bài đọc', 'Passage title'],
+  ceReadText: ['Đoạn văn', 'Passage'],
+  ceOrderMode: ['Học sinh xếp', 'The kid orders'],
+  ceOrderWords: ['Các từ thành câu', 'Words into a sentence'],
+  ceOrderSteps: ['Các bước theo thứ tự', 'Steps in order'],
+  ceLang: ['Đọc to bằng', 'Read aloud in'],
+  ceOrderHelpW: ['Mỗi dòng một câu đúng. Mỗi lần chơi lấy một câu, xáo các từ.', 'One right sentence per line. Each time one is picked and its words mixed.'],
+  ceOrderHelpS: ['Mỗi dòng một bước, viết theo đúng thứ tự (2–8 bước).', 'One step per line, in the right order (2–8 steps).'],
+  cePairsTitle: ['Lời dặn', 'Instruction'],
+  cePairsPh: ['Nối từ với nghĩa', 'Match the word and its meaning'],
+  cePairsHelp: ['Mỗi dòng một cặp: bên trái = bên phải. Ví dụ: apple = quả táo', 'One pair per line: left = right. e.g. apple = quả táo'],
+  ceGroupName: ['Tên nhóm {n}', 'Group {n} name'],
+  ceGroupWords: ['Các thẻ (mỗi dòng một thẻ)', 'Cards (one per line)'],
+  ceGroupHelp: ['2 hoặc 3 nhóm; nhóm 3 để trống nếu không dùng.', '2 or 3 groups; leave group 3 empty if not used.'],
+});
+
+// the kinds of activity, in the order shown
+const KINDS = [
+  ['game', '🎮', ['Trò chơi có sẵn', 'Ready-made game'], ['Máy tự ra đề mới mỗi lần chơi', 'A new puzzle every time']],
+  ['quiz', '✅', ['Trắc nghiệm', 'Multiple choice'], ['Cô gõ câu hỏi và đáp án', 'Your own questions']],
+  ['read', '📖', ['Bài đọc', 'Reading'], ['Đoạn văn và câu hỏi', 'A passage and questions']],
+  ['order', '🧩', ['Xếp thứ tự', 'Put in order'], ['Từ thành câu, hoặc các bước', 'Words into a sentence, or steps']],
+  ['pairs', '🔗', ['Nối cặp', 'Match pairs'], ['Từ – nghĩa, câu hỏi – trả lời…', 'Word – meaning, question – answer…']],
+  ['groups', '🧺', ['Chia nhóm', 'Sort into groups'], ['Kéo thẻ vào đúng giỏ', 'Drag cards into baskets']],
+];
+const ICONS = ['📘', '📗', '📙', '📕', '🇬🇧', '🗣️', '🔢', '✏️', '🔬', '🌏', '🎵', '🎨', '💻', '⚽', '🧠', '⭐'];
+const COLORS = ['#5b7cfa', '#ff8a3d', '#22b07d', '#e5484d', '#9b5de5', '#0ea5e9', '#d4a017', '#64748b'];
+const SUBJ = { toan: ['Toán', 'Maths'], tv: ['Tiếng Việt', 'Vietnamese'], ta: ['Tiếng Anh', 'English'] };
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const newId = (c, p) => { const used = new Set(c.topics.flatMap(tp => [tp.id, ...tp.lessons.map(l => l.id)])); let id; do id = p + Math.random().toString(36).slice(2, 7); while (used.has(id)); return id; };
+const move = (arr, i, d) => { const j = i + d; if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; };
+
+// ── the teacher's own questions as text and back ──
+export function parseQs(text) {
+  return String(text || '').split(/\n\s*\n/).map(b => {
+    const lines = b.split('\n').map(x => x.trim()).filter(Boolean);
+    let q = '', pic = '', right = '';
+    const wrong = [];
+    for (const ln of lines) {
+      if (/^=/.test(ln)) right = ln.slice(1).trim();
+      else if (/^-/.test(ln)) wrong.push(ln.slice(1).trim());
+      else if (/^(hình|hinh|pic|picture)\s*:/i.test(ln)) pic = ln.replace(/^[^:]*:/, '').trim();
+      else q = q ? `${q} ${ln}` : ln;
+    }
+    return { q, pic, a: [right, ...wrong].filter(Boolean) };
+  }).filter(x => x.q || x.a.length);
+}
+const qsText = qs => (qs || []).map(x => [x.q, x.pic ? `hình: ${x.pic}` : '', x.a[0] != null ? `= ${x.a[0]}` : '', ...x.a.slice(1).map(w => `- ${w}`)].filter(Boolean).join('\n')).join('\n\n');
+const okQs = qs => qs.filter(x => x.q && x.a.length >= 2 && new Set(x.a).size === x.a.length).length;
+const lines = text => String(text || '').split('\n').map(x => x.trim()).filter(Boolean);
+const pairsOf = text => lines(text).map(x => { const k = x.indexOf('='); return k > 0 ? [x.slice(0, k).trim(), x.slice(k + 1).trim()] : null; }).filter(p => p && p[0] && p[1]);
+// is an activity complete enough to play?
+export function actReady(a) {
+  switch (a?.t) {
+    case 'game': return !!catalogOf(a.kind);
+    case 'quiz': return okQs(a.qs || []) >= 1;
+    case 'read': return !!a.text?.trim() && okQs(a.qs || []) >= 1;
+    case 'order': return a.mode === 'steps' ? (a.list || []).length >= 2 : (a.list || []).some(s => s.trim().split(/\s+/).length >= 2);
+    case 'pairs': return (a.pairs || []).length >= 2;
+    case 'groups': return (a.groups || []).filter(g => g.name && g.words?.length).length >= 2;
+    default: return false;
+  }
+}
+const blank = kind => ({ game: { t: 'game', kind: 'mtable', p: {} }, quiz: { t: 'quiz', n: 5, qs: [] }, read: { t: 'read', title: '', emoji: '📖', text: '', qs: [] },
+  order: { t: 'order', mode: 'words', lang: 'vi', list: [] }, pairs: { t: 'pairs', title: '', pairs: [] }, groups: { t: 'groups', groups: [{ name: '', words: [] }, { name: '', words: [] }] } }[kind]);
+
+// ───── state of this page ─────
+let mine = null;        // { user, list } of the teacher's courses
+let lib = null;         // the class's library tests, for pinning
+let tpls = null;        // ready-made courses (GET /api/courses/templates)
+let timer = null, saving = null;
+
+async function load(H, force = false) {
+  if (mine && mine.user === acct.user.username && !force) return true;
+  try {
+    const r = await api.mine();
+    mine = { user: acct.user.username, list: r.courses };
+    return true;
+  } catch (e) { if (e.code === 'parent') H.route(); else H.toast(H.errText(e)); return false; }
+}
+const findCourse = id => mine?.list.find(c => c.id === id);
+const body = c => ({ name: c.name, icon: c.icon, color: c.color, grade: c.grade, topics: c.topics });
+// Save a moment after the last change; the mark on the page says when it is done
+function later(H, c, now = false) {
+  const mark = $('.ce-save');
+  if (mark) mark.textContent = t('ceSaving');
+  clearTimeout(timer);
+  const go = async () => {
+    timer = null;
+    saving = api.save(c.id, body(c)).then(r => { c.updated = r.course.updated; const m = $('.ce-save'); if (m) m.textContent = `✓ ${t('ceSaved')}`; })
+      .catch(e => { const m = $('.ce-save'); if (m) m.textContent = ''; if (e.code === 'parent') H.route(); else H.toast(H.errText(e)); })
+      .finally(() => { saving = null; });
+    return saving;
+  };
+  if (now) return go();
+  timer = setTimeout(go, 700);
+  return null;
+}
+// leaving a page: send what is waiting now
+const flush = async (H, c) => { if (timer) await later(H, c, true); else if (saving) await saving; };
+
+// helpers from parents.js: { head, row, group, icon }
+export function renderCoursePages(H, P, where = '') {
+  const [cid, lid, mode] = String(where).split('.');
+  load(H).then(ok => {
+    if (!ok) return;
+    if (!cid) return listPage(H, P);
+    const c = findCourse(cid);
+    if (!c) { H.go('#/ba-me/chuong-trinh'); return; }
+    if (!lid) return coursePage(H, P, c);
+    const tp = c.topics.find(x => x.lessons.some(l => l.id === lid)), l = tp?.lessons.find(x => x.id === lid);
+    if (!l) { H.go(`#/ba-me/chuong-trinh/${cid}`); return; }
+    if (mode === 'thu') return playCourseLesson(H.schoolH(), { ...c, cls: acct.user.username }, lid, { back: `#/ba-me/chuong-trinh/${cid}.${lid}`, preview: true });
+    lessonPage(H, P, c, tp, l);
+  });
+  if (!mine) H.app.innerHTML = `<div class="ppage">${P.head({ back: '#/ba-me/gia-dinh', title: t('ceTitle') })}<p class="pempty">…</p></div>`;
+}
+
+// ───── the list of the class's courses ─────
+function listPage(H, P) {
+  const n = c => ({ t: c.topics.length, l: c.topics.reduce((a, tp) => a + tp.lessons.length, 0) });
+  H.app.innerHTML = `<div class="ppage ce-page">
+  ${P.head({ back: '#/ba-me/gia-dinh', title: t('ceTitle'), sub: t('ceSub') })}
+  <section class="pgroup"><h2>${t('ceList')}</h2><div class="plist">
+    ${mine.list.length ? mine.list.map(c => `<a class="prow" href="#/ba-me/chuong-trinh/${c.id}"><span class="ce-ico" style="--sc:${esc(c.color)}">${esc(c.icon)}</span>
+      <span class="prow-t"><b>${esc(c.name)}</b><small>${esc(tr(gradeName(c.grade)))} · ${t('ceCount', n(c))}${c.hidden ? ` · 🙈 ${t('ceHidden')}` : ''}</small></span>
+      <span class="prow-go">${P.icon('next', 16)}</span></a>`).join('') : `<p class="pempty">${t('ceNone')}</p>`}
+    <form class="pset col ce-new"><label for="ce-name"><b>${t('ceNew')}</b></label>
+      <div class="pw-line"><input id="ce-name" maxlength="60" placeholder="${t('ceNewPh')}" autocomplete="off"><button class="pbtn primary">${t('ceCreate')}</button></div></form>
+  </div></section>
+  ${tpls?.length ? `<section class="pgroup"><h2>${t('ceTpl')}</h2><div class="plist">
+    ${tpls.map(x => `<div class="pset"><span class="ce-ico" style="--sc:#0ea5e9">${esc(x.icon)}</span><span class="prow-t grow"><b>${esc(x.name)}</b>
+      <small>${esc(x.note)} · ${t('ceTplCount', { t: x.topics, l: x.lessons })}</small></span><button class="pbtn primary" data-tpl="${esc(x.id)}">${t('ceTplBtn')}</button></div>`).join('')}
+    <p class="pnote-s">${t('ceTplSub')}</p></div></section>` : ''}
+  </div>`;
+  if (!tpls) api.templates().then(r => { tpls = r.templates; if (location.hash === '#/ba-me/chuong-trinh') listPage(H, P); }).catch(() => { tpls = []; });
+  $$('[data-tpl]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { const r = await api.fromTemplate(b.dataset.tpl); mine.list.push(r.course); H.go(`#/ba-me/chuong-trinh/${r.course.id}`); }
+    catch (err) { b.disabled = false; if (err.code === 'parent') H.route(); else H.toast(H.errText(err)); }
+  });
+  $('.ce-new').onsubmit = async e => {
+    e.preventDefault();
+    const name = $('#ce-name').value.trim(); if (!name) return;
+    const grade = acct.kids[0]?.grade ?? 2;
+    try {
+      const r = await api.add({ name, icon: '📘', color: COLORS[mine.list.length % COLORS.length], grade, topics: [{ id: 't1', name: t('ceNewTopic'), icon: '📗', lessons: [], tests: [] }] });
+      mine.list.push(r.course);
+      H.go(`#/ba-me/chuong-trinh/${r.course.id}`);
+    } catch (err) { if (err.code === 'parent') H.route(); else H.toast(H.errText(err)); }
+  };
+}
+
+// ───── one course ─────
+function coursePage(H, P, c) {
+  const grades = [PRE, ...Array.from({ length: 12 }, (_, i) => i + 1), UNI];
+  const libOpts = () => (lib?.tests || []).filter(x => !x.hidden);
+  const testName = id => { const x = (lib?.tests || []).find(e => e.id === id); return x ? `${tr(SUBJ[x.subject] || ['', ''])} · ${x.title}` : id; };
+  const draw = () => {
+    H.app.innerHTML = `<div class="ppage ce-page">
+    ${P.head({ back: '#/ba-me/chuong-trinh', title: `${esc(c.icon)} ${esc(c.name)}`, sub: `<span class="ce-save"></span>` })}
+    <section class="pgroup"><div class="plist pad ce-form">
+      <label><b>${t('ceName')}</b><input data-f="name" maxlength="60" value="${esc(c.name)}"></label>
+      <div><b>${t('ceIcon')}</b><div class="ce-chips">${ICONS.map(i => `<button class="chip ${i === c.icon ? 'on' : ''}" data-icon="${i}">${i}</button>`).join('')}</div></div>
+      <div><b>${t('ceColor')}</b><div class="ce-chips">${COLORS.map(x => `<button class="ce-sw ${x === c.color ? 'on' : ''}" data-color="${x}" style="background:${x}" aria-label="${x}"></button>`).join('')}</div></div>
+      <label><b>${t('ceGrade')}</b><select data-f="grade">${grades.map(g => `<option value="${g}" ${g === c.grade ? 'selected' : ''}>${esc(tr(gradeName(g)))}</option>`).join('')}</select></label>
+    </div></section>
+    <section class="pgroup"><h2>${t('ceTopics')}</h2>
+      ${c.topics.map((tp, i) => `<div class="plist pad ce-topic" data-tp="${i}">
+        <div class="ce-tphead"><input class="ce-tpicon" data-tpf="icon" maxlength="8" value="${esc(tp.icon)}" aria-label="${t('ceIcon')}">
+          <input data-tpf="name" maxlength="80" value="${esc(tp.name)}" placeholder="${t('ceTopicPh')}">
+          <span class="ce-tools"><button class="pbtn sq" data-tpm="-1" aria-label="↑">↑</button><button class="pbtn sq" data-tpm="1" aria-label="↓">↓</button><button class="pbtn sq danger" data-tpdel aria-label="✕">✕</button></span></div>
+        <ol class="ce-lessons">${tp.lessons.map((l, k) => `<li data-ls="${k}"><a href="#/ba-me/chuong-trinh/${c.id}.${l.id}"><b>${esc(l.title || t('ceNewLesson'))}</b>
+          <small>${l.acts.length ? t('ceActs', { n: l.acts.length }) : t('ceNoActs')}</small></a>
+          <span class="ce-tools"><button class="pbtn sq" data-lsm="-1" aria-label="↑">↑</button><button class="pbtn sq" data-lsm="1" aria-label="↓">↓</button><button class="pbtn sq danger" data-lsdel aria-label="✕">✕</button></span></li>`).join('')}</ol>
+        <button class="pbtn" data-addls>＋ ${t('ceAddLesson')}</button>
+        <div class="ce-tests"><small><b>${t('ceTests')}</b></small>
+          ${(tp.tests || []).map(id => `<span class="chip on">📝 ${esc(testName(id))} <button class="ce-x" data-untest="${esc(id)}" aria-label="✕">✕</button></span>`).join('')}
+          ${lib ? (libOpts().length ? `<select data-pin><option value="">${t('cePinTest')}</option>${libOpts().filter(x => !(tp.tests || []).includes(x.id)).map(x => `<option value="${esc(x.id)}">${esc(testName(x.id))}</option>`).join('')}</select>` : `<small class="muted">${t('ceNoLib')}</small>`) : ''}
+        </div>
+      </div>`).join('')}
+      <button class="pbtn primary ce-addtp" data-addtp>＋ ${t('ceAddTopic')}</button>
+    </section>
+    <section class="pgroup"><div class="plist pad"><small>${t('ceHideNote')}</small>
+      <button class="pbtn ${c.hidden ? 'primary' : 'danger'}" data-hide>${c.hidden ? t('ceShow') : t('ceHide')}</button></div></section>
+    </div>`;
+  };
+  draw();
+  if (!lib) adminLib.list(true).then(r => { lib = r; if (location.hash === `#/ba-me/chuong-trinh/${c.id}`) draw(); }).catch(() => { lib = { tests: [] }; });
+  const root = H.app, tpOf = el => c.topics[+el.closest('[data-tp]').dataset.tp];
+  root.oninput = e => {
+    const f = e.target.dataset.f, tf = e.target.dataset.tpf;
+    if (f === 'name') { c.name = e.target.value; later(H, c); }
+    if (tf) { tpOf(e.target)[tf] = e.target.value; later(H, c); }
+  };
+  root.onchange = e => {
+    if (e.target.dataset.f === 'grade') { c.grade = +e.target.value; later(H, c); }
+    if (e.target.matches('[data-pin]') && e.target.value) { const tp = tpOf(e.target); tp.tests = [...(tp.tests || []), e.target.value]; later(H, c); draw(); }
+  };
+  root.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const d = b.dataset;
+    if (d.icon) { c.icon = d.icon; }
+    else if (d.color) { c.color = d.color; }
+    else if (d.addtp != null) c.topics.push({ id: newId(c, 't'), name: t('ceNewTopic'), icon: '📗', lessons: [], tests: [] });
+    else if (d.tpm) move(c.topics, +b.closest('[data-tp]').dataset.tp, +d.tpm);
+    else if (d.tpdel != null) { const tp = tpOf(b); if (!confirm(t('ceDelTopic', { name: tp.name }))) return; c.topics.splice(c.topics.indexOf(tp), 1); }
+    else if (d.addls != null) { const tp = tpOf(b), l = { id: newId(c, 'b'), title: t('ceNewLesson'), acts: [] }; tp.lessons.push(l); await later(H, c, true); H.go(`#/ba-me/chuong-trinh/${c.id}.${l.id}`); return; }
+    else if (d.lsm) move(tpOf(b).lessons, +b.closest('[data-ls]').dataset.ls, +d.lsm);
+    else if (d.lsdel != null) { const tp = tpOf(b), l = tp.lessons[+b.closest('[data-ls]').dataset.ls]; if (!confirm(t('ceDelLesson', { name: l.title }))) return; tp.lessons.splice(tp.lessons.indexOf(l), 1); }
+    else if (d.untest) { const tp = tpOf(b); tp.tests = tp.tests.filter(x => x !== d.untest); }
+    else if (d.hide != null) {
+      try { await flush(H, c); const r = await api.hide(c.id, !c.hidden); c.hidden = r.course.hidden; draw(); } catch (err) { H.toast(H.errText(err)); }
+      return;
+    } else return;
+    e.preventDefault(); later(H, c); draw();
+  };
+}
+
+// ───── one lesson ─────
+function lessonPage(H, P, c, tp, l) {
+  const catOpts = cur => ['toan', 'tv', 'ta'].map(s => `<optgroup label="${esc(tr(SUBJ[s]))}">${CATALOG.filter(x => x.s === s).map(x => `<option value="${x.kind}" ${x.kind === cur ? 'selected' : ''}>${x.icon} ${esc(tr(x.name))}</option>`).join('')}</optgroup>`).join('');
+  const status = a => {
+    const ok = actReady(a);
+    const n = a.t === 'quiz' || a.t === 'read' ? okQs(a.qs || []) : a.t === 'order' ? (a.list || []).length : a.t === 'pairs' ? (a.pairs || []).length : a.t === 'groups' ? (a.groups || []).reduce((s, g) => s + (g.words || []).length, 0) : 0;
+    if (a.t === 'game') return '';
+    return `<small class="ce-ok ${ok ? 'yes' : 'no'}">${ok ? (a.t === 'quiz' || a.t === 'read' ? t('ceOk', { n }) : t('ceOkItems', { n })) : t('ceNotOk')}</small>`;
+  };
+  const gameForm = a => {
+    const cat = catalogOf(a.kind), v = gameValues(cat, a.p);
+    return `<label><b>${t('ceGame')}</b><select data-a="kind">${catOpts(a.kind)}</select></label>
+      ${cat.fields.map(f => `<div><b>${esc(tr(f.label))}</b><div class="ce-chips" data-field="${f.key}" data-type="${f.type}">${f.opts.length > 12 && f.type === 'one'
+        ? `<select data-one="${f.key}">${f.opts.map(([x, lab]) => `<option value="${esc(x)}" ${x === v[f.key] ? 'selected' : ''}>${esc(tr(lab))}</option>`).join('')}</select>`
+        : f.opts.map(([x, lab]) => { const on = f.type === 'multi' ? v[f.key].includes(x) : x === v[f.key];
+          return `<button class="chip ${on ? 'on' : ''}" data-opt="${esc(JSON.stringify(x))}">${esc(tr(lab))}</button>`; }).join('')}</div></div>`).join('')}`;
+  };
+  const form = a => {
+    switch (a.t) {
+      case 'game': return gameForm(a);
+      case 'quiz': return `<label><b>${t('ceRounds')}</b><select data-a="n">${[3, 5, 8, 10, 15, 20].map(n => `<option ${n === a.n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label><b>${t('ceQs')}</b> ${status(a)}<small class="muted">${t('ceQsHelp')}</small><textarea data-a="qs" rows="9" placeholder="${esc(tr(t('ceQsPh') ? [t('ceQsPh'), t('ceQsPh')] : ['', '']))}">${esc(qsText(a.qs))}</textarea></label>`;
+      case 'read': return `<div class="ce-two"><label><b>${t('ceReadTitle')}</b><input data-a="title" maxlength="120" value="${esc(a.title)}"></label>
+          <label class="ce-emoji"><b>${t('ceIcon')}</b><input data-a="emoji" maxlength="8" value="${esc(a.emoji)}"></label></div>
+        <label><b>${t('ceReadText')}</b><textarea data-a="text" rows="6">${esc(a.text)}</textarea></label>
+        <label><b>${t('ceQs')}</b> ${status(a)}<small class="muted">${t('ceQsHelp')}</small><textarea data-a="qs" rows="7">${esc(qsText(a.qs))}</textarea></label>`;
+      case 'order': return `<div><b>${t('ceOrderMode')}</b><div class="ce-chips"><button class="chip ${a.mode !== 'steps' ? 'on' : ''}" data-mode="words">${t('ceOrderWords')}</button><button class="chip ${a.mode === 'steps' ? 'on' : ''}" data-mode="steps">${t('ceOrderSteps')}</button></div></div>
+        ${a.mode !== 'steps' ? `<div><b>${t('ceLang')}</b><div class="ce-chips"><button class="chip ${a.lang !== 'en' ? 'on' : ''}" data-lang2="vi">Tiếng Việt</button><button class="chip ${a.lang === 'en' ? 'on' : ''}" data-lang2="en">English</button></div></div>` : ''}
+        <label>${status(a)}<small class="muted">${t(a.mode === 'steps' ? 'ceOrderHelpS' : 'ceOrderHelpW')}</small><textarea data-a="list" rows="6">${esc((a.list || []).join('\n'))}</textarea></label>`;
+      case 'pairs': return `<label><b>${t('cePairsTitle')}</b><input data-a="title" maxlength="80" value="${esc(a.title)}" placeholder="${t('cePairsPh')}"></label>
+        <label>${status(a)}<small class="muted">${t('cePairsHelp')}</small><textarea data-a="pairs" rows="7">${esc((a.pairs || []).map(p => `${p[0]} = ${p[1]}`).join('\n'))}</textarea></label>`;
+      default: return `<small class="muted">${t('ceGroupHelp')}</small> ${status(a)}<div class="ce-groups">${[0, 1, 2].map(k => { const g = a.groups[k] || { name: '', words: [] };
+        return `<div><label><b>${t('ceGroupName', { n: k + 1 })}</b><input data-g="${k}" data-gf="name" maxlength="60" value="${esc(g.name)}"></label>
+          <label><small>${t('ceGroupWords')}</small><textarea data-g="${k}" data-gf="words" rows="5">${esc(g.words.join('\n'))}</textarea></label></div>`; }).join('')}</div>`;
+    }
+  };
+  const kindOf = a => KINDS.find(k => k[0] === a.t);
+  const draw = () => {
+    H.app.innerHTML = `<div class="ppage ce-page">
+    ${P.head({ back: `#/ba-me/chuong-trinh/${c.id}`, title: esc(l.title || t('ceNewLesson')), sub: `${esc(c.icon)} ${esc(c.name)} · ${esc(tp.name)} · <span class="ce-save"></span>` })}
+    <section class="pgroup"><div class="plist pad ce-form"><label><b>${t('ceLessonTitle')}</b><input data-l="title" maxlength="120" value="${esc(l.title)}"></label></div></section>
+    <section class="pgroup"><h2>${t('ceActsHead')}</h2>
+      ${l.acts.map((a, i) => `<div class="plist pad ce-act" data-act-i="${i}">
+        <div class="ce-acthead"><b>${i + 1}. ${kindOf(a)[1]} ${esc(tr(kindOf(a)[2]))}</b>
+          <span class="ce-tools"><button class="pbtn sq" data-am="-1" aria-label="↑">↑</button><button class="pbtn sq" data-am="1" aria-label="↓">↓</button><button class="pbtn sq danger" data-adel aria-label="✕">✕</button></span></div>
+        <div class="ce-form">${form(a)}</div></div>`).join('')}
+      ${l.acts.length < 5 ? `<div class="plist pad"><b>＋ ${t('ceAddAct')}</b><div class="ce-kinds">${KINDS.map(([k, ic, name, sub]) => `<button class="ce-kind" data-add="${k}"><span>${ic}</span><b>${esc(tr(name))}</b><small>${esc(tr(sub))}</small></button>`).join('')}</div></div>`
+        : `<p class="pnote-s">${t('ceMaxActs')}</p>`}
+    </section>
+    <div class="ce-trybar"><button class="pbtn primary" data-try>▶ ${t('ceTry')}</button></div>
+    </div>`;
+  };
+  draw();
+  const root = H.app, actOf = el => l.acts[+el.closest('[data-act-i]').dataset.actI];
+  const refreshStatus = (el, a) => { const s = el.closest('.ce-act')?.querySelector('.ce-ok'); if (s) s.outerHTML = status(a); };
+  root.oninput = e => {
+    const el = e.target, d = el.dataset;
+    if (d.l === 'title') { l.title = el.value; later(H, c); return; }
+    if (!el.closest('[data-act-i]')) return;
+    const a = actOf(el);
+    if (d.a === 'qs') a.qs = parseQs(el.value);
+    else if (d.a === 'list') a.list = lines(el.value);
+    else if (d.a === 'pairs') a.pairs = pairsOf(el.value);
+    else if (d.a === 'title' || d.a === 'emoji' || d.a === 'text') a[d.a] = el.value;
+    else if (d.g != null) { while (a.groups.length <= +d.g) a.groups.push({ name: '', words: [] }); a.groups[+d.g][d.gf] = d.gf === 'words' ? lines(el.value) : el.value; }
+    else return;
+    refreshStatus(el, a); later(H, c);
+  };
+  root.onchange = e => {
+    const el = e.target, d = el.dataset;
+    if (!el.closest('[data-act-i]')) return;
+    const a = actOf(el);
+    if (d.a === 'kind') { a.kind = el.value; a.p = {}; later(H, c); draw(); }
+    else if (d.a === 'n') { a.n = +el.value; later(H, c); }
+    else if (d.one) { const cat = catalogOf(a.kind), f = cat.fields.find(x => x.key === d.one), x = f.opts.find(o => String(o[0]) === el.value)?.[0]; a.p = { ...gameValues(cat, a.p), [d.one]: x }; later(H, c); }
+  };
+  root.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const d = b.dataset;
+    if (d.try != null) {
+      if (!l.acts.some(actReady)) { H.toast(t('ceTryEmpty')); return; }
+      await flush(H, c); H.go(`#/ba-me/chuong-trinh/${c.id}.${l.id}.thu`); return;
+    }
+    if (d.add) { if (l.acts.length < 5) l.acts.push(blank(d.add)); }
+    else if (!b.closest('[data-act-i]')) return;
+    else if (d.am) move(l.acts, +b.closest('[data-act-i]').dataset.actI, +d.am);
+    else if (d.adel != null) { if (!confirm(t('ceDelAct'))) return; l.acts.splice(+b.closest('[data-act-i]').dataset.actI, 1); }
+    else if (d.opt != null) {
+      const a = actOf(b), cat = catalogOf(a.kind), box = b.closest('[data-field]'), f = cat.fields.find(x => x.key === box.dataset.field), x = JSON.parse(d.opt), v = gameValues(cat, a.p);
+      if (f.type === 'multi') { const cur = v[f.key].includes(x) ? v[f.key].filter(y => y !== x) : [...v[f.key], x]; if (cur.length < (f.min || 1)) return; v[f.key] = cur; } else v[f.key] = x;
+      a.p = v;
+    } else if (d.mode) { const a = actOf(b); a.mode = d.mode; }
+    else if (d.lang2) { const a = actOf(b); a.lang = d.lang2; }
+    else return;
+    e.preventDefault(); later(H, c); draw();
+  };
+}

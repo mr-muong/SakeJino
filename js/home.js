@@ -8,6 +8,7 @@ import { gradeById, gradeName, topicsOf } from './school/index.js';
 import { levelById, levelsOfZone, ZONES } from './levels.js';
 import { allMedals, examsOf } from './school/exam.js';
 import * as art from './art.js';
+import { courseTiles, loadCourses } from './school/course.js';
 
 addText({
   modeLabel: ['Sáng / tối', 'Light / dark'],
@@ -90,7 +91,7 @@ const chest = open => `<svg class="hm-chest ${open ? 'open' : ''}" width="78" he
 // ───────── bottom tab bar ─────────
 // Which tab a page belongs to; pages not listed (lessons, levels, tests being taken) have no tab bar
 export function tabOf(page, arg) {
-  if (page === '' || page === 'hoc' || (page === 'thi' && (!arg || /^k[12]$/.test(arg)))) return 'learn';
+  if (page === '' || page === 'hoc' || page === 'lop-co' || (page === 'thi' && (!arg || /^k[12]$/.test(arg)))) return 'learn';
   if (['nang-khieu', 'lap-trinh', 'dao', 'vung'].includes(page)) return 'talent';
   if (page === 'thuong' || (page === 'thi' && arg === 'bang')) return 'rewards';
   return '';
@@ -152,7 +153,7 @@ export function renderKidHome(H) {
         ${chest(done)}
       </section>
       <h2 class="hm-h">${t('hmPick')}</h2>${soon}
-      <div class="hm-tiles">${subjects.map(subjTile).join('')}${codeTile}</div>
+      <div class="hm-tiles">${subjects.map(subjTile).join('')}${courseTiles('primary')}${codeTile}</div>
       ${castle}`;
   } else {
     const rows = subjects.map(s => {
@@ -169,13 +170,15 @@ export function renderKidHome(H) {
           <small>${done ? t('hmMissionDone') : t('hmMissionSub', { n: MISSION })}</small></div>
       </section>
       <div class="hm-head"><h2 class="hm-h">${t('hmContinue')}</h2></div>${soon}
-      <div class="hm-rows">${rows}</div>
+      <div class="hm-rows">${rows}${courseTiles(level)}</div>
       ${castle}
       <h2 class="hm-h">${t('hmChallenge')}</h2>
       <a class="hm-talent" href="${code.href}"><span class="hm-t-ico">${ico('code', 30)}</span>
         <span><b>${t('tCoding')}</b><small>${esc(code.sub)} · ★ ${codeStars()}</small></span><span class="hm-play" aria-hidden="true">${ico('play', 20)}</span></a>`;
   }
   H.app.innerHTML = `${H.topbar()}<main class="home-page" data-level="${level}">${body}</main>`;
+  // the teacher's courses may have changed on the server: draw again once they are in (still on the home page)
+  loadCourses().then(changed => { if (changed && /^#?\/?$/.test(location.hash)) H.route(); });
 }
 
 // ───────── rewards ─────────

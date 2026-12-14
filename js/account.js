@@ -218,6 +218,16 @@ export const classes = {
   mark: (id, body) => api('POST', `/links/kid/${id}/mark`, body),
 };
 // the teacher's linked students, kept from the last look (names in the assign box and in 'given tests')
+// Teachers' own courses (server/courses.mjs, THIET-KE-CHUONG-TRINH.md)
+export const courses = {
+  visible: () => api('GET', '/courses'),                // what this account's kids play
+  mine: () => api('GET', '/courses/mine'),              // the teacher's own (needs the parent password)
+  add: course => api('POST', '/courses/mine', { course }),
+  templates: () => api('GET', '/courses/templates'),
+  fromTemplate: template => api('POST', '/courses/mine', { template }),
+  save: (id, course) => api('PUT', `/courses/mine/${id}`, { course }),
+  hide: (id, hidden) => api('PATCH', `/courses/mine/${id}`, { hidden }),
+};
 export const linked = { list: [] };
 
 // Tests given to some kids (or every kid of a grade) by a parent or a teacher

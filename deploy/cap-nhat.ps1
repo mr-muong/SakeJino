@@ -90,9 +90,9 @@ try {
     [System.IO.File]::WriteAllText($sw, $text, (New-Object System.Text.UTF8Encoding($false)))
   }
 
-  # 4) Máy chủ web: nếu mã trong thư mục server đổi thì chép sang và khởi động lại
+  # 4) Máy chủ web: nếu mã trong thư mục server (.mjs, và tts-worker.py của giọng đọc) đổi thì chép sang và khởi động lại
   $changed = $false
-  foreach ($f in Get-ChildItem (Join-Path $repo 'server') -Filter *.mjs) {
+  foreach ($f in Get-ChildItem (Join-Path $repo 'server\*') -Include *.mjs, *.py) {
     $cur = Join-Path $server $f.Name
     if (-not (Test-Path $cur) -or ((Get-FileHash $f.FullName).Hash -ne (Get-FileHash $cur).Hash)) {
       Copy-Item $f.FullName $cur -Force

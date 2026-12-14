@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { openDb, loadConfig, backupDaily } from './db.mjs';
 import { createApi } from './api.mjs';
+import { createTts } from './tts.mjs';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -24,23 +25,48 @@ const SECURITY = {
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'",
 };
+
+// /api/tts: GET -> { ok } (is the server voice there?); POST { lang, text, speed } -> audio/wav.
+async function readJson(req, max = 8192) {
+  let body = '';
+  for await (const c of req) { body += c; if (body.length > max) throw Object.assign(new Error('big'), { status: 413 }); }
+  return JSON.parse(body || '{}');
+}
 
 export function start({ port = 5173, root, dataDir, host = '127.0.0.1', quiet = false } = {}) {
   root = resolve(root);
   const db = openDb(dataDir);
   const config = loadConfig(dataDir);
   const api = createApi({ db, config });
+  const tts = createTts({ dataDir, quiet });
   const backup = () => { try { backupDaily(db, dataDir); } catch (e) { console.error('Backup failed:', e.message); } };
   backup();
   const timer = setInterval(backup, 6 * 3600000); timer.unref();
+
+  async function speak(req, res) {
+    const json = (st, o) => { res.writeHead(st, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); return st; };
+    if (req.method === 'GET') return json(200, { ok: tts.ok });
+    if (req.method !== 'POST') return json(405, { error: 'method' });
+    const origin = req.headers.origin;
+    if (origin && new URL(origin).host !== req.headers.host) return json(403, { error: 'origin' });
+    // Only signed-in families may make new speech (the mini PC's CPU), limited per family in tts.mjs
+    const fam = api.family(req);
+    if (!fam) return json(401, { error: 'login' });
+    try {
+      const wav = await tts.wav(await readJson(req), `f${fam}`);
+      res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length, 'Cache-Control': 'private, max-age=86400' });
+      res.end(wav); return 200;
+    } catch (e) { return json(e.status || 500, { error: e.status ? e.message : 'server' }); }
+  }
 
   const server = createServer(async (req, res) => {
   const t0 = Date.now();
   let status = 200;
   try {
     for (const [k, v] of Object.entries(SECURITY)) res.setHeader(k, v);
+    if (req.url.split('?')[0] === '/api/tts') { status = await speak(req, res); return; }
     if (await api(req, res)) { status = res.statusCode; return; }
     if (req.method !== 'GET' && req.method !== 'HEAD') { status = 405; res.writeHead(405, { Allow: 'GET, HEAD' }); return res.end(); }
     let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -77,7 +103,7 @@ export function start({ port = 5173, root, dataDir, host = '127.0.0.1', quiet = 
     if (process.env.LOG) console.log(`${new Date().toISOString()} ${status} ${req.method} ${req.url} ${Date.now() - t0}ms`);
   }
   });
-  server.on('close', () => { clearInterval(timer); db.close(); });
+  server.on('close', () => { clearInterval(timer); tts.stop(); db.close(); });
   return new Promise(ok => server.listen(port, host, () => {
     if (!quiet) console.log(`Discovery Isle: http://${host === '0.0.0.0' ? 'localhost' : host}:${server.address().port}  (site: ${root}, data: ${resolve(dataDir)})`);
     ok(server);

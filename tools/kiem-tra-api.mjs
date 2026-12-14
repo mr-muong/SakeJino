@@ -34,6 +34,7 @@ function client() {
 try {
   const a = client(), b = client();
   ok((await a('GET', '/api/me')).status === 401, 'chưa đăng nhập thì /api/me trả 401');
+  ok((await a('POST', '/api/tts', { lang: 'vi', text: 'xin chào' })).status === 401, 'giọng đọc máy chủ: chưa đăng nhập thì không được nhờ máy chủ đọc');
   ok((await a('POST', '/api/register', { invite: 'wrong', username: 'nha-an', password: 'matkhau123' })).status === 403, 'sai mã mời bị từ chối');
   ok((await a('POST', '/api/register', { invite: 'test-code-123', username: 'x', password: 'matkhau123' })).status === 400, 'tên đăng nhập quá ngắn bị từ chối');
   ok((await a('POST', '/api/register', { invite: 'test-code-123', username: 'nha-an', password: 'ngan' })).status === 400, 'mật khẩu ngắn bị từ chối');
@@ -51,6 +52,7 @@ try {
   ok((await a('POST', `/api/kids/${k1.json.id}/enter`, { pin: '000' })).status === 401, 'sai mã hình không vào được');
   const enter = await a('POST', `/api/kids/${k1.json.id}/enter`, { pin: '125' });
   ok(enter.status === 200 && enter.json.data.stars['1-1'] === 2, 'đúng mã hình thì vào được, có dữ liệu cũ');
+  ok([200, 503].includes((await a('POST', '/api/tts', { lang: 'vi', text: 'xin chào' })).status), 'giọng đọc máy chủ: đã đăng nhập thì được đọc (503 khi máy chưa cài Piper)');
   ok((await a('POST', '/api/kids', { name: 'Lén' })).status === 403, 'bé vào chơi thì Góc Ba Mẹ khóa lại (cần mật khẩu)');
 
   // Sync: offline device sends older and newer bits, server keeps the best of both
@@ -162,6 +164,8 @@ try {
   ok(fut.hist[0].score === 9 && fut.best === 9, 'chấm sau: giờ máy chạy trước (quá 1 phút) không thắng lần chấm thật, best không giảm');
   const plain = mergeProgress(rec({ at: 5, score: 6, sec: 300 }, 6, 6), rec({ at: 5, score: 7, sec: 300 }, 7, 7)).exams.t;
   ok(plain.hist[0].score === 7 && plain.best === 7, 'bản ghi cũ không có markedAt vẫn gộp như trước (máy gửi lên thắng)');
+  const day = mergeProgress({ play: { date: '2026-12-14', ms: 5, bonus: 0, wins: 2 } }, { play: { date: '2026-12-14', ms: 9, bonus: 0, wins: 1 } }).play;
+  ok(day.wins === 2 && day.ms === 9, 'nhiệm vụ hôm nay: số bài xong trong ngày giữ số lớn hơn khi gộp hai máy');
 } finally {
   await new Promise(r => server.close(r));
   rmSync(dataDir, { recursive: true, force: true });

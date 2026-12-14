@@ -8,7 +8,10 @@ const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
 function genGuess(def, r, opts) {
   const g = def.gen;
   const [lo, hi] = g.len || [3, 5];
-  const pool = wordPool(opts.unit || 0).filter(w => w.en.length >= lo && w.en.length <= hi && /^[a-z]+$/.test(w.en));
+  let pool = wordPool(opts.unit || 0).filter(w => w.en.length >= lo && w.en.length <= hi && /^[a-z]+$/.test(w.en));
+  // gen.sound: sound lessons pick a word with the sound and hide those letters
+  const snd = g.sound && pool.filter(w => g.sound.some(s => w.en.includes(s)) && !(g.not || []).includes(w.en));
+  if (snd && snd.length) pool = snd;
   const w = r.pick(pool);
   const word = w.en;
   const decoys = () => r.shuffle([...LETTERS].filter(c => !word.includes(c))).slice(0, g.decoys ?? 2);
@@ -27,14 +30,15 @@ function genGuess(def, r, opts) {
     };
   }
   const hide = g.mode === 'scramble' ? word.length : Math.min(g.hide || 1, word.length - 1);
-  const holes = g.mode === 'scramble' ? [...word].map((_, i) => i) : r.shuffle([...word].map((_, i) => i)).slice(0, hide).sort((a, b) => a - b);
+  const sAt = g.sound && g.mode === 'fill' ? g.sound.filter(s => word.includes(s) && s.length < word.length).sort((a, b) => b.length - a.length)[0] : null;
+  const holes = g.mode === 'scramble' ? [...word].map((_, i) => i) : sAt ? [...sAt].map((_, k) => word.indexOf(sAt) + k) : r.shuffle([...word].map((_, i) => i)).slice(0, hide).sort((a, b) => a - b);
   const tiles = r.shuffle([...holes.map(i => word[i]), ...(g.mode === 'scramble' ? [] : decoys())]);
   if (g.mode === 'scramble' && tiles.join('') === word) return null;
   return {
     ...base, holes, tiles,
     say: g.mode === 'scramble'
       ? pair('Các chữ cái bị xáo trộn! Kéo chữ vào ô cho đúng thứ tự để ghép thành từ tiếng Anh.', 'The letters are mixed up! Drag them into the boxes to spell the English word.', v)
-      : pair('Đoán chữ: từ tiếng Anh này bị mất [h] chữ cái. Kéo chữ đúng vào ô trống.', 'Guess the letters: this English word is missing [h] letter[s]. Drag the right letters into the gaps.', { ...v, h: hide, s: hide > 1 ? 's' : '' }),
+      : pair('Đoán chữ: từ tiếng Anh này bị mất [h] chữ cái. Kéo chữ đúng vào ô trống.', 'Guess the letters: this English word is missing [h] letter[s]. Drag the right letters into the gaps.', { ...v, h: holes.length, s: holes.length > 1 ? 's' : '' }),
     hints: [pair('Bấm 🔊 nghe đọc từ. Từ này nghĩa là "[vi]".', 'Press 🔊 to hear the word. It means "[vi]" in Vietnamese.', v),
       pair('Từ đúng là [W].', 'The word is [W].', v)],
   };

@@ -252,12 +252,21 @@ function m3Choice(r, mode) {
     const rd = M3[mode](r); if (!rd) continue;
     if (/<svg|<table/.test(rd.pic)) return null;                       // a drawing the test page cannot show
     const big = /m3-big/.test(rd.pic), bars = /m3-bars/.test(rd.pic);
-    const prompt = bars || big ? rd.ask[0] : `${rd.ask[0]}\n${plain(rd.pic)}`;
+    const prompt = rd.text ? `${rd.text}\n${rd.ask[0]}` : bars || big ? rd.ask[0] : `${rd.ask[0]}\n${plain(rd.pic)}`;
     const wrong = rd.options.filter((_, k) => k !== rd.answer).map(String);
-    return { ...choice(r, prompt, String(rd.value), wrong), ...(big ? { pic: plain(rd.pic) } : {}), tag: rd.log.split(':')[0].slice(0, 30) };
+    return { ...choice(r, prompt, String(rd.value), wrong), ...(big && !rd.text ? { pic: plain(rd.pic) } : {}), tag: M3_TAG[mode] || 'Toán' };
   }
   return null;
 }
+const M3_TAG = {
+  mid: 'Trung điểm', circle: 'Hình tròn', angle: 'Góc', shape: 'Hình phẳng', solid: 'Khối hình',
+  mul21: 'Phép nhân', mul31: 'Phép nhân', mul41: 'Phép nhân', mul51: 'Phép nhân', div21: 'Phép chia', div31: 'Phép chia', div41: 'Phép chia', div51: 'Phép chia',
+  rem: 'Phép chia có dư', times: 'Gấp một số lên nhiều lần', less: 'Giảm một số đi nhiều lần', ratio: 'So sánh số lớn gấp mấy lần số bé',
+  twostep: 'Bài toán hai bước', expr: 'Biểu thức', mm: 'Đơn vị đo', g: 'Đơn vị đo', ml: 'Đơn vị đo', temp: 'Nhiệt độ', unit: 'Đơn vị đo',
+  read4: 'Đọc số', read5: 'Đọc số', place4: 'Cấu tạo số', place5: 'Cấu tạo số', cmp4: 'So sánh số', cmp5: 'So sánh số',
+  round4: 'Làm tròn số', round5: 'Làm tròn số', roman: 'Chữ số La Mã', add4: 'Phép cộng', add5: 'Phép cộng', sub4: 'Phép trừ', sub5: 'Phép trừ',
+  peri: 'Chu vi', area: 'Diện tích', months: 'Tháng – năm', money: 'Tiền Việt Nam', change: 'Tiền Việt Nam', table: 'Bảng số liệu', chance: 'Khả năng xảy ra',
+};
 const M3_COMPUTE = { mul21: 1, div21: 1, mul31: 1, div31: 1, add4: 1, sub4: 1, mul41: 1, div41: 1, add5: 1, sub5: 1, mul51: 1, div51: 1 };
 const WP3 = [ // [topic, maker] — our own stories, answered on paper
   [4, r => { const a = r.int(4, 15), k = r.int(2, 5);
@@ -310,7 +319,8 @@ function math3Test(r, ctx) {
   for (const o of r.shuffle(ops.slice())) { const ok = r() < 0.5, v = +o.answer + (ok ? 0 : r.pick([10, -10, 1, 100])); ds.push({ label: `${o.label} ${v}`, answer: ok ? 'Đ' : 'S', choices: ['Đ', 'S'] }); }
   qs.push({ type: 'fields', prompt: 'Đúng ghi Đ, sai ghi S:', fields: ds.slice(0, 3), answer: ds.slice(0, 3).map(f => `${f.label}: ${f.answer}`).join('; '), points: 1, tag: 'Đúng / sai' });
   const wp = pickTemplates(r, WP3, { ...ctx, term: 0 }, 2);
-  for (const w of wp) qs.push({ type: 'manual', points: 1, tag: 'Toán có lời văn', ...w });
+  const spaced = t => t.replace(/(?<![\d,.])\d{4,}(?!\d)/g, n => n.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0'));   // 59 243, as the book writes it
+  for (const w of wp) qs.push({ type: 'manual', points: 1, tag: 'Toán có lời văn', prompt: spaced(w.prompt), answer: spaced(w.answer) });
   return { questions: qs };
 }
 

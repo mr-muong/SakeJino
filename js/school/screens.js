@@ -1,4 +1,4 @@
-// Home page with the two doors, the talent menu (door 2) and door 1 "Học mà chơi":
+// The talent menu (door 2) and door 1 "Học mà chơi":
 // grade picker -> school (terms, subjects) -> subject path (topics, lessons, review chest) -> lesson / review.
 import { GRADES, gradeById, subjectOf, topicsOf, topicById, lessonById, reviewPart, partOf, reviewLessons } from './index.js';
 import { state, recordWin } from '../store.js';
@@ -13,16 +13,6 @@ import { COVERS, tray, it } from './pics.js';
 import { allMedals } from './exam.js';
 
 addText({
-  doorsAsk: ['Hôm nay {name} muốn mở cửa nào?', 'Which door will {name} open today?'],
-  doorsAskNoName: ['Hôm nay bé muốn mở cửa nào?', 'Which door will you open today?'],
-  doorLearn: ['Học mà chơi', 'Learn & play'],
-  doorLearnSub: ['{subjects} theo sách {grade}: học bài, ôn tập, thi.', '{subjects} from the {grade} books: lessons, reviews, tests.'],
-  doorLearnPart: ['{subjects} theo sách {grade}: những bài đầu đã mở, các bài sau đang được soạn.', '{subjects} from the {grade} books: the first lessons are open, more are on the way.'],
-  doorLearnSoon: ['{Grade} đang được soạn, sắp mở. Ba mẹ chọn lớp trong hồ sơ của bé.', '{Grade} is being prepared and opens soon. Parents set the grade in the kid\'s profile.'],
-  andWord: ['và', 'and'],
-  uniPart: ['Phần dành cho sinh viên', 'The university part'],
-  doorTalent: ['Năng khiếu', 'Talents'],
-  doorTalentSub: ['{open}. Sắp có: {soon}.', '{open}. Coming soon: {soon}.'],
   homeBtn: ['Trang chủ', 'Home'],
   talentTitle: ['Năng khiếu', 'Talents'],
   talentAsk: ['Chọn một năng khiếu để luyện nhé!', 'Pick a talent to practise!'],
@@ -80,46 +70,6 @@ const termTabs = () => `<div class="term-tabs" role="tablist">${[1, 2].map(n => 
 const bindTerms = H => $$('[data-term]').forEach(b => b.onclick = () => { term = +b.dataset.term; sfx.tap(); H.route(); });
 export const schoolStars = () => GRADES.flatMap(g => g.subjects.flatMap(s => s.topics.flatMap(tp => [...tp.lessons.map(l => l.id), ...(tp.review ? [tp.review.id] : [])])));
 const bar = (a, b) => `<div class="bar"><i style="width:${pct(a, b)}%"></i></div>`;
-
-// ───────── Home: two doors ─────────
-// Door texts come from what is really there: the kid's grade and its subjects, the talents that are open
-const listOf = names => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${t('andWord')} ${names[names.length - 1]}`);
-function learnSub(g) {
-  if (g.soon || !g.subjects.length) return t('doorLearnSoon', { Grade: g.id === 13 ? t('uniPart') : tr(g.name) });
-  const ready = g.subjects.filter(s => s.topics.some(tp => !tp.soon)), more = g.subjects.some(s => s.topics.some(tp => tp.soon));
-  if (!ready.length) return t('doorLearnSoon', { Grade: tr(g.name) });
-  return t(more ? 'doorLearnPart' : 'doorLearnSub', { subjects: listOf(ready.map(s => tr(s.name))), grade: tr(g.name).toLowerCase() });
-}
-const talentSub = () => t('doorTalentSub', {
-  open: listOf(TALENTS.filter(x => x.href).map(x => t(x.name))),
-  soon: TALENTS.filter(x => !x.href).map(x => t(x.name).toLowerCase()).join(', '), // names may hold 'và' themselves
-});
-export function renderHome(H) {
-  const g = myGrade();
-  const ids = schoolStars();
-  const learnSt = starSum(ids);
-  const codeSt = Object.entries(state.stars).filter(([id]) => !id.startsWith('h') && levelById(id)).reduce((a, [, v]) => a + v, 0);
-  H.app.innerHTML = `${H.topbar({ title: state.name ? t('helloName', { name: esc(state.name) }) : '', extra: H.homeExtras() })}
-  <main class="doors-page">
-    <h2 class="doors-ask">${state.name ? t('doorsAsk', { name: esc(state.name) }) : t('doorsAskNoName')}</h2>
-    <div class="doors">
-      <a class="door door-learn" href="${gradeHome()}">
-        <span class="door-arch"><span class="door-ico">📚</span></span>
-        <b class="door-name">${t('doorLearn')}</b>
-        <small>${learnSub(g)}</small>
-        <span class="pill">★ ${learnSt}</span>
-      </a>
-      <div class="door-hero" aria-hidden="true">${art.hero('idle')}</div>
-      <a class="door door-talent" href="#/nang-khieu">
-        <span class="door-arch"><span class="door-ico">🚀</span></span>
-        <b class="door-name">${t('doorTalent')}</b>
-        <small>${talentSub()}</small>
-        <span class="pill">★ ${codeSt}</span>
-      </a>
-    </div>
-  </main>`;
-  H.bindHomeExtras();
-}
 
 // ───────── Door 2: talents ─────────
 const TALENTS = [

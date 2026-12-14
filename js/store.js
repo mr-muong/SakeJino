@@ -13,6 +13,7 @@ const DEFAULTS = {
   grade: 2,              // school grade for door 1 "Học mà chơi" (school/index.js)
   enUnit: 0,             // English unit studied at school (words.js), 0 = all
   theme: 'auto',         // 'auto' = follow age, or a fixed look
+  mode: 'light',         // light | dark | auto (follow the device): night colours over any look
   voice: true,
   sound: true,
   speed: 'normal',       // slow | normal | fast
@@ -27,10 +28,10 @@ const DEFAULTS = {
   examStop: true,        // tests: time-up hands the test in (parents can turn it off)
   boardOff: false,       // true = keep this kid off the shared test board of all families (server/api.mjs /api/board)
   custom: [],            // levels the kid designed (zone 6): [{ id, grid, from, stars, at, deleted? }]
-  play: { date: '', ms: 0, bonus: 0 },
+  play: { date: '', ms: 0, bonus: 0, wins: 0 }, // wins = lessons / levels won today
   settingsAt: 0,         // when a setting last changed (sync keeps the newest)
 };
-const SETTINGS = ['lang', 'age', 'theme', 'voice', 'sound', 'speed', 'limit', 'enUnit', 'hero', 'unlockAll', 'grade', 'examStop', 'boardOff'];
+const SETTINGS = ['lang', 'age', 'theme', 'mode', 'voice', 'sound', 'speed', 'limit', 'enUnit', 'hero', 'unlockAll', 'grade', 'examStop', 'boardOff'];
 
 const read = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or private mode */ } };
@@ -131,6 +132,8 @@ export function logResult(kind, key, right) {
 }
 
 export function recordWin(id, stars, blocks) {
+  // today's mission (home.js): a new lesson / level, or more stars than before; replaying a ★★★ one does not count
+  if (stars > (state.stars[id] || 0)) playToday().wins = (state.play.wins || 0) + 1;
   state.stars[id] = Math.max(state.stars[id] || 0, stars);
   state.best[id] = Math.min(state.best[id] ?? Infinity, blocks);
   save();
@@ -156,7 +159,7 @@ export const totalStars = () => Object.entries(state.stars).filter(([id]) => sta
 const today = () => new Date().toLocaleDateString('sv'); // YYYY-MM-DD theo giờ máy
 
 export function playToday() {
-  if (state.play.date !== today()) { state.play = { date: today(), ms: 0, bonus: 0 }; save(); }
+  if (state.play.date !== today()) { state.play = { date: today(), ms: 0, bonus: 0, wins: 0 }; save(); }
   return state.play;
 }
 

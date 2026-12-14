@@ -1,7 +1,7 @@
 // Merge a kid's progress from two places (server copy + a device that played offline).
 // Progress never goes backwards: best stars, fewest blocks, largest counters win.
 // Settings follow whichever side changed them last (settingsAt).
-const SETTINGS = ['lang', 'age', 'theme', 'voice', 'sound', 'speed', 'limit', 'enUnit', 'hero', 'name', 'unlockAll', 'grade', 'examStop', 'boardOff'];
+const SETTINGS = ['lang', 'age', 'theme', 'mode', 'voice', 'sound', 'speed', 'limit', 'enUnit', 'hero', 'name', 'unlockAll', 'grade', 'examStop', 'boardOff'];
 const MAX_KEYS = 500;
 
 const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -57,7 +57,7 @@ export function mergeProgress(server, client) {
   });
   const sp = obj(s.play), cp = obj(c.play);
   out.play = sp.date === cp.date
-    ? { date: sp.date || '', ms: maxNum(sp.ms, cp.ms), bonus: maxNum(sp.bonus, cp.bonus) }
+    ? { date: sp.date || '', ms: maxNum(sp.ms, cp.ms), bonus: maxNum(sp.bonus, cp.bonus), wins: maxNum(sp.wins, cp.wins) }
     : (String(cp.date || '') > String(sp.date || '') ? cp : sp);
   const sl = obj(s.log), cl = obj(c.log);
   out.log = { w: mergeMap(sl.w, cl.w, maxPair), m: mergeMap(sl.m, cl.m, maxPair), v: mergeMap(sl.v, cl.v, maxPair) };

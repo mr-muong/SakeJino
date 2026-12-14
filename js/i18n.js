@@ -266,7 +266,7 @@ export const THEMES = [
   { id: 'choi', name: ['Hoạt hình', 'Cartoon'] },
   { id: 'la', name: ['Phiêu lưu', 'Adventure'] },
   { id: 'cay', name: ['Hiện đại', 'Modern'] },
-  { id: 'teen', name: ['Đêm công nghệ', 'Tech night'] },
+  { id: 'teen', name: ['Công nghệ', 'Tech'] },
 ];
 
 const idx = () => (state.lang === 'en' ? 1 : 0);

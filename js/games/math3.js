@@ -37,14 +37,15 @@ export function readNum(n) {
   return `${three(th, false)} nghìn` + (rest ? ' ' + three(rest, true) : '');
 }
 const fmt = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');   // 12 345, the way the books write it
+const nb = n => fmt(n).replace(/ /g, '\u00a0');   // 12 345 kept on one line
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX'];
 const roundTo = (n, k) => Math.floor((n + k / 2) / k) * k;
 
 // ───── pictures ─────
 const eq = s => `<div class="m3-eq">${String(s).split(' ').map(p => `<span class="${p === '?' ? 'q' : ''}">${p}</span>`).join(' ')}</div>`;
 const story = s => `<div class="m3-story">${s}</div>`;
-const bars = (a, times, lbl) => `<div class="m3-bars"><div><b>${lbl[0]}</b><span class="seg" style="width:${100 / Math.max(times, 1)}%">${a}</span></div>
-  <div><b>${lbl[1]}</b>${Array.from({ length: times }, () => `<span class="seg" style="width:${100 / times}%">${a}</span>`).join('')}</div></div>`;
+const bars = (a, times, lbl) => `<div class="m3-bars"><div><b>${lbl[0]}</b><span class="seg">${a}</span></div>
+  <div><b>${lbl[1]}</b>${Array.from({ length: times }, () => `<span class="seg">${a}</span>`).join('')}</div></div>`;
 const seg = (len, mid) => `<svg class="m3-svg" viewBox="0 0 240 60"><line x1="20" y1="30" x2="220" y2="30" stroke="#334" stroke-width="4"/>
   <circle cx="20" cy="30" r="5"/><circle cx="220" cy="30" r="5"/>${mid ? '<circle cx="120" cy="30" r="6" fill="#e11d48"/><text x="114" y="18">M</text>' : ''}
   <text x="10" y="56">A</text><text x="214" y="56">B</text><text x="96" y="56" class="m3-len">${len} cm</text></svg>`;
@@ -69,7 +70,7 @@ const thermo = t => `<svg class="m3-svg m3-thermo" viewBox="0 0 120 200"><rect x
   ${[0, 10, 20, 30, 40].map(v => `<line x1="72" x2="84" y1="${160 - v * 3.5}" y2="${160 - v * 3.5}" stroke="#334" stroke-width="2"/><text x="88" y="${165 - v * 3.5}" font-size="13">${v}</text>`).join('')}
   <rect class="hg" x="54" y="${160 - t * 3.5}" width="12" height="${t * 3.5 + 12}"/><circle class="hg" cx="60" cy="178" r="16"/></svg>`;
 const table = (title, rows) => `<table class="m3-table"><caption>${title}</caption><tr>${rows.map(r => `<th>${r[0]}</th>`).join('')}</tr><tr>${rows.map(r => `<td>${r[1]}</td>`).join('')}</tr></table>`;
-const notes = list => `<div class="m3-notes">${list.map(n => `<span class="note n${n}">${fmt(n)} đ</span>`).join('')}</div>`;
+const notes = list => `<div class="m3-notes">${list.map(n => `<span class="m3-note n${n}">${fmt(n)} đ</span>`).join('')}</div>`;
 
 // ───── one round ─────
 // q(pic, answer, wrongs, ask, why, log, { calc }) — calc = a JS sum whose value is the answer (checked by tools/kiem-tra-man.mjs)
@@ -168,6 +169,7 @@ export const MODES = {
     if (t === 0) { const a = r.int(3, 12), b = r.int(2, a - 1); return q(r, rect(a, b), (a + b) * 2, [a + b, a * b, (a + b) * 2 + 2, a * 2 + b], A('Chu vi hình chữ nhật là bao nhiêu xăng-ti-mét?', 'What is the perimeter of the rectangle in cm?'), A(`Chu vi hình chữ nhật = (dài + rộng) × 2 = (${a} + ${b}) × 2 = ${(a + b) * 2} cm.`, `Perimeter = (length + width) × 2 = (${a} + ${b}) × 2 = ${(a + b) * 2} cm.`), `chu vi HCN ${a}×${b}`, { calc: `(${a}+${b})*2` }); }
     if (t === 1) { const a = r.int(2, 12); return q(r, rect(a, a), a * 4, [a * a, a * 2, a + 4, a * 4 + 4].filter(x => x !== a * 4), A('Chu vi hình vuông là bao nhiêu xăng-ti-mét?', 'What is the perimeter of the square in cm?'), A(`Chu vi hình vuông = cạnh × 4 = ${a} × 4 = ${a * 4} cm.`, `Perimeter of a square = side × 4 = ${a} × 4 = ${a * 4} cm.`), `chu vi HV ${a}`, { calc: `${a}*4` }); }
     const s = Array.from({ length: t === 2 ? 3 : 4 }, () => r.int(3, 15)), p = s.reduce((x, y) => x + y, 0);
+    if (Math.max(...s) * 2 >= p) return null;   // no such shape: the longest side must be shorter than the others together
     return q(r, story(`Hình ${t === 2 ? 'tam giác ABC' : 'tứ giác ABCD'} có các cạnh dài ${s.map(x => x + ' cm').join(', ')}.`), p, [p + 1, p - 1, p + 10, s[0] * s.length], A('Chu vi của hình là bao nhiêu xăng-ti-mét?', 'What is the perimeter in cm?'), A(`Chu vi là tổng độ dài các cạnh: ${s.join(' + ')} = ${p} cm.`, `The perimeter is the sum of the sides: ${s.join(' + ')} = ${p} cm.`), `chu vi ${s.join('+')}`, { calc: s.join('+') }); },
   area: r => { const sq = r() < 0.4, a = r.int(2, 12), b = sq ? a : r.int(2, a - 1 || 1); if (!sq && b >= a) return null;
     return q(r, rect(a, b), `${a * b} cm²`, [(a + b) * 2, a + b, a * b + a, a * b - b].filter(x => x > 0 && x !== a * b).map(x => `${x} cm²`), A(`Diện tích ${sq ? 'hình vuông' : 'hình chữ nhật'} là bao nhiêu?`, `What is the area of the ${sq ? 'square' : 'rectangle'}?`),
@@ -194,13 +196,14 @@ export const MODES = {
   chance: r => { const red = r.int(0, 5), blue = red ? r.int(0, 4) : r.int(2, 5); if (!red && !blue) return null; const ask = r.pick(['đỏ', 'xanh']), has = ask === 'đỏ' ? red : blue, other = ask === 'đỏ' ? blue : red;
     const ans = !has ? 'không thể' : !other ? 'chắc chắn' : 'có thể';
     return q(r, `<div class="m3-big">${'🔴'.repeat(red)}${'🔵'.repeat(blue)}</div>`, ans, ['chắc chắn', 'có thể', 'không thể'], A(`Lấy ra 1 quả bóng (không nhìn). Lấy được quả màu ${ask} là việc…`, `Take one ball without looking. Getting a ${ask === 'đỏ' ? 'red' : 'blue'} one is…`),
-      A('Hộp chỉ có màu ấy: chắc chắn. Có màu ấy và màu khác: có thể. Không có màu ấy: không thể.', 'Only that colour: certain. That colour and another: possible. None of it: impossible.'), `${red} đỏ ${blue} xanh: ${ans}`); },
+      A('Hộp chỉ có màu ấy: chắc chắn. Có màu ấy và màu khác: có thể. Không có màu ấy: không thể.', 'Only that colour: certain. That colour and another: possible. None of it: impossible.').map((x, i) => `${x} ${i ? `Here: ${ans === 'chắc chắn' ? 'certain' : ans === 'có thể' ? 'possible' : 'impossible'}.` : `Ở đây: ${ans}.`}`), `${red} đỏ ${blue} xanh: ${ans}`,
+      { text: !blue ? `Trong hộp chỉ có ${red} quả bóng đỏ, không có quả bóng xanh nào.` : !red ? `Trong hộp chỉ có ${blue} quả bóng xanh, không có quả bóng đỏ nào.` : `Trong hộp có ${red} quả bóng đỏ và ${blue} quả bóng xanh.` }); },
 };
 
 function readN(r, lo, hi) {
   let n = r.int(lo, hi); if (r() < 0.5) n = Math.floor(n / 100) * 100 + r.pick([0, 5, 10, 15, 21, 4]) % 100;
   const fake = [n + 1, n + 10, n + 100, n + 1000, n - 1].filter(x => x >= lo && x <= hi && x !== n);
-  return q(r, `<div class="m3-eq">${fmt(n)}</div>`, readNum(n), fake.map(readNum), A('Số này đọc là:', 'This number is read:'), A('Đọc từ trái sang phải, theo từng lớp: nghìn rồi đến trăm, chục, đơn vị.', 'Read left to right: thousands, then hundreds, tens and ones.'), `${n}: ${readNum(n)}`);
+  return q(r, `<div class="m3-eq">${fmt(n)}</div>`, readNum(n), fake.map(readNum), A('Số này đọc là:', 'This number is read:'), A(`Đọc từ trái sang phải: nghìn rồi đến trăm, chục, đơn vị. Số ${fmt(n)} đọc là: ${readNum(n)}.`, `Read left to right: thousands, then hundreds, tens and ones: ${readNum(n)}.`), `${n}: ${readNum(n)}`);
 }
 function placeN(r, digits) {
   const n = r.int(10 ** (digits - 1), 10 ** digits - 1), ds = String(n).split('').map(Number);
@@ -208,7 +211,7 @@ function placeN(r, digits) {
   const text = ds.map((d, i) => `${d} ${names[i]}`).join(', ');
   const swap = (i, j) => { const x = [...ds]; [x[i], x[j]] = [x[j], x[i]]; return +x.join(''); };
   return q(r, story(`Số gồm ${text} là số nào?`), n, [swap(0, 1), swap(1, 2), swap(2, 3), n + 10 ** (digits - 2), n - 10, n + 1, n - 100].filter(x => String(x).length === digits && x !== n), A('Chọn số đúng:', 'Pick the right number:'),
-    A('Viết lần lượt các chữ số từ hàng cao nhất đến hàng đơn vị.', 'Write the digits from the biggest place down to the ones.'), `${text} → ${n}`, { calc: ds.map((d, i) => `${d}*${10 ** (digits - 1 - i)}`).join('+') });
+    A(`Viết lần lượt các chữ số từ hàng cao nhất đến hàng đơn vị: ${n}.`, `Write the digits from the biggest place down to the ones: ${n}.`), `${text} → ${n}`, { calc: ds.map((d, i) => `${d}*${10 ** (digits - 1 - i)}`).join('+') });
 }
 function cmpN(r, lo, hi) {
   const a = r.int(lo, hi), t = r.int(0, 2), b = t === 0 ? a : t === 1 ? a + r.pick([1, 10, 100, 1000]) : a - r.pick([1, 10, 100]);
@@ -229,16 +232,16 @@ function addSub(r, op, lo, hi) {
   if (op === '+' && a + b > hi) a = hi - b; if (op === '−' && b >= a) [a, b] = [b + lo, a];
   if (a < lo || b < 1) return null;
   const c = op === '+' ? a + b : a - b; if (c < 1 || c > (hi === 99999 ? 100000 : 10000)) return null;
-  return q(r, eq(`${a} ${op} ${b} = ?`), c, [c + 10, c - 10, c + 100, c - 1000, c + 1].filter(x => x > 0), A('Tính: kết quả là bao nhiêu?', 'Work it out:'),
+  return q(r, eq(`${fmt(a).replace(/ /g, '\u00a0')} ${op} ${fmt(b).replace(/ /g, '\u00a0')} = ?`), c, [c + 10, c - 10, c + 100, c - 1000, c + 1].filter(x => x > 0), A('Tính: kết quả là bao nhiêu?', 'Work it out:'),
     A(`Đặt tính thẳng hàng, tính từ hàng đơn vị, nhớ ${op === '+' ? 'sang hàng bên trái' : 'thì trả lại ở hàng bên trái'}: ${a} ${op} ${b} = ${c}.`, `Line the digits up, start with the ones and carry: ${a} ${op} ${b} = ${c}.`), `${a} ${op} ${b} = ${c}`, { calc: `${a}${op === '+' ? '+' : '-'}${b}` });
 }
 function mulBig(r, lo, hi) {
   const b = r.int(2, hi > 9999 ? 4 : 5), a = r.int(lo, Math.floor((hi === 99999 ? 100000 : 10000) / b) - 1); if (a < lo) return null;
-  return q(r, eq(`${a} × ${b} = ?`), a * b, [a * b + 10, a * b - 100, a * b + 1000, a * b - b], A('Tính: kết quả là bao nhiêu?', 'Work it out:'), A(`Nhân từ hàng đơn vị, nhớ sang hàng bên trái: ${a} × ${b} = ${a * b}.`, `Multiply from the ones, carrying: ${a} × ${b} = ${a * b}.`), `${a} × ${b} = ${a * b}`, { calc: `${a}*${b}` });
+  return q(r, eq(`${nb(a)} × ${b} = ?`), a * b, [a * b + 10, a * b - 100, a * b + 1000, a * b - b], A('Tính: kết quả là bao nhiêu?', 'Work it out:'), A(`Nhân từ hàng đơn vị, nhớ sang hàng bên trái: ${a} × ${b} = ${a * b}.`, `Multiply from the ones, carrying: ${a} × ${b} = ${a * b}.`), `${a} × ${b} = ${a * b}`, { calc: `${a}*${b}` });
 }
 function divBig(r, lo, hi) {
   const b = r.int(2, 9), k = r.int(Math.ceil(lo / b), Math.floor(hi / b)), a = b * k; if (a < lo) return null;
-  return q(r, eq(`${a} : ${b} = ?`), k, [k + 1, k - 1, k + 10, k * 10, k - 100].filter(x => x > 0), A('Tính: kết quả là bao nhiêu?', 'Work it out:'), A(`Chia từ hàng cao nhất: ${a} : ${b} = ${k}. Thử lại: ${k} × ${b} = ${a}.`, `Divide from the biggest place: ${a} : ${b} = ${k}. Check: ${k} × ${b} = ${a}.`), `${a} : ${b} = ${k}`, { calc: `${a}/${b}` });
+  return q(r, eq(`${nb(a)} : ${b} = ?`), k, [k + 1, k - 1, k + 10, k * 10, k - 100].filter(x => x > 0), A('Tính: kết quả là bao nhiêu?', 'Work it out:'), A(`Chia từ hàng cao nhất: ${a} : ${b} = ${k}. Thử lại: ${k} × ${b} = ${a}.`, `Divide from the biggest place: ${a} : ${b} = ${k}. Check: ${k} × ${b} = ${a}.`), `${a} : ${b} = ${k}`, { calc: `${a}/${b}` });
 }
 
 function genMath3(def, r) {
@@ -276,22 +279,22 @@ export const css = `
 .m3-big { font-size: 3rem; text-align: center; letter-spacing: .1em; word-break: break-all; }
 .m3-svg { display: block; width: min(100%, 300px); margin: 0 auto; font: 700 15px system-ui, sans-serif; color: var(--ink); fill: currentColor; }
 .m3-svg [stroke] { stroke: currentColor; }
-.m3-svg rect, .m3-svg polygon, .m3-svg circle[r="58"] { fill: color-mix(in srgb, var(--primary) 25%, var(--card)); stroke: var(--primary); }
+.m3-svg rect, .m3-svg polygon, .m3-svg circle[r="58"], .m3-svg circle[r="52"] { fill: color-mix(in srgb, var(--primary) 25%, var(--card)); stroke: var(--primary); }
 .m3-svg .m3-len, .m3-svg line[stroke="#e11d48"], .m3-svg circle[fill="#e11d48"] { fill: var(--accent); stroke: var(--accent); }
 .m3-svg .m3-len { stroke: none; font-size: 16px; }
 .m3-svg.m3-thermo { width: min(100%, 120px); }
 .m3-svg.m3-thermo rect { fill: var(--card); stroke: currentColor; }
 .m3-svg.m3-thermo .hg { fill: var(--bad); stroke: none; }
 .m3-bars { display: grid; gap: .4rem; max-width: 30rem; margin: 0 auto; }
-.m3-bars > div { display: flex; align-items: center; gap: .3rem; min-width: 0; flex-wrap: wrap; }
-.m3-bars b { width: 6.5rem; flex: none; font-size: .9rem; text-align: right; }
-.m3-bars .seg { display: inline-block; max-width: 3.4rem; min-width: 2rem; text-align: center; background: color-mix(in srgb, var(--primary) 35%, var(--card)); border: 2px solid var(--primary); border-radius: 6px; font-weight: 800; }
+.m3-bars > div { display: flex; align-items: center; gap: .3rem; min-width: 0; }
+.m3-bars b { width: 5.2rem; flex: none; font-size: .85rem; text-align: right; }
+.m3-bars .seg { display: inline-block; flex: 0 1 2.8rem; min-width: 0; text-align: center; color: var(--ink); background: color-mix(in srgb, var(--primary) 35%, var(--card)); border: 2px solid var(--primary); border-radius: 6px; font-weight: 800; }
 .m3-table { margin: 0 auto; border-collapse: collapse; font-size: 1rem; max-width: 100%; }
 .m3-table caption { font-weight: 800; padding-bottom: .3rem; }
 .m3-table th, .m3-table td { border: 2px solid var(--line); padding: .3rem .5rem; text-align: center; }
 .m3-table td { font-weight: 900; font-size: 1.2rem; }
 .m3-notes { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: center; }
-.m3-notes .note { padding: .5rem .7rem; border-radius: 8px; font-weight: 900; background: color-mix(in srgb, var(--good) 25%, var(--card)); border: 2px solid var(--good); }
+.m3-notes .m3-note { flex: none; white-space: nowrap; padding: .5rem .7rem; border-radius: 8px; font-weight: 900; color: var(--ink); background: color-mix(in srgb, var(--good) 25%, var(--card)); border: 2px solid var(--good); }
 .m3-notes .n1000, .m3-notes .n2000 { background: color-mix(in srgb, var(--warn) 25%, var(--card)); border-color: var(--warn); }
 .m3-notes .n5000, .m3-notes .n10000 { background: color-mix(in srgb, var(--primary) 25%, var(--card)); border-color: var(--primary); }
 .m3-notes .n20000, .m3-notes .n50000 { background: color-mix(in srgb, var(--accent) 25%, var(--card)); border-color: var(--accent); }

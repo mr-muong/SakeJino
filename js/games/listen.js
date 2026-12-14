@@ -5,10 +5,14 @@ import { wordPool } from '../words.js';
 
 // ───────── listen ─────────
 function genListen(def, r, opts) {
-  const pool = wordPool(opts.unit || 0);
-  const rounds = def.gen.rounds || 3, nChoices = def.gen.choices || 4;
+  let pool = wordPool(opts.unit || 0);
+  // gen.sound: only words with one of these letter groups (sound lessons), if there are at least 2
+  const snd = def.gen.sound && pool.filter(w => def.gen.sound.some(s => w.en.includes(s)) && !(def.gen.not || []).includes(w.en));
+  if (snd && snd.length >= 2) pool = snd;
+  const rounds = Math.min(def.gen.rounds || 3, new Set(pool.map(w => w.en)).size), nChoices = def.gen.choices || 4;
   const targets = r.shuffle([...new Map(pool.map(w => [w.en, w])).values()]).slice(0, rounds);
-  const all = [...new Map(wordPool(0).map(w => [w.emoji, w])).values()];
+  const g3 = Math.abs(opts.unit || 0) >= 100;   // grade 3: other words come from book 3 too
+  const all = [...new Map(wordPool(g3 ? Math.abs(opts.unit) : 0).map(w => [w.emoji, w])).values()];
   const list = targets.map(tg => ({
     word: tg,
     choices: r.shuffle([tg, ...r.shuffle(all.filter(w => w.emoji !== tg.emoji && w.en !== tg.en)).slice(0, nChoices - 1)]),

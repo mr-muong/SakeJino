@@ -83,6 +83,22 @@ Khi có token, chạy lại đúng lệnh trên kèm `-TunnelToken`. Chạy lạ
 
 ---
 
+## Bước 4. Giọng đọc của máy chủ (một lần, khoảng 5 phút)
+
+Máy của bé không có sẵn giọng đọc tiếng Việt (thường gặp: Chrome trên máy tính Windows) sẽ nhờ mini PC đọc giúp.
+Mini PC dùng **Piper** (miễn phí, chạy trong máy, không gửi chữ đi đâu). Trên mini PC, mở PowerShell bằng "Run as administrator":
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass -Force
+C:\DaoKhamPha\repo\deploy\cai-giong-doc.ps1
+```
+
+Script tự cài Python 3.13 nếu thiếu, cài gói `piper-tts` vào `C:\DaoKhamPha\tts\.venv`, tải 2 giọng
+(tiếng Việt `vi_VN-vais1000-medium`, tiếng Anh `en_US-lessac-medium`, khoảng 130 MB) rồi khởi động lại máy chủ web.
+Câu nào đã đọc một lần được lưu ở `C:\DaoKhamPha\data\tts-cache` (tối đa khoảng 6000 câu, tự xóa câu cũ).
+Chưa cài bước này thì trang vẫn chạy như cũ, chỉ là máy không có giọng sẽ im lặng.
+Trên Windows, trang còn gợi ý một lần mở bằng Microsoft Edge (Edge có sẵn giọng tiếng Việt).
+
 ## Hằng ngày: cập nhật trang
 
 ```powershell

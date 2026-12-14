@@ -6,7 +6,8 @@ import { wordPool } from '../words.js';
 // ───────── crossword: two English words that share a letter ─────────
 function genCrossword(def, r, opts) {
   const pool = [...new Map(wordPool(opts.unit || 0).filter(w => /^[a-z]{3,6}$/.test(w.en)).map(w => [w.en, w])).values()];
-  const pool2 = [...new Map(wordPool(0).filter(w => /^[a-z]{3,6}$/.test(w.en)).map(w => [w.en, w])).values()];
+const g3 = Math.abs(opts.unit || 0) >= 100;   // grade 3: other words come from book 3 too
+  const pool2 = [...new Map(wordPool(g3 && opts.unit > 0 ? opts.unit : g3 ? 120 : 0).filter(w => /^[a-z]{3,6}$/.test(w.en)).map(w => [w.en, w])).values()];
   const a = r.pick(pool);
   const cands = r.shuffle(pool2.filter(b => b.emoji !== a.emoji && !a.en.includes(b.en) && !b.en.includes(a.en)));
   for (const b of cands) {

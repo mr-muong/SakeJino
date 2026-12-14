@@ -272,7 +272,7 @@ export function createApi({ db, config, now = () => Date.now() }) {
   }
 
   // Returns true when the request was an /api/ request (handled here).
-  return async function handle(req, res) {
+  const handle = async function handle(req, res) {
     const url = new URL(req.url, 'http://x');
     if (!url.pathname.startsWith('/api/')) return false;
     const send = (status, obj) => {
@@ -296,4 +296,7 @@ export function createApi({ db, config, now = () => Date.now() }) {
     }
     return true;
   };
+  // The signed-in family of a request, or null (used by the server voice, /api/tts in serve.mjs)
+  handle.family = req => { try { return auth(req).family_id; } catch { return null; } };
+  return handle;
 }

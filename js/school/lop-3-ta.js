@@ -7,14 +7,14 @@ const L = (key, vi, en, gen, extra = {}) => ({ key, title: [vi, en], gen, ...ext
 
 // [unit, three new words of the title, sentence pattern of the title, focus sounds]
 const UNITS = [
-  [1, 'hello, hi, bye', 'Hello. I’m Lan.', ['h', 'b']],
+  [1, 'hello, hi, bye', 'Hello. I’m Lan.', ['h', 'b'], ['thanks']],
   [2, 'name, old, years', 'What’s your name?', ['m', 'n']],
   [3, 'friend, teacher, this', 'This is my friend.', ['th']],
-  [4, 'ear, eye, hair', 'What’s this? – It’s a nose.', ['h', 'ear']],
+  [4, 'ear, eye, hair', 'What’s this? – It’s a nose.', ['h', 'ear'], ['mouth', 'touch']],
   [5, 'dancing, painting, running', 'What’s your hobby?', ['p', 'r']],
   [6, 'school, library, gym', 'Let’s go to the library!', ['pl', 'cl']],
   [7, 'stand, sit, speak', 'May I come in?', ['sp', 'st']],
-  [8, 'book, pencil, ruler', 'Do you have a pencil?', ['oo', 'e']],
+  [8, 'book, pencil, ruler', 'Do you have a pencil?', ['oo', 'e'], ['ruler']],
   [9, 'black, blue, brown', 'What colour is it?', ['bl', 'br']],
   [10, 'chess, football, volleyball', 'What do you do at break time?', ['f', 'v']],
   [11, 'father, mother, sister', 'Who’s this? – It’s my father.', ['o', 'ure']],
@@ -23,13 +23,14 @@ const UNITS = [
   [14, 'bed, door, window', 'There’s a bed in the room.', ['oo', 'oor']],
   [15, 'bread, meat, rice', 'Would you like some milk?', ['ea']],
   [16, 'cat, parrot, rabbit', 'Do you have any pets?', ['o']],
-  [17, 'kite, plane, teddy', 'She has a teddy bear.', ['i', 'oy']],
+  [17, 'kite, plane, teddy', 'She has a teddy bear.', ['i', 'oy'], ['train', 'kite']],
   [18, 'reading, writing, listen', 'What are you doing?', ['n', 'ng']],
   [19, 'cycling, skating, skipping', 'What’s she doing?', ['pl', 'fl']],
-  [20, 'elephant, horse, peacock', 'What can you see?', ['a']],
+  [20, 'elephant, horse, peacock', 'What can you see?', ['a'], ['peacock']],
 ];
 
-const unitLessons = ([n, words, sentence, sounds]) => {
+// [.., not]: words with those letters but another sound (thanks, mouth, train …) are left out of the sound lesson
+const unitLessons = ([n, words, sentence, sounds, not = []]) => {
   const unit = -(100 + n);
   const sv = sounds.join(' và '), se = sounds.join(' and ');
   return [
@@ -38,7 +39,7 @@ const unitLessons = ([n, words, sentence, sounds]) => {
     L(`u${n}b`, `Unit ${n} · Mẫu câu: ${sentence}`, `Unit ${n} · Sentence: ${sentence}`,
       [{ kind: 'order', what: 'sentence', pool: 100 + n }, { kind: 'order', what: 'sentence', pool: 100 + n }], { unit }),
     L(`u${n}c`, `Unit ${n} · Âm ${sv}`, `Unit ${n} · The sound${sounds.length > 1 ? 's' : ''} ${se}`,
-      [{ kind: 'guess', mode: 'fill', len: [3, 8], hide: 1, decoys: 2 }, { kind: 'listen', rounds: 3, choices: 4 }], { unit }),
+      [{ kind: 'guess', mode: 'fill', len: [3, 10], hide: 1, decoys: 2, sound: sounds, not }, { kind: 'listen', rounds: 3, choices: 4, sound: sounds, not }], { unit }),
   ];
 };
 

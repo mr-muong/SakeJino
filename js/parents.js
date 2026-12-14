@@ -257,6 +257,7 @@ function settingsPage(H) {
   ${group(t('pGSound'), `${swRow('s-voice', state.voice, t('voiceOn'), hasVoice() ? '' : `<span class="warn-t">${t('noVoice')}</span>`)}${swRow('s-sound', state.sound, t('soundOn'))}`)}
   ${group(t('pGShow'), `<label class="pset"><b class="grow">${t('language')}</b>${sel('s-lang', [['vi', 'Tiếng Việt'], ['en', 'English']], state.lang)}</label>
     <label class="pset col"><b>${t('look')}</b>${sel('s-theme', [['auto', t('lookAuto')], ...THEMES.map(th => [th.id, tr(th.name)])], state.theme)}</label>
+    <label class="pset col"><b>${t('modeLabel')}</b>${sel('s-mode', [['light', t('modeLight')], ['dark', t('modeDark')], ['auto', t('modeAuto')]], state.mode || 'light')}</label>
     ${swRow('s-board', !state.boardOff, t('pBoard'), t('pBoardSub'))}`)}
   </div>`;
   // route() redraws through the router, so the language and look (page title, html lang) follow at once
@@ -270,6 +271,7 @@ function settingsPage(H) {
   on('s-sound', el => state.sound = el.checked);
   on('s-lang', el => state.lang = el.value);
   on('s-theme', el => state.theme = el.value);
+  on('s-mode', el => state.mode = el.value);
   on('s-board', el => state.boardOff = !el.checked);
 }
 

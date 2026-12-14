@@ -8,15 +8,39 @@ import { state, save, recordWin, skipLevel, bump, totalStars, setStarFilter, add
 import { acct, init, login, register, logout, isParent, unlockParent, changePassword, addKid, editKid, deleteKid, enterKid, leaveKid, resetKidOnServer, refresh, lockParent } from './account.js';
 import { t, tr, fill, AGES, THEMES, addText } from './i18n.js';
 import { CHARACTERS, characterById } from './characters.js';
-import { sfx, speak, speakEn, speakVi, stopSpeaking, hasVoice } from './sound.js';
+import { sfx, speak, speakEn, speakVi, stopSpeaking, hasVoice, onMissingVoice } from './sound.js';
 import * as art from './art.js';
-import { renderHome, renderTalent, renderGrades, renderSchool, renderSubject, renderLesson, renderReview, renderTeachPage, schoolProgressHtml, curTerm, schoolStars } from './school/screens.js';
+import { renderTalent, renderGrades, renderSchool, renderSubject, renderLesson, renderReview, renderTeachPage, schoolProgressHtml, curTerm, schoolStars } from './school/screens.js';
 import { renderCastle, renderExam, renderBoard, examsOf } from './school/exam.js';
 import { gradeById, gradeName, parseGrade, UNI } from './school/index.js';
 import { PARENT_TEXT, renderParentPage, icon } from './parents.js';
+import { renderKidHome, renderRewards, tabbar, tabOf } from './home.js';
 
 addText(GAME_TEXT);
 addText(PARENT_TEXT);
+addText({
+  edgeTitle: ['Đọc to hay hơn với Microsoft Edge', 'Better reading aloud in Microsoft Edge'],
+  edgeBody: ['Trình duyệt này chưa có giọng đọc {lang} nên trang đang mượn giọng của máy chủ (chậm hơn một chút, cần có mạng). Microsoft Edge có sẵn giọng đọc {lang} rõ và nhanh. Mở trang này bằng Microsoft Edge nhé?',
+    'This browser has no {lang} voice, so the page borrows the server\'s voice (a little slower, needs the internet). Microsoft Edge has a clear {lang} voice built in. Open this page in Microsoft Edge?'],
+  edgeYes: ['Mở bằng Edge', 'Open in Edge'],
+  edgeNo: ['Để sau', 'Not now'],
+  langVi: ['tiếng Việt', 'Vietnamese'],
+  langEn: ['tiếng Anh', 'English'],
+});
+
+// A Windows browser without a voice for the language (often Chrome without Vietnamese): suggest Microsoft Edge once
+// per device; "yes" opens the same page in Edge (microsoft-edge: link, built into Windows 10 / 11).
+const WINDOWS_NOT_EDGE = /Windows/.test(navigator.userAgent) && !/Edg\//.test(navigator.userAgent);
+if (WINDOWS_NOT_EDGE && !localStorage.getItem('dkp-edge-asked')) {
+  onMissingVoice(lang => setTimeout(() => {
+    localStorage.setItem('dkp-edge-asked', '1');
+    const v = { lang: t(lang === 'vi' ? 'langVi' : 'langEn') };
+    const w = modal(`<h2>🔊 ${t('edgeTitle')}</h2><p>${t('edgeBody', v)}</p>
+      <div class="row"><button class="btn" data-m="no">${t('edgeNo')}</button><button class="btn primary" data-m="yes" autofocus>${t('edgeYes')}</button></div>`);
+    w.querySelector('[data-m="no"]').onclick = () => closeModal();
+    w.querySelector('[data-m="yes"]').onclick = () => { closeModal(); location.href = `microsoft-edge:${location.href}`; };
+  }, 400));
+}
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -30,8 +54,13 @@ setStarFilter(id => SCHOOL_IDS.has(id) || !!levelById(id));
 // ───────────────────────── Giao diện theo tuổi & ngôn ngữ ─────────────────────────
 // Parent-only pages (corner, kid profile) always use the adult look, whatever the kid's theme.
 const adultPage = () => /^#\/(ba-me|be|be-moi)(\/|$)/.test(location.hash);
+// Night colours over any kid look: the kid's setting, or the device's when it is 'auto' (parent pages stay light)
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+const isDark = () => state.mode === 'dark' || (state.mode === 'auto' && darkQuery.matches);
+darkQuery.addEventListener?.('change', () => applyLook());
 function applyLook() {
   const theme = adultPage() ? 'cay' : state.theme === 'auto' ? state.age : state.theme;
+  if (state.setup && !adultPage() && isDark()) document.documentElement.dataset.mode = 'dark'; else delete document.documentElement.dataset.mode;
   if (adultPage()) document.documentElement.dataset.adult = ''; else delete document.documentElement.dataset.adult;
   document.documentElement.dataset.theme = theme;
   document.documentElement.lang = state.lang;
@@ -68,18 +97,19 @@ const starRow = n => `<span class="stars" aria-label="${n}/3">${[1, 2, 3].map(i 
 function topbar({ back = null, title = '', extra = '' } = {}) {
   // Kid's own pages (home, map): only the kid-name button (opens the quick menu), extras and the stars
   if (!back && state.setup) return `<header class="topbar kidbar">
-    <button class="kid-btn" data-act="kidmenu" aria-label="${t('kmOpen', { name: esc(state.name) })}" aria-haspopup="dialog">${art.hero('mini')}<b>${esc(state.name)}</b><span class="kb-caret">▾</span></button>
+    <button class="kid-btn" data-act="kidmenu" aria-label="${t('kmOpen', { name: esc(state.name) })}" aria-haspopup="dialog"><span class="kb-av">${art.hero('mini')}</span>
+      <span class="kb-txt"><b>${esc(state.name)}</b><small>${tr(gradeName(+state.grade || 2))} · ${t('hmSwitch')} <span class="kb-caret">▾</span></small></span></button>
     <span class="top-title"></span>
     <div class="top-right">${extra}<span class="pill star-pill" title="${t('stars')}">★ ${totalStars()}</span></div>
   </header>`;
   return `<header class="topbar">
-    ${back ? `<a class="btn icon" href="${back}" aria-label="${t('back')}">‹</a>` : `<a class="brand" href="#/ai-choi" title="${t('switchKid')}">${art.hero('mini')}<span>${t('appName')}</span></a>`}
+    ${back ? `<a class="btn icon back-btn" href="${back}" aria-label="${t('back')}">‹</a>` : `<a class="brand" href="#/ai-choi" title="${t('switchKid')}">${art.hero('mini')}<span>${t('appName')}</span></a>`}
     <h1 class="top-title">${title}</h1>
     <div class="top-right">
       ${extra}
       ${back ? '' : `<button class="btn icon reload-btn" data-act="reload" aria-label="${t('reload')}" title="${t('reload')}">⟳</button>`}
-      <span class="pill star-pill" title="${t('stars')}">★ ${totalStars()}</span>
-      <button class="btn lang" data-act="lang" aria-label="${t('language')}">${state.lang === 'vi' ? 'VI' : 'EN'}</button>
+      ${state.setup ? `<span class="pill star-pill" title="${t('stars')}">★ ${totalStars()}</span>` : ''}
+      ${back && state.setup ? '' : `<button class="btn lang" data-act="lang" aria-label="${t('language')}">${state.lang === 'vi' ? 'VI' : 'EN'}</button>`}
     </div>
   </header>`;
 }
@@ -146,7 +176,7 @@ function parentGate(onOk, onCancel) {
 // Show a page only to a parent; others see the password box first.
 function requireParent(show) {
   if (isParent()) return show();
-  if (state.setup) renderHome(schoolH()); else renderWho();
+  if (state.setup) renderKidHome(schoolH()); else renderWho();
   parentGate(() => route(), () => { location.hash = state.setup ? kidHash : '#/ai-choi'; });
 }
 
@@ -163,7 +193,21 @@ function route() {
   if (state.setup && minutesLeft() <= 0 && !location.hash.startsWith('#/ba-me')) timeUp();
 }
 
+// Bottom tab bar (home, door 1 and door 2 menus, rewards): outside #app so late renders (castle) keep it
+function showTabs() {
+  const [page = '', arg] = location.hash.replace(/^#\/?/, '').split('/');
+  const tab = acct.user && state.setup && !adultPage() ? tabOf(page, arg) : '';
+  let bar = $('#tabbar');
+  if (!tab) { if (bar) bar.remove(); delete document.documentElement.dataset.tabs; return; }
+  if (!bar) { bar = document.createElement('div'); bar.id = 'tabbar'; app.after(bar); }
+  bar.innerHTML = tabbar(tab);
+  document.documentElement.dataset.tabs = '';
+}
 function render() {
+  renderPage();
+  showTabs();
+}
+function renderPage() {
   if (cleanup) { cleanup(); cleanup = null; }
   stopSpeaking(); closeModal();
   applyLook();
@@ -175,7 +219,7 @@ function render() {
   const scene = zn >= 3 ? zoneById(zn)?.theme : null;
   if (scene) document.documentElement.dataset.scene = scene; else delete document.documentElement.dataset.scene;
   // Home (two doors) and door 1 (school) keep the kid look with their own background
-  const place = ['hoc', 'bai', 'on-tap', 'giang', 'thi'].includes(page) ? 'school' : ['', 'nang-khieu'].includes(page) ? 'doors' : '';
+  const place = ['hoc', 'bai', 'on-tap', 'giang', 'thi'].includes(page) ? 'school' : ['', 'nang-khieu', 'thuong'].includes(page) ? 'doors' : '';
   if (place) document.documentElement.dataset.place = place; else delete document.documentElement.dataset.place;
   if (!acct.user) return renderAuth();
   if (page === 'ai-choi') { if (state.setup) leaveKid(); return renderWho(); }
@@ -208,7 +252,8 @@ function render() {
     if (arg === 'bang') return renderBoard(schoolH(), g.id, parts[2]);
     return renderExam(schoolH(), arg);
   }
-  renderHome(schoolH());
+  if (page === 'thuong') return renderRewards(schoolH());
+  renderKidHome(schoolH());
 }
 
 // Reload the page with the newest files (after an update on the server), without closing the browser.
@@ -219,6 +264,7 @@ async function reloadApp() {
 document.addEventListener('click', e => {
   if (e.target.closest('[data-act="reload"]')) { reloadApp(); return; }
   if (e.target.closest('[data-act="kidmenu"]')) { sfx.tap(); kidMenu(); return; }
+  if (e.target.closest('[data-act="hero"]')) { heroPicker(); return; }
   const b = e.target.closest('[data-act="lang"]');
   if (!b) return;
   state.lang = state.lang === 'vi' ? 'en' : 'vi'; save(); sfx.tap();
@@ -256,7 +302,7 @@ function renderAuth() {
     </div>
   </main>`;
   $$('[data-group="lang"] button').forEach(b => b.onclick = () => { state.lang = b.dataset.val; save(); sfx.tap(); route(); });
-  $$('[data-mode]').forEach(b => b.onclick = () => { authMode = b.dataset.mode; sfx.tap(); route(); });
+  $$('.chip[data-mode]').forEach(b => b.onclick = () => { authMode = b.dataset.mode; sfx.tap(); route(); });
   const err = $('.auth-err');
   $('#auth-form').onsubmit = async e => {
     e.preventDefault();
@@ -405,8 +451,7 @@ function renderMap(isle = homeIsle()) {
   const stage = art.homeStage(stars);
   const nextAt = art.HOME_STEPS[stage + 1];
   const stageNames = art.current().homeStages;
-  app.innerHTML = `${topbar({ title: state.name ? t('helloName', { name: esc(state.name) }) : '',
-    extra: `<a class="btn icon" href="#/" aria-label="${t('homeBtn')}" title="${t('homeBtn')}">🏠</a>${homeExtras()}` })}
+  app.innerHTML = `${topbar({ back: '#/nang-khieu', title: `💻 ${t('tCoding')}` })}
   <main class="map-page">
     ${state.name ? `<h2 class="map-hello">${t('helloName', { name: esc(state.name) })}</h2>` : ''}
     <section class="island isle-${isle}">
@@ -448,7 +493,6 @@ function renderMap(isle = homeIsle()) {
     </aside>
   </main>`;
   $$('.zone-pin.locked').forEach(a => a.onclick = e => { e.preventDefault(); sfx.oops(); toast(zoneById(+a.dataset.zone).ready ? t('lockedHint') : t('comingSoon')); });
-  $$('[data-act="hero"]').forEach(b => b.onclick = heroPicker);
 }
 
 // Top bar buttons of the home page and the island map: hero, switch kid, parents
@@ -470,6 +514,9 @@ function kidMenu() {
     <div class="km-lang"><b>${t('language')}</b><div class="km-seg" role="radiogroup" aria-label="${t('language')}">
       <button role="radio" aria-checked="${state.lang === 'vi'}" class="${state.lang === 'vi' ? 'on' : ''}" data-lang="vi">Tiếng Việt</button>
       <button role="radio" aria-checked="${state.lang === 'en'}" class="${state.lang === 'en' ? 'on' : ''}" data-lang="en">English</button></div></div>
+    <div class="km-lang"><b>${t('modeLabel')}</b><div class="km-seg" role="radiogroup" aria-label="${t('modeLabel')}">
+      <button role="radio" aria-checked="${!isDark()}" class="${!isDark() ? 'on' : ''}" data-km-mode="light">☀️ ${t('modeLight')}</button>
+      <button role="radio" aria-checked="${isDark()}" class="${isDark() ? 'on' : ''}" data-km-mode="dark">🌙 ${t('modeDark')}</button></div></div>
     <div class="km-list">
       <button class="km-row" data-km="hero"><span class="km-hero">${art.hero('mini')}</span><b>${t('changeHero')}</b></button>
       <button class="km-row" data-act="reload">${icon('reload', 22)}<b>${t('reload')}</b></button>
@@ -479,6 +526,7 @@ function kidMenu() {
   $('[data-km="close"]', w).onclick = closeModal;
   $('[data-km="hero"]', w).onclick = () => { closeModal(); heroPicker(); };
   $$('[data-lang]', w).forEach(b => b.onclick = () => { if (state.lang !== b.dataset.lang) { state.lang = b.dataset.lang; save(); } sfx.tap(); route(); kidMenu(); });
+  $$('[data-km-mode]', w).forEach(b => b.onclick = () => { if (state.mode !== b.dataset.kmMode) { state.mode = b.dataset.kmMode; save(); } sfx.tap(); route(); kidMenu(); });
   $$('a', w).forEach(a => a.addEventListener('click', () => closeModal()));
 }
 
@@ -507,6 +555,8 @@ const parentH = () => ({
 // Helpers handed to the door 1 / home screens (js/school/screens.js)
 const schoolH = () => ({
   app, topbar, toast, modal, closeModal, starRow, route, homeExtras, seedFor, newPuzzle,
+  curTerm, zoneOpen, passed, heroCards: () => heroCards(),
+  bindHeroes: root => bindHeroCards(root, h => { state.hero = h; save(); route(); speak(tr(characterById(state.hero).name) + '!'); }),
   bindHomeExtras: () => {},
   resetSeed: id => { genSeeds[id] = 0; },
   setCleanup: fn => { cleanup = fn; },
@@ -518,7 +568,7 @@ function heroCards(selected = state.hero) {
   const stars = totalStars();
   return `<div class="hero-cards">${CHARACTERS.map(c => {
     const locked = stars < (c.unlockStars || 0) && !state.unlockAll;
-    return `<button class="hero-card ${selected === c.id ? 'on' : ''} ${locked ? 'locked' : ''}" data-hero="${c.id}" ${locked ? 'aria-disabled="true"' : ''}>
+    return `<button class="hero-card ${selected === c.id ? 'on' : ''} ${locked ? 'locked' : ''}" data-hero="${c.id}" aria-pressed="${selected === c.id}" ${locked ? 'aria-disabled="true"' : ''}>
       ${art.hero('idle', c)}
       <b>${tr(c.name)}</b>
       <small>${locked ? '🔒 ' + t('needStars', { n: c.unlockStars }) : fill(tr(c.about), c)}</small>

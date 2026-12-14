@@ -112,6 +112,10 @@ export function openDb(dataDir) {
   `);
   addCol('class_links', 'room_id', 'INTEGER');   // the class (classrooms.id) the child is in
   addCol('kids', 'room_id', 'INTEGER');          // a teacher's own student profile: its class
+  // 2026-12 accounts (THIET-KE-TO-CHUC.md): a teacher gives students their own accounts
+  addCol('families', 'created_by', 'INTEGER');                      // the teacher who made this account (null = self-made)
+  addCol('families', 'must_change', 'INTEGER NOT NULL DEFAULT 0');  // 1 = a temporary password: change it on first sign-in
+  addCol('kids', 'full_name', "TEXT NOT NULL DEFAULT ''");          // full name (kids.name stays the display name / nickname)
   return db;
 }
 

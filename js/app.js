@@ -252,6 +252,8 @@ function renderPage() {
   const place = ['hoc', 'bai', 'on-tap', 'giang', 'thi', 'lop-co', 'lop-bai'].includes(page) ? 'school' : ['', 'nang-khieu', 'thuong'].includes(page) ? 'doors' : '';
   if (place) document.documentElement.dataset.place = place; else delete document.documentElement.dataset.place;
   if (!acct.user) return renderAuth();
+  // an account the teacher made: the temporary password is changed before anything else
+  if (acct.user.mustChange) return renderFirstPassword();
   // the admin (Dev) account is a family too (its own test kids); its admin page is #/quan-tri
   if (page === 'quan-tri') return isAdmin() ? requireParent(() => renderAdmin(adminH(), arg, parts[2])) : go('#/');
   if (page === 'ai-choi') { if (state.setup) leaveKid(); return renderWho(); }
@@ -318,6 +320,41 @@ const langChips = () => `<div class="chips" data-group="lang">
 
 // ───────────────────────── Sign in / create a family account ─────────────────────────
 let authMode = 'login';
+function renderFirstPassword() {
+  app.innerHTML = `<main class="setup"><div class="setup-card auth">
+    <div class="setup-bip">${art.hero('wave')}</div>
+    <h1>${t('fpTitle')}</h1>
+    <p class="muted">${t('fpLead', { u: esc(acct.user.username) })}</p>
+    <form id="fp-form">
+      <label class="field"><span>${t('fpTemp')}</span><input id="fp-old" type="password" autocomplete="current-password" required></label>
+      <label class="field"><span>${t('fpNew')}</span><input id="fp-new" type="password" autocomplete="new-password" required></label>
+      <label class="field"><span>${t('password2')}</span><input id="fp-new2" type="password" autocomplete="new-password" required></label>
+      <button class="btn primary big">${t('fpSave')} →</button>
+      <p class="auth-err feedback bad" aria-live="polite"></p>
+    </form>
+    <p class="muted small"><button class="linkish" data-act="logout">${t('logout')}</button></p>
+  </div></main>`;
+  const err = $('.auth-err');
+  $('[data-act="logout"]').onclick = () => logout().then(() => go('#/'));
+  $('#fp-form').onsubmit = async e => {
+    e.preventDefault();
+    const old = $('#fp-old').value, pw = $('#fp-new').value;
+    err.textContent = '';
+    try {
+      if (pw.length < 8) throw { code: 'bad_password' };
+      if (pw !== $('#fp-new2').value) throw { code: 'pw_mismatch' };
+      if (pw === old) throw { code: 'fp_same' };
+      await unlockParent(old);
+      await changePassword(pw);
+      lockParent();
+      await refresh();
+      const only = acct.kids.length === 1 ? acct.kids[0] : null;
+      if (only && only.lock === 'none' && !only.hasPin) await enterKid(only.id, '').catch(() => {});
+      sfx.win(); toast(t('passwordChanged')); go('#/'); route();
+    } catch (er) { err.textContent = er.code === 'bad_password' && er.status === 401 ? t('fpWrongTemp') : errText(er); sfx.oops(); }
+  };
+}
+
 function renderAuth() {
   const reg = authMode === 'register', byCode = authMode === 'code';
   app.innerHTML = `<main class="setup">

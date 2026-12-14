@@ -145,6 +145,8 @@ const blank = kind => ({ game: { t: 'game', kind: 'mtable', p: {} }, quiz: { t: 
 let mine = null;        // { user, list } of the teacher's courses
 let lib = null;         // the class's library tests, for pinning
 let tpls = null;        // ready-made courses (GET /api/courses/templates)
+// a course was made somewhere else (the class page): read the store again next time
+export const forgetCourses = () => { mine = null; };
 let timer = null, saving = null;
 
 async function load(H, force = false) {
@@ -198,6 +200,10 @@ function listPage(H, P) {
   const n = c => ({ t: c.topics.length, l: c.topics.reduce((a, tp) => a + tp.lessons.length, 0) });
   H.app.innerHTML = `<div class="ppage ce-page">
   ${P.head({ back: '#/ba-me/gia-dinh', title: t('ceTitle'), sub: t('ceSub') })}
+  ${tpls?.length ? `<section class="pgroup"><h2>${t('ceTpl')}</h2><div class="plist">
+    ${tpls.map(x => `<div class="pset"><span class="ce-ico" style="--sc:#0ea5e9">${esc(x.icon)}</span><span class="prow-t grow"><b>${esc(x.name)}</b>
+      <small>${esc(x.note)} · ${t('ceTplCount', { t: x.topics, l: x.lessons })}</small></span><button class="pbtn primary" data-tpl="${esc(x.id)}">${t('ceTplBtn')}</button></div>`).join('')}
+    <p class="pnote-s">${t('ceTplSub')}</p></div></section>` : ''}
   <section class="pgroup"><h2>${t('ceList')}</h2><div class="plist">
     ${mine.list.length ? mine.list.map(c => `<a class="prow" href="#/ba-me/chuong-trinh/${c.id}"><span class="ce-ico" style="--sc:${esc(c.color)}">${esc(c.icon)}</span>
       <span class="prow-t"><b>${esc(c.name)}</b><small>${esc(tr(gradeName(c.grade)))} · ${t('ceCount', n(c))}${c.hidden ? ` · 🙈 ${t('ceHidden')}` : ''}</small></span>
@@ -205,10 +211,6 @@ function listPage(H, P) {
     <form class="pset col ce-new"><label for="ce-name"><b>${t('ceNew')}</b></label>
       <div class="pw-line"><input id="ce-name" maxlength="60" placeholder="${t('ceNewPh')}" autocomplete="off"><button class="pbtn primary">${t('ceCreate')}</button></div></form>
   </div></section>
-  ${tpls?.length ? `<section class="pgroup"><h2>${t('ceTpl')}</h2><div class="plist">
-    ${tpls.map(x => `<div class="pset"><span class="ce-ico" style="--sc:#0ea5e9">${esc(x.icon)}</span><span class="prow-t grow"><b>${esc(x.name)}</b>
-      <small>${esc(x.note)} · ${t('ceTplCount', { t: x.topics, l: x.lessons })}</small></span><button class="pbtn primary" data-tpl="${esc(x.id)}">${t('ceTplBtn')}</button></div>`).join('')}
-    <p class="pnote-s">${t('ceTplSub')}</p></div></section>` : ''}
   </div>`;
   if (!tpls) api.templates().then(r => { tpls = r.templates; if (location.hash === '#/ba-me/chuong-trinh') listPage(H, P); }).catch(() => { tpls = []; });
   $$('[data-tpl]').forEach(b => b.onclick = async () => {

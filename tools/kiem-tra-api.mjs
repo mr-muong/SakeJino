@@ -445,6 +445,35 @@ try {
     const nc = await tc('POST', `/api/rooms/${rmB.json.room.id}/code`);
     ok(nc.json.room.code !== codeB && (await reg({ code: codeB, name: 'E', username: 'sv-e', password: 'matkhau-sv-1' })).status === 404, 'lớp học: đổi mã thì mã cũ thôi dùng');
     // the class ends: its linked students leave, own profiles stay without a class
+    // the teacher gives students their own accounts (THIET-KE-TO-CHUC.md)
+    await tc('PUT', `/api/rooms/${rmB.json.room.id}`, { maxStudents: 0 });
+    const mk = await tc('POST', `/api/rooms/${rid}/students`, { students: [
+      { fullName: 'Nguyễn Văn An', name: 'Bé An' }, { fullName: 'Trần Thị Bình' }, { fullName: 'Lê Hoa', username: 'sv-minh' }, { fullName: '' }] });
+    const [sa, sb, sc, sd] = mk.json.students;
+    ok(mk.status === 200 && sa.username === 'annv' && sa.name === 'Bé An' && /^[a-z]{4}\d{4}$/.test(sa.password), 'cấp tài khoản: tên đăng nhập tự đặt từ họ tên, mật khẩu tạm');
+    ok(sb.name === 'Bình' && sb.username === 'binhtt', 'cấp tài khoản: không có biệt danh thì lấy tên cuối');
+    ok(sc.error === 'taken' && sd.error === 'bad_full_name', 'cấp tài khoản: tên đăng nhập trùng / thiếu họ tên báo theo từng dòng');
+    ok((await tc('POST', `/api/rooms/${rid}/students`, { students: [{ fullName: 'Nguyễn Văn An' }] })).json.students[0].username === 'annv2', 'cấp tài khoản: trùng thì thêm số');
+    ok((await p2('POST', `/api/rooms/${rid}/students`, { students: [{ fullName: 'X Y' }] })).status === 403, 'cấp tài khoản: gia đình không cấp được');
+    const anIn = await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'annv', password: sa.password }) });
+    const anCk = anIn.headers.get('set-cookie')?.split(';')[0];
+    const an = (m, u, b) => fetch(base + u, { method: m, headers: { cookie: anCk, 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }).then(async r => ({ status: r.status, json: await r.json() }));
+    const anMe = (await an('GET', '/api/me')).json;
+    ok(anIn.status === 200 && anMe.user.mustChange && anMe.kids.length === 1 && anMe.kids[0].fullName === 'Nguyễn Văn An', 'cấp tài khoản: em đăng nhập được, phải đổi mật khẩu, có họ tên');
+    ok((await an('GET', '/api/courses')).json.courses.some(c => c.id === cid), 'cấp tài khoản: em thấy môn của lớp');
+    const stu = (await tc('GET', '/api/rooms')).json.rooms.find(r => r.id === rid).linked.find(l => l.username === 'annv');
+    ok(stu && stu.managed && stu.fresh && stu.fullName === 'Nguyễn Văn An', 'cấp tài khoản: cô thấy họ tên, tên đăng nhập, chưa đổi mật khẩu');
+    await an('POST', '/api/parent', { password: sa.password });
+    await an('POST', '/api/password', { password: 'matkhau-an-moi' });
+    ok(!(await an('GET', '/api/me')).json.user.mustChange, 'cấp tài khoản: đổi mật khẩu xong thì hết cờ');
+    const rs = await tc('POST', `/api/rooms/${rid}/students/${stu.id}/password`);
+    ok(rs.status === 200 && rs.json.password && (await an('GET', '/api/me')).status === 401, 'cấp tài khoản: cô đặt lại mật khẩu, em phải đăng nhập lại');
+    ok((await tc('POST', `/api/rooms/${rmB.json.room.id}/students/${svMe.kids[0].id}/password`)).status !== 200, 'cấp tài khoản: không đặt lại mật khẩu tài khoản em tự tạo');
+    // an old profile in the teacher's account gets its own account
+    const old = await tc('POST', '/api/kids', { name: 'Cũ', age: 'la', grade: 3, room: rid });
+    const mv = await tc('POST', `/api/kids/${old.json.id}/account`, { fullName: 'Phạm Văn Cũ' });
+    ok(mv.status === 200 && mv.json.username === 'cupv' && !(await tc('GET', '/api/me')).json.kids.some(k => k.id === old.json.id), 'chuyển hồ sơ: hồ sơ cũ thành tài khoản riêng, rời tài khoản cô');
+    ok((await tc('GET', '/api/rooms')).json.rooms.find(r => r.id === rid).linked.some(l => l.id === old.json.id && l.managed), 'chuyển hồ sơ: em vẫn trong lớp, cô quản lý mật khẩu');
     const del = await tc('DELETE', `/api/rooms/${rmB.json.room.id}`);
     ok(del.json.rooms.length === 1 && !(await (await fetch(base + '/api/courses', { headers: { cookie: svCookie } })).json()).courses.length, 'lớp học: xoá lớp thì sinh viên rời lớp, không còn thấy môn');
     ok((await tc('GET', '/api/me')).json.kids.find(k => k.id === nb.json.id).room === null, 'lớp học: xoá lớp thì hồ sơ của cô còn lại, không thuộc lớp nào');

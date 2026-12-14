@@ -244,6 +244,10 @@ export const rooms = {
   save: (id, body) => api('PUT', `/rooms/${id}`, body),
   newCode: id => api('POST', `/rooms/${id}/code`, {}),
   remove: id => api('DELETE', `/rooms/${id}`),
+  // accounts the teacher gives students (THIET-KE-TO-CHUC.md): each answer carries a temporary password, shown once
+  addStudents: (id, students) => api('POST', `/rooms/${id}/students`, { students }),
+  resetPassword: (id, kid) => api('POST', `/rooms/${id}/students/${kid}/password`, {}),
+  ownAccount: (kid, body) => api('POST', `/kids/${kid}/account`, body),
 };
 export async function refreshMe() { applyMe(await api('GET', '/me')); }
 

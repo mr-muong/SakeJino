@@ -55,10 +55,18 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   const q = {
     familyByName: db.prepare('SELECT * FROM families WHERE username = ?'),
     addFamily: db.prepare('INSERT INTO families (username, pass, created) VALUES (?, ?, ?)'),
-    setPass: db.prepare('UPDATE families SET pass = ? WHERE id = ?'),
+    setPass: db.prepare('UPDATE families SET pass = ?, must_change = 0 WHERE id = ?'),
+    // accounts a teacher makes for students (THIET-KE-TO-CHUC.md)
+    addManaged: db.prepare("INSERT INTO families (username, pass, created, role, created_by, must_change) VALUES (?, ?, ?, 'family', ?, 1)"),
+    tempPass: db.prepare('UPDATE families SET pass = ?, must_change = 1 WHERE id = ?'),
+    familyById: db.prepare('SELECT * FROM families WHERE id = ?'),
+    dropAllSessions: db.prepare('DELETE FROM sessions WHERE family_id = ?'),
+    setFullName: db.prepare('UPDATE kids SET full_name = ? WHERE id = ?'),
+    moveKid: db.prepare('UPDATE kids SET family_id = ?, room_id = NULL WHERE id = ?'),
+    movePhotos: db.prepare('UPDATE photos SET family_id = ? WHERE kid_id = ?'),
     setProfile: db.prepare('UPDATE families SET display_name = ?, gender = ? WHERE id = ?'),
     addSession: db.prepare('INSERT INTO sessions (token, family_id, created, expires, parent_until) VALUES (?, ?, ?, ?, ?)'),
-    session: db.prepare('SELECT s.*, f.username, f.role, f.max_kids, f.scan_quota, f.display_name, f.gender FROM sessions s JOIN families f ON f.id = s.family_id WHERE s.token = ? AND s.expires > ?'),
+    session: db.prepare('SELECT s.*, f.username, f.role, f.max_kids, f.scan_quota, f.display_name, f.gender, f.must_change FROM sessions s JOIN families f ON f.id = s.family_id WHERE s.token = ? AND s.expires > ?'),
     seen: db.prepare('UPDATE sessions SET seen = ? WHERE token = ?'),
     famSeen: db.prepare('UPDATE families SET seen = ? WHERE id = ?'),
     place: db.prepare('UPDATE sessions SET seen = ?, place = ? WHERE token = ?'),
@@ -90,7 +98,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     dropSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
     dropOtherSessions: db.prepare('DELETE FROM sessions WHERE family_id = ? AND token <> ?'),
     cleanSessions: db.prepare('DELETE FROM sessions WHERE expires < ?'),
-    kids: db.prepare('SELECT id, name, hero, age, grade, pin, updated, room_id FROM kids WHERE family_id = ? ORDER BY id'),
+    kids: db.prepare('SELECT id, name, full_name, hero, age, grade, pin, updated, room_id FROM kids WHERE family_id = ? ORDER BY id'),
     kid: db.prepare('SELECT * FROM kids WHERE id = ? AND family_id = ?'),
     countKids: db.prepare('SELECT COUNT(*) AS n FROM kids WHERE family_id = ?'),
     addKid: db.prepare('INSERT INTO kids (family_id, name, hero, age, grade, data, updated, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
@@ -158,15 +166,31 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     if (!k) fail(404, 'no_kid');
     return k;
   }
-  const kidView = k => ({ id: k.id, name: k.name, hero: k.hero, age: k.age, grade: k.grade, hasPin: !!k.pin, lock: lockOf(k), updated: k.updated, room: k.room_id ?? null });
+  const kidView = k => ({ id: k.id, name: k.name, fullName: k.full_name || '', hero: k.hero, age: k.age, grade: k.grade, hasPin: !!k.pin, lock: lockOf(k), updated: k.updated, room: k.room_id ?? null });
   // the admin (Dev) account is also a family of its own (test kids), with the admin page on top
-  const me = s => ({ user: { username: s.username, role: s.role, maxKids: maxKids(s), scanQuota: scanQuota(s), name: s.display_name || '', gender: s.gender || '' },
+  const me = s => ({ user: { username: s.username, role: s.role, maxKids: maxKids(s), scanQuota: scanQuota(s), name: s.display_name || '', gender: s.gender || '', mustChange: !!s.must_change },
     parentUntil: s.parent_until, kids: q.kids.all(s.family_id).map(kidView), ...(s.role === 'class' ? { rooms: classes.roomList(s.family_id) } : {}) });
 
   // ── validation ──
   const username = v => { const u = String(v || '').trim().toLowerCase(); if (!/^[a-z0-9._-]{3,32}$/.test(u)) fail(400, 'bad_username'); return u; };
   const password = v => { const p = String(v || ''); if (p.length < 8 || p.length > 200) fail(400, 'bad_password'); return p; };
   const kidName = v => { const n = String(v || '').trim().slice(0, 24); if (!n) fail(400, 'bad_name'); return n; };
+  const fullName = v => String(v || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  // 'Nguyễn Văn An' → 'annv' (given name + first letters of the others), then annv2, annv3... if taken
+  const plain = v => String(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
+  function autoUsername(full) {
+    const w = plain(full).split(/[^a-z0-9]+/).filter(Boolean);
+    let base = w.length ? (w[w.length - 1] + w.slice(0, -1).map(x => x[0]).join('')).slice(0, 24) : 'hs';
+    if (base.length < 3) base = (base + 'hs').slice(0, 3);
+    for (let i = 1; i < 1000; i++) { const u = i === 1 ? base : `${base}${i}`; if (!q.familyByName.get(u)) return u; }
+    return `${base}${randomBytes(3).toString('hex')}`;
+  }
+  // easy to read and type: two syllables + four digits ('bami4827')
+  function tempPassword() {
+    const c = 'bcdghklmnprstvx', v = 'aeiou', r = randomBytes(8);
+    return c[r[0] % 15] + v[r[1] % 5] + c[r[2] % 15] + v[r[3] % 5] + String(r.readUInt32BE(4) % 10000).padStart(4, '0');
+  }
+  const ageFor = g => (g >= 13 ? 't19' : g >= 11 ? 't17' : g >= 9 ? 't15' : g >= 7 ? 'teen' : g >= 5 ? 'cay' : g >= 3 ? 'la' : g >= 1 ? 'choi' : 'mam');
   const pinText = v => { const p = String(v ?? ''); if (p && !/^[0-8]{3}$/.test(p)) fail(400, 'bad_pin'); return p; };
   const kidPassword = v => { const p = String(v ?? ''); if (p.length < 6 || p.length > 64) fail(400, 'bad_kidpw_len'); return p; };
   // the stored lock from a request: { password } = text password, { pin } = picture PIN ('' = none)
@@ -277,7 +301,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       const t = now();
       const fam = Number(q.addFamilyInv.run(u, hashPassword(p), t, null, 'family').lastInsertRowid);
       // the age group that fits the class's grade (a student can change it later)
-      const g = grade(room.grade), a = g >= 13 ? 't19' : g >= 11 ? 't17' : g >= 9 ? 't15' : g >= 7 ? 'teen' : g >= 5 ? 'cay' : g >= 3 ? 'la' : g >= 1 ? 'choi' : 'mam';
+      const g = grade(room.grade), a = ageFor(g);
       const kid = Number(q.addKid.run(fam, name, hero(b.hero), age(b.age || a), g, JSON.stringify({ grade: g }), t, t).lastInsertRowid);
       classes.join(room, kid, fam);
       startSession(res, req, fam);
@@ -541,6 +565,70 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     return k;
   }
   const classes = createClasses({ db, now, auth, parent, fail, body, pause, maxKids, changed: () => { board = null; } });
+
+  // ── a teacher gives students their own accounts (THIET-KE-TO-CHUC.md) ──
+  const slip = (fam, kid, pw) => ({ username: fam.username, password: pw, name: kid.name, fullName: kid.full_name || '', kid: kid.id });
+  function makeStudent(s, room, row) {
+    const full = fullName(row.fullName);
+    if (!full) fail(400, 'bad_full_name');
+    const name = kidName(row.name || full.split(' ').pop());
+    let u;
+    if (String(row.username || '').trim()) { u = username(row.username); if (q.familyByName.get(u)) fail(409, 'taken'); } else u = autoUsername(full);
+    classes.checkRoom(room);
+    const pw = tempPassword(), t = now(), g = grade(room.grade);
+    const fam = Number(q.addManaged.run(u, hashPassword(pw), t, s.family_id).lastInsertRowid);
+    const kid = Number(q.addKid.run(fam, name, 'bip', ageFor(g), g, JSON.stringify({ grade: g, name }), t, t).lastInsertRowid);
+    q.setFullName.run(full, kid);
+    classes.join(room, kid, fam);
+    return slip(q.familyById.get(fam), q.kid.get(kid, fam), pw);
+  }
+  async function studentAccounts(req, res, url) {
+    const p = url.pathname, m = req.method;
+    let mm = p.match(/^\/api\/rooms\/(\d+)\/students$/);
+    if (mm && m === 'POST') {
+      const s = auth(req); const room = classes.myRoom(s, mm[1]);
+      const rows = (await body(req)).students;
+      if (!Array.isArray(rows) || !rows.length || rows.length > 60) fail(400, 'bad_list');
+      const out = [];
+      for (const row of rows) {
+        try { out.push(makeStudent(s, room, row || {})); }
+        catch (e) { if (!e.status) throw e; out.push({ fullName: fullName(row?.fullName), username: String(row?.username || ''), error: e.code || e.message }); }
+      }
+      return { json: { students: out } };
+    }
+    mm = p.match(/^\/api\/rooms\/(\d+)\/students\/(\d+)\/password$/);
+    if (mm && m === 'POST') {
+      const s = auth(req); classes.myRoom(s, mm[1]);
+      const l = classes.link(s, mm[2]);
+      const fam = l && q.familyById.get(l.family_id);
+      if (!fam) fail(404, 'no_kid');
+      if (fam.created_by !== s.family_id) fail(403, 'not_managed');   // only accounts this teacher made
+      const pw = tempPassword();
+      q.tempPass.run(hashPassword(pw), fam.id);
+      q.dropAllSessions.run(fam.id);
+      return { json: slip(fam, q.kid.get(l.kid_id, fam.id), pw) };
+    }
+    mm = p.match(/^\/api\/kids\/(\d+)\/account$/);
+    if (mm && m === 'POST') {
+      // an old profile inside the teacher's account moves to its own account, in its class (stars, photos go with it)
+      const s = auth(req); if (s.role !== 'class') fail(403, 'class_only'); parent(s);
+      const k = kidOf(s, mm[1]);
+      if (!k.room_id) fail(400, 'no_room');
+      const room = classes.myRoom(s, k.room_id);
+      const b = await body(req);
+      const full = fullName(b.fullName || k.full_name || k.name);
+      let u;
+      if (String(b.username || '').trim()) { u = username(b.username); if (q.familyByName.get(u)) fail(409, 'taken'); } else u = autoUsername(full);
+      const pw = tempPassword();
+      const fam = Number(q.addManaged.run(u, hashPassword(pw), now(), s.family_id).lastInsertRowid);
+      q.moveKid.run(fam, k.id);
+      q.movePhotos.run(fam, k.id);
+      q.setFullName.run(full, k.id);
+      classes.join(room, k.id, fam);
+      return { json: slip(q.familyById.get(fam), q.kid.get(k.id, fam), pw) };
+    }
+    return null;
+  }
   const photos = dataDir ? createPhotos({ db, dataDir, now, auth, fail, kidFor, setting,
     canSee: (s, p) => p.family_id === s.family_id || (s.role === 'class' && classes.teaches(s.family_id, p.kid_id)) })
     : Object.assign(async () => null, { cleanup() {}, dropKid() {}, usage: () => ({ n: 0, bytes: 0, quota: PHOTO_MB * 1048576, byFamily: new Map() }) });
@@ -564,7 +652,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
         const origin = req.headers.origin;
         if (origin && new URL(origin).host !== req.headers.host) fail(403, 'origin');
       }
-      for (const mod of [library, photos, classes, courses]) {
+      for (const mod of [library, photos, classes, courses, studentAccounts]) {
         const r = await mod(req, res, url);
         if (r) { if (!r.sent) send(200, r.json); return true; }
       }

@@ -190,10 +190,10 @@ const limitText = () => (state.limit ? `${t('dailyLimit')} ${state.limit} ${t('m
 function looseKids(kids, kidRow) {
   const ids = new Set((acct.rooms || []).map(r => r.id));
   const loose = kids.filter(k => !ids.has(k.room));
-  if (!loose.length && ids.size) return '';
+  if (!loose.length) return '';
   return group(ids.size ? t('tNoClassKids') : t('tStudentsTitle'),
     (loose.length ? loose.map(kidRow).join('') : `<div class="pset"><span class="prow-t"><small>${t('tNoStudents')}</small></span></div>`)
-    + (ids.size ? `<div class="pset"><span class="prow-t"><small>${t('tNoClassHow')}</small></span></div>` : row({ href: '#/be-moi', ico: 'plus', tint: 'green', title: t('addKid') })));
+    + `<div class="pset"><span class="prow-t"><small>${t(ids.size ? 'tNoClassHow' : 'tNoClassFirst')}</small></span></div>`);
 }
 
 export function teacherStartHtml(kids, online) {
@@ -203,17 +203,17 @@ export function teacherStartHtml(kids, online) {
   <header class="pbar"><div class="pbar-t"><h1>${t('tWelcome', { who: esc(grownTitle(state.lang)) })}</h1><small>${t('signedInAs', { u: esc(acct.user.username) })}</small></div></header>
   ${acct.user.name ? '' : group(t('pMeHead'), row({ href: '#/ba-me/gia-dinh/thong-tin', ico: 'user', tint: 'gold', title: t('pMeAdd'), sub: t('pMeAddSub') }))}
   ${(acct.rooms || []).map(r => {
-    // one class: its manage row (code, subjects, all students), then the students who learn on this device
-    const mine = kids.filter(k => k.room === r.id);
+    // one class: the page that manages it (code, subjects, students and their accounts);
+    // old profiles still inside the teacher's account (before own accounts) stay playable until they get one
+    const old = kids.filter(k => k.room === r.id);
     return group(`🏫 ${esc(r.name)} · ${esc(tr(gradeName(r.grade)))}`,
       row({ href: `#/ba-me/lop-hoc/${r.id}`, ico: 'sliders', tint: 'purple', title: t('tManage'),
         sub: t('tManageSub', { code: esc(r.code || ''), s: r.students, c: r.courses, h: r.linked || 0 }) })
-      + mine.map(kidRow).join('')
-      + `<button class="prow" data-newroom="${r.id}"><span class="prow-ico tint-green">${icon('plus', 18)}</span><span class="prow-t"><b>${t('tAddTo', { name: esc(r.name) })}</b></span><span class="prow-go">${icon('next', 16)}</span></button>`);
+      + (old.length ? `<div class="pset"><span class="prow-t"><small>⚠ ${t('tOldKids', { n: old.length })}</small></span></div>` + old.map(kidRow).join('') : ''));
   }).join('')}
   ${looseKids(kids, kidRow)}
   ${group(acct.rooms?.length ? '' : t('rmClasses'), row({ href: '#/ba-me/lop-hoc/moi', ico: 'plus', tint: 'purple', title: t('rmNew'), sub: t('tNewSub') }))}
-  ${kids.length ? `<p class="pnote-s">${t('tStudentsHere')}</p>` : ''}
+
   ${group(t('tWork'), row({ href: '#/ba-me/chuong-trinh', ico: 'pen', tint: 'blue', title: t('tCourses'), sub: t('tCoursesSub') })
     + row({ href: '#/ba-me/de', ico: 'test', tint: 'orange', title: t('tTests'), sub: t('tTestsSub') })
     + row({ href: '#/ba-me', ico: 'chart', tint: 'grey', title: t('pTeacher'), sub: t('tCornerSub') }))}

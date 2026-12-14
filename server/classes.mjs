@@ -19,8 +19,9 @@ export function createClasses({ db, now, auth, parent, fail, body, pause, maxKid
     roomByCode: st(`SELECT r.*, f.max_kids, f.role, f.username AS teacher FROM classrooms r JOIN families f ON f.id = r.teacher_id
       WHERE r.code = ? AND r.removed = 0 AND f.locked = 0 AND f.role = 'class'`),
     // the students linked to a teacher's classes (with their family's kid profile)
-    students: st(`SELECT l.id AS link, l.created AS since, l.room_id AS room, k.id, k.name, k.grade, k.hero, k.age FROM class_links l
-      JOIN kids k ON k.id = l.kid_id WHERE l.class_id = ? AND l.removed = 0 ORDER BY k.name`),
+    students: st(`SELECT l.id AS link, l.created AS since, l.room_id AS room, k.id, k.name, k.full_name AS fullName, k.grade, k.hero, k.age,
+      sf.username, (sf.created_by = l.class_id) AS managed, sf.must_change AS fresh FROM class_links l
+      JOIN kids k ON k.id = l.kid_id JOIN families sf ON sf.id = k.family_id WHERE l.class_id = ? AND l.removed = 0 ORDER BY k.name`),
     // a family's links: which kid is in which class (class name, teacher)
     ofFamily: st(`SELECT l.id, l.kid_id AS kid, l.created AS since, COALESCE(r.name, f.username) AS cls, f.username AS teacher,
       f.display_name AS teacherName, f.gender AS teacherGender FROM class_links l
@@ -250,5 +251,9 @@ export function createClasses({ db, now, auth, parent, fail, body, pause, maxKid
     return r;
   };
   handle.join = (r, kidId, familyId) => { q.add.run(r.teacher_id, kidId, familyId, now(), r.id); changed(); };
+  // the teacher's own class (page routes in api.mjs), the room check, a linked student's link
+  handle.myRoom = (s, id) => { isClass(s); parent(s); return myRoom(s, id); };
+  handle.checkRoom = checkRoom;
+  handle.link = (s, kidId) => q.active.get(s.family_id, +kidId);
   return handle;
 }

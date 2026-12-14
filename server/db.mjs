@@ -38,7 +38,7 @@ export function openDb(dataDir) {
   const addCol = (table, col, def) => {
     if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
   };
-  addCol('families', 'role', "TEXT NOT NULL DEFAULT 'family'");   // 'family' | 'admin' (later 'class')
+  addCol('families', 'role', "TEXT NOT NULL DEFAULT 'family'");   // 'family' | 'class' (a teacher's class) | 'admin'
   addCol('families', 'max_kids', 'INTEGER');                         // null = the default from settings
   addCol('families', 'locked', 'INTEGER NOT NULL DEFAULT 0');
   addCol('families', 'seen', 'INTEGER NOT NULL DEFAULT 0');           // last request of any device
@@ -58,6 +58,22 @@ export function openDb(dataDir) {
       id TEXT PRIMARY KEY, grade INTEGER NOT NULL, subject TEXT NOT NULL, term INTEGER NOT NULL, name TEXT NOT NULL,
       data TEXT NOT NULL, family_id INTEGER, created INTEGER NOT NULL, updated INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0
     );
+  `);
+  // 2026-12 accounts, đợt 2: classes, tests imported by parents / teachers, pages per day, sharing, assigned tests
+  addCol('families', 'scan_quota', 'INTEGER');                       // pages read per day; null = the default for its kind
+  addCol('library', 'share', "TEXT NOT NULL DEFAULT ''");             // '' own | 'asked' | 'ok' (approved by the admin) | 'no' (declined) | 'off' (approval taken back)
+  addCol('library', 'share_at', 'INTEGER NOT NULL DEFAULT 0');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS scan_jobs (
+      id TEXT NOT NULL, family_id INTEGER NOT NULL, created INTEGER NOT NULL,
+      pages INTEGER NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (id, family_id)
+    );
+    CREATE TABLE IF NOT EXISTS assignments (
+      id INTEGER PRIMARY KEY, family_id INTEGER NOT NULL, exam_id TEXT NOT NULL, title TEXT NOT NULL,
+      grade INTEGER NOT NULL, subject TEXT NOT NULL DEFAULT '', term INTEGER NOT NULL DEFAULT 0,
+      due INTEGER NOT NULL DEFAULT 0, kids TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, removed INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS assignments_family ON assignments(family_id);
   `);
   return db;
 }

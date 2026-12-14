@@ -8,13 +8,28 @@
 
 const QUESTION = /^(?:C[âa]u|Bài)\s*(\d{1,2})\s*[.:)]?\s*/i;
 const OPTION = /^[A-D]\.$/;
-const SUB = /^([a-g])\s*[.)]\s*/;                       // "a. …" / "b) …": a part of one question, typed by hand
+const SUB = /^([a-h])\s*[.)]\s*/;                       // "a. …" / "b) …": a part of one question, typed by hand
+const PART = /^[a-h][.)]$/;                              // newer doc-scan: Word's own list a. b. c. kept as written
 const SECTION = /^(?:[IVX]{1,4}\s*[.\-:]\s*)?PHẦN\b|^[IVX]{1,4}\s*[.\-:]/i;   // "II. PHẦN TỰ LUẬN": a new part of the test
 const POINTS_HOLE = /^[.…\s]*đ(?:iểm)?(?=\s|$)[\s:.]*/i; // "Câu 1: .. đ": the points were left blank
 const DOUBT_CONF = 0.75;
 const WRITE_HINT = /Bài giải|Trả lời|Viết (?:câu|đoạn|bài)|Em hãy viết|Giải bài toán/i;
 const BLANK = /\.{2,}|…|_{3,}/g;
 const ASKS = /[:?]\s*$|\.{3,}|…|_{3,}/;                 // reads like a question (ends with ':' or '?', or has a blank)
+const COLUMN = /đặt tính/i;                              // "Đặt tính rồi tính": sums done in columns, as on paper
+const SUM = /(\d{1,4})\s*([+\-–−])\s*(\d{1,4})(?![\d,])/g;
+
+// the sums of a "Đặt tính rồi tính" question, each with its result (null when there is none)
+export function columnSums(text) {
+  const seen = new Set(), out = [];
+  for (const m of String(text).matchAll(SUM)) {
+    const a = +m[1], b = +m[3], plus = m[2] === '+', c = plus ? a + b : a - b;
+    const label = `${a} ${plus ? '+' : '-'} ${b}`;
+    if (c < 0 || seen.has(label)) continue;
+    seen.add(label); out.push({ label, answer: String(c) });
+  }
+  return out;
+}
 
 // "45;37  B.25;37  C.72;45" (answer A numbered by Word, B and C typed on the same line) -> three options; null if not a row
 export function splitOptionRow(text) {
@@ -40,8 +55,8 @@ export function examFromScan(result, { title } = {}) {
     questions.push(cur);
   };
   // a part (a, b, c …) of question `group`: the question's own first part reuses it, the next ones are new questions
-  const openPart = (b, text) => {
-    const letter = String.fromCharCode(97 + group.parts);
+  const openPart = (b, text, given) => {
+    const letter = given || String.fromCharCode(97 + group.parts);   // the letter the test shows, when known
     group.parts++;
     if (cur === group.q && !cur.options.length && !cur.pics.length && group.parts === 1) {
       cur.prompt = (cur.prompt ? `${cur.prompt}\n` : '') + `${letter}) ${text}`;
@@ -62,7 +77,7 @@ export function examFromScan(result, { title } = {}) {
       open(b, +m[1], sub ? '' : text);
       cur.head = true;
       group = { q: cur, number: +m[1], parts: 0 };
-      if (sub) openPart(b, text.slice(sub[0].length));
+      if (sub) openPart(b, text.slice(sub[0].length), sub[1]);
       return;
     }
     if (b.type !== 'picture' && b.type !== 'list_item' && SECTION.test(text)) { cur = null; group = null; newPart = true; return; }
@@ -73,8 +88,10 @@ export function examFromScan(result, { title } = {}) {
     const row = rowOf(b);
     if (row && row.length >= 2) {
       row.forEach((t, k) => cur.options.push({ key: String.fromCharCode(65 + cur.options.length), text: t, conf: b.confidence, pic: null }));
+    } else if (b.type === 'list_item' && PART.test(b.marker || '') && group) {
+      openPart(b, text, b.marker[0]);                             // a part of the question (Word list a., b., c.)
     } else if (b.type !== 'list_item' && SUB.test(text) && group && optionsNext(i)) {
-      openPart(b, text.slice(SUB.exec(text)[0].length));          // "e. Trong phép tính …" typed by hand
+      openPart(b, text.slice(SUB.exec(text)[0].length), SUB.exec(text)[1]);   // "e. Trong phép tính …" typed by hand
     } else if (b.type === 'list_item' && OPTION.test(b.marker || '') && group && (ASKS.test(text) || rowNext(i)) && optionsNext(i)) {
       openPart(b, text);                                          // a numbered part (Word list a, b, c read as A., B., C.)
     } else if (b.type === 'list_item' && OPTION.test(b.marker || '')) {
@@ -108,6 +125,23 @@ export function examFromScan(result, { title } = {}) {
     if (q.points == null) q.points = 1;
     delete q.conf;
   }
+  // "Đặt tính rồi tính" (and its parts b, c …): one column sum per box, the result worked out for the parent to check
+  let colNum = null, parts = 0;
+  questions.forEach((q, i) => {
+    if (q.head) {
+      colNum = COLUMN.test(q.prompt) ? q.number : null;
+      // how many parts this question has: up to the next question's head
+      parts = 1; while (questions[i + parts] && !questions[i + parts].head) parts++;
+    }
+    if (colNum == null || q.number !== colNum || q.type === 'choice') return;
+    // a question split in parts a, b, c …: each part is one sum (the reader may repeat the neighbours' text)
+    const sums = columnSums(q.prompt).slice(0, parts > 1 ? 1 : 12);
+    if (!sums.length) return;
+    const first = q.prompt.split('\n')[0].replace(SUM, '').replace(BLANK, '').replace(/[=\s]+$/, '').trim();
+    q.prompt = COLUMN.test(first) ? first : `${first} Đặt tính rồi tính`.trim();
+    q.type = 'fields'; q.column = true; q.fields = sums; delete q.blanks;
+    q.doubt.push('đáp số do máy tính sẵn: soát lại phép tính');
+  });
   // numbers should run 1, 2, 3 …: flag gaps and repeats
   // (a part a, b … keeps its question's number; a new part of the test "II. …" may start again from 1)
   const heads = questions.filter(q => q.head);

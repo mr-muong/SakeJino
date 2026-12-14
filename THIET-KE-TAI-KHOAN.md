@@ -46,6 +46,26 @@
 - Mật khẩu chữ của bé: băm scrypt; sai 5 lần chờ 1 phút; tiến độ của bé chỉ đọc / ghi được ở máy bé đã vào bằng mật khẩu
   (hoặc khi Góc Ba Mẹ đang mở). Ba Mẹ xem bé từ Góc Ba Mẹ là "xem": khóa góc lại thì máy về "Ai đang chơi?".
 - Online = máy có yêu cầu trong 2 phút qua; trang gửi "đang ở đâu" (tiêu đề trang) mỗi phút.
-- Chưa làm (đợt 2): giáo viên / lớp học, Ba Mẹ nhập đề cho nhà, hạn mức trang mỗi ngày, đề nghị chia sẻ + duyệt.
+- Đợt 2: xem mục dưới.
 - Sau lượt thử: Góc Ba Mẹ mở được khi máy chưa chọn bé (liên kết ở màn "Ai đang chơi?", mở trang Gia đình);
   quay về "Ai đang chơi?" thì góc tự khóa; trang Quản trị hỏi lại mật khẩu ngay khi hết 15 phút.
+
+## Đợt 2: đã dựng, chưa push (2026-12-14)
+- Máy chủ (add-only): `families.scan_quota`, `library.share / share_at`, bảng `scan_jobs` (việc đọc đề của tài khoản nào,
+  bao nhiêu trang) và `assignments` (bài giao).
+- Tài khoản lớp học: mã mời loại "giáo viên" (Dev chọn khi tạo mã) → đăng ký thành `role = 'class'`; mặc định 40 học sinh
+  (Dev đổi được mặc định và từng lớp). Trang giống Góc Ba Mẹ, đổi chữ: "Góc Giáo viên", "Học sinh trong lớp", "Đề của lớp".
+- Đề riêng: Ba Mẹ / giáo viên nhập đề ở Góc Ba Mẹ → "Đề của nhà / Đề của lớp" (#/ba-me/de, #/ba-me/de/nhap, #/ba-me/de/<id>),
+  dùng lại trang nhập đề của Dev. Đề chỉ các bé trong tài khoản đó thấy; kết quả trên bảng đua chung cũng chỉ tài khoản đó thấy.
+- Hạn mức trang đọc đề mỗi ngày: gia đình 10, lớp 60, Dev không giới hạn; Dev đổi mặc định và từng tài khoản (0 = chỉ soạn tay).
+  Mỗi tài khoản đọc một đề một lúc. Việc đọc đề của tài khoản nào thì chỉ tài khoản đó (và Dev) xem được.
+- Chia sẻ: người nhập bấm "Chia sẻ", đánh dấu "tôi có quyền chia sẻ" → Dev thấy ở "Đề chờ duyệt chia sẻ" trên trang Quản trị,
+  bấm Duyệt / Từ chối. Đề đã chia sẻ mà người nhập sửa lại thì chờ duyệt lại. Người nhập rút chia sẻ được.
+- Giao bài: nút "Giao bài" ở mỗi đề (chọn bé, hạn 3 / 7 / 14 / 30 ngày hoặc không hạn); "Bài đã giao" có nút Thu lại.
+  Bé thấy "📌 Bài được giao" trên cùng Lâu đài thi (đã làm / hạn / quá hạn).
+- Sau lượt thử: trang Quản trị không còn tự tải lại đè lên trang nhập đề; chỉ giao được đề mà các bé của tài khoản mở được
+  (máy chủ kiểm tra); Dev ở "Đề của nhà" chỉ thấy đề của mình, ở trang Quản trị có "Bỏ chia sẻ"; đề đã từ chối phải được
+  người nhập đề nghị lại; tài khoản lớp đọc chữ dành cho lớp (i18n.js CLASS_WORDS).
+- Hạn mức trang chỉ kiểm trước khi gửi đề: một file dài cuối ngày có thể vượt số trang của ngày đó.
+- Chưa làm: giao đề có sẵn (đề giữa kì / cuối kì tự sinh, đề lớp 2C6) — hiện chỉ giao được đề nhập từ giấy; đợt 3 nối học sinh
+  giữa gia đình và lớp.

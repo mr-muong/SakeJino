@@ -5,6 +5,8 @@
 //     same layout as the class tests.
 // Three kinds of question:
 //   choice - pick one option            fields - fill boxes (pick, or type); the points are shared between the boxes
+//            (column: true = "Đặt tính rồi tính": each box is a sum "a + b" set out in columns, the child types the
+//            result digit by digit under the line, ones first, as on paper)
 //   manual - written answers (word problems, sentences, a paragraph, dictation): done on paper, a parent marks them with
 //            the answer key after the test is handed in (full / half / not yet / skip)
 // Score = points scaled to 10 (to the half point). 5 or more passes: 🥉 5–6, 🥈 7–8, 🥇 9–10. Kept in state.exams[id]
@@ -46,6 +48,12 @@ addText({
   examTime: ['Thời gian: {t}', 'Time: {t}'],
   examPoints: ['{a}/{b} điểm của đề', '{a}/{b} points of the test'],
   examBoard: ['Bảng vàng', 'Gold board'],
+  examDigit: ['ô chữ số thứ {n} từ phải sang', 'digit {n} from the right'],
+  examGiven: ['Bài được giao', 'Tests to do'],
+  examGivenBy: ['Ba Mẹ / thầy cô giao cho con', 'Given by your parents / teacher'],
+  examDue: ['hạn {d}', 'due {d}'],
+  examLate: ['quá hạn', 'late'],
+  examDone: ['đã làm', 'done'],
   examMedals: ['{n} huy chương', '{n} medals'],
   examMedal1: ['1 huy chương', '1 medal'],
   examQuit: ['Dừng thi? Bài đang làm sẽ không được tính.', 'Stop the test? This attempt will not count.'],
@@ -106,26 +114,27 @@ const pts = q => q.points || 1;
 
 // ───── the class tests and the shared test library (loaded once per page) ─────
 // Library: tests the admin imported from paper (js/admin-import.js), from the server; none without the network.
-let classData = null, loading = null, library = [];
+// Assigned: tests a parent or a teacher gave (GET /api/assign), kept with the library.
+let classData = null, loading = null, library = [], assigned = [];
 let libAt = 0;
+const getJson = (url, key) => fetch(url, { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(j => j?.[key] || null).catch(() => null);
 async function refreshLibrary() {
   if (Date.now() - libAt < 20000) return false;
   libAt = Date.now();
-  try {
-    const r = await fetch('/api/library', { credentials: 'same-origin' });
-    if (!r.ok) return false;
-    const tests = (await r.json()).tests || [];
-    const changed = JSON.stringify(tests) !== JSON.stringify(library);
-    library = tests;
-    return changed;
-  } catch { return false; }
+  const [tests, given] = await Promise.all([getJson('/api/library', 'tests'), getJson('/api/assign', 'assigned')]);
+  const before = JSON.stringify([library, assigned]);
+  if (tests) library = tests;
+  if (given) assigned = given;
+  return JSON.stringify([library, assigned]) !== before;
 }
 export function loadClassTests() {
   if (classData) return Promise.resolve(classData);
-  const lib = fetch('/api/library', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : { tests: [] })).catch(() => ({ tests: [] }));
+  const extra = Promise.all([getJson('/api/library', 'tests'), getJson('/api/assign', 'assigned')]);
   return loading || (loading = fetch(new URL('../../de-co/de.json', import.meta.url)).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(async d => { library = (await lib).tests || []; libAt = Date.now(); return (classData = d); }).finally(() => { loading = null; }));
+    .then(async d => { const [tests, given] = await extra; library = tests || []; assigned = given || []; libAt = Date.now(); return (classData = d); }).finally(() => { loading = null; }));
 }
+// the tests given to the kid on this device, for one grade (no kids listed = every kid of that grade)
+export const givenTests = gid => assigned.filter(a => a.grade === gid && (!a.kids.length || a.kids.includes(acct.kidId)));
 
 // ───── which tests there are ─────
 // grade.mid = { subject: [last topic of the term-1 mid test, last topic of the term-2 mid test] }
@@ -193,6 +202,7 @@ export function renderCastle(H, gid, term) {
         <p class="gold-medals">${medals.length ? medals.join(' ') : '<span class="muted">—</span>'}</p>
         <p class="muted small">${medals.length === 1 ? t('examMedal1') : t('examMedals', { n: medals.length })} · ${t(gid === 2 ? 'examSub' : 'examSubAny')}</p>
         <a class="btn primary" href="#/thi/bang">🏅 ${t('boardTitle')} →</a></section>
+      ${givenHtml(gid)}
       <div class="term-tabs" role="tablist">${[1, 2].map(n => `<a class="chip ${term === n ? 'on' : ''}" href="#/thi/k${n}" role="tab" aria-selected="${term === n}">${t('term' + n)}</a>`).join('')}</div>
       <div class="exam-list">${g.subjects.map(s => `<section class="exam-subj card" style="--sc:${s.color}">
         <h3>${s.icon} ${tr(s.name)}</h3>
@@ -205,6 +215,19 @@ export function renderCastle(H, gid, term) {
         }).join('')}</div></section>`).join('')}</div>
     </main>`;
   });
+}
+
+// The tests given to this kid: on top of the castle, not done first
+function givenHtml(gid) {
+  const list = givenTests(gid).filter(a => examById(gid, a.examId))
+    .map(a => ({ a, done: examRec(a.examId)?.best != null })).sort((x, y) => x.done - y.done);
+  if (!list.length) return '';
+  const day = ms => new Date(ms).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+  return `<section class="card exam-given"><h2>📌 ${t('examGiven')}</h2><p class="muted small">${t('examGivenBy')}</p>
+    <div class="exam-row">${list.map(({ a, done }) => `<a class="exam-btn ${done ? 'passed' : ''}" href="#/thi/${esc(a.examId)}">
+      <span class="exam-medal">${done ? (medalOf(examRec(a.examId).best) || '✅') : '📌'}</span>
+      <b>${esc(a.title)}</b><small class="muted">${tr(subjectOf(gid, a.subject)?.name || '')}</small>
+      <small>${done ? t('examDone') : a.due ? (a.due < Date.now() ? t('examLate') : t('examDue', { d: day(a.due) })) : ''}</small></a>`).join('')}</div></section>`;
 }
 
 // One test: the intro card, then the questions, then (if any) the parents' marking, then the result
@@ -243,6 +266,22 @@ export function renderExam(H, id) {
   });
 }
 
+// A column sum: the two numbers right-aligned, the sign, the line, one box per digit of the result
+const SUMQ = /^\s*(\d{1,6})\s*([+\-−])\s*(\d{1,6})\s*=?\s*$/;
+function columnHtml(f, k, v) {
+  const m = SUMQ.exec(f.label);
+  if (!m) return null;
+  const [a, b] = [m[1], m[3]], plus = m[2] === '+';
+  const w = Math.max(a.length, b.length, String(f.answer).length) + (plus ? 1 : 0);   // room for a carry
+  const row = s => Array.from({ length: w }, (_, i) => { const d = s[s.length - w + i]; return `<span>${d ?? ''}</span>`; }).join('');
+  const got = String(v || '').padStart(w, ' ');
+  const cells = Array.from({ length: w }, (_, i) => `<input class="co-dg" data-f="${k}" data-c="${i}" inputmode="numeric" autocomplete="off"
+      value="${got[i] === ' ' ? '' : esc(got[i])}" aria-label="${t('examDigit', { n: w - i })}">`).join('');
+  return `<div class="co-col" style="--w:${w}" role="group" aria-label="${esc(f.label)}">
+    <span class="co-sign">${plus ? '+' : '−'}</span><div class="co-row">${row(a)}</div>
+    <div class="co-row">${row(b)}</div><div class="co-row co-res">${cells}</div></div>`;
+}
+
 // A fill-in prompt often lists its boxes line by line; the boxes show them, so drop those lines
 const promptOf = q => q.type !== 'fields' ? q.prompt
   : q.prompt.split('\n').filter((ln, i) => !i || !q.fields.some(f => norm(f.label) && norm(ln) === norm(f.label))).join('\n');
@@ -256,8 +295,10 @@ function question(H) {
   if (q.type === 'choice') {
     body = `<div class="co-opts">${q.options.map((o, k) => `<button class="co-opt ${a === k ? 'on' : ''}" data-k="${k}"><b>${'ABCDEF'[k]}</b> ${esc(o)}</button>`).join('')}</div>`;
   } else if (q.type === 'fields') {
-    body = `<div class="co-fields">${q.fields.map((f, k) => {
+    body = `<div class="co-fields ${q.column ? 'cols' : ''}">${q.fields.map((f, k) => {
       const v = a?.[k] ?? '';
+      const col = q.column && columnHtml(f, k, v);
+      if (col) return col;
       const ctl = f.choices?.length
         ? `<span class="co-pick">${f.choices.map(c => `<button class="co-opt sm ${v === c ? 'on' : ''}" data-f="${k}" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</span>`
         : `<input class="co-in" data-f="${k}" value="${esc(v)}" autocomplete="off" ${/^[\d\s.,:/-]+$/.test(f.answer) ? 'inputmode="numeric"' : ''} aria-label="${esc(f.label)}">`;
@@ -307,9 +348,25 @@ function question(H) {
     else if (b.dataset.act === 'read') { ev.preventDefault(); speakVi(test.passage, { force: true }); }
   });
   main.addEventListener('input', ev => {
+    const dg = ev.target.closest('.co-dg');
+    if (dg) {   // one digit of a column sum: keep the digit, then go one box to the left (ones, tens, hundreds …)
+      // (typed fast, a box may get two digits: the box keeps the first, the next one goes on to the box on the left)
+      const boxes = $$(`.co-dg[data-f="${dg.dataset.f}"]`, main), ds = dg.value.replace(/\D/g, '').split('');
+      let c = +dg.dataset.c;
+      dg.value = ds.shift() ?? '';
+      while (ds.length && boxes[c - 1]) boxes[--c].value = ds.shift();
+      (run.ans[run.i] || (run.ans[run.i] = []))[+dg.dataset.f] = boxes.map(x => x.value).join('');
+      if (dg.value) boxes[c - 1]?.focus();
+      markDot(); return;
+    }
     const inp = ev.target.closest('.co-in');
     if (!inp) return;
     (run.ans[run.i] || (run.ans[run.i] = []))[+inp.dataset.f] = inp.value.trim(); markDot();
+  });
+  main.addEventListener('focusin', ev => { const dg = ev.target.closest('.co-dg'); if (dg) dg.select(); });   // a new digit replaces the old
+  main.addEventListener('keydown', ev => {   // backspace in an empty digit box goes back to the right
+    const dg = ev.target.closest('.co-dg');
+    if (dg && ev.key === 'Backspace' && !dg.value) $$(`.co-dg[data-f="${dg.dataset.f}"]`, main)[+dg.dataset.c + 1]?.focus();
   });
   function markDot() { const dt = $(`.co-dot[data-go="${run.i}"]`); if (dt) dt.classList.toggle('done', answeredQ(q, run.ans[run.i])); }
 }
@@ -395,8 +452,8 @@ function reviewHtml(test, ans, per) {
     const p = per[k], full = p != null && p >= pts(q), mark = p == null ? '➖' : full ? '✅' : p > 0 ? '🟡' : '❌';
     let mine = '';
     if (q.type === 'choice') mine = ans?.[k] != null ? `${'ABCDEF'[ans[k]]}. ${esc(q.options[ans[k]])}` : '—';
-    else if (q.type === 'fields') mine = q.fields.map((f, i) => `${esc(f.label)} <b class="${fieldOk(f, ans?.[k]?.[i]) ? 'ok' : 'bad'}">${esc(ans?.[k]?.[i] || '—')}</b>`).join(' · ');
-    const keyTxt = q.type === 'choice' ? `${'ABCDEF'[q.correct]}. ${esc(q.options[q.correct])}` : q.type === 'fields' ? q.fields.map(f => `${esc(f.label)} <b>${esc(f.answer)}</b>`).join(' · ') : br(q.answer);
+    else if (q.type === 'fields') mine = q.fields.map((f, i) => `${esc(f.label)}${q.column ? ' =' : ''} <b class="${fieldOk(f, ans?.[k]?.[i]) ? 'ok' : 'bad'}">${esc(ans?.[k]?.[i] || '—')}</b>`).join(' · ');
+    const keyTxt = q.type === 'choice' ? `${'ABCDEF'[q.correct]}. ${esc(q.options[q.correct])}` : q.type === 'fields' ? q.fields.map(f => `${esc(f.label)}${q.column ? ' =' : ''} <b>${esc(f.answer)}</b>`).join(' · ') : br(q.answer);
     return `<li value="${q.number}" class="${full ? 'ok' : ''}"><span class="co-mark">${mark}</span> ${br(promptOf(q))}${q.pic ? ` <span class="co-rpic">${q.pic}</span>` : ''}${q.img ? `<br><img class="co-rimg" src="${imgSrc(q.img)}" alt="" loading="lazy">` : ''}
       ${q.type !== 'manual' ? `<div class="small">${t('examYour')}: ${mine}</div>` : `<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>`}
       ${!full ? `<div class="small co-keytext">${t('examKey')}: ${keyTxt}</div>` : ''}</li>`;

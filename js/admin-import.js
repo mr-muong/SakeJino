@@ -1,10 +1,11 @@
-// Admin: put a paper test into the shared library (#/quan-tri/nhap, #/quan-tri/de/<id> to edit one).
+// Put a paper test into the test library. The admin: #/quan-tri/nhap, #/quan-tri/de/<id> (shown to every kid);
+// a family or a class (đợt 2): #/ba-me/de/nhap, #/ba-me/de/<id> (shown to its own kids; it may ask to share it).
 // 1. upload a photo / PDF / Word file -> the server sends it to doc-scan, the page shows the progress (or: start empty);
 // 2. the draft (js/school/scan-import.js): lines the reader was unsure of are yellow; the admin fixes the text, marks the
 //    right answers, removes names of children / schools, picks the pictures;
 // 3. publish: every kid of that grade sees it in the test castle (term and subject chosen here).
-import { examFromScan } from './school/scan-import.js';
-import { adminLib } from './account.js';
+import { examFromScan, columnSums } from './school/scan-import.js';
+import { adminLib, assign, acct, refresh, isAdmin } from './account.js';
 import { t } from './i18n.js';
 import { icon } from './parents.js';
 
@@ -43,7 +44,10 @@ export const IMPORT_TEXT = {
   iLabel: ['Chữ trước ô (ví dụ: 27 + 4 =)', 'Text before the box (e.g. 27 + 4 =)'],
   iAns: ['Đáp số', 'Answer'],
   iAddField: ['Thêm ô', 'Add box'],
-  iKey: ['Đáp án để Ba Mẹ chấm', 'Answer key for parents'],
+  iColumn: ['Đặt tính cột dọc (bé điền từng chữ số như trên giấy)', 'Column sums (the child fills in each digit, as on paper)'],
+  iColumnHint: ['Mỗi ô một phép tính, ví dụ 42 + 36 (đáp số tự tính nếu để trống).', 'One sum per box, e.g. 42 + 36 (the answer is worked out if left empty).'],
+  iNeedSum: ['ô đặt tính cần một phép cộng / trừ, ví dụ 42 + 36', 'a column box needs a sum, e.g. 42 + 36'],
+  iKey: ['Đáp án để chấm tay', 'Answer key for marking'],
   iPic: ['Hình', 'Picture'], iNoPic: ['Không hình', 'No picture'],
   iDel: ['Xóa câu', 'Delete question'],
   iAddQ: ['Thêm câu', 'Add question'],
@@ -57,8 +61,40 @@ export const IMPORT_TEXT = {
   iNeedPrompt: ['chưa có đề bài', 'no question text'],
   iNeedTitle: ['Hãy đặt tên đề.', 'Give the test a name.'],
   iLeave: ['Bỏ bản nháp này?', 'Drop this draft?'],
+  // đợt 2: own tests, sharing, assigning
+  iOwnSub: ['Đề nhập từ giấy, chỉ các bé trong tài khoản này thấy. Muốn mọi gia đình cùng dùng: bấm Chia sẻ, người quản trị sẽ duyệt.',
+    'Tests imported from paper, seen only by the children of this account. To let every family use one: press Share, the site admin approves it.'],
+  iBy: ['của {u}', 'by {u}'],
+  iShOff: ['quản trị đã bỏ chia sẻ', 'unshared by the admin'],
+  iShAsked: ['chờ duyệt chia sẻ', 'waiting for approval'], iShOk: ['đã chia sẻ', 'shared'], iShNo: ['không được duyệt', 'not approved'],
+  iShare: ['Chia sẻ', 'Share'], iUnshare: ['Rút chia sẻ', 'Stop sharing'],
+  iApprove: ['Duyệt', 'Approve'], iDecline: ['Từ chối', 'Decline'],
+  iShareTitle: ['Đề nghị chia sẻ đề', 'Ask to share this test'],
+  iShareNote: ['Đề được duyệt sẽ hiện cho mọi gia đình. Chỉ chia sẻ đề bạn tự soạn hoặc được phép chia sẻ. Đề của thầy cô, nhà xuất bản hay sách giáo khoa chỉ dùng trong nhà / trong lớp.',
+    'An approved test shows to every family. Share only tests you wrote or may share. Tests from teachers, publishers or textbooks stay in your family / class.'],
+  iRights: ['Tôi có quyền chia sẻ đề này', 'I have the right to share this test'],
+  iSend: ['Gửi đề nghị', 'Send'],
+  iCancel: ['Thôi', 'Cancel'],
+  iAsks: ['Đề chờ duyệt chia sẻ', 'Tests waiting to be shared'],
+  iAssign: ['Giao bài', 'Assign'],
+  iAssignTitle: ['Giao "{t}"', 'Assign "{t}"'],
+  iAssignTo: ['Cho bé nào', 'For which children'],
+  iDue: ['Hạn làm', 'Due'], iNoDue: ['Không hạn', 'No due date'], iDays: ['{n} ngày', '{n} days'],
+  iAssigned: ['Bài đã giao', 'Assigned tests'],
+  iAssignedNone: ['Chưa giao bài nào.', 'Nothing assigned yet.'],
+  iAssignedOk: ['Đã giao bài.', 'Assigned.'],
+  iAllKids: ['mọi bé lớp {g}', 'every grade {g} child'],
+  iUntil: ['hạn {d}', 'due {d}'],
+  iTakeBack: ['Thu lại', 'Take back'],
+  iNeedKid: ['Hãy chọn ít nhất một bé.', 'Pick at least one child.'],
+  iNoKids: ['Chưa có bé nào: hãy thêm bé trước.', 'No children yet: add a child first.'],
+  iTakeShare: ['Bỏ chia sẻ', 'Unshare'],
+  iNeedFile: ['Hãy chọn file đề trước (hoặc bấm Soạn tay).', 'Choose the test file first (or type it in).'],
+  iPagesLeft: ['Hôm nay còn đọc được {n}/{m} trang.', '{n} of {m} pages left today.'],
+  iNoPages: ['Hôm nay đã hết trang đọc: vẫn soạn tay được.', 'No pages left today: you can still type the test in.'],
+  iOwnRule: ['Đề tự nhập chỉ các bé trong tài khoản này thấy.', 'Imported tests are seen only by this account\'s children.'],
 };
-const TYPES = { choice: ['Chọn đáp án', 'Pick one'], fields: ['Điền vào ô', 'Fill in'], manual: ['Tự luận (Ba Mẹ chấm)', 'Written (parent marks)'] };
+const TYPES = { choice: ['Chọn đáp án', 'Pick one'], fields: ['Điền vào ô', 'Fill in'], manual: ['Tự luận (chấm tay)', 'Written (marked by hand)'] };
 const SUBJ = { toan: ['Toán', 'Maths'], tv: ['Tiếng Việt', 'Vietnamese'], ta: ['Tiếng Anh', 'English'] };
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -68,31 +104,109 @@ const tt = pair => (document.documentElement.lang === 'en' ? pair[1] : pair[0]);
 
 let draft = null;   // { id?, job?, pics: [], grade, subject, term, title, level, passageTitle, passage, questions: [...] }
 let poll = null;
+// where the list and the import page are: the admin page, or the parents' / teacher's corner
+const ADMIN_AT = { list: '#/quan-tri', add: '#/quan-tri/nhap', edit: id => `#/quan-tri/de/${id}`, admin: true };
+export const OWN_AT = { list: '#/ba-me/de', add: '#/ba-me/de/nhap', edit: id => `#/ba-me/de/${id}`, admin: false };
+let at = ADMIN_AT;
+const dayOf = ms => new Date(ms).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
 
-// ── the library list on the admin page ──
-export function libraryHtml(tests) {
-  const rows = tests.map(x => `<div class="prow alib ${x.hidden ? 'off' : ''}">
+// ── the list of tests: on the admin page (every test, approvals) or in the corner (own tests, share, assign) ──
+const SHARE = { asked: 'iShAsked', ok: 'iShOk', no: 'iShNo', off: 'iShOff' };
+function testRow(x, where) {
+  const me = acct.user?.username;
+  const mine = !where.admin || x.owner === me;
+  const share = x.share && x.share !== 'all' && SHARE[x.share] ? ` · <span class="a-sh ${x.share}">${t(SHARE[x.share])}</span>` : '';
+  const by = where.admin && x.owner && x.owner !== me ? ` · ${t('iBy', { u: esc(x.owner) })}` : '';
+  const btns = [
+    `<a class="pbtn" href="${where.edit(esc(x.id))}">${t('iEdit')}</a>`,
+    `<button class="pbtn" data-lib-hide="${esc(x.id)}" data-hidden="${x.hidden ? 1 : 0}">${x.hidden ? t('iShow') : t('iHide')}</button>`,
+    !x.hidden && (x.owner === me || x.share === 'all' || x.share === 'ok') ? `<button class="pbtn" data-lib-assign="${esc(x.id)}">${t('iAssign')}</button>` : '',
+    mine && x.share !== 'all' && (!x.share || x.share === 'no' || x.share === 'off') ? `<button class="pbtn" data-lib-share="${esc(x.id)}">${t('iShare')}</button>` : '',
+    mine && x.share !== 'all' && (x.share === 'asked' || x.share === 'ok') ? `<button class="pbtn" data-lib-unshare="${esc(x.id)}">${t('iUnshare')}</button>` : '',
+    !mine && where.admin && x.share === 'ok' ? `<button class="pbtn" data-lib-no="${esc(x.id)}">${t('iTakeShare')}</button>` : '',
+  ].join('');
+  return `<div class="prow alib ${x.hidden ? 'off' : ''}">
     <span class="prow-t"><b>${esc(x.title)}${x.level ? ` · ${esc(x.level)}` : ''}</b>
-      <small>${t('iGrade')} ${x.grade} · ${tt(SUBJ[x.subject])} · ${t('iTerm')} ${x.term} · ${t('iQs', { n: x.questions.length })}${x.hidden ? ` · ${t('iHidden')}` : ''}</small></span>
-    <a class="pbtn" href="#/quan-tri/de/${esc(x.id)}">${t('iEdit')}</a>
-    <button class="pbtn" data-lib-hide="${esc(x.id)}" data-hidden="${x.hidden ? 1 : 0}">${x.hidden ? t('iShow') : t('iHide')}</button></div>`).join('');
-  return `<section class="pgroup"><h2 class="split">${t('iLib')}<span>${tests.length}</span></h2>
-    <div class="plist">${rows || `<p class="pempty">${t('iNone')}</p>`}
-      <a class="prow plain accent" href="#/quan-tri/nhap">${icon('plus', 18)}<b>${t('iNew')}</b></a></div>
-    <p class="pnote-s">${t('iLibSub')}</p></section>`;
+      <small>${t('iGrade')} ${x.grade} · ${tt(SUBJ[x.subject])} · ${t('iTerm')} ${x.term} · ${t('iQs', { n: x.questions.length ?? x.questions })}${x.hidden ? ` · ${t('iHidden')}` : ''}${by}${share}</small></span>
+    <span class="a-btns">${btns}</span></div>`;
 }
-export function bindLibrary(H, reload) {
-  $$('[data-lib-hide]').forEach(b => b.onclick = async () => {
-    try { await adminLib.hide(b.dataset.libHide, b.dataset.hidden !== '1'); reload(); } catch (e) { if (e.code === 'parent') H.route(); else H.toast(H.errText(e)); }
+export function libraryHtml(tests, where = ADMIN_AT, usage = null) {
+  return `<section class="pgroup"><h2 class="split">${t('iLib')}<span>${tests.length}</span></h2>
+    <div class="plist">${tests.map(x => testRow(x, where)).join('') || `<p class="pempty">${t('iNone')}</p>`}
+      <a class="prow plain accent" href="${where.add}">${icon('plus', 18)}<b>${t('iNew')}</b></a></div>
+    <p class="pnote-s">${where.admin || isAdmin() ? t('iLibSub') : t('iOwnSub')}${usage && usage.quota != null ? ` ${t('iPagesLeft', { n: Math.max(0, usage.quota - usage.used), m: usage.quota })}` : ''}</p></section>`;
+}
+// the admin page: tests other accounts ask to share
+export function asksHtml(asks) {
+  if (!asks?.length) return '';
+  return `<section class="pgroup"><h2 class="split">${t('iAsks')}<span>${asks.length}</span></h2><div class="plist">${asks.map(x => `<div class="prow alib">
+    <span class="prow-t"><b>${esc(x.title)}${x.level ? ` · ${esc(x.level)}` : ''}</b>
+      <small>${t('iBy', { u: esc(x.owner) })} · ${t('iGrade')} ${x.grade} · ${tt(SUBJ[x.subject])} · ${t('iTerm')} ${x.term} · ${t('iQs', { n: x.questions })}</small></span>
+    <span class="a-btns"><a class="pbtn" href="${ADMIN_AT.edit(esc(x.id))}">${t('iEdit')}</a>
+      <button class="pbtn primary" data-lib-ok="${esc(x.id)}">${t('iApprove')}</button>
+      <button class="pbtn" data-lib-no="${esc(x.id)}">${t('iDecline')}</button></span></div>`).join('')}</div></section>`;
+}
+// the tests given to the kids of this account
+export function assignedHtml(list) {
+  const kidName = id => acct.kids.find(k => k.id === id)?.name || '?';
+  return `<section class="pgroup"><h2 class="split">${t('iAssigned')}<span>${list.length}</span></h2><div class="plist">${list.map(a => `<div class="prow">
+    <span class="prow-ico tint-orange">${icon('test', 18)}</span>
+    <span class="prow-t"><b>${esc(a.title)}</b><small>${a.kids.length ? a.kids.map(id => esc(kidName(id))).join(', ') : t('iAllKids', { g: a.grade })}${a.due ? ` · ${t('iUntil', { d: dayOf(a.due) })}` : ''}</small></span>
+    <button class="pbtn" data-assign-drop="${a.id}">${t('iTakeBack')}</button></div>`).join('') || `<p class="pempty">${t('iAssignedNone')}</p>`}</div></section>`;
+}
+// H: { toast, route, errText, modal, closeModal }; tests: the list drawn; reload: draw again after a change
+export function bindLibrary(H, reload, tests = []) {
+  const run = async fn => { try { await fn(); reload(); } catch (e) { if (e.code === 'parent') H.route(); else H.toast(H.errText(e)); } };
+  $$('[data-lib-hide]').forEach(b => b.onclick = () => run(() => adminLib.hide(b.dataset.libHide, b.dataset.hidden !== '1')));
+  $$('[data-lib-unshare]').forEach(b => b.onclick = () => run(() => adminLib.share(b.dataset.libUnshare, 'withdraw')));
+  $$('[data-lib-ok]').forEach(b => b.onclick = () => run(() => adminLib.share(b.dataset.libOk, 'ok')));
+  $$('[data-lib-no]').forEach(b => b.onclick = () => run(() => adminLib.share(b.dataset.libNo, 'no')));
+  $$('[data-assign-drop]').forEach(b => b.onclick = () => run(() => assign.drop(+b.dataset.assignDrop)));
+  $$('[data-lib-share]').forEach(b => b.onclick = () => {
+    const w = H.modal(`<form class="pgate"><div class="pg-head"><span class="pg-ico">${icon('kids', 22)}</span><div><h2>${t('iShareTitle')}</h2></div></div>
+      <small class="pg-note">${t('iShareNote')}</small>
+      <label class="pset"><input type="checkbox" data-m="rights" aria-label="${t('iRights')}"> <b>${t('iRights')}</b></label>
+      <div class="pg-btns"><button type="button" class="pbtn" data-m="no">${t('iCancel')}</button><button class="pbtn primary" data-m="ok" disabled>${t('iSend')}</button></div></form>`, { cls: 'adult-modal' });
+    const tick = $('[data-m="rights"]', w);
+    tick.onchange = () => { $('[data-m="ok"]', w).disabled = !tick.checked; };
+    $('[data-m="no"]', w).onclick = () => H.closeModal();
+    $('form', w).onsubmit = e => { e.preventDefault(); H.closeModal(); run(() => adminLib.share(b.dataset.libShare, 'ask', true)); };
+  });
+  $$('[data-lib-assign]').forEach(b => b.onclick = async () => {
+    const x = tests.find(z => z.id === b.dataset.libAssign);
+    if (!x) return;
+    try { await refresh(); } catch { /* offline: the kids known here */ }   // kids added on another device
+    const kids = acct.kids;
+    if (!kids.length) { H.toast(t('iNoKids')); return; }
+    const w = H.modal(`<form class="pgate aassign"><div class="pg-head"><span class="pg-ico">${icon('test', 22)}</span><div><h2>${t('iAssignTitle', { t: esc(x.title) })}</h2>
+        <small>${t('iGrade')} ${x.grade} · ${tt(SUBJ[x.subject])}</small></div></div>
+      <b>${t('iAssignTo')}</b>
+      <div class="plist">${kids.map(k => `<label class="pset"><input type="checkbox" data-kid="${k.id}" aria-label="${esc(k.name)}" ${+k.grade === x.grade ? 'checked' : ''}>
+        <span class="prow-t"><b>${esc(k.name)}</b><small>${t('iGrade')} ${k.grade || '?'}</small></span></label>`).join('')}</div>
+      <label><small>${t('iDue')}</small><select data-m="due">${[[0, t('iNoDue')], ...[3, 7, 14, 30].map(n => [n, t('iDays', { n })])].map(([v, l]) => `<option value="${v}" ${v === 7 ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <p class="feedback bad" data-m="err"></p>
+      <div class="pg-btns"><button type="button" class="pbtn" data-m="no">${t('iCancel')}</button><button class="pbtn primary">${t('iAssign')}</button></div></form>`, { cls: 'adult-modal' });
+    $('[data-m="no"]', w).onclick = () => H.closeModal();
+    $('form', w).onsubmit = async e => {
+      e.preventDefault();
+      const ids = $$('[data-kid]', w).filter(c => c.checked).map(c => +c.dataset.kid);
+      if (!ids.length) { $('[data-m="err"]', w).textContent = t('iNeedKid'); return; }
+      try {
+        await assign.add({ examId: x.id, title: x.title, grade: x.grade, subject: x.subject, term: x.term, days: +$('[data-m="due"]', w).value, kids: ids });
+        H.closeModal(); H.toast(t('iAssignedOk')); reload();
+      } catch (er) { if (er.code === 'parent') { H.closeModal(); H.route(); } else $('[data-m="err"]', w).textContent = H.errText(er); }
+    };
   });
 }
 
 // ── the import / edit page ──
-export async function renderImport(H, id) {
+export async function renderImport(H, id, where = ADMIN_AT) {
   clearTimeout(poll);
+  if (where !== at) draft = null;   // a draft belongs to one page
+  at = where;
   if (id) {
     if (!draft || draft.id !== id) {
-      try { const x = (await adminLib.list()).tests.find(z => z.id === id); if (!x) { H.go('#/quan-tri'); return; } draft = fromTest(x); }
+      try { const x = (await adminLib.list()).tests.find(z => z.id === id); if (!x) { H.go(at.list); return; } draft = fromTest(x); }
       catch (e) { H.toast(H.errText(e)); return; }
     }
     return drawEditor(H);
@@ -102,7 +216,7 @@ export async function renderImport(H, id) {
 }
 
 function head(title) {
-  return `<header class="pbar"><a class="pbtn sq" href="#/quan-tri" data-a="back" aria-label="${t('back')}">${icon('back')}</a>
+  return `<header class="pbar"><a class="pbtn sq" href="${at.list}" data-a="back" aria-label="${t('back')}">${icon('back')}</a>
     <div class="pbar-t"><h1>${title}</h1></div></header>`;
 }
 const sel = (name, opts, cur) => `<select data-f="${name}">${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
@@ -118,13 +232,17 @@ function drawUpload(H) {
       <b>${t('iWhere')}</b>${whereHtml(d)}
       <label><small>${t('iLevel')}</small><input data-f="level" maxlength="40" value="${esc(d.level)}"></label>
       <label><small>${t('iFile')}</small><input id="imp-file" type="file" accept="image/*,.pdf,.docx,.heic"></label>
+      ${at.admin ? '' : `<p class="pnote-s">${t('iOwnRule')}</p>`}
       <p class="aimp-msg" aria-live="polite"></p>
       <div class="a-btns"><button class="pbtn primary" data-a="read">${icon('test', 16)} ${t('iRead')}</button>
         <button type="button" class="pbtn" data-a="blank">${icon('pen', 16)} ${t('iBlank')}</button></div>
     </form></section></div>`;
   bindWhere(d);
   const msg = $('.aimp-msg');
-  adminLib.scanOk().then(r => { if (!r.ok) msg.textContent = t('iScanOff'); }).catch(() => {});
+  adminLib.scanOk().then(r => {
+    if (!r.ok) msg.textContent = t('iScanOff');
+    else if (r.quota != null) msg.textContent = r.used >= r.quota ? t('iNoPages') : t('iPagesLeft', { n: r.quota - r.used, m: r.quota });
+  }).catch(() => {});
   $('[data-a="blank"]').onclick = () => {
     Object.assign(d, { title: '', questions: [blankQ(1)] });
     drawEditor(H);
@@ -132,7 +250,7 @@ function drawUpload(H) {
   $('.aimp-up').onsubmit = async e => {
     e.preventDefault();
     const f = $('#imp-file').files[0];
-    if (!f) { $('#imp-file').focus(); return; }
+    if (!f) { msg.textContent = t('iNeedFile'); $('#imp-file').focus(); return; }
     $('[data-a="read"]').disabled = true;
     try {
       let j = await adminLib.scan(f);
@@ -162,12 +280,13 @@ function bindWhere(d) {
   }));
 }
 
-const blankQ = number => ({ number, type: 'choice', prompt: '', options: ['', '', '', ''], correct: null, fields: [], answer: '', points: 1, img: '', pics: [], doubt: [] });
+const blankQ = number => ({ number, type: 'choice', prompt: '', options: ['', '', '', ''], correct: null, fields: [], column: false, answer: '', points: 1, img: '', pics: [], doubt: [] });
 // a draft question from the scan: the picture crops become 'scan:<job>/<file>'
 function fromScanQ(q, job) {
   const pics = (q.pics || []).map(p => `scan:${job}/${String(p).replace(/^pictures\//, '')}`);
   return { number: q.number, type: q.type, prompt: q.prompt || '', options: q.options ? [...q.options] : ['', '', '', ''], correct: null,
-    fields: q.type === 'fields' ? Array.from({ length: Math.max(1, Math.min(12, q.blanks || 1)) }, () => ({ label: '', answer: '' })) : [],
+    fields: q.fields ? q.fields.map(f => ({ ...f })) : q.type === 'fields' ? Array.from({ length: Math.max(1, Math.min(12, q.blanks || 1)) }, () => ({ label: '', answer: '' })) : [],
+    column: !!q.column,
     answer: '', points: q.points || 1, img: pics[0] || '', pics, doubt: q.doubt || [] };
 }
 function fromTest(x) {
@@ -175,7 +294,7 @@ function fromTest(x) {
     pics: [], questions: x.questions.map(q => ({ ...blankQ(q.number), ...q, options: q.options || ['', '', '', ''], correct: q.correct ?? null,
       fields: q.fields || [], answer: q.type === 'choice' ? '' : q.answer || '', img: q.img || '', pics: q.img ? [q.img] : [], doubt: [] })) };
 }
-const picUrl = p => (p.startsWith('scan:') ? `/api/admin/scan/${p.slice(5).replace('/', '/pic/')}` : encodeURI(p));
+const picUrl = p => (p.startsWith('scan:') ? `/api/lib/scan/${p.slice(5).replace('/', '/pic/')}` : encodeURI(p));
 
 function qHtml(q, k) {
   const types = Object.entries(TYPES).map(([v, l]) => [v, tt(l)]);
@@ -184,7 +303,9 @@ function qHtml(q, k) {
       <input data-q="${k}" data-opt="${i}" value="${esc(o)}" maxlength="300" aria-label="${t('iOpt', { k: String.fromCharCode(65 + i) })}">
       <button type="button" class="pbtn sq" data-q="${k}" data-delopt="${i}" aria-label="−">${icon('close', 14)}</button></div>`).join('')}
       ${q.options.length < 6 ? `<button type="button" class="pbtn" data-q="${k}" data-a="addopt">${icon('plus', 14)} ${t('iAddOpt')}</button>` : ''}</div>`;
-  const fields = q.type !== 'fields' ? '' : `<div class="aq-opts">${q.fields.map((f, i) => `<div class="aq-opt">
+  const fields = q.type !== 'fields' ? '' : `<label class="aq-col"><input type="checkbox" data-q="${k}" data-col ${q.column ? 'checked' : ''}> ${t('iColumn')}</label>
+      ${q.column ? `<small>${t('iColumnHint')}</small>` : ''}
+      <div class="aq-opts">${q.fields.map((f, i) => `<div class="aq-opt">
       <input data-q="${k}" data-flabel="${i}" value="${esc(f.label)}" maxlength="200" placeholder="${t('iLabel')}">
       <input class="aq-short" data-q="${k}" data-fans="${i}" value="${esc(f.answer)}" maxlength="100" placeholder="${t('iAns')}">
       <button type="button" class="pbtn sq" data-q="${k}" data-delfield="${i}" aria-label="−">${icon('close', 14)}</button></div>`).join('')}
@@ -237,6 +358,7 @@ function drawEditor(H) {
   $$('[data-flabel]').forEach(el => el.addEventListener('input', () => { Q(el).fields[+el.dataset.flabel].label = el.value; }));
   $$('[data-fans]').forEach(el => el.addEventListener('input', () => { Q(el).fields[+el.dataset.fans].answer = el.value; }));
   $$('[data-pic]').forEach(el => el.onchange = () => { Q(el).img = el.dataset.pic; });
+  $$('[data-col]').forEach(el => el.onchange = () => { Q(el).column = el.checked; redraw(); });
   $$('[data-delopt]').forEach(el => el.onclick = () => {
     const q = Q(el), i = +el.dataset.delopt; q.options.splice(i, 1);
     if (q.correct === i) q.correct = null; else if (q.correct > i) q.correct--;
@@ -255,7 +377,7 @@ function drawEditor(H) {
     try {
       const test = toTest(d);
       if (d.id) await adminLib.save(d.id, test); else await adminLib.add(test);
-      draft = null; H.toast(t('iDone')); H.go('#/quan-tri');
+      draft = null; H.toast(t('iDone')); H.go(at.list);
     } catch (e) { if (e.code === 'parent') H.route(); else err.textContent = H.errText(e); }   // the draft stays after the password
   };
 }
@@ -269,6 +391,15 @@ function check(d) {
       const filled = q.options.filter(o => o.trim());
       if (filled.length < 2) return need('iNeedOpts');
       if (q.correct == null || !q.options[q.correct]?.trim()) return need('iNeedRight');
+    }
+    if (q.type === 'fields' && q.column) {
+      // each box is a sum; an empty answer is worked out from it
+      for (const f of q.fields) {
+        const s = columnSums(f.label)[0];
+        if (!s || columnSums(f.label).length > 1) return need('iNeedSum');
+        f.label = s.label;
+        if (!f.answer.trim()) f.answer = s.answer;
+      }
     }
     if (q.type === 'fields' && (!q.fields.length || q.fields.some(f => !f.answer.trim()))) return need('iNeedField');
   }
@@ -287,6 +418,7 @@ function toTest(d) {
         out.options = keep.map(([o]) => o); out.correct = keep.findIndex(([, i]) => i === q.correct);
       }
       if (q.type === 'fields') out.fields = q.fields.map(f => ({ label: f.label.trim(), answer: f.answer.trim() }));
+      if (q.type === 'fields' && q.column) out.column = true;
       if (q.type !== 'choice' && q.answer.trim()) out.answer = q.answer.trim();
       return out;
     }),

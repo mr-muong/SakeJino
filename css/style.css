@@ -1257,6 +1257,14 @@ html[data-place="school"] body {
 .co-opt.on { border-color: var(--sc, #2563eb); background: #eef4ff; }
 .co-opt.sm { padding: .45rem .9rem; text-align: center; min-width: 3rem; }
 .co-fields { display: grid; gap: .55rem; }
+/* column sums ("Đặt tính rồi tính"): digits in columns, result boxes under the line */
+.co-fields.cols { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1.2rem; justify-items: center; }
+.co-col { position: relative; display: grid; gap: .15rem; padding: .4rem .6rem .4rem 2rem; font-size: 1.8rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.co-col .co-row { display: grid; grid-template-columns: repeat(var(--w), 1.5em); justify-items: center; }
+.co-col .co-sign { position: absolute; left: .4rem; top: 1.2em; color: var(--sc, #e11d48); }
+.co-col .co-res { border-top: 3px solid currentColor; padding-top: .3rem; gap: 0; }
+.co-dg { width: 1.3em; height: 1.5em; font: inherit; text-align: center; border: 2px solid var(--line, #cbd5e1); border-radius: 8px; background: #fff; color: inherit; padding: 0; }
+.co-dg:focus { outline: 3px solid var(--sc, #f59e0b); outline-offset: 1px; }
 .co-field { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: 1.15rem; }
 .co-pick { display: flex; flex-wrap: wrap; gap: .35rem; }
 .co-in { font-size: 1.25rem; width: 7rem; padding: .4rem .6rem; border: 3px solid var(--line); border-radius: 12px; }
@@ -1748,6 +1756,16 @@ html .s3 th.h1, html .s3 th.h2 { color: #1e2a4a; }
 .admin-page .aimp-msg { margin: 0; font-size: 14px; color: var(--muted); min-height: 1.2em; }
 .admin-page .alib.off { opacity: .6; }
 .admin-page .alib { gap: 8px; }
+.admin-page .alib { flex-wrap: wrap; }
+.admin-page .alib .prow-t { flex: 1 1 220px; }
+.admin-page .alib .a-btns { gap: 6px; }
+.a-sh { font-weight: 600; } .a-sh.asked { color: #8a5a00; } .a-sh.ok { color: var(--p-good, #1f7a4d); } .a-sh.no { color: var(--p-bad); }
+.adult-modal .aassign { gap: 10px; }
+.adult-modal .aassign .plist { max-height: 40vh; overflow: auto; }
+.adult-modal .aassign label:not(.pset) { display: flex; flex-direction: column; gap: 4px; }
+.adult-modal .aassign select { font: inherit; font-size: 15px; min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; }
+.adult-modal .pgate .pset input[type=checkbox] { width: 22px; height: 22px; flex: none; }
+.castle-page .exam-given { border: 2px solid var(--accent, #f0a020); }
 .aimp .aqs { gap: 12px; }
 .aimp .aq { gap: 10px; }
 .aimp .aq label { display: flex; flex-direction: column; gap: 4px; }
@@ -1787,3 +1805,4 @@ html[data-adult] .kid-form .pgroup.danger { margin-top: 24px; }
 /* admin test editor on phones: the answer-type select keeps its words; points and delete wrap to the next line */
 .aimp .aq-head { flex-wrap: wrap; row-gap: 8px; }
 .aimp .aq-head select { flex: 1 1 10rem; }
+.aimp .aq label.aq-col { flex-direction: row; align-items: center; gap: 8px; font-weight: 600; }

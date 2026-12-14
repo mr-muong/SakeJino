@@ -255,7 +255,7 @@ function renderPage() {
   if (page === 'be-moi') return requireParent(() => renderKidForm(null));
   if (page === 'be' && arg) return requireParent(() => renderKidForm(+arg));
   // no kid on this device yet: the corner still opens (family page: kids, their profiles and passwords, account)
-  if (!state.setup && page === 'ba-me') return requireParent(() => renderParentPage(parentH(), 'gia-dinh'));
+  if (!state.setup && page === 'ba-me') return requireParent(() => renderParentPage(parentH(), arg === 'de' ? 'de' : 'gia-dinh', parts[2]));
   if (!state.setup) return renderWho();
   if (page !== 'ba-me') {
     lockParent(); // back in the game: the parent corner locks again
@@ -657,7 +657,7 @@ async function switchKidAsParent(id) {
 }
 const adminH = () => ({ app, toast, route, go, errText, requireLogout, modal, closeModal });
 const parentH = () => ({
-  app, toast, route, go, requireLogout, starRow, zoneStars, mistakesHtml, errText,
+  app, toast, route, go, requireLogout, starRow, zoneStars, mistakesHtml, errText, modal, closeModal,
   schoolH, switchKid: switchKidAsParent,
   // lessons of the kid's own grade (the card says that grade)
   lessonsDone: () => (gradeById(+state.grade || 2)?.subjects || []).reduce((a, s) => a + s.topics.reduce((b, tp) => b + (tp.lessons || []).filter(l => state.stars[l.id]).length, 0), 0),

@@ -1,5 +1,6 @@
 // Family account on the server (sakejino.com/api) + the kid who plays now.
 // Works offline: progress is saved on the device first and sent to the server when the network is back.
+import { setClassCheck } from './i18n.js';
 import { state, useKid, noKid, kidData, adopt, localKid, storeKid, forgetKids, setSaver, currentKid, legacyProgress, clearLegacy } from './store.js';
 
 const ACCT = 'dkp.acct';   // cached { user, kids, kidId } so the game opens without network
@@ -10,6 +11,9 @@ const read = () => { try { return JSON.parse(localStorage.getItem(ACCT)) || {}; 
 // a parent's look at a password kid is never kept: after a reload the device is back at 'who is playing?'
 const keep = () => { try { localStorage.setItem(ACCT, JSON.stringify({ user: acct.user, kids: acct.kids, kidId: acct.view ? null : acct.kidId })); } catch { /* ignore */ } };
 export const isAdmin = () => acct.user?.role === 'admin';
+// a teacher's class account (same pages as a family: its 'kids' are the students)
+export const isClass = () => acct.user?.role === 'class';
+setClassCheck(isClass);
 
 export class ApiError extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
 
@@ -179,25 +183,35 @@ export const admin = {
   revoke: id => api('DELETE', `/admin/invites/${id}`),
 };
 
-// Admin: the shared test library and the paper-test reader (doc-scan, through our server)
+// Tests imported from paper and the paper-test reader (doc-scan, through our server). The admin sees every test;
+// a family or a class its own (server/library.mjs). Needs the parent password of the last 15 minutes.
 export const adminLib = {
-  list: () => api('GET', '/admin/library'),
-  add: test => api('POST', '/admin/library', { test }),
-  save: (id, test) => api('PUT', `/admin/library/${encodeURIComponent(id)}`, { test }),
-  hide: (id, hidden) => api('PATCH', `/admin/library/${encodeURIComponent(id)}`, { hidden }),
-  scanOk: () => api('GET', '/admin/scan'),
-  job: id => api('GET', `/admin/scan/${id}`),
+  list: own => api('GET', own ? '/lib/mine?own=1' : '/lib/mine'),
+  add: test => api('POST', '/lib/mine', { test }),
+  save: (id, test) => api('PUT', `/lib/mine/${encodeURIComponent(id)}`, { test }),
+  hide: (id, hidden) => api('PATCH', `/lib/mine/${encodeURIComponent(id)}`, { hidden }),
+  // 'ask' (rights: true), 'withdraw'; the admin: 'ok' / 'no'
+  share: (id, share, rights) => api('PATCH', `/lib/mine/${encodeURIComponent(id)}`, { share, rights }),
+  scanOk: () => api('GET', '/lib/scan'),
+  job: id => api('GET', `/lib/scan/${id}`),
   // the file goes as it is (not JSON); the server sends it on to doc-scan
   async scan(file) {
     let r;
     try {
-      r = await fetch(`/api/admin/scan?name=${encodeURIComponent(file.name)}`, { method: 'POST', credentials: 'same-origin',
+      r = await fetch(`/api/lib/scan?name=${encodeURIComponent(file.name)}`, { method: 'POST', credentials: 'same-origin',
         headers: { 'Content-Type': 'application/octet-stream' }, body: file });
     } catch { throw new ApiError(0, 'offline'); }
     let json = {}; try { json = await r.json(); } catch { /* empty */ }
     if (!r.ok) throw new ApiError(r.status, json.error || 'server');
     return json;
   },
+};
+
+// Tests given to some kids (or every kid of a grade) by a parent or a teacher
+export const assign = {
+  list: () => api('GET', '/assign'),
+  add: body => api('POST', '/assign', body),
+  drop: id => api('DELETE', `/assign/${id}`),
 };
 
 // ── 'Who is online' for the admin: what this device shows, every minute while the page is open ──

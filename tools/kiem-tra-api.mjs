@@ -273,6 +273,73 @@ try {
     const ed = await d('PUT', `/api/admin/library/${lb.json.id}`, { test: { ...test, title: 'Phiếu tuần 5 (sửa)' } });
     ok(ed.status === 200 && ed.json.title === 'Phiếu tuần 5 (sửa)', 'thư viện đề: sửa được đề');
     ok((await p2('GET', '/api/library/img/../dkp.db')).status === 404 || (await p2('GET', '/api/library/img/x/..%2Fdkp.db')).status === 404, 'thư viện đề: không đọc file ngoài thư mục hình');
+
+    // ── Accounts, đợt 2: classes, own tests, pages per day, sharing, assigned tests ──
+    const ci = await d('POST', '/api/admin/invites', { kind: 'class', maxUses: 1, note: 'cô Lan' });
+    ok(ci.status === 200 && ci.json.kind === 'class', 'lớp học: Dev tạo mã mời giáo viên');
+    const tc = client();
+    ok((await tc('POST', '/api/register', { invite: ci.json.code, username: 'lop-3a', password: 'matkhau123' })).status === 200, 'lớp học: giáo viên đăng ký bằng mã mời giáo viên');
+    const tme = (await tc('GET', '/api/me')).json.user;
+    ok(tme.role === 'class' && tme.maxKids === 40 && tme.scanQuota === 60, 'lớp học: tài khoản lớp, 40 học sinh, 60 trang mỗi ngày');
+    ok((await p2('GET', '/api/me')).json.user.scanQuota === 10 && (await d('GET', '/api/me')).json.user.scanQuota === null, 'hạn mức: gia đình 10 trang mỗi ngày, Dev không giới hạn');
+    for (let i = 0; i < 5; i++) await tc('POST', '/api/kids', { name: `Học sinh ${i + 1}`, grade: 3 });
+    ok((await tc('GET', '/api/me')).json.kids.length === 5, 'lớp học: tạo được nhiều học sinh (quá 4 của gia đình)');
+    await d('POST', '/api/admin/settings', { defaultMaxClass: 35, scanFamily: 12 });
+    ok((await tc('GET', '/api/me')).json.user.maxKids === 35 && (await p2('GET', '/api/me')).json.user.scanQuota === 12, 'mặc định: Dev đổi số học sinh của lớp và số trang của gia đình');
+    // own tests
+    await p2('POST', '/api/parent', { password: np.json.password });
+    const own = await p2('POST', '/api/lib/mine', { test: { ...test, title: 'Đề nhà Bông' } });
+    ok(own.status === 200 && own.json.share === '' && own.json.owner === 'nha-bong', 'đề riêng: Ba Mẹ nhập đề cho bé nhà mình');
+    const colT = await p2('POST', '/api/lib/mine', { test: { ...test, title: 'Đặt tính', questions: [{ number: 1, type: 'fields', column: true, prompt: 'Đặt tính rồi tính:', points: 2, fields: [{ label: '42 + 36', answer: '78' }] }] } });
+    ok(colT.status === 200 && colT.json.questions[0].column === true, 'đặt tính cột dọc: máy chủ giữ kiểu câu đặt tính');
+    ok((await p2('GET', '/api/library')).json.tests.some(x => x.id === own.json.id), 'đề riêng: bé nhà đó thấy đề');
+    ok(!(await a('GET', '/api/library')).json.tests.some(x => x.id === own.json.id), 'đề riêng: gia đình khác không thấy');
+    ok(!(await tc('GET', '/api/lib/mine')).json.tests.some(x => x.id === own.json.id), 'đề riêng: tài khoản khác không có đề này trong danh sách của mình');
+    ok((await tc('PUT', `/api/lib/mine/${own.json.id}`, { test })).status === 404, 'đề riêng: tài khoản khác không sửa được');
+    ok((await d('GET', '/api/admin/library')).json.tests.some(x => x.id === own.json.id && x.owner === 'nha-bong'), 'đề riêng: Dev thấy mọi đề và ai nhập');
+    await p2('POST', '/api/parent/lock', {});
+    ok((await p2('POST', '/api/lib/mine', { test })).json?.error === 'parent', 'đề riêng: cần mật khẩu Ba Mẹ để nhập đề');
+    await p2('POST', '/api/parent', { password: np.json.password });
+    // the page reader: other people's jobs, pages per day
+    ok((await p2('GET', '/api/lib/scan/0a1b2c3d4e5f')).status === 404, 'đọc đề: không xem được việc đọc đề của tài khoản khác');
+    const sOk = await p2('GET', '/api/lib/scan');
+    ok(sOk.status === 200 && sOk.json.used === 0 && sOk.json.quota === 12, 'đọc đề: trang biết còn bao nhiêu trang hôm nay');
+    await d('PATCH', `/api/admin/families/${bong.id}`, { scanQuota: 0 });
+    ok((await p2('POST', '/api/lib/scan?name=a.jpg', null)).json?.error === 'scan_quota', 'hạn mức: hết trang trong ngày thì không đọc thêm');
+    await d('PATCH', `/api/admin/families/${bong.id}`, { scanQuota: null });
+    // sharing
+    ok((await p2('PATCH', `/api/lib/mine/${own.json.id}`, { share: 'ask' })).status === 400, 'chia sẻ: phải đánh dấu có quyền chia sẻ');
+    ok((await p2('PATCH', `/api/lib/mine/${own.json.id}`, { share: 'ask', rights: true })).json.share === 'asked', 'chia sẻ: Ba Mẹ đề nghị chia sẻ');
+    ok((await p2('PATCH', `/api/lib/mine/${own.json.id}`, { share: 'ok' })).status === 400, 'chia sẻ: Ba Mẹ không tự duyệt');
+    ok((await d('GET', '/api/admin')).json.shareAsks.some(x => x.id === own.json.id && x.owner === 'nha-bong'), 'chia sẻ: Dev thấy đề chờ duyệt');
+    ok(!(await a('GET', '/api/library')).json.tests.some(x => x.id === own.json.id), 'chia sẻ: chưa duyệt thì gia đình khác chưa thấy');
+    ok((await d('PATCH', `/api/admin/library/${own.json.id}`, { share: 'ok' })).json.share === 'ok', 'chia sẻ: Dev duyệt');
+    ok((await a('GET', '/api/library')).json.tests.some(x => x.id === own.json.id), 'chia sẻ: duyệt rồi thì mọi gia đình thấy');
+    await p2('PUT', `/api/lib/mine/${own.json.id}`, { test: { ...test, title: 'Đề nhà Bông (sửa)' } });
+    ok(!(await a('GET', '/api/library')).json.tests.some(x => x.id === own.json.id), 'chia sẻ: người nhập sửa đề thì đề chờ Dev duyệt lại');
+    // assigned tests
+    const kidsT = (await tc('GET', '/api/me')).json.kids;
+    await tc('POST', '/api/parent', { password: 'matkhau123' });
+    const clsT = await tc('POST', '/api/lib/mine', { test: { ...test, title: 'Đề lớp 3A' } });
+    const as1 = await tc('POST', '/api/assign', { examId: clsT.json.id, title: 'Đề tuần 5', grade: 3, subject: 'toan', term: 1, days: 7, kids: [kidsT[0].id, kidsT[1].id] });
+    ok(as1.status === 200 && as1.json.assigned.length === 1 && as1.json.assigned[0].kids.length === 2 && as1.json.assigned[0].due > Date.now(), 'giao đề: giáo viên giao đề cho 2 học sinh, hạn 7 ngày');
+    ok((await tc('POST', '/api/assign', { examId: 'x', grade: 3, kids: [bid] })).status === 400, 'giao đề: không giao cho bé nhà khác');
+    ok((await tc('POST', '/api/assign', { examId: 'nope-123', grade: 3 })).status === 400 && (await tc('POST', '/api/assign', { examId: '3lib-00000000', grade: 3 })).status === 400, 'giao đề: không giao đề không có thật');
+    const priv = await p2('POST', '/api/lib/mine', { test: { ...test, title: 'Đề riêng khác' } });
+    ok((await tc('POST', '/api/assign', { examId: priv.json.id, grade: 3 })).status === 400, 'giao đề: không giao đề riêng của tài khoản khác (bé không mở được)');
+    ok((await tc('POST', '/api/assign', { examId: 'h3-toan-k1-gk', title: 'Giữa kì 1', grade: 3 })).status === 200, 'giao đề: giao được đề giữa kì có sẵn');
+    ok((await d('PATCH', `/api/admin/library/${priv.json.id}`, { share: 'ok' })).status === 400, 'chia sẻ: Dev không duyệt đề chưa có đề nghị');
+    await p2('PATCH', `/api/lib/mine/${priv.json.id}`, { share: 'ask', rights: true });
+    await d('PATCH', `/api/admin/library/${priv.json.id}`, { share: 'no' });
+    ok((await d('PATCH', `/api/admin/library/${priv.json.id}`, { share: 'ok' })).status === 400, 'chia sẻ: đề đã từ chối cần người nhập đề nghị lại');
+    const devOwn = (await d('GET', '/api/lib/mine?own=1')).json.tests;
+    ok(devOwn.length && devOwn.every(x => x.owner === 'dev-admin'), 'Dev: trang Đề của nhà chỉ có đề của Dev');
+    ok((await a('GET', '/api/assign')).json.assigned.length === 0, 'giao đề: gia đình khác không thấy bài giao của lớp');
+    ok((await tc('DELETE', `/api/assign/${as1.json.assigned.find(x => x.examId === clsT.json.id).id}`)).json.assigned.length === 1, 'giao đề: thu lại bài đã giao');
+    // the board: a private test's results stay with its account
+    await p2('PUT', `/api/kids/${bid}/data`, { data: { grade: 3, exams: { [lb.json.id]: ex(9, 60, 'Phiếu tuần 5'), [own.json.id]: ex(8, 60, 'Đề nhà Bông') } } });
+    const famB3 = (await a('GET', '/api/board?grade=3')).json, bongB3 = (await p2('GET', '/api/board?grade=3')).json;
+    ok(!(own.json.id in famB3.exams) && own.json.id in bongB3.exams, 'bảng thi đua: đề riêng chưa chia sẻ không hiện với gia đình khác');
   }
 } finally {
   await new Promise(r => server.close(r));

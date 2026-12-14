@@ -1,4 +1,7 @@
-// Shared test library: tests the admin (Dev) imports from paper, shown to every kid of that grade (THIET-KE-TAI-KHOAN.md).
+// Test library (THIET-KE-TAI-KHOAN.md). Tests imported from paper:
+// - by the admin (Dev): shown to every kid of that grade;
+// - by a family or a class (đợt 2): shown to that account's kids only, until it asks to share it and the admin approves.
+// Reading from paper costs the mini PC time: each account has pages per day (the admin none) and one test at a time.
 // Import: the page uploads a file -> this server sends it to the doc-scan service (its token stays here, read from a
 // file at each call) -> the page asks for the job until it is done -> gets result.json + the picture crops (kept in
 // <data>/scan-tmp/<job>/ for 2 days) -> the admin checks the draft (js/admin-import.js) -> publishes it here.
@@ -16,18 +19,32 @@ const SUBJECTS = new Set(['toan', 'tv', 'ta']);
 const FILE = /^[\w.-]{1,80}\.(png|jpe?g|webp)$/i;
 const JOB = /^[a-f0-9]{8,64}$/;
 
-export function createLibrary({ db, dataDir, config, now, auth, admin, fail, body }) {
+export function createLibrary({ db, dataDir, config, now, auth, admin, parent, fail, body, scanQuota }) {
+  const WITH_OWNER = 'SELECT l.*, f.username AS owner, f.role AS owner_role FROM library l LEFT JOIN families f ON f.id = l.family_id';
   const q = {
-    all: db.prepare('SELECT * FROM library ORDER BY grade, subject, term, created'),
-    visible: db.prepare('SELECT * FROM library WHERE hidden = 0 ORDER BY grade, subject, term, created'),
-    one: db.prepare('SELECT * FROM library WHERE id = ?'),
+    all: db.prepare(`${WITH_OWNER} ORDER BY l.grade, l.subject, l.term, l.created`),
+    mine: db.prepare(`${WITH_OWNER} WHERE l.family_id = ? ORDER BY l.grade, l.subject, l.term, l.created`),
+    // what a kid of this account sees: the admin's tests, approved shared tests, and the account's own
+    visible: db.prepare(`${WITH_OWNER} WHERE l.hidden = 0 AND (l.family_id IS NULL OR f.role = 'admin' OR l.share = 'ok' OR l.family_id = ?) ORDER BY l.grade, l.subject, l.term, l.created`),
+    asked: db.prepare(`${WITH_OWNER} WHERE l.share = 'asked' ORDER BY l.share_at`),
+    one: db.prepare(`${WITH_OWNER} WHERE l.id = ?`),
     add: db.prepare('INSERT INTO library (id, grade, subject, term, name, data, family_id, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
     save: db.prepare('UPDATE library SET grade = ?, subject = ?, term = ?, name = ?, data = ?, updated = ? WHERE id = ?'),
     hide: db.prepare('UPDATE library SET hidden = ?, updated = ? WHERE id = ?'),
+    share: db.prepare('UPDATE library SET share = ?, share_at = ?, updated = ? WHERE id = ?'),
+    job: db.prepare('SELECT * FROM scan_jobs WHERE id = ? AND family_id = ?'),
+    addJob: db.prepare('INSERT OR IGNORE INTO scan_jobs (id, family_id, created) VALUES (?, ?, ?)'),
+    endJob: db.prepare('UPDATE scan_jobs SET done = 1, pages = ? WHERE id = ? AND family_id = ? AND done = 0'),
+    busy: db.prepare('SELECT id FROM scan_jobs WHERE family_id = ? AND done = 0 AND created > ? LIMIT 1'),
+    pagesSince: db.prepare('SELECT COALESCE(SUM(pages), 0) AS n FROM scan_jobs WHERE family_id = ? AND created >= ?'),
   };
+  const isAdmin = s => s.role === 'admin';
+  // start of today on the server's clock (the mini PC runs on local time)
+  const today = () => { const d = new Date(now()); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const usage = s => ({ used: q.pagesSince.get(s.family_id, today()).n, quota: scanQuota(s) });
+  const shared = r => !r.family_id || r.owner_role === 'admin' || r.share === 'ok';
   const tmpDir = job => join(dataDir, 'scan-tmp', job);
   const imgDir = id => join(dataDir, 'library-img', id);
-  const jobs = new Map();   // doc-scan job id -> family id of the admin who started it
 
   // ── doc-scan service ──
   function docScan() {
@@ -86,24 +103,28 @@ export function createLibrary({ db, dataDir, config, now, auth, admin, fail, bod
       if (qn.type === 'fields') {
         if (!Array.isArray(x.fields) || !x.fields.length || x.fields.length > 12) fail(400, 'bad_test');
         qn.fields = x.fields.map(f => ({ label: str(f?.label, 200), answer: str(f?.answer, 100, 1) }));
+        if (x.column === true) qn.column = true;   // column sums: the label is "a + b", the answer its result
       }
       return qn;
     });
     return out;
   }
   // pictures: 'scan:<job>/<file>' (from a draft) is copied next to the test; '/api/library/img/<id>/<file>' stays
-  function placePictures(id, test) {
+  // (a picture of a scan job comes only from a job of the same account, or any job for the admin)
+  function placePictures(id, test, s) {
     for (const x of test.questions) {
       if (!x.img) continue;
       const m = /^scan:([a-f0-9]{8,64})\/([\w.-]+)$/.exec(x.img);
-      if (m && FILE.test(m[2]) && existsSync(join(tmpDir(m[1]), m[2]))) {
+      if (m && FILE.test(m[2]) && (isAdmin(s) || q.job.get(m[1], s.family_id)) && existsSync(join(tmpDir(m[1]), m[2]))) {
         mkdirSync(imgDir(id), { recursive: true });
         copyFileSync(join(tmpDir(m[1]), m[2]), join(imgDir(id), m[2]));
         x.img = `/api/library/img/${id}/${m[2]}`;
       } else if (!new RegExp(`^/api/library/img/${id}/[\\w.-]+$`).test(x.img)) delete x.img;
     }
   }
-  const row = r => ({ id: r.id, ...JSON.parse(r.data), hidden: !!r.hidden, created: r.created, updated: r.updated });
+  const row = r => ({ id: r.id, ...JSON.parse(r.data), hidden: !!r.hidden, created: r.created, updated: r.updated,
+    owner: r.owner || '', ownerRole: r.owner_role || '', share: r.owner_role === 'admin' ? 'all' : r.share || '' });
+  const mayEdit = (s, r) => isAdmin(s) || r.family_id === s.family_id;
 
   async function readRaw(req) {
     const chunks = []; let size = 0;
@@ -113,12 +134,13 @@ export function createLibrary({ db, dataDir, config, now, auth, admin, fail, bod
   }
 
   // Returns { json } for an answer, { sent: true } when it wrote the response itself, or null (not a library path).
-  return async function handle(req, res, url) {
-    const p = url.pathname, m = req.method;
-    // every signed-in device: the visible tests, and their pictures
+  async function handle(req, res, url) {
+    let p = url.pathname;
+    const m = req.method;
+    // every signed-in device: the tests its kids may take, and their pictures
     if (p === '/api/library' && m === 'GET') {
-      auth(req);
-      return { json: { tests: q.visible.all().map(row).map(({ hidden, created, updated, ...t }) => t) } };
+      const s = auth(req);
+      return { json: { tests: q.visible.all(s.family_id).map(row).map(({ hidden, created, updated, owner, ownerRole, ...t }) => t) } };
     }
     let mm = /^\/api\/library\/img\/([\w-]{1,40})\/([\w.-]{1,80})$/.exec(p);
     if (mm && m === 'GET') {
@@ -131,25 +153,40 @@ export function createLibrary({ db, dataDir, config, now, auth, admin, fail, bod
       res.end(data);
       return { sent: true };
     }
-    if (!p.startsWith('/api/admin/scan') && !p.startsWith('/api/admin/library')) return null;
-    const s = auth(req); admin(s);
+    // the admin page's older paths are the same routes, for the admin only
+    let s;
+    if (p.startsWith('/api/admin/scan') || p.startsWith('/api/admin/library')) {
+      s = auth(req); admin(s);
+      p = p.replace('/api/admin/scan', '/api/lib/scan').replace('/api/admin/library', '/api/lib/mine');
+    } else if (p.startsWith('/api/lib/')) {
+      s = auth(req); parent(s);   // parents, teachers and the admin, with the password given in the last 15 minutes
+    } else return null;
 
-    // ── scanning ──
-    if (p === '/api/admin/scan' && m === 'GET') {   // is the doc-scan service set up and running?
-      try { docScan(); } catch { return { json: { ok: false, error: 'no_scan' } }; }
-      try { const r = await scanCall('/health'); return { json: { ok: r.ok } }; } catch { return { json: { ok: false, error: 'scan_down' } }; }
+    // ── reading a paper test ──
+    if (p === '/api/lib/scan' && m === 'GET') {   // is the reader running? pages left today
+      const u = usage(s);
+      try { docScan(); } catch { return { json: { ok: false, error: 'no_scan', ...u } }; }
+      try { const r = await scanCall('/health'); return { json: { ok: r.ok, ...u } }; } catch { return { json: { ok: false, error: 'scan_down', ...u } }; }
     }
-    if (p === '/api/admin/scan' && m === 'POST') {
+    if (p === '/api/lib/scan' && m === 'POST') {
+      if (!isAdmin(s)) {
+        const u = usage(s);
+        if (u.quota != null && u.used >= u.quota) fail(429, 'scan_quota');
+        if (q.busy.get(s.family_id, now() - 30 * 60000)) fail(429, 'scan_busy');   // one test at a time
+      }
       const name = String(url.searchParams.get('name') || 'de.jpg').replace(/[^\w.\- ]+/g, '_').slice(-80);
       const data = await readRaw(req);
       cleanTmp();
       const j = await scanJson(`/jobs?filename=${encodeURIComponent(name)}`, { method: 'POST', body: data, headers: { 'Content-Type': 'application/octet-stream' } });
-      jobs.set(j.id, s.family_id);
+      if (!JOB.test(String(j.id))) fail(502, 'scan_bad');
+      q.addJob.run(j.id, s.family_id, now());
       return { json: jobView(j) };
     }
-    mm = /^\/api\/admin\/scan\/([a-f0-9]{8,64})(?:\/pic\/([\w.-]{1,80}))?$/.exec(p);
+    mm = /^\/api\/lib\/scan\/([a-f0-9]{8,64})(?:\/pic\/([\w.-]{1,80}))?$/.exec(p);
     if (mm && m === 'GET') {
       const id = mm[1];
+      // a job is seen only by the account that started it (the admin: any)
+      if (!isAdmin(s) && !q.job.get(id, s.family_id)) fail(404, 'not_found');
       if (mm[2]) {   // a picture crop of the draft
         if (!FILE.test(mm[2])) fail(404, 'not_found');
         const f = join(tmpDir(id), mm[2]);
@@ -160,7 +197,9 @@ export function createLibrary({ db, dataDir, config, now, auth, admin, fail, bod
         return { sent: true };
       }
       const j = await scanJson(`/jobs/${id}`);
+      if (j.status === 'failed') q.endJob.run(0, id, s.family_id);
       if (j.status !== 'done') return { json: jobView(j) };
+      q.endJob.run(Math.max(1, Number(j.pages_total) || 1), id, s.family_id);   // the pages count from now on
       const result = await scanJson(`/jobs/${id}/result`);
       // keep the picture crops here (doc-scan removes finished jobs after a day)
       mkdirSync(tmpDir(id), { recursive: true });
@@ -174,31 +213,64 @@ export function createLibrary({ db, dataDir, config, now, auth, admin, fail, bod
       return { json: { ...jobView(j), result } };
     }
 
-    // ── the library ──
-    if (p === '/api/admin/library' && m === 'GET') return { json: { tests: q.all.all().map(row) } };
-    if (p === '/api/admin/library' && m === 'POST') {
+    // ── tests: the admin sees all, others their own ──
+    // ?own=1: only this account's tests (the admin's corner page; the admin page lists all)
+    if (p === '/api/lib/mine' && m === 'GET') return { json: { tests: (isAdmin(s) && url.searchParams.get('own') !== '1' ? q.all.all() : q.mine.all(s.family_id)).map(row), ...usage(s) } };
+    if (p === '/api/lib/mine' && m === 'POST') {
       const b = await body(req);
       const test = cleanTest(b.test);
+      if (!isAdmin(s) && q.mine.all(s.family_id).length >= 300) fail(400, 'too_many');
       const id = `${test.grade}lib-${randomBytes(4).toString('hex')}`;
-      placePictures(id, test);
+      placePictures(id, test, s);
       q.add.run(id, test.grade, test.subject, test.term, test.title, JSON.stringify(test), s.family_id, now(), now());
       return { json: row(q.one.get(id)) };
     }
-    mm = /^\/api\/admin\/library\/([\w-]{1,40})$/.exec(p);
+    mm = /^\/api\/lib\/mine\/([\w-]{1,40})$/.exec(p);
     if (mm) {
       const r = q.one.get(mm[1]);
-      if (!r) fail(404, 'not_found');
+      if (!r || !mayEdit(s, r)) fail(404, 'not_found');
       const b = await body(req);
-      if (m === 'PATCH') { q.hide.run(b.hidden ? 1 : 0, now(), r.id); return { json: row(q.one.get(r.id)) }; }
+      if (m === 'PATCH') {
+        if (b.hidden !== undefined) q.hide.run(b.hidden ? 1 : 0, now(), r.id);
+        if (b.share !== undefined) {
+          const own = r.family_id === s.family_id && r.owner_role !== 'admin';
+          // the owner asks (saying it has the right to share the test) or takes it back; the admin approves or declines
+          if (b.share === 'ask' && own) { if (b.rights !== true) fail(400, 'rights'); q.share.run('asked', now(), now(), r.id); }
+          else if (b.share === 'withdraw' && own) q.share.run('', 0, now(), r.id);
+          // the admin approves only a test that waits (a declined one needs a new ask), and may take an approval back
+          else if (isAdmin(s) && ((b.share === 'ok' && r.share === 'asked') || (b.share === 'no' && ['asked', 'ok'].includes(r.share)))) {
+            q.share.run(b.share === 'no' && r.share === 'ok' ? 'off' : b.share, r.share_at, now(), r.id);
+          }
+          else fail(400, 'bad_share');
+        }
+        return { json: row(q.one.get(r.id)) };
+      }
       if (m === 'PUT') {
         const test = cleanTest(b.test);
         // the id keeps its grade digit (results and the board read the grade from it)
         if (test.grade !== r.grade) fail(400, 'grade_fixed');
-        placePictures(r.id, test);
+        placePictures(r.id, test, s);
         q.save.run(test.grade, test.subject, test.term, test.title, JSON.stringify(test), now(), r.id);
+        // a shared test changed by its owner waits for the admin again
+        if (!isAdmin(s) && r.share === 'ok') q.share.run('asked', now(), now(), r.id);
         return { json: row(q.one.get(r.id)) };
       }
     }
     fail(404, 'not_found');
+  }
+  // the shared board: may this account see a test (and its results)? Private library tests stay with their account.
+  handle.seenBy = (examId, familyId) => {
+    if (!/lib-/.test(examId)) return true;
+    const r = q.one.get(examId);
+    return !r || shared(r) || r.family_id === familyId;
   };
+  // may this account give the test to its kids? a library test they can see, or a test made by the game itself
+  handle.canAssign = (examId, familyId) => {
+    if (!/lib-/.test(examId)) return /^h\d{1,2}-(toan|tv|ta)-k[12]-(gk|ck)$/.test(examId) || /^2c6-[\w-]{1,30}$/.test(examId);
+    const r = q.one.get(examId);
+    return !!r && !r.hidden && (shared(r) || r.family_id === familyId);
+  };
+  // the admin page: tests waiting for approval
+  handle.requests = () => q.asked.all().map(row).map(({ questions, ...t }) => ({ ...t, questions: questions.length }));
+  return handle;
 }

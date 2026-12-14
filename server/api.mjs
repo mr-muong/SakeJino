@@ -43,6 +43,8 @@ const fail = (status, code) => { throw new HttpError(status, code); };
 const ONLINE_MS = 2 * 60000;   // seen in the last 2 minutes = online
 const ADMIN_MAX_KIDS = 30;
 const DEFAULT_MAX_KIDS = 4;
+const DEFAULT_MAX_CLASS = 40;                     // students in a teacher's class
+const SCAN_FAMILY = 10, SCAN_CLASS = 60;          // pages read from paper per day (the admin: no limit)
 const KID_PW_TRIES = 5, KID_PW_WAIT_MS = 60000;   // a kid's text password: 5 wrong tries, then wait a minute
 
 export function createApi({ db, config, dataDir = null, status = () => ({}), now = () => Date.now() }) {
@@ -52,23 +54,27 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     addFamily: db.prepare('INSERT INTO families (username, pass, created) VALUES (?, ?, ?)'),
     setPass: db.prepare('UPDATE families SET pass = ? WHERE id = ?'),
     addSession: db.prepare('INSERT INTO sessions (token, family_id, created, expires, parent_until) VALUES (?, ?, ?, ?, ?)'),
-    session: db.prepare('SELECT s.*, f.username, f.role, f.max_kids FROM sessions s JOIN families f ON f.id = s.family_id WHERE s.token = ? AND s.expires > ?'),
+    session: db.prepare('SELECT s.*, f.username, f.role, f.max_kids, f.scan_quota FROM sessions s JOIN families f ON f.id = s.family_id WHERE s.token = ? AND s.expires > ?'),
     seen: db.prepare('UPDATE sessions SET seen = ? WHERE token = ?'),
     famSeen: db.prepare('UPDATE families SET seen = ? WHERE id = ?'),
     place: db.prepare('UPDATE sessions SET seen = ?, place = ? WHERE token = ?'),
     enterKid: db.prepare('UPDATE sessions SET kid_id = ?, kid_view = ?, seen = ? WHERE token = ?'),
     leaveView: db.prepare('UPDATE sessions SET kid_id = NULL, kid_view = 0 WHERE token = ? AND kid_view = 1'),
     familyById: db.prepare('SELECT * FROM families WHERE id = ?'),
-    families: db.prepare(`SELECT f.id, f.username, f.role, f.max_kids, f.locked, f.created, f.seen, f.invite_id,
+    families: db.prepare(`SELECT f.id, f.username, f.role, f.max_kids, f.scan_quota, f.locked, f.created, f.seen, f.invite_id,
       (SELECT COUNT(*) FROM kids k WHERE k.family_id = f.id) AS kids FROM families f ORDER BY f.id`),
     famKids: db.prepare('SELECT id, family_id, name, grade, pin, updated FROM kids ORDER BY id'),
-    online: db.prepare(`SELECT s.family_id, s.kid_id, s.kid_view, s.seen, s.place, f.username, k.name AS kid
+    online: db.prepare(`SELECT s.family_id, s.kid_id, s.kid_view, s.seen, s.place, f.username, f.role, k.name AS kid
       FROM sessions s JOIN families f ON f.id = s.family_id LEFT JOIN kids k ON k.id = s.kid_id AND k.family_id = s.family_id
       WHERE s.seen > ? AND f.role <> 'admin' ORDER BY s.seen DESC`),
     setMax: db.prepare('UPDATE families SET max_kids = ? WHERE id = ?'),
     setLocked: db.prepare('UPDATE families SET locked = ? WHERE id = ?'),
     dropFamilySessions: db.prepare('DELETE FROM sessions WHERE family_id = ?'),
-    addFamilyInv: db.prepare('INSERT INTO families (username, pass, created, invite_id) VALUES (?, ?, ?, ?)'),
+    addFamilyInv: db.prepare('INSERT INTO families (username, pass, created, invite_id, role) VALUES (?, ?, ?, ?, ?)'),
+    setScan: db.prepare('UPDATE families SET scan_quota = ? WHERE id = ?'),
+    assigns: db.prepare('SELECT * FROM assignments WHERE family_id = ? AND removed = 0 ORDER BY created DESC'),
+    addAssign: db.prepare('INSERT INTO assignments (family_id, exam_id, title, grade, subject, term, due, kids, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    dropAssign: db.prepare('UPDATE assignments SET removed = 1 WHERE id = ? AND family_id = ?'),
     invites: db.prepare('SELECT * FROM invites ORDER BY id DESC'),
     inviteByCode: db.prepare('SELECT * FROM invites WHERE code = ?'),
     addInvite: db.prepare('INSERT INTO invites (code, kind, max_uses, expires, note, created) VALUES (?, ?, ?, ?, ?, ?)'),
@@ -130,7 +136,11 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   const admin = s => { if (s.role !== 'admin') fail(403, 'admin'); parent(s); };
   const setting = (key, fallback) => { const r = q.getSetting.get(key); return r ? r.value : fallback; };
   // the admin (Dev) account keeps its own room for test kids; it is not one of the families it manages
-  const maxKids = f => (f.role === 'admin' ? ADMIN_MAX_KIDS : Number(f.max_kids) || Number(setting('defaultMaxKids', DEFAULT_MAX_KIDS)) || DEFAULT_MAX_KIDS);
+  const maxKids = f => (f.role === 'admin' ? ADMIN_MAX_KIDS : Number(f.max_kids)
+    || (f.role === 'class' ? Number(setting('defaultMaxClass', DEFAULT_MAX_CLASS)) || DEFAULT_MAX_CLASS
+      : Number(setting('defaultMaxKids', DEFAULT_MAX_KIDS)) || DEFAULT_MAX_KIDS));
+  // pages a day from paper tests: null = no limit (the admin), 0 = none
+  const scanQuota = f => (f.role === 'admin' ? null : f.scan_quota ?? Number(setting(f.role === 'class' ? 'scanClass' : 'scanFamily', f.role === 'class' ? SCAN_CLASS : SCAN_FAMILY)));
   // wrong kid passwords: in memory, per kid
   const kidTries = new Map();
   function kidWait(id) { const r = kidTries.get(id); if (r && r.n >= KID_PW_TRIES && now() < r.until) fail(429, 'wait'); }
@@ -146,7 +156,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   }
   const kidView = k => ({ id: k.id, name: k.name, hero: k.hero, age: k.age, grade: k.grade, hasPin: !!k.pin, lock: lockOf(k), updated: k.updated });
   // the admin (Dev) account is also a family of its own (test kids), with the admin page on top
-  const me = s => ({ user: { username: s.username, role: s.role, maxKids: maxKids(s) },
+  const me = s => ({ user: { username: s.username, role: s.role, maxKids: maxKids(s), scanQuota: scanQuota(s) },
     parentUntil: s.parent_until, kids: q.kids.all(s.family_id).map(kidView) });
 
   // ── validation ──
@@ -206,7 +216,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     const view = r => ({ name: names.get(r.id), mine: mine(r.id), ...(mine(r.id) ? { kid: r.id } : {}) });
     return {
       kids: kids.map(({ id, family, grade: _g, ...k }) => ({ ...k, ...view({ id }) })),
-      exams: Object.fromEntries(Object.entries(board.exams).filter(([, ex]) => ex.grade === grade)
+      exams: Object.fromEntries(Object.entries(board.exams).filter(([id, ex]) => ex.grade === grade && library.seenBy(id, s.family_id))
         .map(([id, { grade: _g, ...ex }]) => [id, { ...ex, rows: ex.rows.filter(shown).slice(0, 50).map(r => ({ ...view(r), best: r.best, sec: r.sec, tries: r.tries })) }])),
     };
   }
@@ -218,19 +228,39 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       const grade = Number(new URL(req.url, 'http://x').searchParams.get('grade')) || 2;
       return boardFor(s, grade);
     },
+    // ── assigned tests (a parent or a teacher gives a test to some kids, or to every kid of a grade) ──
+    'GET /api/assign': async req => {
+      const s = auth(req);
+      return { assigned: q.assigns.all(s.family_id).map(assignView) };
+    },
+    'POST /api/assign': async req => {
+      const s = auth(req); parent(s);
+      const b = await body(req);
+      const examId = String(b.examId || '');
+      if (!/^[\w-]{1,40}$/.test(examId) || !library.canAssign(examId, s.family_id)) fail(400, 'bad_assign');
+      const title = String(b.title || '').trim().slice(0, 80) || examId;
+      const grade = count(b.grade, 1, 13), days = count(b.days ?? 0, 0, 60), term = count(b.term ?? 0, 0, 2);
+      const mine = new Set(q.kids.all(s.family_id).map(k => k.id));
+      const kids = Array.isArray(b.kids) ? [...new Set(b.kids.map(Number))].filter(id => mine.has(id)) : [];
+      if (Array.isArray(b.kids) && b.kids.length && !kids.length) fail(400, 'bad_assign');
+      if (q.assigns.all(s.family_id).length >= 200) fail(400, 'too_many');
+      q.addAssign.run(s.family_id, examId, title, grade, String(b.subject || '').slice(0, 8), term, days ? now() + days * DAY : 0, kids.join(','), now());
+      return { assigned: q.assigns.all(s.family_id).map(assignView) };
+    },
     'POST /api/register': async (req, res) => {
       const b = await body(req);
       const code = String(b.invite || '').trim().toLowerCase();
       // an invite made on the admin page (uses left, not expired, not revoked), or the old shared code while it is on
       const inv = code ? q.inviteByCode.get(code) : null;
-      const invOk = inv && !inv.revoked && inv.used < inv.max_uses && (!inv.expires || inv.expires > now()) && inv.kind === 'family';
+      const invOk = inv && !inv.revoked && inv.used < inv.max_uses && (!inv.expires || inv.expires > now()) && ['family', 'class'].includes(inv.kind);
       const legacyOk = !invOk && config.inviteCode && setting('legacyInviteOff', '0') !== '1'
         && sameText(code, String(config.inviteCode).toLowerCase());
       if (!invOk && !legacyOk) { await pause(); fail(403, 'bad_invite'); }
       const u = username(b.username), p = password(b.password);
       if (q.familyByName.get(u)) fail(409, 'taken');
       if (invOk && !q.useInvite.run(inv.id).changes) fail(403, 'bad_invite');
-      const r = q.addFamilyInv.run(u, hashPassword(p), now(), invOk ? inv.id : null);
+      // a teacher's invite makes a class account (same pages, students instead of children)
+      const r = q.addFamilyInv.run(u, hashPassword(p), now(), invOk ? inv.id : null, invOk && inv.kind === 'class' ? 'class' : 'family');
       startSession(res, req, Number(r.lastInsertRowid));
       return { ok: true };
     },
@@ -293,6 +323,9 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     },
   };
 
+  const assignView = a => ({ id: a.id, examId: a.exam_id, title: a.title, grade: a.grade, subject: a.subject, term: a.term,
+    due: a.due, kids: a.kids ? a.kids.split(',').map(Number) : [], created: a.created });
+
   // ── admin (Dev) page: needs the admin account and a fresh password (15 minutes) ──
   const inviteView = i => ({ id: i.id, code: i.code, kind: i.kind, maxUses: i.max_uses, used: i.used, expires: i.expires,
     note: i.note, created: i.created, state: i.revoked ? 'revoked' : i.used >= i.max_uses ? 'used' : i.expires && i.expires <= now() ? 'expired' : 'open' });
@@ -319,14 +352,18 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     const families = q.families.all().filter(f => f.role !== 'admin').map(f => ({
       id: f.id, username: f.username, role: f.role, created: f.created, seen: f.seen, locked: !!f.locked,
       maxKids: f.role === 'admin' ? 0 : maxKids(f), ownMax: f.max_kids || null, kids: kidsBy.get(f.id) || [], invite: f.invite_id,
+      scanQuota: scanQuota(f), ownScan: f.scan_quota ?? null,
       devices: online.filter(o => o.family_id === f.id).length,
     }));
     return {
       now: t, families,
       // one line per device seen in the last 2 minutes: who (kid or parent) and what it shows
-      online: online.map(o => ({ family: o.username, kid: o.kid && !o.kid_view ? o.kid : null, parentView: !!o.kid_view, place: o.place, seen: o.seen })),
+      online: online.map(o => ({ family: o.username, role: o.role, kid: o.kid && !o.kid_view ? o.kid : null, parentView: !!o.kid_view, place: o.place, seen: o.seen })),
       invites: q.invites.all().map(inviteView),
-      settings: { defaultMaxKids: Number(setting('defaultMaxKids', DEFAULT_MAX_KIDS)), legacyInvite: config.inviteCode ? setting('legacyInviteOff', '0') !== '1' : null },
+      shareAsks: library.requests(),
+      settings: { defaultMaxKids: Number(setting('defaultMaxKids', DEFAULT_MAX_KIDS)), defaultMaxClass: Number(setting('defaultMaxClass', DEFAULT_MAX_CLASS)),
+        scanFamily: Number(setting('scanFamily', SCAN_FAMILY)), scanClass: Number(setting('scanClass', SCAN_CLASS)),
+        legacyInvite: config.inviteCode ? setting('legacyInviteOff', '0') !== '1' : null },
       server: serverInfo(),
     };
   }
@@ -337,6 +374,9 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       admin(auth(req));
       const b = await body(req);
       if (b.defaultMaxKids !== undefined) q.setSetting.run('defaultMaxKids', String(count(b.defaultMaxKids, 1, 40)));
+      if (b.defaultMaxClass !== undefined) q.setSetting.run('defaultMaxClass', String(count(b.defaultMaxClass, 1, 60)));
+      if (b.scanFamily !== undefined) q.setSetting.run('scanFamily', String(count(b.scanFamily, 0, 500)));
+      if (b.scanClass !== undefined) q.setSetting.run('scanClass', String(count(b.scanClass, 0, 500)));
       if (b.legacyInvite !== undefined) q.setSetting.run('legacyInviteOff', b.legacyInvite ? '0' : '1');
       return overview();
     },
@@ -346,7 +386,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       const a = randomBytes(6).toString('hex');
       const code = `${a.slice(0, 4)}-${a.slice(4, 8)}-${a.slice(8)}`;
       const days = count(b.days ?? 30, 0, 365);
-      q.addInvite.run(code, 'family', count(b.maxUses ?? 1, 1, 100), days ? now() + days * DAY : 0, String(b.note || '').slice(0, 60), now());
+      q.addInvite.run(code, b.kind === 'class' ? 'class' : 'family', count(b.maxUses ?? 1, 1, 100), days ? now() + days * DAY : 0, String(b.note || '').slice(0, 60), now());
       return inviteView(q.inviteByCode.get(code));
     },
   });
@@ -358,7 +398,8 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     if (!f) fail(404, 'no_family');
     if (!action && req.method === 'PATCH') {
       const b = await body(req);
-      if (b.maxKids !== undefined) q.setMax.run(b.maxKids === null ? null : count(b.maxKids, 1, 40), id);
+      if (b.maxKids !== undefined) q.setMax.run(b.maxKids === null ? null : count(b.maxKids, 1, 60), id);
+      if (b.scanQuota !== undefined) q.setScan.run(b.scanQuota === null ? null : count(b.scanQuota, 0, 500), id);
       if (b.locked !== undefined) {
         if (f.id === s.family_id) fail(400, 'self');   // the admin cannot lock themself out
         q.setLocked.run(b.locked ? 1 : 0, id);
@@ -443,7 +484,8 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     fail(404, 'not_found');
   }
 
-  const library = dataDir ? createLibrary({ db, dataDir, config, now, auth, admin, fail, body }) : async () => null;
+  const library = dataDir ? createLibrary({ db, dataDir, config, now, auth, admin, parent, fail, body, scanQuota })
+    : Object.assign(async () => null, { seenBy: () => true, requests: () => [], canAssign: id => !/lib-/.test(id) });
 
   // Returns true when the request was an /api/ request (handled here).
   const handle = async function handle(req, res) {
@@ -465,6 +507,8 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       const key = `${req.method} ${url.pathname}`;
       const m = url.pathname.match(/^\/api\/kids\/(\d+)(?:\/(enter|data|password))?$/);
       const a = url.pathname.match(/^\/api\/admin\/(families|invites)\/(\d+)(?:\/(password))?$/);
+      const as = req.method === 'DELETE' && url.pathname.match(/^\/api\/assign\/(\d+)$/);
+      if (as) { const s = auth(req); parent(s); q.dropAssign.run(+as[1], s.family_id); send(200, { assigned: q.assigns.all(s.family_id).map(assignView) }); return true; }
       const out = routes[key] ? await routes[key](req, res) : m ? await kidRoute(req, res, m[1], m[2])
         : a ? await adminRoute(req, a[1], +a[2], a[3]) : fail(404, 'not_found');
       send(200, out);

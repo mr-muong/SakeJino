@@ -236,6 +236,13 @@ const S = {
     too_big: ['File quá lớn.', 'File too big.'],
     empty: ['File trống.', 'The file is empty.'],
     bad_test: ['Đề chưa hợp lệ: kiểm tra lại các câu.', 'The test is not valid: check the questions.'],
+    scan_quota: ['Hôm nay đã đọc hết số trang được dùng. Mai đọc tiếp, hoặc soạn tay.', 'Today\'s pages are used up. Read more tomorrow, or type the test in.'],
+    scan_busy: ['Đề trước đang được đọc: đợi xong rồi gửi đề tiếp.', 'The previous test is still being read: wait for it first.'],
+    scan_bad: ['Máy đọc đề trả lời lạ, thử lại sau.', 'The test reader gave an odd answer, try later.'],
+    rights: ['Hãy đánh dấu ô "tôi có quyền chia sẻ đề này".', 'Tick "I have the right to share this test".'],
+    bad_share: ['Không đổi được trạng thái chia sẻ của đề này.', 'Cannot change the sharing of this test.'],
+    bad_assign: ['Chưa giao được: kiểm tra đề và các bé.', 'Could not assign: check the test and the children.'],
+    too_many: ['Đã quá nhiều, hãy xóa bớt trước.', 'Too many already, remove some first.'],
     grade_fixed: ['Không đổi lớp của đề đã phát hành được: hãy nhập lại đề cho lớp kia.', 'A published test keeps its grade: import it again for the other grade.'],
     login: ['Phiên đăng nhập đã hết, hãy đăng nhập lại.', 'Session ended, please sign in again.'],
   },
@@ -308,8 +315,37 @@ export const tr = pair => (Array.isArray(pair) ? fill(pair[idx()] ?? pair[0]) : 
 const isIos = typeof navigator !== 'undefined' &&
   (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
+// A teacher's class account reads class words where a text has one (CLASS_WORDS); account.js says which account it is.
+let isClassAcct = () => false;
+export const setClassCheck = fn => { isClassAcct = fn; };
+const CLASS_WORDS = {
+  gateTitle: ['Dành cho giáo viên', 'For the teacher'],
+  gatePw: ['Nhập mật khẩu của tài khoản lớp.', 'Enter the class account password.'],
+  welcomeFamily: ['Chào cô / thầy và cả lớp!', 'Welcome, class!'],
+  addKid: ['Thêm học sinh', 'Add a student'],
+  signedInAs: ['Lớp: {u}', 'Class: {u}'],
+  parents: ['Góc Giáo viên', 'Teacher\'s Corner'],
+  pFamily: ['Lớp học', 'Class'],
+  pAddKid: ['Thêm học sinh', 'Add a student'],
+  pKidsNote: ['Sửa tên, lớp, nhân vật, mã hình hoặc xóa hồ sơ: chạm vào tên học sinh.', 'To edit or delete a profile, tap the student\'s name.'],
+  editKid: ['Sửa hồ sơ học sinh', 'Edit student'],
+  kidsLimit: ['Lớp có tối đa {n} học sinh.', 'The class can have up to {n} students.'],
+  gateAutoLock: ['Góc Giáo viên tự khóa lại khi rời trang.', 'The Teacher\'s Corner locks again when you leave it.'],
+  iAssignTo: ['Cho học sinh nào', 'For which students'],
+  iNeedKid: ['Hãy chọn ít nhất một học sinh.', 'Pick at least one student.'],
+  iNoKids: ['Lớp chưa có học sinh: hãy thêm học sinh trước.', 'No students yet: add students first.'],
+  iOwnRule: ['Đề tự nhập chỉ học sinh của lớp này thấy.', 'Imported tests are seen only by this class\'s students.'],
+  iOwnSub: ['Đề nhập từ giấy, chỉ học sinh của lớp thấy. Muốn mọi người cùng dùng: bấm Chia sẻ, người quản trị sẽ duyệt.',
+    'Tests imported from paper, seen only by this class. To let everyone use one: press Share, the site admin approves it.'],
+};
+
 export function t(keyPath, vars = {}) {
   if (keyPath === 'noVoice' && isIos) keyPath = 'noVoiceIos'; // tell parents where iOS keeps its voices
+  if (CLASS_WORDS[keyPath] && isClassAcct()) {
+    let s = CLASS_WORDS[keyPath][idx()] ?? CLASS_WORDS[keyPath][0];
+    for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, v);
+    return s;
+  }
   const val = keyPath.split('.').reduce((o, k) => (o ? o[k] : undefined), S);
   if (!(Array.isArray(val) && typeof val[0] === 'string')) return keyPath;
   let s = val[idx()] ?? val[0];

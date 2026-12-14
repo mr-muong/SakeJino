@@ -1,9 +1,11 @@
 // Parents' Corner (#/ba-me and its sub-pages). Always drawn in the adult look ('cay' theme, see app.js applyLook).
 // Pages: #/ba-me (hub), #/ba-me/tien-do[/nang-khieu], #/ba-me/thi, #/ba-me/on-them, #/ba-me/cai-dat,
-// #/ba-me/gia-dinh[/tai-khoan|/ung-dung]. The kid's profile is #/be/<id> (app.js renderKidForm).
+// #/ba-me/gia-dinh[/tai-khoan|/ung-dung], #/ba-me/de[/nhap|/<id>] (tests imported from paper, assigned tests).
+// The kid's profile is #/be/<id> (app.js renderKidForm). A teacher's class account sees the same pages with class words.
 import { ZONES, levelsOfZone } from './levels.js';
 import { state, save, totalStars, playToday, resetProgress } from './store.js';
-import { acct, changePassword, resetKidOnServer, isAdmin } from './account.js';
+import { acct, changePassword, resetKidOnServer, isAdmin, isClass, adminLib, assign } from './account.js';
+import { libraryHtml, bindLibrary, assignedHtml, renderImport, OWN_AT } from './admin-import.js';
 import { t, tr, AGES, THEMES } from './i18n.js';
 import { characterById } from './characters.js';
 import { hasVoice, sfx } from './sound.js';
@@ -87,6 +89,14 @@ export const PARENT_TEXT = {
   pAdmin: ['Quản trị trang', 'Site admin'],
   pAdminSub: ['Gia đình, mã mời, ai đang online, thư viện đề', 'Families, invites, who is online, test library'],
   gateAcct: ['Tài khoản {u}', 'Account {u}'],
+  // a teacher's class account; tests of the account
+  pTeacher: ['Góc Giáo viên', 'Teacher\'s Corner'],
+  pClassHead: ['Cả lớp · {u}', 'Whole class · {u}'],
+  pStudents: ['Học sinh trong lớp', 'Students'],
+  pStudentsSub: ['{n} học sinh · thêm, sửa, xóa hồ sơ', '{n} · add, edit, delete profiles'],
+  pOwnTests: ['Đề của nhà', 'Our tests'],
+  pClassTests: ['Đề của lớp', 'Class tests'],
+  pOwnTestsSub: ['Nhập đề từ giấy, giao bài, chia sẻ', 'Import paper tests, assign, share'],
   gateShow: ['Hiện mật khẩu', 'Show password'],
   gateHide: ['Ẩn mật khẩu', 'Hide password'],
   gateAutoLock: ['Góc Ba Mẹ tự khóa lại khi rời trang.', 'The Parents\' Corner locks again when you leave it.'],
@@ -148,13 +158,14 @@ const limitText = () => (state.limit ? `${t('dailyLimit')} ${state.limit} ${t('m
 
 // H: helpers from app.js { app, toast, route, go, requireLogout, starRow, zoneStars, schoolH, lessonsDone, install, switchKid }
 export function renderParentPage(H, sub, arg) {
-  const pages = { 'tien-do': progressPage, thi: testsPage, 'on-them': missPage, 'cai-dat': settingsPage, 'gia-dinh': familyPage };
+  const pages = { 'tien-do': progressPage, thi: testsPage, 'on-them': missPage, 'cai-dat': settingsPage, 'gia-dinh': familyPage, de: ownTestsPage };
   (pages[sub] || hubPage)(H, arg);
   window.scrollTo(0, 0);
   if (sub === 'gia-dinh' && arg) document.getElementById(`p-${arg}`)?.scrollIntoView();
 }
 
 // the admin (Dev) account is also a family: its corner leads to the admin page
+const testsRow = () => row({ href: '#/ba-me/de', ico: 'test', tint: 'orange', title: isClass() ? t('pClassTests') : t('pOwnTests'), sub: t('pOwnTestsSub') });
 const adminGroup = () => (isAdmin() ? group(t('pAdmin'), row({ href: '#/quan-tri', ico: 'shield', tint: 'blue', title: t('pAdmin'), sub: t('pAdminSub') })) : '');
 
 // ───── A. main page ─────
@@ -165,7 +176,7 @@ function hubPage(H) {
   const tests = Object.values(state.exams || {}).filter(r => r && r.name).length;
   const cur = acct.kidId;
   H.app.innerHTML = `<div class="ppage">
-  ${head({ back: '#/', title: t('parents'), right: `<button class="pbtn lockb" data-act="plock">${icon('lock', 16)}${t('pLock')}</button>` })}
+  ${head({ back: '#/', title: isClass() ? t('pTeacher') : t('parents'), right: `<button class="pbtn lockb" data-act="plock">${icon('lock', 16)}${t('pLock')}</button>` })}
   ${acct.kids.length > 1 ? `<div class="kid-chips" role="tablist">${acct.kids.map(k => `<button class="kid-chip ${k.id === cur ? 'on' : ''}" data-kid="${k.id}" role="tab" aria-selected="${k.id === cur}">
     <span class="kc-av">${art.hero('mini', characterById(k.hero))}</span>${esc(k.name)}</button>`).join('')}</div>` : ''}
   <section class="ptoday">
@@ -185,8 +196,9 @@ function hubPage(H) {
     row({ href: '#/ba-me/cai-dat', ico: 'sliders', tint: 'green', title: t('pSettings'), sub: `${limitText()} · ${state.lang === 'vi' ? 'Tiếng Việt' : 'English'}` }),
     row({ href: `#/be/${cur}`, ico: 'user', tint: 'purple', title: t('pProfile'), sub: t('pProfileSub') }),
   ].join(''))}
-  ${group(t('pFamilyHead', { u: esc(acct.user.username) }), [
-    row({ href: '#/ba-me/gia-dinh', ico: 'kids', tint: 'grey', title: t('pKids'), sub: t('pKidsSub', { n: acct.kids.length }) }),
+  ${group(t(isClass() ? 'pClassHead' : 'pFamilyHead', { u: esc(acct.user.username) }), [
+    row({ href: '#/ba-me/gia-dinh', ico: 'kids', tint: 'grey', title: t(isClass() ? 'pStudents' : 'pKids'), sub: t(isClass() ? 'pStudentsSub' : 'pKidsSub', { n: acct.kids.length }) }),
+    testsRow(),
     row({ href: '#/ba-me/gia-dinh/tai-khoan', ico: 'key', tint: 'grey', title: t('pAccount'), sub: t('pAccountSub') }),
     row({ href: '#/ba-me/gia-dinh/ung-dung', ico: 'phone', tint: 'grey', title: t('pApp'), sub: t('pAppSub') }),
   ].join(''))}
@@ -288,12 +300,13 @@ function familyPage(H) {
   const u = esc(acct.user.username);
   H.app.innerHTML = `<div class="ppage">
   ${head({ back: state.setup ? '#/ba-me' : '#/ai-choi', title: t('pFamily'), sub: t('pFamilySub', { u }) })}
-  <section class="pgroup" id="p-be"><h2>${t('pKids')}</h2><div class="plist">
+  <section class="pgroup" id="p-be"><h2>${t(isClass() ? 'pStudents' : 'pKids')}</h2><div class="plist">
     ${acct.kids.map(k => `<a class="prow kid" href="#/be/${k.id}"><span class="kid-av">${art.hero('mini', characterById(k.hero))}</span>
       <span class="prow-t"><b>${esc(k.name)}</b><small>${ageLabel(k.age)} ${t('years')} · ${tr(gradeName(k.grade || 2)).toLowerCase()}${k.lock === 'text' ? ` · 🔑 ${t('pHasPw')}` : k.hasPin ? ` · 🔒 ${t('pHasPin')}` : ''}</small></span>
       <span class="prow-go">${icon('next', 16)}</span></a>`).join('')}
     <a class="prow add" href="#/be-moi"><span class="kid-av dash">${icon('plus', 18)}</span><b>${t('pAddKid')}</b></a></div>
     <p class="pnote-s">${t('pKidsNote')}</p></section>
+  ${group(isClass() ? t('pClassTests') : t('pOwnTests'), testsRow())}
   ${adminGroup()}
   <section class="pgroup" id="p-tai-khoan"><h2>${t('pAccount')}</h2><div class="plist">
     <div class="pset"><b class="grow">${t('pUser')}</b><span class="muted">${u}</span></div>
@@ -325,4 +338,28 @@ function familyPage(H) {
     catch (err) { H.toast(H.errText(err)); }
   };
   $('[data-act="logout"]').onclick = () => H.requireLogout();
+}
+
+// ───── E. tests of this account: imported from paper, assigned to the kids ─────
+let own = null;   // { tests, used, quota, assigned } of the last look
+function ownTestsPage(H, arg) {
+  if (arg === 'nhap') return renderImport(H, null, OWN_AT);
+  if (arg) return renderImport(H, arg, OWN_AT);
+  const title = isClass() ? t('pClassTests') : t('pOwnTests');
+  if (own && own.user !== acct.user.username) own = null;   // another account signed in on this device
+  const draw = () => {
+    H.app.innerHTML = `<div class="ppage admin-page">
+    ${head({ back: state.setup ? '#/ba-me' : '#/ba-me/gia-dinh', title, sub: esc(acct.user.username) })}
+    ${own ? `${libraryHtml(own.tests, OWN_AT, own)}${assignedHtml(own.assigned)}` : '<p class="pempty">…</p>'}
+    </div>`;
+    if (own) bindLibrary(H, load, own.tests);
+  };
+  const load = async () => {
+    try {
+      const [l, a] = await Promise.all([adminLib.list(true), assign.list()]);
+      own = { user: acct.user.username, tests: l.tests, used: l.used, quota: l.quota, assigned: a.assigned };
+      if (location.hash.startsWith('#/ba-me/de')) draw();
+    } catch (e) { if (e.code === 'parent') H.route(); else H.toast(H.errText(e)); }
+  };
+  draw(); load();
 }

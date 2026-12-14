@@ -17,28 +17,50 @@ $ErrorActionPreference = 'Stop'
 function Fail([string]$msg) { Write-Host "CHƯA XONG: $msg" -ForegroundColor Red; exit 1 }
 
 # 1. token file of the caller "sakejino" (doc-scan step 3 writes <install>\data\token-sakejino.txt)
-$token = $null
-$places = @()
-if ($DocScan) { $places += $DocScan }
-$places += 'C:\doc-scan', 'C:\doc-scan-server', 'D:\doc-scan', 'D:\doc-scan-server', 'C:\Tools\doc-scan-server'
-foreach ($p in $places) {
-  $f = Join-Path $p 'data\token-sakejino.txt'
-  if (Test-Path $f) { $token = (Resolve-Path $f).Path; break }
+#    [IO.Path] instead of Join-Path: Join-Path fails on a drive this PC does not have
+function Find-Token([string]$dir) {
+  if (-not $dir) { return $null }
+  $dir = $dir.Trim().Trim('"').TrimEnd('\')
+  foreach ($f in @("$dir\data\token-sakejino.txt", "$dir\token-sakejino.txt")) {
+    try { if ([IO.File]::Exists($f)) { return $f } } catch { }   # a bad path (other programs' command lines) is just not it
+  }
+  return $null
 }
+$token = $null
+if ($DocScan) { $token = Find-Token $DocScan }
+# the running doc-scan service: its command line has "--data <folder>" (the token sits in that folder)
 if (-not $token) {
-  # look one and two folders deep on C:\ and D:\
-  foreach ($drive in 'C:\', 'D:\') {
-    if (-not (Test-Path $drive)) { continue }
-    $hit = Get-ChildItem $drive -Directory -ErrorAction SilentlyContinue | ForEach-Object {
-      foreach ($sub in @($_.FullName) + @(Get-ChildItem $_.FullName -Directory -ErrorAction SilentlyContinue | ForEach-Object FullName)) {
-        $f = Join-Path $sub 'data\token-sakejino.txt'
-        if (Test-Path $f) { $f }
-      }
-    } | Select-Object -First 1
-    if ($hit) { $token = $hit; break }
+  foreach ($proc in @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'scan\.py|start_server|doc-scan' })) {
+    $cl = [string]$proc.CommandLine
+    if ($cl -match '--data\s+"([^"]+)"' -or $cl -match '--data\s+(\S+)' -or $cl -match '-Data\s+"([^"]+)"' -or $cl -match '-Data\s+(\S+)') {
+      $token = Find-Token $Matches[1]; if ($token) { break }
+    }
+    if ($cl -match '([A-Za-z]:\\[^"]*?)\\app\\') { $token = Find-Token $Matches[1]; if ($token) { break } }
   }
 }
-if (-not $token) { Fail "không thấy file data\token-sakejino.txt. Chạy bước 3-token.ps1 của doc-scan, hoặc thêm -DocScan <thư mục doc-scan>." }
+$drives = @(Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue | ForEach-Object Root)
+if (-not $token) {
+  foreach ($d in $drives) {
+    foreach ($name in 'doc-scan', 'doc-scan-server', 'Tools\doc-scan-server', 'doc-scan-data') {
+      $token = Find-Token ([IO.Path]::Combine($d, $name)); if ($token) { break }
+    }
+    if ($token) { break }
+  }
+}
+if (-not $token) {
+  # look one and two folders deep on every drive, then in the user folders (Desktop, Downloads, Documents)
+  $roots = @($drives) + @(Get-ChildItem 'C:\Users' -Directory -ErrorAction SilentlyContinue | ForEach-Object { foreach ($s in 'Desktop', 'Downloads', 'Documents') { [IO.Path]::Combine($_.FullName, $s) } })
+  foreach ($r in $roots) {
+    if (-not [IO.Directory]::Exists($r)) { continue }
+    foreach ($a in @(Get-ChildItem $r -Directory -ErrorAction SilentlyContinue)) {
+      $token = Find-Token $a.FullName; if ($token) { break }
+      foreach ($b in @(Get-ChildItem $a.FullName -Directory -ErrorAction SilentlyContinue)) { $token = Find-Token $b.FullName; if ($token) { break } }
+      if ($token) { break }
+    }
+    if ($token) { break }
+  }
+}
+if (-not $token) { Fail "không thấy file token-sakejino.txt. Chạy bước 3-token.ps1 của doc-scan, hoặc thêm -DocScan <thư mục doc-scan>." }
 Write-Host "File token: $token"
 
 # 2. doc-scan answers, and the token is accepted

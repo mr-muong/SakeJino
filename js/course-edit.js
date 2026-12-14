@@ -255,7 +255,7 @@ function coursePage(H, P, c) {
           <span class="ce-tools"><button class="pbtn sq" data-tpm="-1" aria-label="↑">↑</button><button class="pbtn sq" data-tpm="1" aria-label="↓">↓</button><button class="pbtn sq danger" data-tpdel aria-label="✕">✕</button></span></div>
         <ol class="ce-lessons">${tp.lessons.map((l, k) => `<li data-ls="${k}"><a href="#/ba-me/chuong-trinh/${c.id}.${l.id}"><b>${esc(l.title || t('ceNewLesson'))}</b>
           <small>${l.acts.length ? t('ceActs', { n: l.acts.length }) : t('ceNoActs')}</small></a>
-          <span class="ce-tools"><button class="pbtn sq" data-lsm="-1" aria-label="↑">↑</button><button class="pbtn sq" data-lsm="1" aria-label="↓">↓</button><button class="pbtn sq danger" data-lsdel aria-label="✕">✕</button></span></li>`).join('')}</ol>
+          <span class="ce-tools">${l.acts.some(actReady) ? `<button class="pbtn sq ce-play" data-lsplay title="${t('ceTry')}" aria-label="${t('ceTry')}">▶</button>` : ''}<button class="pbtn sq" data-lsm="-1" aria-label="↑">↑</button><button class="pbtn sq" data-lsm="1" aria-label="↓">↓</button><button class="pbtn sq danger" data-lsdel aria-label="✕">✕</button></span></li>`).join('')}</ol>
         <button class="pbtn" data-addls>＋ ${t('ceAddLesson')}</button>
         <div class="ce-tests"><small><b>${t('ceTests')}</b></small>
           ${(tp.tests || []).map(id => `<span class="chip on">📝 ${esc(testName(id))} <button class="ce-x" data-untest="${esc(id)}" aria-label="✕">✕</button></span>`).join('')}
@@ -296,6 +296,7 @@ function coursePage(H, P, c) {
     else if (d.tpm) move(c.topics, +b.closest('[data-tp]').dataset.tp, +d.tpm);
     else if (d.tpdel != null) { const tp = tpOf(b); if (!confirm(t('ceDelTopic', { name: tp.name }))) return; c.topics.splice(c.topics.indexOf(tp), 1); }
     else if (d.addls != null) { const tp = tpOf(b), l = { id: newId(c, 'b'), title: t('ceNewLesson'), acts: [] }; tp.lessons.push(l); await later(H, c, true); H.go(`#/ba-me/chuong-trinh/${c.id}.${l.id}`); return; }
+    else if (d.lsplay != null) { const l = tpOf(b).lessons[+b.closest('[data-ls]').dataset.ls]; await later(H, c, true); H.go(`#/ba-me/chuong-trinh/${c.id}.${l.id}.thu`); return; }
     else if (d.lsm) move(tpOf(b).lessons, +b.closest('[data-ls]').dataset.ls, +d.lsm);
     else if (d.lsdel != null) { const tp = tpOf(b), l = tp.lessons[+b.closest('[data-ls]').dataset.ls]; if (!confirm(t('ceDelLesson', { name: l.title }))) return; tp.lessons.splice(tp.lessons.indexOf(l), 1); }
     else if (d.untest) { const tp = tpOf(b); tp.tests = tp.tests.filter(x => x !== d.untest); }
@@ -361,6 +362,7 @@ function lessonPage(H, P, c, tp, l) {
   const draw = () => {
     H.app.innerHTML = `<div class="ppage ce-page">
     ${P.head({ back: `#/ba-me/chuong-trinh/${c.id}`, title: esc(l.title || t('ceNewLesson')), sub: `${esc(c.icon)} ${esc(c.name)} · ${esc(tp.name)} · <span class="ce-save"></span>` })}
+    <div class="ce-trybar top"><button class="pbtn primary" data-try>▶ ${t('ceTry')}</button></div>
     <section class="pgroup"><div class="plist pad ce-form"><label><b>${t('ceLessonTitle')}</b><input data-l="title" maxlength="120" value="${esc(l.title)}"></label></div></section>
     <section class="pgroup"><h2>${t('ceActsHead')}</h2>
       ${l.acts.map((a, i) => `<div class="plist pad ce-act" data-act-i="${i}">

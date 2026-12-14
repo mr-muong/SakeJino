@@ -2034,3 +2034,4 @@ html[data-mode="dark"] .gb th.gb-col.locked, html[data-mode="dark"] .gb-in:disab
 html[data-mode="dark"] .gb-mine tr.grp td { background: #1d2a55; } html[data-mode="dark"] .gb-mine tr.tot td { background: #3a2f14; }
 .gf-fs { border: 0; padding: 0; margin: 0; min-width: 0; } .gf-fs:disabled { opacity: .6; }
 .gf-fs { border: 0; padding: 0; margin: 0; min-width: 0; } .gf-fs:disabled { opacity: .6; }
+.ce-trybar.top { position: static; justify-content: flex-end; padding: 0; } .ce-play { color: #fff; background: #16a34a; border-color: #16a34a; }

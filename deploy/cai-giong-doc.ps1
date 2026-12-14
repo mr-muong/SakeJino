@@ -44,6 +44,19 @@ if (-not $py) {
 }
 Ok ($py -join ' ')
 
+# 1b) Microsoft Visual C++ Redistributable: onnxruntime (used by Piper) needs it; a fresh Windows often lacks it
+#     ("DLL load failed while importing onnxruntime_pybind11_state")
+Step 'Visual C++ Redistributable'
+#     An old copy is not enough either, so install / upgrade it every time (winget skips it when it is current).
+$sys32 = Join-Path $env:WINDIR 'System32'
+if (Get-Command winget -ErrorAction SilentlyContinue) {
+  Write-Host '    Đang cài / cập nhật Visual C++ Redistributable x64 ...'
+  & winget install --id Microsoft.VCRedist.2015+.x64 -e --silent --accept-package-agreements --accept-source-agreements | Out-Host
+} elseif (-not (Test-Path (Join-Path $sys32 'vcruntime140_1.dll'))) {
+  throw 'Thiếu Visual C++ Redistributable x64 và máy chưa có winget. Tải từ https://aka.ms/vs/17/release/vc_redist.x64.exe rồi chạy lại.'
+}
+Ok 'Có Visual C++ Redistributable.'
+
 # 2) Môi trường riêng + gói piper-tts
 Step 'Gói piper-tts'
 $venvPy = Join-Path $tts '.venv\Scripts\python.exe'

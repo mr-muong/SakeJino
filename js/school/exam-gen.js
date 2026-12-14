@@ -146,7 +146,8 @@ function mathCompute(r, ctx) {
   } else {
     for (const op of ['+', '+', '-', '-']) { const [a, b] = pair(r, op, { max: 999, min: 100, carry: r() < 0.6 ? 'yes' : 'no' }); add(a, op, b); }
   }
-  return { type: 'fields', prompt: 'Tính kết quả của từng phép tính. Con có thể đặt tính ở bảng nháp.', fields: ops, answer: ops.map(f => `${f.label} ${f.answer}`).join('; '), points: 1, tag: 'Đặt tính rồi tính' };
+  // column: true = the sums are set out in columns on screen, the child types each digit (exam.js columnHtml)
+  return { type: 'fields', column: true, prompt: 'Đặt tính rồi tính:', fields: ops, answer: ops.map(f => `${f.label} ${f.answer}`).join('; '), points: 1, tag: 'Đặt tính rồi tính' };
 }
 
 // The fill-in question (question 8)
@@ -313,7 +314,7 @@ function math3Test(r, ctx) {
   const comp = modes.filter(m => M3_COMPUTE[m]), ops = [];
   for (const m of r.shuffle([...comp, ...comp, ...comp])) { if (ops.length >= 4) break; const rd = M3[m](r); if (!rd || !/=/.test(rd.log)) continue; const [l, a] = rd.log.split(' = '); if (ops.some(o => o.label === `${l} =`)) continue; ops.push({ label: `${l} =`, answer: a }); }
   if (ops.length < 4) for (const t of r.shuffle([6, 7, 8, 9]).slice(0, 4 - ops.length)) { const n = r.int(2, 10); ops.push({ label: `${t} × ${n} =`, answer: String(t * n) }); }
-  qs.push({ type: 'fields', prompt: 'Đặt tính rồi tính (con tính ở bảng nháp, viết kết quả vào ô):', fields: ops, answer: ops.map(f => `${f.label} ${f.answer}`).join('; '), points: 1, tag: 'Đặt tính rồi tính' });
+  qs.push({ type: 'fields', column: true, prompt: 'Đặt tính rồi tính:', fields: ops, answer: ops.map(f => `${f.label} ${f.answer}`).join('; '), points: 1, tag: 'Đặt tính rồi tính' });
   // Đ / S on the same kinds of sums
   const ds = [];
   for (const o of r.shuffle(ops.slice())) { const ok = r() < 0.5, v = +o.answer + (ok ? 0 : r.pick([10, -10, 1, 100])); ds.push({ label: `${o.label} ${v}`, answer: ok ? 'Đ' : 'S', choices: ['Đ', 'S'] }); }

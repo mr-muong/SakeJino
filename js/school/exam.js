@@ -267,18 +267,19 @@ export function renderExam(H, id) {
 }
 
 // A column sum: the two numbers right-aligned, the sign, the line, one box per digit of the result
-const SUMQ = /^\s*(\d{1,6})\s*([+\-−])\s*(\d{1,6})\s*=?\s*$/;
+// (+, − and ×; a division keeps a plain box: it is set out differently)
+const SUMQ = /^\s*(\d{1,6})\s*([+\-−×xX*])\s*(\d{1,6})\s*=?\s*$/;
 function columnHtml(f, k, v) {
   const m = SUMQ.exec(f.label);
   if (!m) return null;
-  const [a, b] = [m[1], m[3]], plus = m[2] === '+';
+  const [a, b] = [m[1], m[3]], plus = m[2] === '+', times = /[×xX*]/.test(m[2]);
   const w = Math.max(a.length, b.length, String(f.answer).length) + (plus ? 1 : 0);   // room for a carry
   const row = s => Array.from({ length: w }, (_, i) => { const d = s[s.length - w + i]; return `<span>${d ?? ''}</span>`; }).join('');
   const got = String(v || '').padStart(w, ' ');
   const cells = Array.from({ length: w }, (_, i) => `<input class="co-dg" data-f="${k}" data-c="${i}" inputmode="numeric" autocomplete="off"
       value="${got[i] === ' ' ? '' : esc(got[i])}" aria-label="${t('examDigit', { n: w - i })}">`).join('');
   return `<div class="co-col" style="--w:${w}" role="group" aria-label="${esc(f.label)}">
-    <span class="co-sign">${plus ? '+' : '−'}</span><div class="co-row">${row(a)}</div>
+    <span class="co-sign">${plus ? '+' : times ? '×' : '−'}</span><div class="co-row">${row(a)}</div>
     <div class="co-row">${row(b)}</div><div class="co-row co-res">${cells}</div></div>`;
 }
 
@@ -452,8 +453,8 @@ function reviewHtml(test, ans, per) {
     const p = per[k], full = p != null && p >= pts(q), mark = p == null ? '➖' : full ? '✅' : p > 0 ? '🟡' : '❌';
     let mine = '';
     if (q.type === 'choice') mine = ans?.[k] != null ? `${'ABCDEF'[ans[k]]}. ${esc(q.options[ans[k]])}` : '—';
-    else if (q.type === 'fields') mine = q.fields.map((f, i) => `${esc(f.label)}${q.column ? ' =' : ''} <b class="${fieldOk(f, ans?.[k]?.[i]) ? 'ok' : 'bad'}">${esc(ans?.[k]?.[i] || '—')}</b>`).join(' · ');
-    const keyTxt = q.type === 'choice' ? `${'ABCDEF'[q.correct]}. ${esc(q.options[q.correct])}` : q.type === 'fields' ? q.fields.map(f => `${esc(f.label)}${q.column ? ' =' : ''} <b>${esc(f.answer)}</b>`).join(' · ') : br(q.answer);
+    else if (q.type === 'fields') mine = q.fields.map((f, i) => `${esc(f.label)}${q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b class="${fieldOk(f, ans?.[k]?.[i]) ? 'ok' : 'bad'}">${esc(ans?.[k]?.[i] || '—')}</b>`).join(' · ');
+    const keyTxt = q.type === 'choice' ? `${'ABCDEF'[q.correct]}. ${esc(q.options[q.correct])}` : q.type === 'fields' ? q.fields.map(f => `${esc(f.label)}${q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b>${esc(f.answer)}</b>`).join(' · ') : br(q.answer);
     return `<li value="${q.number}" class="${full ? 'ok' : ''}"><span class="co-mark">${mark}</span> ${br(promptOf(q))}${q.pic ? ` <span class="co-rpic">${q.pic}</span>` : ''}${q.img ? `<br><img class="co-rimg" src="${imgSrc(q.img)}" alt="" loading="lazy">` : ''}
       ${q.type !== 'manual' ? `<div class="small">${t('examYour')}: ${mine}</div>` : `<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>`}
       ${!full ? `<div class="small co-keytext">${t('examKey')}: ${keyTxt}</div>` : ''}</li>`;

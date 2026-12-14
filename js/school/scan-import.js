@@ -142,6 +142,20 @@ export function examFromScan(result, { title } = {}) {
     q.type = 'fields'; q.column = true; q.fields = sums; delete q.blanks;
     q.doubt.push('đáp số do máy tính sẵn: soát lại phép tính');
   });
+  // ... then the parts come back together: one question with every sum in columns, as on the paper
+  for (let i = 0; i < questions.length; i++) {
+    const q = questions[i];
+    // (a part "a)" again starts another set of sums: the "Câu …" before it was not read)
+    if (!q.column || !(q.head || q.part === 'a')) continue;
+    let j = i + 1;
+    while (questions[j] && !questions[j].head && questions[j].column && questions[j].part !== 'a') j++;
+    if (j === i + 1 || (questions[j] && !questions[j].head && !questions[j].column)) continue;   // no parts, or a part of another kind
+    const parts = questions.splice(i + 1, j - i - 1);
+    for (const x of parts) for (const f of x.fields) if (!q.fields.some(g => g.label === f.label)) q.fields.push(f);
+    for (const x of parts) q.pics.push(...x.pics);
+    q.prompt = q.prompt.replace(/^[a-h]\)\s*/, '');
+    if (!COLUMN.test(q.prompt)) q.prompt = 'Đặt tính rồi tính:';
+  }
   // numbers should run 1, 2, 3 …: flag gaps and repeats
   // (a part a, b … keeps its question's number; a new part of the test "II. …" may start again from 1)
   const heads = questions.filter(q => q.head);

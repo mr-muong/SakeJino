@@ -94,6 +94,8 @@ addText({
 const MINUTES = { toan: 40, tv: 60, ta: 35 };     // like the school tests
 const CLASS_SUBJ = { math: 'toan', vi: 'tv', en: 'ta' };
 const IMG = new URL('../../de-co/img/', import.meta.url).href;
+// a picture of a class test (file name in de-co/img) or of a library test (server path /api/library/img/…)
+const imgSrc = f => (String(f).startsWith('/api/') ? encodeURI(f) : IMG + encodeURIComponent(f));
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -102,12 +104,27 @@ const mmss = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padS
 const num = x => (Math.round(x * 100) / 100).toLocaleString(state.lang === 'vi' ? 'vi-VN' : 'en-GB');
 const pts = q => q.points || 1;
 
-// ───── the class tests (loaded once) ─────
-let classData = null, loading = null;
+// ───── the class tests and the shared test library (loaded once per page) ─────
+// Library: tests the admin imported from paper (js/admin-import.js), from the server; none without the network.
+let classData = null, loading = null, library = [];
+let libAt = 0;
+async function refreshLibrary() {
+  if (Date.now() - libAt < 20000) return false;
+  libAt = Date.now();
+  try {
+    const r = await fetch('/api/library', { credentials: 'same-origin' });
+    if (!r.ok) return false;
+    const tests = (await r.json()).tests || [];
+    const changed = JSON.stringify(tests) !== JSON.stringify(library);
+    library = tests;
+    return changed;
+  } catch { return false; }
+}
 export function loadClassTests() {
   if (classData) return Promise.resolve(classData);
+  const lib = fetch('/api/library', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : { tests: [] })).catch(() => ({ tests: [] }));
   return loading || (loading = fetch(new URL('../../de-co/de.json', import.meta.url)).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(d => (classData = d)).finally(() => { loading = null; }));
+    .then(async d => { library = (await lib).tests || []; libAt = Date.now(); return (classData = d); }).finally(() => { loading = null; }));
 }
 
 // ───── which tests there are ─────
@@ -121,7 +138,9 @@ export function examsOf(gid, sid, term) {
     title: t(end ? 'examEnd' : 'examMid', { n: term }), level: t('examNew'), topics: end ? tps : tps.filter(tp => tp.n <= last) }));
   const cls = gid === 2 && term === 1 && classData ? classData.exams.filter(e => CLASS_SUBJ[e.subject] === sid).map(e => ({
     id: `2c6-${e.id}`, grade: gid, subject: sid, term, src: e, title: e.title + (e.subtitle && !/cập nhật/.test(e.subtitle) ? ` · ${e.subtitle}` : ''), level: e.level })) : [];
-  return [...made, ...cls];
+  const lib = library.filter(e => e.grade === gid && e.subject === sid && e.term === term).map(e => ({
+    id: e.id, grade: gid, subject: sid, term, src: e, title: e.title, level: e.level || '' }));
+  return [...made, ...cls, ...lib];
 }
 function examById(gid, id) {
   for (const s of gradeById(gid)?.subjects || []) for (const tm of [1, 2]) { const e = examsOf(gid, s.id, tm).find(x => x.id === id); if (e) return e; }
@@ -151,7 +170,13 @@ const stopTicker = () => { clearInterval(ticker); ticker = null; };
 
 // Load the class tests first (cached after the first time); without the network the generated tests still show
 function withClassTests(H, fn) {
-  if (classData) return fn();
+  if (classData) {
+    fn();
+    // the library may have changed (a new test, a hidden one): look again, draw again when it did
+    const hash = location.hash;
+    refreshLibrary().then(changed => { if (changed && location.hash === hash) fn(); });
+    return;
+  }
   const hash = location.hash;
   H.app.innerHTML = `${H.topbar({ back: '#/hoc', title: `🏰 ${t('examTitle')}` })}<main class="menu-page"><p class="center muted">…</p></main>`;
   loadClassTests().catch(() => null).then(() => { if (location.hash === hash) fn(); });
@@ -225,7 +250,7 @@ const promptOf = q => q.type !== 'fields' ? q.prompt
 function question(H) {
   const { e, test } = run, q = test.questions[run.i], n = test.questions.length, s = subjectOf(e.grade, e.subject);
   const a = run.ans[run.i];
-  const pic = q.img ? `<img class="co-img" src="${IMG}${encodeURIComponent(q.img)}" alt="${esc(q.pictureAlt || '')}" loading="lazy">`
+  const pic = q.img ? `<img class="co-img" src="${imgSrc(q.img)}" alt="${esc(q.pictureAlt || '')}" loading="lazy">`
     : q.pic ? `<div class="co-pic" aria-hidden="true">${q.pic}</div>` : '';
   let body = '';
   if (q.type === 'choice') {
@@ -240,7 +265,7 @@ function question(H) {
     }).join('')}</div>`;
   } else {
     body = `<p class="co-paper">✍️ ${t('examPaper')}</p>
-      <details class="co-key"><summary>👪 ${t('examParentKey')}</summary><p>${br(q.answer)}</p></details>`;
+      ${q.answer ? `<details class="co-key"><summary>👪 ${t('examParentKey')}</summary><p>${br(q.answer)}</p></details>` : ''}`;
   }
   const say = e.subject === 'ta' && q.speak ? `<button class="btn icon" data-act="say" aria-label="🔊">🔊</button>` : '';
   H.app.innerHTML = `${H.topbar({ back: `#/thi/${e.id}`, title: `🏰 ${t('examQ', { i: run.i + 1, n })}<span class="t-name"> · ${esc(e.title)}</span>` })}
@@ -372,7 +397,7 @@ function reviewHtml(test, ans, per) {
     if (q.type === 'choice') mine = ans?.[k] != null ? `${'ABCDEF'[ans[k]]}. ${esc(q.options[ans[k]])}` : '—';
     else if (q.type === 'fields') mine = q.fields.map((f, i) => `${esc(f.label)} <b class="${fieldOk(f, ans?.[k]?.[i]) ? 'ok' : 'bad'}">${esc(ans?.[k]?.[i] || '—')}</b>`).join(' · ');
     const keyTxt = q.type === 'choice' ? `${'ABCDEF'[q.correct]}. ${esc(q.options[q.correct])}` : q.type === 'fields' ? q.fields.map(f => `${esc(f.label)} <b>${esc(f.answer)}</b>`).join(' · ') : br(q.answer);
-    return `<li value="${q.number}" class="${full ? 'ok' : ''}"><span class="co-mark">${mark}</span> ${br(promptOf(q))}${q.pic ? ` <span class="co-rpic">${q.pic}</span>` : ''}${q.img ? `<br><img class="co-rimg" src="de-co/img/${esc(q.img)}" alt="" loading="lazy">` : ''}
+    return `<li value="${q.number}" class="${full ? 'ok' : ''}"><span class="co-mark">${mark}</span> ${br(promptOf(q))}${q.pic ? ` <span class="co-rpic">${q.pic}</span>` : ''}${q.img ? `<br><img class="co-rimg" src="${imgSrc(q.img)}" alt="" loading="lazy">` : ''}
       ${q.type !== 'manual' ? `<div class="small">${t('examYour')}: ${mine}</div>` : `<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>`}
       ${!full ? `<div class="small co-keytext">${t('examKey')}: ${keyTxt}</div>` : ''}</li>`;
   }).join('')}</ol>`;

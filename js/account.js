@@ -3,10 +3,13 @@
 import { state, useKid, noKid, kidData, adopt, localKid, storeKid, forgetKids, setSaver, currentKid, legacyProgress, clearLegacy } from './store.js';
 
 const ACCT = 'dkp.acct';   // cached { user, kids, kidId } so the game opens without network
-export const acct = { user: null, kids: [], kidId: null, parentUntil: 0, online: false, syncedAt: 0, pending: false };
+// view: the parent looks at a kid with a text password from the Parents' Corner (ends when the corner locks)
+export const acct = { user: null, kids: [], kidId: null, parentUntil: 0, online: false, syncedAt: 0, pending: false, view: false };
 
 const read = () => { try { return JSON.parse(localStorage.getItem(ACCT)) || {}; } catch { return {}; } };
-const keep = () => { try { localStorage.setItem(ACCT, JSON.stringify({ user: acct.user, kids: acct.kids, kidId: acct.kidId })); } catch { /* ignore */ } };
+// a parent's look at a password kid is never kept: after a reload the device is back at 'who is playing?'
+const keep = () => { try { localStorage.setItem(ACCT, JSON.stringify({ user: acct.user, kids: acct.kids, kidId: acct.view ? null : acct.kidId })); } catch { /* ignore */ } };
+export const isAdmin = () => acct.user?.role === 'admin';
 
 export class ApiError extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
 
@@ -27,7 +30,10 @@ async function api(method, path, body) {
   acct.online = true;
   let json = {};
   try { json = await r.json(); } catch { /* empty */ }
-  if (!r.ok) throw new ApiError(r.status, json.error || 'server');
+  if (!r.ok) {
+    if (json.error === 'parent') acct.parentUntil = 0;   // the server's 15 minutes are over: ask the password again
+    throw new ApiError(r.status, json.error || 'server');
+  }
   return json;
 }
 
@@ -86,9 +92,12 @@ export async function unlockParent(password) {
   acct.parentUntil = r.parentUntil;
 }
 export function lockParent() {
-  if (!acct.parentUntil) return;
+  if (!acct.parentUntil && !acct.view) return;
   acct.parentUntil = 0;
-  api('POST', '/parent/lock', {}).catch(() => { /* offline: server unlock ends by itself in 15 min */ });
+  // the parent looked at a kid with a text password: close that kid on this device (progress sent first)
+  const sent = acct.view ? leaveKid() : null;
+  acct.view = false;
+  Promise.resolve(sent).then(() => api('POST', '/parent/lock', {})).catch(() => { /* offline: server unlock ends by itself in 15 min */ });
 }
 // Shared test board of all families (names and test scores only)
 export async function getBoard(grade) { return api('GET', `/board?grade=${encodeURIComponent(grade)}`); }
@@ -96,11 +105,11 @@ export async function getBoard(grade) { return api('GET', `/board?grade=${encode
 export async function changePassword(password) { await api('POST', '/password', { password }); }
 
 // ── Kids ──
-export async function addKid({ name, age, grade, hero, pin, lang }) {
+export async function addKid({ name, age, grade, hero, pin, password, lang }) {
   const first = acct.kids.length === 0;
   const old = first ? legacyProgress() : null;     // progress from before accounts: give it to the first kid
   const data = { ...(old || {}), lang, age, grade, hero, name, settingsAt: Date.now() };
-  const kid = await api('POST', '/kids', { name, age, grade, hero, pin, data });
+  const kid = await api('POST', '/kids', { name, age, grade, hero, pin, password, data });
   if (old) clearLegacy();
   await refresh();
   return kid;
@@ -125,20 +134,24 @@ export async function deleteKid(id) {
 
 // Start playing as a kid. Online: the server checks the picture PIN and returns the newest progress.
 // asParent: the unlocked parent switches kids in the Parents' Corner: no PIN, and the corner stays open.
-export async function enterKid(id, pin = '', { asParent = false } = {}) {
+// password: the kid's own text password (kids with lock 'text'), checked by the server, never kept on the device.
+export async function enterKid(id, pin = '', { asParent = false, password } = {}) {
   const kid = acct.kids.find(k => k.id === id);
   const local = localKid(id);
   const keepParent = asParent && isParent() ? acct.parentUntil : 0;
   if (currentKid() != null && currentKid() !== id) await flush(); // the kid who played until now: send their progress first
   try {
-    const r = await api('POST', `/kids/${id}/enter`, keepParent ? { pin, asParent: true } : { pin });
+    const r = await api('POST', `/kids/${id}/enter`, keepParent ? { pin, asParent: true } : password !== undefined ? { password } : { pin });
+    acct.view = !!r.view;
     let data = r.data;
     if (local?.dirty) data = (await api('PUT', `/kids/${id}/data`, { data: local.data })).data;
     storeKid(id, data, false);
     useKid(id, profiled(data, r.kid), r.kid.name); // the profile's age picks the look, its grade the school
     acct.syncedAt = Date.now(); acct.pending = false;
   } catch (e) {
-    if (e.status !== 0 || !local) throw e;
+    // offline: play from the copy on this device (not for a kid with a text password: that needs the server)
+    if (e.status !== 0 || !local || kid?.lock === 'text') throw e;
+    acct.view = false;
     useKid(id, profiled(local.data, kid), kid?.name);   // offline: play from the copy on this device
     acct.pending = !!local.dirty;
   }
@@ -146,9 +159,57 @@ export async function enterKid(id, pin = '', { asParent = false } = {}) {
 }
 
 export function leaveKid() {
-  flush();
-  acct.kidId = null; keep();
+  const sent = flush();
+  acct.kidId = null; acct.view = false; keep();
   noKid();
+  return sent;
+}
+// The kid changes their own text password (the old one is asked again)
+export async function changeKidPassword(old, password) {
+  await api('POST', `/kids/${currentKid()}/password`, { old, password });
+}
+
+// ── Admin (Dev) page ──
+export const admin = {
+  overview: () => api('GET', '/admin'),
+  settings: body => api('POST', '/admin/settings', body),
+  family: (id, body) => api('PATCH', `/admin/families/${id}`, body),
+  resetPassword: id => api('POST', `/admin/families/${id}/password`, {}),
+  invite: body => api('POST', '/admin/invites', body),
+  revoke: id => api('DELETE', `/admin/invites/${id}`),
+};
+
+// Admin: the shared test library and the paper-test reader (doc-scan, through our server)
+export const adminLib = {
+  list: () => api('GET', '/admin/library'),
+  add: test => api('POST', '/admin/library', { test }),
+  save: (id, test) => api('PUT', `/admin/library/${encodeURIComponent(id)}`, { test }),
+  hide: (id, hidden) => api('PATCH', `/admin/library/${encodeURIComponent(id)}`, { hidden }),
+  scanOk: () => api('GET', '/admin/scan'),
+  job: id => api('GET', `/admin/scan/${id}`),
+  // the file goes as it is (not JSON); the server sends it on to doc-scan
+  async scan(file) {
+    let r;
+    try {
+      r = await fetch(`/api/admin/scan?name=${encodeURIComponent(file.name)}`, { method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+    } catch { throw new ApiError(0, 'offline'); }
+    let json = {}; try { json = await r.json(); } catch { /* empty */ }
+    if (!r.ok) throw new ApiError(r.status, json.error || 'server');
+    return json;
+  },
+};
+
+// ── 'Who is online' for the admin: what this device shows, every minute while the page is open ──
+let place = '', pinged = 0;
+export function setPlace(text) {
+  place = String(text || '').slice(0, 60);
+  if (Date.now() - pinged > 20000) ping();
+}
+function ping() {
+  if (!acct.user || document.hidden) return;
+  pinged = Date.now();
+  api('POST', '/ping', { place }).catch(() => { /* offline */ });
 }
 
 // Parent "erase progress": replaces the server copy instead of merging.
@@ -196,4 +257,5 @@ if (typeof window !== 'undefined') {
   window.addEventListener('online', () => sync());
   document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else sync(); });
   setInterval(() => sync(), 60000);
+  setInterval(ping, 60000);
 }

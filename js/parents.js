@@ -68,6 +68,7 @@ export const PARENT_TEXT = {
   pAddKid: ['Thêm bé', 'Add a child'],
   pKidsNote: ['Sửa tên, tuổi, lớp, nhân vật, mã hình hoặc xóa hồ sơ: chạm vào tên bé.', 'To edit or delete a profile, tap the child\'s name.'],
   pHasPin: ['có mã hình', 'picture PIN'],
+  pHasPw: ['có mật khẩu riêng', 'own password'],
   pUser: ['Tên đăng nhập', 'Username'],
   pSync: ['Đồng bộ', 'Sync'],
   pPwHint: ['Mật khẩu mới (ít nhất 8 ký tự)', 'New password (8 characters or more)'],
@@ -279,10 +280,10 @@ function settingsPage(H) {
 function familyPage(H) {
   const u = esc(acct.user.username);
   H.app.innerHTML = `<div class="ppage">
-  ${head({ back: '#/ba-me', title: t('pFamily'), sub: t('pFamilySub', { u }) })}
+  ${head({ back: state.setup ? '#/ba-me' : '#/ai-choi', title: t('pFamily'), sub: t('pFamilySub', { u }) })}
   <section class="pgroup" id="p-be"><h2>${t('pKids')}</h2><div class="plist">
     ${acct.kids.map(k => `<a class="prow kid" href="#/be/${k.id}"><span class="kid-av">${art.hero('mini', characterById(k.hero))}</span>
-      <span class="prow-t"><b>${esc(k.name)}</b><small>${ageLabel(k.age)} ${t('years')} · ${tr(gradeName(k.grade || 2)).toLowerCase()}${k.hasPin ? ` · 🔒 ${t('pHasPin')}` : ''}</small></span>
+      <span class="prow-t"><b>${esc(k.name)}</b><small>${ageLabel(k.age)} ${t('years')} · ${tr(gradeName(k.grade || 2)).toLowerCase()}${k.lock === 'text' ? ` · 🔑 ${t('pHasPw')}` : k.hasPin ? ` · 🔒 ${t('pHasPin')}` : ''}</small></span>
       <span class="prow-go">${icon('next', 16)}</span></a>`).join('')}
     <a class="prow add" href="#/be-moi"><span class="kid-av dash">${icon('plus', 18)}</span><b>${t('pAddKid')}</b></a></div>
     <p class="pnote-s">${t('pKidsNote')}</p></section>
@@ -297,12 +298,13 @@ function familyPage(H) {
     <div class="pset"><b class="grow">${t('pOffline')}</b><span class="muted small">${offlineText()}</span></div>
     ${H.install() ? `<button class="prow plain accent" id="install"><b>📲 ${t('install')}</b></button>` : ''}
     <details class="prow-d"><summary><b>${t('aboutTitle')}</b><span class="prow-go">${icon('down', 16)}</span></summary><p>${t('about')}</p></details></div></section>
-  <section class="pgroup danger"><h2>${t('pCareful')}</h2><div class="plist pad">
+  ${!state.setup ? '' : `<section class="pgroup danger"><h2>${t('pCareful')}</h2><div class="plist pad">
     <small>${t('pResetNote', { name: kidName() })}</small>
-    <button class="pbtn danger" id="reset">${t('pResetBtn', { name: kidName() })}</button></div></section>
+    <button class="pbtn danger" id="reset">${t('pResetBtn', { name: kidName() })}</button></div></section>`}
   </div>`;
   const ins = $('#install'); if (ins) ins.onclick = () => H.install(true);
-  $('#reset').onclick = async () => {
+  const rs = $('#reset');
+  if (rs) rs.onclick = async () => {
     if (!confirm(t('resetConfirm', { name: state.name }))) return;
     resetProgress();
     try { await resetKidOnServer(); } catch (e) { H.toast(H.errText(e)); }

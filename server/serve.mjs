@@ -39,8 +39,8 @@ export function start({ port = 5173, root, dataDir, host = '127.0.0.1', quiet = 
   root = resolve(root);
   const db = openDb(dataDir);
   const config = loadConfig(dataDir);
-  const api = createApi({ db, config });
   const tts = createTts({ dataDir, quiet });
+  const api = createApi({ db, config, dataDir, status: () => ({ tts: tts.ok }) });
   const backup = () => { try { backupDaily(db, dataDir); } catch (e) { console.error('Backup failed:', e.message); } };
   backup();
   const timer = setInterval(backup, 6 * 3600000); timer.unref();

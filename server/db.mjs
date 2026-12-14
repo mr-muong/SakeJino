@@ -34,6 +34,31 @@ export function openDb(dataDir) {
       db.prepare('UPDATE kids SET grade = ? WHERE id = ?').run(Math.min(5, Math.max(1, g)), k.id);
     }
   }
+  // 2026-12 accounts, đợt 1 (THIET-KE-TAI-KHOAN.md). Add-only: new columns and tables, nothing renamed or dropped.
+  const addCol = (table, col, def) => {
+    if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+  };
+  addCol('families', 'role', "TEXT NOT NULL DEFAULT 'family'");   // 'family' | 'admin' (later 'class')
+  addCol('families', 'max_kids', 'INTEGER');                         // null = the default from settings
+  addCol('families', 'locked', 'INTEGER NOT NULL DEFAULT 0');
+  addCol('families', 'seen', 'INTEGER NOT NULL DEFAULT 0');           // last request of any device
+  addCol('families', 'invite_id', 'INTEGER');
+  addCol('sessions', 'kid_id', 'INTEGER');                            // the kid who entered on this device
+  addCol('sessions', 'kid_view', 'INTEGER NOT NULL DEFAULT 0');      // 1 = a parent looks at a password kid from the corner
+  addCol('sessions', 'seen', 'INTEGER NOT NULL DEFAULT 0');
+  addCol('sessions', 'place', "TEXT NOT NULL DEFAULT ''");           // what the device shows now (for 'who is online')
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS invites (
+      id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE, kind TEXT NOT NULL DEFAULT 'family',
+      max_uses INTEGER NOT NULL DEFAULT 1, used INTEGER NOT NULL DEFAULT 0, expires INTEGER NOT NULL DEFAULT 0,
+      note TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS library (
+      id TEXT PRIMARY KEY, grade INTEGER NOT NULL, subject TEXT NOT NULL, term INTEGER NOT NULL, name TEXT NOT NULL,
+      data TEXT NOT NULL, family_id INTEGER, created INTEGER NOT NULL, updated INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0
+    );
+  `);
   return db;
 }
 

@@ -1,0 +1,202 @@
+// Admin (Dev) page: the only page of the admin account (made on the server: server/quan-tri.mjs).
+// Who is online, families (kid limit, lock, new password), invite codes, defaults, server state, test library.
+// Drawn in the adult look of the Parents' Corner (same classes: .ppage .pgroup .plist .prow .pset .pbtn).
+import { acct, admin, adminLib } from './account.js';
+import { IMPORT_TEXT, libraryHtml, bindLibrary, renderImport } from './admin-import.js';
+import { t } from './i18n.js';
+import { icon } from './parents.js';
+
+export const ADMIN_TEXT = {
+  ...IMPORT_TEXT,
+  aTitle: ['Quản trị', 'Admin'],
+  aSub: ['Tài khoản {u}', 'Account {u}'],
+  aOnline: ['Đang online', 'Online now'],
+  aOnlineNone: ['Chưa có ai trong 2 phút qua.', 'Nobody in the last 2 minutes.'],
+  aParentView: ['Ba Mẹ', 'Parent'],
+  aParent: ['Ba Mẹ (chưa chọn bé)', 'Parent (no kid yet)'],
+  aAgo: ['{n} giây trước', '{n} s ago'],
+  aFamilies: ['Gia đình', 'Families'],
+  aKidsOf: ['{n}/{max} bé', '{n}/{max} kids'],
+  aLastSeen: ['vào lần cuối {d}', 'last seen {d}'],
+  aNever: ['chưa vào', 'never'],
+  aLocked: ['Đã khóa', 'Locked'],
+  aAdminRow: ['quản trị', 'admin'],
+  aMax: ['Số bé tối đa', 'Most kids'],
+  aMaxDefault: ['Mặc định ({n})', 'Default ({n})'],
+  aLock: ['Khóa tài khoản', 'Lock account'],
+  aUnlock: ['Mở khóa', 'Unlock'],
+  aLockConfirm: ['Khóa "{u}"? Mọi máy của gia đình này bị đăng xuất và không đăng nhập lại được cho tới khi mở khóa.',
+    'Lock "{u}"? Every device of this family is signed out and cannot sign in until unlocked.'],
+  aResetPw: ['Đặt lại mật khẩu Ba Mẹ', 'Reset parent password'],
+  aResetConfirm: ['Tạo mật khẩu tạm cho "{u}"? Mật khẩu cũ hết dùng được, mọi máy phải đăng nhập lại.',
+    'Make a temporary password for "{u}"? The old one stops working and every device signs in again.'],
+  aTempPw: ['Mật khẩu tạm của {u}', 'Temporary password for {u}'],
+  aTempPwNote: ['Chỉ hiện lần này. Gửi cho Ba Mẹ qua tin nhắn riêng và nhắc đổi lại trong Góc Ba Mẹ → Gia đình.',
+    'Shown only now. Send it to the parent privately and ask them to change it in Parents\' Corner → Family.'],
+  aCopy: ['Chép', 'Copy'],
+  aCopied: ['Đã chép.', 'Copied.'],
+  aInvites: ['Mã mời', 'Invite codes'],
+  aNewInvite: ['Tạo mã mời cho gia đình mới', 'New invite code for a family'],
+  aUses: ['Số lần dùng', 'Uses'],
+  aDays: ['Hết hạn sau (ngày, 0 = không hạn)', 'Expires after (days, 0 = never)'],
+  aNote: ['Ghi chú (ví dụ: nhà bé Na)', 'Note (e.g. Na\'s family)'],
+  aMake: ['Tạo mã', 'Make code'],
+  aRevoke: ['Thu hồi', 'Revoke'],
+  aRevokeConfirm: ['Thu hồi mã {c}? Mã không dùng được nữa (gia đình đã đăng ký vẫn giữ nguyên).', 'Revoke {c}? It stops working (families already signed up keep their account).'],
+  aInvOpen: ['còn dùng được', 'open'], aInvUsed: ['đã dùng hết', 'used up'], aInvExpired: ['hết hạn', 'expired'], aInvRevoked: ['đã thu hồi', 'revoked'],
+  aUsed: ['đã dùng {u}/{m}', 'used {u}/{m}'],
+  aUntil: ['hạn {d}', 'until {d}'],
+  aNoInvites: ['Chưa có mã mời nào.', 'No invite codes yet.'],
+  aLegacy: ['Mã mời chung cũ (trong config.json)', 'Old shared invite code (config.json)'],
+  aLegacySub: ['Tắt đi để chỉ còn đăng ký bằng mã mời tạo ở đây.', 'Turn it off so only codes made here can sign up.'],
+  aSettings: ['Mặc định', 'Defaults'],
+  aDefMax: ['Số bé tối đa của mỗi gia đình', 'Most kids per family'],
+  aDefMaxSub: ['Áp dụng cho gia đình chưa đặt riêng', 'For families without their own limit'],
+  aServer: ['Máy chủ', 'Server'],
+  aVoice: ['Giọng đọc của máy chủ', 'Server voice'],
+  aVoiceOn: ['đang chạy', 'running'], aVoiceOff: ['chưa cài', 'not installed'],
+  aDb: ['Dữ liệu', 'Data'],
+  aBackups: ['Sao lưu', 'Backups'],
+  aBackupsVal: ['{n} bản, mới nhất {d}', '{n} copies, newest {d}'],
+  aDisk: ['Ổ đĩa còn trống', 'Disk free'],
+  aSaved: ['Đã lưu.', 'Saved.'],
+  aRefresh: ['Tải lại', 'Refresh'],
+};
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const day = ms => (ms ? new Date(ms).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
+const when = ms => (ms ? new Date(ms).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : t('aNever'));
+const size = b => (b == null ? '—' : b > 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${(b / 1e6).toFixed(1)} MB`);
+const LOCK = { text: '🔑', pic: '🔒', none: '' };
+
+let data = null, lib = [], timer = null;
+
+// H: helpers from app.js { app, toast, route, go, errText, requireLogout, modal, closeModal }
+// sub: '' main page, 'nhap' import a test, 'de' + id edit a library test
+export function renderAdmin(H, sub, id) {
+  clearInterval(timer);
+  window.scrollTo(0, 0);
+  if (sub === 'nhap' || (sub === 'de' && id)) return renderImport(H, sub === 'de' ? id : null);
+  const draw = () => {
+    H.app.innerHTML = page();
+    bind(H, load);
+    bindLibrary(H, load);
+  };
+  const load = async () => {
+    try { [data, lib] = await Promise.all([admin.overview(), adminLib.list().then(r => r.tests).catch(() => lib)]); draw(); }
+    catch (e) { if (e.code === 'parent') H.route(); else H.toast(H.errText(e)); }
+  };
+  if (data) draw(); else H.app.innerHTML = `<div class="ppage">${head()}</div>`;
+  load();
+  // 'who is online' stays fresh while the page is open
+  timer = setInterval(() => { if (!document.hidden && document.querySelector('.admin-page')) load(); else if (!document.querySelector('.admin-page')) clearInterval(timer); }, 20000);
+}
+
+function head() {
+  return `<header class="pbar"><div class="pbar-t"><h1>${t('aTitle')}</h1><small>${t('aSub', { u: esc(acct.user?.username) })}</small></div>
+    <button class="pbtn sq" data-a="refresh" aria-label="${t('aRefresh')}">${icon('reload')}</button>
+    <button class="pbtn sq" data-a="logout" aria-label="${t('logout')}">${icon('out')}</button></header>`;
+}
+
+function page() {
+  const d = data;
+  const ago = ms => t('aAgo', { n: Math.max(0, Math.round((d.now - ms) / 1000)) });
+  const online = d.online.length ? d.online.map(o => `<div class="prow"><span class="prow-ico tint-green">${icon(o.kid ? 'user' : 'kids', 18)}</span>
+      <span class="prow-t"><b>${o.kid ? esc(o.kid) : o.parentView ? t('aParentView') : t('aParent')} · <span class="muted">${esc(o.family)}</span></b>
+      <small>${esc(o.place || '—')}</small></span><small class="muted">${ago(o.seen)}</small></div>`).join('')
+    : `<p class="pempty">${t('aOnlineNone')}</p>`;
+
+  const fams = d.families.map(f => {
+    const isAdm = f.role === 'admin';
+    const kids = f.kids.map(k => `${LOCK[k.lock] ? LOCK[k.lock] + ' ' : ''}${esc(k.name)} (${k.grade})`).join(', ');
+    return `<details class="prow-d afam" data-fam="${f.id}"><summary>
+      <span class="prow-ico tint-${f.locked ? 'red' : f.devices ? 'green' : 'grey'}">${icon(isAdm ? 'key' : 'kids', 18)}</span>
+      <span class="prow-t"><b>${esc(f.username)}${f.locked ? ` · <span class="a-bad">${t('aLocked')}</span>` : ''}</b>
+        <small>${isAdm ? t('aAdminRow') : t('aKidsOf', { n: f.kids.length, max: f.maxKids })} · ${f.seen ? t('aLastSeen', { d: when(f.seen) }) : t('aNever')}</small></span>
+      <span class="prow-go">${icon('down', 16)}</span></summary>
+      ${isAdm ? '' : `<div class="plist pad afam-body">
+        ${kids ? `<small>${kids}</small>` : ''}
+        <label class="pset"><span class="prow-t"><b>${t('aMax')}</b></span>
+          <select data-a="max">${[['', t('aMaxDefault', { n: d.settings.defaultMaxKids })], ...[1, 2, 3, 4, 5, 6, 8, 10, 12, 20, 30, 40].map(n => [n, n])]
+            .map(([v, l]) => `<option value="${v}" ${String(f.ownMax ?? '') === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <div class="a-btns"><button class="pbtn" data-a="lock">${icon('lock', 16)} ${f.locked ? t('aUnlock') : t('aLock')}</button>
+          <button class="pbtn" data-a="resetpw">${icon('key', 16)} ${t('aResetPw')}</button></div></div>`}
+    </details>`;
+  }).join('');
+
+  const st = { open: 'aInvOpen', used: 'aInvUsed', expired: 'aInvExpired', revoked: 'aInvRevoked' };
+  const invites = d.invites.length ? d.invites.map(i => `<div class="prow ainv ${i.state}">
+      <span class="prow-t"><b><code>${esc(i.code)}</code>${i.note ? ` · ${esc(i.note)}` : ''}</b>
+        <small>${t(st[i.state])} · ${t('aUsed', { u: i.used, m: i.maxUses })}${i.expires ? ` · ${t('aUntil', { d: day(i.expires) })}` : ''}</small></span>
+      ${i.state === 'open' ? `<button class="pbtn" data-a="copy" data-code="${esc(i.code)}">${t('aCopy')}</button>
+        <button class="pbtn" data-a="revoke" data-inv="${i.id}" data-code="${esc(i.code)}">${t('aRevoke')}</button>` : ''}</div>`).join('')
+    : `<p class="pempty">${t('aNoInvites')}</p>`;
+
+  const s = d.server || {};
+  return `<div class="ppage admin-page">${head()}
+  <section class="pgroup"><h2 class="split">${t('aOnline')}<span>${d.online.length}</span></h2><div class="plist">${online}</div></section>
+  <section class="pgroup"><h2 class="split">${t('aFamilies')}<span>${d.families.filter(f => f.role !== 'admin').length}</span></h2><div class="plist">${fams}</div></section>
+  <section class="pgroup"><h2>${t('aInvites')}</h2>
+    <form class="plist pad ainv-form"><b>${t('aNewInvite')}</b>
+      <div class="a-grid"><label><small>${t('aUses')}</small><input id="inv-uses" type="number" min="1" max="100" value="1"></label>
+        <label><small>${t('aDays')}</small><input id="inv-days" type="number" min="0" max="365" value="14"></label></div>
+      <label><small>${t('aNote')}</small><input id="inv-note" maxlength="60"></label>
+      <button class="pbtn primary">${icon('plus', 16)} ${t('aMake')}</button></form>
+    <div class="plist">${invites}
+      ${d.settings.legacyInvite === null ? '' : `<label class="pset"><span class="prow-t"><b>${t('aLegacy')}</b><small>${t('aLegacySub')}</small></span>
+        <input type="checkbox" class="sw" data-a="legacy" role="switch" ${d.settings.legacyInvite ? 'checked' : ''}></label>`}</div></section>
+  ${libraryHtml(lib)}
+  <section class="pgroup"><h2>${t('aSettings')}</h2><div class="plist">
+    <label class="pset"><span class="prow-t"><b>${t('aDefMax')}</b><small>${t('aDefMaxSub')}</small></span>
+      <select data-a="defmax">${[1, 2, 3, 4, 5, 6, 8, 10, 12].map(n => `<option ${n === d.settings.defaultMaxKids ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div></section>
+  <section class="pgroup"><h2>${t('aServer')}</h2><div class="plist">
+    <div class="pset"><b class="grow">${t('aVoice')}</b><span class="${s.tts ? 'a-good' : 'a-bad'}">${s.tts ? t('aVoiceOn') : t('aVoiceOff')}</span></div>
+    <div class="pset"><b class="grow">${t('aDb')}</b><span class="muted">${size(s.dbBytes)}</span></div>
+    <div class="pset"><b class="grow">${t('aBackups')}</b><span class="muted">${s.backups != null ? t('aBackupsVal', { n: s.backups, d: s.lastBackup }) : '—'}</span></div>
+    <div class="pset"><b class="grow">${t('aDisk')}</b><span class="muted">${s.diskFree != null ? `${size(s.diskFree)} / ${size(s.diskSize)}` : '—'}</span></div>
+  </div></section></div>`;
+}
+
+function bind(H, load) {
+  const fail = e => (e.code === 'parent' ? H.route() : H.toast(H.errText(e)));   // 15 minutes over: the password box
+  const act = async (fn, msg) => { try { const r = await fn(); if (r && r.families) data = r; if (msg) H.toast(msg); await load(); } catch (e) { fail(e); } };
+  $('[data-a="refresh"]').onclick = () => load();
+  $('[data-a="logout"]').onclick = () => H.requireLogout();
+  // keep open the family the admin was looking at
+  $$('details.afam').forEach(el => {
+    if (open.has(el.dataset.fam)) el.open = true;
+    el.addEventListener('toggle', () => (el.open ? open.add(el.dataset.fam) : open.delete(el.dataset.fam)));
+    const f = data.families.find(x => x.id === +el.dataset.fam);
+    const sel = $('[data-a="max"]', el);
+    if (sel) sel.onchange = () => act(() => admin.family(f.id, { maxKids: sel.value ? +sel.value : null }), t('aSaved'));
+    const lk = $('[data-a="lock"]', el);
+    if (lk) lk.onclick = () => { if (f.locked || confirm(t('aLockConfirm', { u: f.username }))) act(() => admin.family(f.id, { locked: !f.locked })); };
+    const rp = $('[data-a="resetpw"]', el);
+    if (rp) rp.onclick = async () => {
+      if (!confirm(t('aResetConfirm', { u: f.username }))) return;
+      try { const r = await admin.resetPassword(f.id); showTemp(H, f.username, r.password); } catch (e) { fail(e); }
+    };
+  });
+  $('.ainv-form').onsubmit = e => {
+    e.preventDefault();
+    act(() => admin.invite({ maxUses: +$('#inv-uses').value || 1, days: +$('#inv-days').value || 0, note: $('#inv-note').value.trim() }));
+  };
+  $$('[data-a="copy"]').forEach(b => b.onclick = () => copy(H, b.dataset.code));
+  $$('[data-a="revoke"]').forEach(b => b.onclick = () => { if (confirm(t('aRevokeConfirm', { c: b.dataset.code }))) act(() => admin.revoke(+b.dataset.inv)); });
+  const lg = $('[data-a="legacy"]'); if (lg) lg.onchange = () => act(() => admin.settings({ legacyInvite: lg.checked }), t('aSaved'));
+  $('[data-a="defmax"]').onchange = e => act(() => admin.settings({ defaultMaxKids: +e.target.value }), t('aSaved'));
+}
+const open = new Set();
+
+function copy(H, text) {
+  navigator.clipboard?.writeText(text).then(() => H.toast(t('aCopied')), () => H.toast(text));
+}
+function showTemp(H, user, pw) {
+  const w = H.modal(`<div class="pgate"><div class="pg-head"><span class="pg-ico">${icon('key', 22)}</span><div><h2>${t('aTempPw', { u: esc(user) })}</h2></div></div>
+    <p class="a-temp"><code>${esc(pw)}</code></p><small class="pg-note">${t('aTempPwNote')}</small>
+    <div class="pg-btns"><button class="pbtn" data-m="copy">${t('aCopy')}</button><button class="pbtn primary" data-m="close">OK</button></div></div>`, { cls: 'adult-modal' });
+  $('[data-m="copy"]', w).onclick = () => copy(H, pw);
+  $('[data-m="close"]', w).onclick = () => H.closeModal();
+}

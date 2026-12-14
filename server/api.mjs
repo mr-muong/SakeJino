@@ -3,7 +3,10 @@
 // HttpOnly SameSite cookies, Origin check on writes, a short pause after each wrong password or PIN.
 // Parent-only actions need a fresh password check ("parent unlock", 15 minutes).
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
+import { statSync, readdirSync, statfsSync } from 'node:fs';
+import { join } from 'node:path';
 import { mergeProgress } from './merge.mjs';
+import { createLibrary } from './library.mjs';
 
 const DAY = 86400000;
 const SESSION_MS = 180 * DAY;
@@ -14,7 +17,7 @@ const AGES = new Set(['mam', 'choi', 'la', 'cay', 'teen']);
 
 const sha = s => createHash('sha256').update(s).digest('hex');
 
-function hashPassword(pw) {
+export function hashPassword(pw) {
   const salt = randomBytes(16);
   return `scrypt$${salt.toString('hex')}$${scryptSync(pw, salt, 64).toString('hex')}`;
 }
@@ -37,19 +40,46 @@ const pause = () => new Promise(r => setTimeout(r, WRONG_PAUSE_MS));
 class HttpError extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
 const fail = (status, code) => { throw new HttpError(status, code); };
 
-export function createApi({ db, config, now = () => Date.now() }) {
+const ONLINE_MS = 2 * 60000;   // seen in the last 2 minutes = online
+const DEFAULT_MAX_KIDS = 4;
+const KID_PW_TRIES = 5, KID_PW_WAIT_MS = 60000;   // a kid's text password: 5 wrong tries, then wait a minute
+
+export function createApi({ db, config, dataDir = null, status = () => ({}), now = () => Date.now() }) {
 
   const q = {
     familyByName: db.prepare('SELECT * FROM families WHERE username = ?'),
     addFamily: db.prepare('INSERT INTO families (username, pass, created) VALUES (?, ?, ?)'),
     setPass: db.prepare('UPDATE families SET pass = ? WHERE id = ?'),
     addSession: db.prepare('INSERT INTO sessions (token, family_id, created, expires, parent_until) VALUES (?, ?, ?, ?, ?)'),
-    session: db.prepare('SELECT s.*, f.username FROM sessions s JOIN families f ON f.id = s.family_id WHERE s.token = ? AND s.expires > ?'),
+    session: db.prepare('SELECT s.*, f.username, f.role, f.max_kids FROM sessions s JOIN families f ON f.id = s.family_id WHERE s.token = ? AND s.expires > ?'),
+    seen: db.prepare('UPDATE sessions SET seen = ? WHERE token = ?'),
+    famSeen: db.prepare('UPDATE families SET seen = ? WHERE id = ?'),
+    place: db.prepare('UPDATE sessions SET seen = ?, place = ? WHERE token = ?'),
+    enterKid: db.prepare('UPDATE sessions SET kid_id = ?, kid_view = ?, seen = ? WHERE token = ?'),
+    leaveView: db.prepare('UPDATE sessions SET kid_id = NULL, kid_view = 0 WHERE token = ? AND kid_view = 1'),
+    familyById: db.prepare('SELECT * FROM families WHERE id = ?'),
+    families: db.prepare(`SELECT f.id, f.username, f.role, f.max_kids, f.locked, f.created, f.seen, f.invite_id,
+      (SELECT COUNT(*) FROM kids k WHERE k.family_id = f.id) AS kids FROM families f ORDER BY f.id`),
+    famKids: db.prepare('SELECT id, family_id, name, grade, pin, updated FROM kids ORDER BY id'),
+    online: db.prepare(`SELECT s.family_id, s.kid_id, s.kid_view, s.seen, s.place, f.username, k.name AS kid
+      FROM sessions s JOIN families f ON f.id = s.family_id LEFT JOIN kids k ON k.id = s.kid_id AND k.family_id = s.family_id
+      WHERE s.seen > ? AND f.role <> 'admin' ORDER BY s.seen DESC`),
+    setMax: db.prepare('UPDATE families SET max_kids = ? WHERE id = ?'),
+    setLocked: db.prepare('UPDATE families SET locked = ? WHERE id = ?'),
+    dropFamilySessions: db.prepare('DELETE FROM sessions WHERE family_id = ?'),
+    addFamilyInv: db.prepare('INSERT INTO families (username, pass, created, invite_id) VALUES (?, ?, ?, ?)'),
+    invites: db.prepare('SELECT * FROM invites ORDER BY id DESC'),
+    inviteByCode: db.prepare('SELECT * FROM invites WHERE code = ?'),
+    addInvite: db.prepare('INSERT INTO invites (code, kind, max_uses, expires, note, created) VALUES (?, ?, ?, ?, ?, ?)'),
+    useInvite: db.prepare('UPDATE invites SET used = used + 1 WHERE id = ? AND used < max_uses'),
+    revokeInvite: db.prepare('UPDATE invites SET revoked = 1 WHERE id = ?'),
+    getSetting: db.prepare('SELECT value FROM settings WHERE key = ?'),
+    setSetting: db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'),
     unlock: db.prepare('UPDATE sessions SET parent_until = ? WHERE token = ?'),
     dropSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
     dropOtherSessions: db.prepare('DELETE FROM sessions WHERE family_id = ? AND token <> ?'),
     cleanSessions: db.prepare('DELETE FROM sessions WHERE expires < ?'),
-    kids: db.prepare('SELECT id, name, hero, age, grade, pin <> \'\' AS hasPin, updated FROM kids WHERE family_id = ? ORDER BY id'),
+    kids: db.prepare('SELECT id, name, hero, age, grade, pin, updated FROM kids WHERE family_id = ? ORDER BY id'),
     kid: db.prepare('SELECT * FROM kids WHERE id = ? AND family_id = ?'),
     countKids: db.prepare('SELECT COUNT(*) AS n FROM kids WHERE family_id = ?'),
     addKid: db.prepare('INSERT INTO kids (family_id, name, hero, age, grade, data, updated, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
@@ -90,7 +120,22 @@ export function createApi({ db, config, now = () => Date.now() }) {
     if (!token) fail(401, 'login');
     const s = q.session.get(sha(token), now());
     if (!s) fail(401, 'login');
+    const t = now();
+    if (t - s.seen > 30000) { q.seen.run(t, sha(token)); q.famSeen.run(t, s.family_id); }  // for 'who is online'
     return { ...s, tokenHash: sha(token) };
+  }
+  // A kid's way in: '' none, 'pic' picture PIN (3 pictures), 'text' own password (bigger kids, kept from brothers and sisters)
+  const lockOf = k => (!k.pin ? 'none' : String(k.pin).startsWith('scrypt$') ? 'text' : 'pic');
+  const admin = s => { if (s.role !== 'admin') fail(403, 'admin'); parent(s); };
+  const noAdmin = s => { if (s.role === 'admin') fail(403, 'admin_only'); };   // the admin account has no kids
+  const setting = (key, fallback) => { const r = q.getSetting.get(key); return r ? r.value : fallback; };
+  const maxKids = f => Number(f.max_kids) || Number(setting('defaultMaxKids', DEFAULT_MAX_KIDS)) || DEFAULT_MAX_KIDS;
+  // wrong kid passwords: in memory, per kid
+  const kidTries = new Map();
+  function kidWait(id) { const r = kidTries.get(id); if (r && r.n >= KID_PW_TRIES && now() < r.until) fail(429, 'wait'); }
+  function kidWrong(id) {
+    const r = kidTries.get(id) && now() < kidTries.get(id).until ? kidTries.get(id) : { n: 0, until: 0 };
+    r.n++; r.until = now() + KID_PW_WAIT_MS; kidTries.set(id, r);
   }
   const parent = s => { if (s.parent_until < now()) fail(403, 'parent'); };
   function kidOf(s, id) {
@@ -98,14 +143,18 @@ export function createApi({ db, config, now = () => Date.now() }) {
     if (!k) fail(404, 'no_kid');
     return k;
   }
-  const kidView = k => ({ id: k.id, name: k.name, hero: k.hero, age: k.age, grade: k.grade, hasPin: !!(k.hasPin ?? k.pin), updated: k.updated });
-  const me = s => ({ user: { username: s.username }, parentUntil: s.parent_until, kids: q.kids.all(s.family_id).map(kidView) });
+  const kidView = k => ({ id: k.id, name: k.name, hero: k.hero, age: k.age, grade: k.grade, hasPin: !!k.pin, lock: lockOf(k), updated: k.updated });
+  const me = s => ({ user: { username: s.username, role: s.role, maxKids: s.role === 'admin' ? 0 : maxKids(s) },
+    parentUntil: s.parent_until, kids: s.role === 'admin' ? [] : q.kids.all(s.family_id).map(kidView) });
 
   // ── validation ──
   const username = v => { const u = String(v || '').trim().toLowerCase(); if (!/^[a-z0-9._-]{3,32}$/.test(u)) fail(400, 'bad_username'); return u; };
   const password = v => { const p = String(v || ''); if (p.length < 8 || p.length > 200) fail(400, 'bad_password'); return p; };
   const kidName = v => { const n = String(v || '').trim().slice(0, 24); if (!n) fail(400, 'bad_name'); return n; };
   const pinText = v => { const p = String(v ?? ''); if (p && !/^[0-8]{3}$/.test(p)) fail(400, 'bad_pin'); return p; };
+  const kidPassword = v => { const p = String(v ?? ''); if (p.length < 6 || p.length > 64) fail(400, 'bad_kidpw_len'); return p; };
+  // the stored lock from a request: { password } = text password, { pin } = picture PIN ('' = none)
+  const lockFrom = (id, b) => (b.password !== undefined && b.password !== null ? hashPassword(kidPassword(b.password)) : pinHash(id, pinText(b.pin)));
   const hero = v => (HEROES.has(v) ? v : 'bip');
   const age = v => (AGES.has(v) ? v : 'choi');
   const grade = v => (Number.isInteger(+v) && +v >= 1 && +v <= 13 ? +v : 2); // 1-12, 13 = university student
@@ -167,10 +216,17 @@ export function createApi({ db, config, now = () => Date.now() }) {
     },
     'POST /api/register': async (req, res) => {
       const b = await body(req);
-      if (!config.inviteCode || !sameText(String(b.invite || '').trim().toLowerCase(), String(config.inviteCode).toLowerCase())) { await pause(); fail(403, 'bad_invite'); }
+      const code = String(b.invite || '').trim().toLowerCase();
+      // an invite made on the admin page (uses left, not expired, not revoked), or the old shared code while it is on
+      const inv = code ? q.inviteByCode.get(code) : null;
+      const invOk = inv && !inv.revoked && inv.used < inv.max_uses && (!inv.expires || inv.expires > now()) && inv.kind === 'family';
+      const legacyOk = !invOk && config.inviteCode && setting('legacyInviteOff', '0') !== '1'
+        && sameText(code, String(config.inviteCode).toLowerCase());
+      if (!invOk && !legacyOk) { await pause(); fail(403, 'bad_invite'); }
       const u = username(b.username), p = password(b.password);
       if (q.familyByName.get(u)) fail(409, 'taken');
-      const r = q.addFamily.run(u, hashPassword(p), now());
+      if (invOk && !q.useInvite.run(inv.id).changes) fail(403, 'bad_invite');
+      const r = q.addFamilyInv.run(u, hashPassword(p), now(), invOk ? inv.id : null);
       startSession(res, req, Number(r.lastInsertRowid));
       return { ok: true };
     },
@@ -178,6 +234,7 @@ export function createApi({ db, config, now = () => Date.now() }) {
       const b = await body(req);
       const f = q.familyByName.get(String(b.username || '').trim().toLowerCase());
       if (!f || !checkPassword(String(b.password || ''), f.pass)) { await pause(); fail(401, 'bad_login'); }
+      if (f.locked) fail(403, 'locked');
       q.cleanSessions.run(now());
       startSession(res, req, f.id);
       return { ok: true };
@@ -202,6 +259,14 @@ export function createApi({ db, config, now = () => Date.now() }) {
     'POST /api/parent/lock': async req => {
       const s = auth(req);
       q.unlock.run(0, s.tokenHash);
+      q.leaveView.run(s.tokenHash);   // a parent who looked at a password kid: that kid is closed on this device
+      return { ok: true };
+    },
+    // What this device shows now, for the admin's 'who is online' (sent every minute while the page is open)
+    'POST /api/ping': async req => {
+      const s = auth(req);
+      const b = await body(req);
+      q.place.run(now(), String(b.place || '').replace(/[\u0000-\u001f]/g, '').slice(0, 60), s.tokenHash);
       return { ok: true };
     },
     'POST /api/password': async req => {
@@ -212,23 +277,112 @@ export function createApi({ db, config, now = () => Date.now() }) {
       return { ok: true };
     },
     'POST /api/kids': async req => {
-      const s = auth(req); parent(s);
+      const s = auth(req); noAdmin(s); parent(s);
       const b = await body(req);
-      if (q.countKids.get(s.family_id).n >= 12) fail(400, 'too_many');
+      if (q.countKids.get(s.family_id).n >= maxKids(s)) fail(400, 'too_many');
       const data = b.data ? progress(b.data) : {};
       const t = now();
       const r = q.addKid.run(s.family_id, kidName(b.name), hero(b.hero), age(b.age), grade(b.grade), JSON.stringify({ ...data, grade: grade(b.grade) }), t, t);
       const id = Number(r.lastInsertRowid);
-      q.setPin.run(pinHash(id, pinText(b.pin)), id);
+      q.setPin.run(lockFrom(id, b), id);
       return kidView(q.kid.get(id, s.family_id));
     },
   };
 
-  // Routes with a kid id: /api/kids/:id[/enter|/data]
+  // ── admin (Dev) page: needs the admin account and a fresh password (15 minutes) ──
+  const inviteView = i => ({ id: i.id, code: i.code, kind: i.kind, maxUses: i.max_uses, used: i.used, expires: i.expires,
+    note: i.note, created: i.created, state: i.revoked ? 'revoked' : i.used >= i.max_uses ? 'used' : i.expires && i.expires <= now() ? 'expired' : 'open' });
+  function serverInfo() {
+    const out = { ...status() };
+    if (!dataDir) return out;
+    try { out.dbBytes = ['dkp.db', 'dkp.db-wal'].reduce((n, f) => { try { return n + statSync(join(dataDir, f)).size; } catch { return n; } }, 0); } catch { /* ignore */ }
+    try {
+      const files = readdirSync(join(dataDir, 'backups')).filter(f => /^dkp-\d{4}-\d{2}-\d{2}\.db$/.test(f)).sort();
+      out.backups = files.length; out.lastBackup = files.at(-1)?.slice(4, 14) || '';
+    } catch { /* ignore */ }
+    try { const f = statfsSync(dataDir); out.diskFree = f.bavail * f.bsize; out.diskSize = f.blocks * f.bsize; } catch { /* old Node */ }
+    return out;
+  }
+  function overview() {
+    const t = now();
+    const kidsBy = new Map();
+    for (const k of q.famKids.all()) {
+      if (!kidsBy.has(k.family_id)) kidsBy.set(k.family_id, []);
+      kidsBy.get(k.family_id).push({ id: k.id, name: k.name, grade: k.grade, lock: lockOf(k), updated: k.updated });
+    }
+    const online = q.online.all(t - ONLINE_MS);
+    // the admin account itself is not listed (it has no kids and is not a family)
+    const families = q.families.all().filter(f => f.role !== 'admin').map(f => ({
+      id: f.id, username: f.username, role: f.role, created: f.created, seen: f.seen, locked: !!f.locked,
+      maxKids: f.role === 'admin' ? 0 : maxKids(f), ownMax: f.max_kids || null, kids: kidsBy.get(f.id) || [], invite: f.invite_id,
+      devices: online.filter(o => o.family_id === f.id).length,
+    }));
+    return {
+      now: t, families,
+      // one line per device seen in the last 2 minutes: who (kid or parent) and what it shows
+      online: online.map(o => ({ family: o.username, kid: o.kid && !o.kid_view ? o.kid : null, parentView: !!o.kid_view, place: o.place, seen: o.seen })),
+      invites: q.invites.all().map(inviteView),
+      settings: { defaultMaxKids: Number(setting('defaultMaxKids', DEFAULT_MAX_KIDS)), legacyInvite: config.inviteCode ? setting('legacyInviteOff', '0') !== '1' : null },
+      server: serverInfo(),
+    };
+  }
+  const count = (v, lo, hi) => { const n = Number(v); if (!Number.isInteger(n) || n < lo || n > hi) fail(400, 'bad_number'); return n; };
+  Object.assign(routes, {
+    'GET /api/admin': async req => { admin(auth(req)); return overview(); },
+    'POST /api/admin/settings': async req => {
+      admin(auth(req));
+      const b = await body(req);
+      if (b.defaultMaxKids !== undefined) q.setSetting.run('defaultMaxKids', String(count(b.defaultMaxKids, 1, 40)));
+      if (b.legacyInvite !== undefined) q.setSetting.run('legacyInviteOff', b.legacyInvite ? '0' : '1');
+      return overview();
+    },
+    'POST /api/admin/invites': async req => {
+      admin(auth(req));
+      const b = await body(req);
+      const a = randomBytes(6).toString('hex');
+      const code = `${a.slice(0, 4)}-${a.slice(4, 8)}-${a.slice(8)}`;
+      const days = count(b.days ?? 30, 0, 365);
+      q.addInvite.run(code, 'family', count(b.maxUses ?? 1, 1, 100), days ? now() + days * DAY : 0, String(b.note || '').slice(0, 60), now());
+      return inviteView(q.inviteByCode.get(code));
+    },
+  });
+  async function adminRoute(req, what, id, action) {
+    const s = auth(req); admin(s);
+    if (what === 'invites' && req.method === 'DELETE' && !action) { q.revokeInvite.run(id); return { ok: true }; }
+    if (what !== 'families') fail(404, 'not_found');
+    const f = q.familyById.get(id);
+    if (!f) fail(404, 'no_family');
+    if (!action && req.method === 'PATCH') {
+      const b = await body(req);
+      if (b.maxKids !== undefined) q.setMax.run(b.maxKids === null ? null : count(b.maxKids, 1, 40), id);
+      if (b.locked !== undefined) {
+        if (f.id === s.family_id) fail(400, 'self');   // the admin cannot lock themself out
+        q.setLocked.run(b.locked ? 1 : 0, id);
+        if (b.locked) q.dropFamilySessions.run(id);    // every device of that family is signed out now
+      }
+      return overview();
+    }
+    // a new password for a parent who forgot theirs: shown once to the admin, every device signs in again
+    if (action === 'password' && req.method === 'POST') {
+      if (f.role === 'admin') fail(400, 'self');
+      const pw = randomBytes(9).toString('base64url');
+      q.setPass.run(hashPassword(pw), id);
+      q.dropFamilySessions.run(id);
+      return { password: pw };
+    }
+    fail(404, 'not_found');
+  }
+
+  // Routes with a kid id: /api/kids/:id[/enter|/data|/password]
   async function kidRoute(req, res, id, action) {
     const s = auth(req);
+    noAdmin(s);
     const k = kidOf(s, id);
     const m = req.method;
+    const text = lockOf(k) === 'text';
+    // a kid with a text password: only the device where that kid entered (or the unlocked parent) reads and writes the progress
+    const mine = () => s.kid_id === k.id && (!s.kid_view || s.parent_until >= now());
+    if (text && action === 'data' && !mine() && s.parent_until < now()) fail(403, 'kid_locked');
     if (!action && m === 'PATCH') {
       parent(s);
       const b = await body(req);
@@ -241,7 +395,7 @@ export function createApi({ db, config, now = () => Date.now() }) {
         Object.assign(d, { age: e.age, grade: e.grade, hero: e.hero, settingsAt: Math.max(Number(d.settingsAt) || 0, Date.now()) });
         q.saveKid.run(JSON.stringify(d), e.hero, e.age, t, k.id);
       }
-      if (b.pin !== undefined) q.setPin.run(pinHash(k.id, pinText(b.pin)), k.id);
+      if (b.pin !== undefined || b.password !== undefined) q.setPin.run(lockFrom(k.id, b), k.id);
       board = null; // the name or grade on the board may have changed
       return kidView(q.kid.get(k.id, s.family_id));
     }
@@ -251,11 +405,26 @@ export function createApi({ db, config, now = () => Date.now() }) {
       // A parent who unlocked the corner (checked here, never trusted from the client) switches kids there:
       // no picture PIN, and the unlock stays as it is (not extended). Otherwise exactly as for a child.
       const asParent = b.asParent === true && s.parent_until >= now();
-      if (k.pin && !asParent) {
+      if (text && !asParent) {
+        kidWait(k.id);
+        if (!checkPassword(String(b.password || ''), k.pin)) { kidWrong(k.id); await pause(); fail(401, 'bad_kidpw'); }
+        kidTries.delete(k.id);
+      } else if (k.pin && !asParent) {
         if (!sameText(pinHash(k.id, pinText(b.pin)), k.pin)) { await pause(); fail(401, 'bad_pin'); }
       }
       if (!asParent) q.unlock.run(0, s.tokenHash); // a child is playing now: parent corner needs the password again
-      return { kid: kidView(k), data: fromProfile(JSON.parse(k.data), k), updated: k.updated };
+      // the parent may look at a password kid from the corner (view), which ends when the corner locks
+      q.enterKid.run(k.id, asParent && text ? 1 : 0, now(), s.tokenHash);
+      return { kid: kidView(k), data: fromProfile(JSON.parse(k.data), k), updated: k.updated, view: asParent && text };
+    }
+    // the kid changes their own text password (needs the old one)
+    if (action === 'password' && m === 'POST') {
+      if (!text || !mine() || s.kid_view) fail(403, 'kid_locked');
+      const b = await body(req);
+      kidWait(k.id);
+      if (!checkPassword(String(b.old || ''), k.pin)) { kidWrong(k.id); await pause(); fail(401, 'bad_kidpw'); }
+      q.setPin.run(hashPassword(kidPassword(b.password)), k.id);
+      return { ok: true };
     }
     if (action === 'data' && m === 'GET') return { data: fromProfile(JSON.parse(k.data), k), updated: k.updated };
     if (action === 'data' && m === 'PUT') {
@@ -270,6 +439,8 @@ export function createApi({ db, config, now = () => Date.now() }) {
     }
     fail(404, 'not_found');
   }
+
+  const library = dataDir ? createLibrary({ db, dataDir, config, now, auth, admin, fail, body }) : async () => null;
 
   // Returns true when the request was an /api/ request (handled here).
   const handle = async function handle(req, res) {
@@ -286,9 +457,13 @@ export function createApi({ db, config, now = () => Date.now() }) {
         const origin = req.headers.origin;
         if (origin && new URL(origin).host !== req.headers.host) fail(403, 'origin');
       }
+      const lb = await library(req, res, url);
+      if (lb) { if (!lb.sent) send(200, lb.json); return true; }
       const key = `${req.method} ${url.pathname}`;
-      const m = url.pathname.match(/^\/api\/kids\/(\d+)(?:\/(enter|data))?$/);
-      const out = routes[key] ? await routes[key](req, res) : m ? await kidRoute(req, res, m[1], m[2]) : fail(404, 'not_found');
+      const m = url.pathname.match(/^\/api\/kids\/(\d+)(?:\/(enter|data|password))?$/);
+      const a = url.pathname.match(/^\/api\/admin\/(families|invites)\/(\d+)(?:\/(password))?$/);
+      const out = routes[key] ? await routes[key](req, res) : m ? await kidRoute(req, res, m[1], m[2])
+        : a ? await adminRoute(req, a[1], +a[2], a[3]) : fail(404, 'not_found');
       send(200, out);
     } catch (e) {
       if (e instanceof HttpError) send(e.status, { error: e.code });

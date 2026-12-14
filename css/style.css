@@ -1725,3 +1725,65 @@ html[data-mode="dark"] .p-card { color: #1e2a4a; }
 html .s3 th.h1, html .s3 th.h2 { color: #1e2a4a; }
 .st-n { color: color-mix(in srgb, var(--sc) 62%, var(--ink)); }
 [data-theme="cay"]:not([data-scene]) .skill-tag { color: color-mix(in srgb, var(--accent) 60%, var(--ink)); }
+
+/* ── Admin page (#/quan-tri, js/admin.js): Parents' Corner classes plus these ── */
+.admin-page .muted { color: var(--muted); font-weight: 500; }
+.admin-page .afam-body { border-top: 1px solid var(--p-line2); }
+.admin-page .afam-body small { font-size: 13px; color: var(--muted); }
+.admin-page .pset select, .admin-page .ainv-form input { font: inherit; font-size: 15px; min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
+.admin-page .ainv-form { gap: 10px; }
+.admin-page .ainv-form label { display: flex; flex-direction: column; gap: 4px; }
+.admin-page .ainv-form small { font-size: 13px; color: var(--muted); }
+.admin-page .a-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.admin-page .a-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-page .ainv { gap: 8px; }
+.admin-page .ainv:not(.open) { opacity: .6; }
+.admin-page code, .a-temp code { font-family: ui-monospace, Consolas, monospace; font-size: 15px; }
+.a-temp { text-align: center; margin: 8px 0; } .a-temp code { font-size: 20px; letter-spacing: .04em; user-select: all; }
+.a-good { color: var(--p-good, #1f7a4d); font-weight: 600; } .a-bad { color: var(--p-bad); font-weight: 600; }
+/* admin: test import editor (js/admin-import.js) */
+.admin-page .a-grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.admin-page .ainv-form select, .admin-page .aq input, .admin-page .aq select, .admin-page textarea { font: inherit; font-size: 15px; min-height: 40px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); width: 100%; box-sizing: border-box; }
+.admin-page textarea { resize: vertical; line-height: 1.4; }
+.admin-page .aimp-msg { margin: 0; font-size: 14px; color: var(--muted); min-height: 1.2em; }
+.admin-page .alib.off { opacity: .6; }
+.admin-page .alib { gap: 8px; }
+.aimp .aqs { gap: 12px; }
+.aimp .aq { gap: 10px; }
+.aimp .aq label { display: flex; flex-direction: column; gap: 4px; }
+.aimp .aq small { font-size: 13px; color: var(--muted); }
+.aimp .aq.doubt { border-color: #f0c84b; }
+.aq-doubt { margin: 0; padding: 8px 10px; border-radius: 8px; background: #fff6d6; color: #6b4e00; font-size: 13px; }
+.aimp .aq-head { display: flex; align-items: flex-end; gap: 8px; }
+.aimp .aq-head .aq-num { width: 4.2em; }
+.aimp .aq-head select { flex: 1; min-width: 0; }
+.aimp .aq-pts { width: 5.5em; }
+.aimp .aq-opts { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.aimp .aq-opt { display: flex; gap: 6px; align-items: center; width: 100%; }
+.aimp .aq-opt input:not([type=radio]) { flex: 1; min-width: 0; }
+.aimp .aq-opt .aq-short { flex: 0 0 7em; }
+.aimp label.aq-right { flex-direction: row; align-items: center; gap: 4px; font-weight: 600; min-width: 3.2em; }
+.aimp .aq-right input, .aimp .aq-pic input { width: auto; min-height: 0; }
+.aimp .aq-pics { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.aimp label.aq-pic { flex-direction: row; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; }
+.aimp .aq-pic img { max-width: 140px; max-height: 90px; display: block; }
+
+/* ── Kid profile form (app.js renderKidForm) on parent pages: the Parents' Corner look (left aligned, flat card) ── */
+html[data-adult] .topbar .star-pill { display: none; }
+html[data-adult] .setup { place-items: start center; padding: 12px 16px 32px; min-height: 0; }
+html[data-adult] .setup-card.kid-form { max-width: 600px; text-align: left; padding: 20px; border: 1px solid var(--line); border-radius: 16px; box-shadow: none; }
+html[data-adult] .kid-form h2 { margin: 22px 0 8px; font-size: 16px; font-weight: 700; }
+html[data-adult] .kid-form .chips { justify-content: flex-start; }
+html[data-adult] .kid-form .field span { font-weight: 700; }
+html[data-adult] .kid-form .field input { min-height: 48px; border-radius: 10px; }
+html[data-adult] .kid-form > p.muted.small { margin: 0 0 10px; line-height: 1.45; }
+html[data-adult] .kid-form .row { justify-content: flex-start; }
+html[data-adult] .kid-form .row:has([data-act="savekid"]) { justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 16px; margin-top: 20px; }
+html[data-adult] .kid-form .hero-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+html[data-adult] .kid-form .hero-card { border-width: 1px; box-shadow: none; padding: 10px 6px; }
+html[data-adult] .kid-form .hero-card small { font-size: 12px; line-height: 1.3; }
+html[data-adult] .kid-form .hero-card .hero { width: 56px; height: 56px; }
+html[data-adult] .kid-form .pgroup.danger { margin-top: 24px; }
+/* admin test editor on phones: the answer-type select keeps its words; points and delete wrap to the next line */
+.aimp .aq-head { flex-wrap: wrap; row-gap: 8px; }
+.aimp .aq-head select { flex: 1 1 10rem; }

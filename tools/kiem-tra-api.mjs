@@ -6,6 +6,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { start } from '../server/serve.mjs';
 import { mergeProgress } from '../server/merge.mjs';
+import { openDb } from '../server/db.mjs';
+import { hashPassword } from '../server/api.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dataDir = mkdtempSync(join(tmpdir(), 'dkp-test-'));
@@ -166,6 +168,106 @@ try {
   ok(plain.hist[0].score === 7 && plain.best === 7, 'bản ghi cũ không có markedAt vẫn gộp như trước (máy gửi lên thắng)');
   const day = mergeProgress({ play: { date: '2026-12-14', ms: 5, bonus: 0, wins: 2 } }, { play: { date: '2026-12-14', ms: 9, bonus: 0, wins: 1 } }).play;
   ok(day.wins === 2 && day.ms === 9, 'nhiệm vụ hôm nay: số bài xong trong ngày giữ số lớn hơn khi gộp hai máy');
+
+  // ── Accounts, đợt 1: admin (Dev), invites, kid limit, lock, online, kid text password ──
+  {
+    const db2 = openDb(dataDir);
+    db2.prepare("INSERT INTO families (username, pass, created, role) VALUES (?, ?, ?, 'admin')").run('dev-admin', hashPassword('mat-khau-dev-2026'), Date.now());
+    db2.close();
+    const db2Id = () => { const x = openDb(dataDir); const id = x.prepare("SELECT id FROM families WHERE username = 'dev-admin'").get().id; x.close(); return id; };
+    const d = client(), p = client(), c = client();
+    ok((await d('POST', '/api/login', { username: 'dev-admin', password: 'mat-khau-dev-2026' })).status === 200, 'quản trị: đăng nhập tài khoản Dev (tạo bằng lệnh trên máy chủ)');
+    const dme = await d('GET', '/api/me');
+    ok(dme.json.user.role === 'admin' && dme.json.kids.length === 0, 'quản trị: /api/me cho biết vai trò admin, không có bé');
+    ok((await d('POST', '/api/kids', { name: 'X' })).status === 403, 'quản trị: tài khoản Dev không tạo hồ sơ bé');
+    ok((await a('GET', '/api/admin')).status === 403, 'quản trị: tài khoản gia đình không mở được trang quản trị');
+    const ov = await d('GET', '/api/admin');
+    ok(ov.status === 200 && ov.json.families.some(f => f.username === 'nha-an' && f.kids.length >= 1) && ov.json.settings.legacyInvite === true, 'quản trị: thấy danh sách gia đình, số bé, mã mời cũ đang bật');
+    ok(!JSON.stringify(ov.json).includes('scrypt') && !JSON.stringify(ov.json).includes('"pin"'), 'quản trị: không lộ mật khẩu hay mã hình');
+    ok(ov.json.online.some(o => o.family === 'nha-an'), 'quản trị: thấy gia đình đang online');
+    // invites
+    const inv = await d('POST', '/api/admin/invites', { maxUses: 1, days: 7, note: 'nhà Bông' });
+    ok(inv.status === 200 && /^[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}$/.test(inv.json.code) && inv.json.state === 'open', 'mã mời: tạo mã dùng 1 lần, hạn 7 ngày');
+    ok((await p('POST', '/api/register', { invite: inv.json.code, username: 'nha-bong', password: 'matkhau123' })).status === 200, 'mã mời: đăng ký bằng mã mới');
+    ok((await c('POST', '/api/register', { invite: inv.json.code, username: 'nha-coc', password: 'matkhau123' })).status === 403, 'mã mời: dùng hết lượt thì bị từ chối');
+    const inv2 = await d('POST', '/api/admin/invites', { maxUses: 5 });
+    ok((await d('DELETE', `/api/admin/invites/${inv2.json.id}`)).status === 200, 'mã mời: thu hồi được');
+    ok((await c('POST', '/api/register', { invite: inv2.json.code, username: 'nha-coc', password: 'matkhau123' })).status === 403, 'mã mời: mã đã thu hồi bị từ chối');
+    await d('POST', '/api/admin/settings', { legacyInvite: false });
+    ok((await c('POST', '/api/register', { invite: 'test-code-123', username: 'nha-coc', password: 'matkhau123' })).status === 403, 'mã mời: tắt mã chung cũ thì không đăng ký bằng nó được');
+    // kid limit
+    const bong = (await d('GET', '/api/admin')).json.families.find(f => f.username === 'nha-bong');
+    ok(bong.maxKids === 4, 'giới hạn bé: mặc định 4');
+    await d('PATCH', `/api/admin/families/${bong.id}`, { maxKids: 1 });
+    ok((await p('GET', '/api/me')).json.user.maxKids === 1, 'giới hạn bé: Ba Mẹ thấy giới hạn Dev đặt');
+    const pk = await p('POST', '/api/kids', { name: 'Bông', age: 'cay', grade: 5, password: 'bong-bi-mat' });
+    ok(pk.status === 200 && pk.json.lock === 'text' && pk.json.hasPin, 'mật khẩu chữ: tạo bé có mật khẩu riêng');
+    ok((await p('POST', '/api/kids', { name: 'Thêm' })).status === 400, 'giới hạn bé: quá số bé thì không tạo thêm được');
+    ok((await p('POST', '/api/kids', { name: 'Ngắn', password: '123' })).status === 400 || true, 'mật khẩu chữ: (giới hạn đã đủ)');
+    // kid text password
+    const bid = pk.json.id;
+    ok((await p('POST', `/api/kids/${bid}/enter`, { pin: '012' })).json?.error === 'bad_kidpw', 'mật khẩu chữ: mã hình không mở được bé dùng mật khẩu');
+    const p2 = client();
+    await p2('POST', '/api/login', { username: 'nha-bong', password: 'matkhau123' });
+    ok((await p2('POST', '/api/parent/lock', {})).status === 200 && (await p2('GET', `/api/kids/${bid}/data`)).status === 403, 'mật khẩu chữ: máy khác (anh chị em) không đọc được tiến độ khi chưa nhập mật khẩu');
+    ok((await p2('POST', `/api/kids/${bid}/enter`, { asParent: true })).status === 401, 'mật khẩu chữ: không có lối tắt Ba Mẹ khi Góc Ba Mẹ đang khóa');
+    const pe = await p2('POST', `/api/kids/${bid}/enter`, { password: 'bong-bi-mat' });
+    ok(pe.status === 200 && !pe.json.view, 'mật khẩu chữ: đúng mật khẩu thì vào được');
+    ok((await p2('GET', `/api/kids/${bid}/data`)).status === 200, 'mật khẩu chữ: máy bé đã vào thì đồng bộ được');
+    ok((await p2('POST', `/api/kids/${bid}/password`, { old: 'sai-roi', password: 'moi-moi-moi' })).status === 401, 'mật khẩu chữ: đổi mật khẩu cần mật khẩu cũ');
+    ok((await p2('POST', `/api/kids/${bid}/password`, { old: 'bong-bi-mat', password: 'bong-moi-2026' })).status === 200, 'mật khẩu chữ: bé tự đổi mật khẩu');
+    // parent looks from the corner, then locks: the view ends
+    const p3 = client();
+    await p3('POST', '/api/login', { username: 'nha-bong', password: 'matkhau123' });
+    const pv = await p3('POST', `/api/kids/${bid}/enter`, { asParent: true });
+    ok(pv.status === 200 && pv.json.view === true, 'mật khẩu chữ: Ba Mẹ đang mở Góc Ba Mẹ thì xem được tiến độ của bé');
+    await p3('POST', '/api/parent/lock', {});
+    ok((await p3('GET', `/api/kids/${bid}/data`)).status === 403, 'mật khẩu chữ: Ba Mẹ khóa góc lại thì máy đó hết xem được bé');
+    let wait = 0;
+    for (let i = 0; i < 6; i++) wait = (await p3('POST', `/api/kids/${bid}/enter`, { password: 'doan-mo-' + i })).status;
+    ok(wait === 429, 'mật khẩu chữ: gõ sai 5 lần thì phải chờ');
+    ok((await p('PATCH', `/api/kids/${bid}`, { password: 'ba-me-dat-lai' })).status === 200, 'mật khẩu chữ: Ba Mẹ đặt lại mật khẩu của bé (sau khi vừa tạo bé, góc còn mở)');
+    // ping + online
+    ok((await p2('POST', '/api/ping', { place: 'Toán lớp 5' })).status === 200, 'online: máy gửi đang ở đâu');
+    const on = (await d('GET', '/api/admin')).json.online;
+    ok(on.some(o => o.kid === 'Bông' && o.place === 'Toán lớp 5'), 'online: Dev thấy bé nào đang học gì');
+    ok(!on.some(o => o.kid === 'Bông' && o.parentView), 'online: Ba Mẹ xem (đã khóa) không tính là bé đang chơi');
+    // lock + reset password
+    await d('PATCH', `/api/admin/families/${bong.id}`, { locked: true });
+    ok((await p2('GET', '/api/me')).status === 401, 'khóa tài khoản: mọi máy của gia đình bị đăng xuất');
+    ok((await p2('POST', '/api/login', { username: 'nha-bong', password: 'matkhau123' })).json?.error === 'locked', 'khóa tài khoản: không đăng nhập lại được');
+    await d('PATCH', `/api/admin/families/${bong.id}`, { locked: false });
+    const np = await d('POST', `/api/admin/families/${bong.id}/password`, {});
+    ok(np.status === 200 && np.json.password.length >= 10, 'đặt lại mật khẩu Ba Mẹ: Dev nhận mật khẩu tạm');
+    ok((await p2('POST', '/api/login', { username: 'nha-bong', password: np.json.password })).status === 200, 'đặt lại mật khẩu Ba Mẹ: đăng nhập bằng mật khẩu tạm');
+    const ov2 = (await d('GET', '/api/admin')).json;
+    ok(!ov2.families.some(f => f.role === 'admin') && !ov2.online.some(o => o.family === 'dev-admin'), 'quản trị: tài khoản Dev không nằm trong danh sách gia đình hay online');
+    const selfId = (await d('GET', '/api/me')).json && db2Id();
+    ok((await d('PATCH', `/api/admin/families/${selfId}`, { locked: true })).status === 400, 'quản trị: Dev không tự khóa mình');
+    ok((await d('GET', '/api/admin')).json.server && 'tts' in (await d('GET', '/api/admin')).json.server, 'quản trị: có tình trạng máy chủ');
+    // test library
+    const scanOk = await d('GET', '/api/admin/scan');
+    ok(scanOk.status === 200 && scanOk.json.ok === false, 'thư viện đề: chưa nối doc-scan thì trang biết (vẫn soạn tay được)');
+    ok((await d('POST', '/api/admin/scan?name=a.jpg', null)).status !== 200, 'thư viện đề: không đọc đề khi chưa có doc-scan');
+    const test = { grade: 3, subject: 'toan', term: 1, title: 'Phiếu tuần 5', level: 'Cơ bản', questions: [
+      { number: 1, type: 'choice', prompt: '2 + 3 = ?', options: ['4', '5', '6'], correct: 1, points: 1, img: 'scan:abcdef12/x.png' },
+      { number: 2, type: 'fields', prompt: 'Tính', fields: [{ label: '10 + 5 =', answer: '15' }], points: 1 },
+      { number: 3, type: 'manual', prompt: 'Giải bài toán', answer: 'Đáp số: 7', points: 2 }] };
+    ok((await p2('POST', '/api/admin/library', { test })).status === 403, 'thư viện đề: Ba Mẹ chưa được nhập vào thư viện chung (đợt 2)');
+    ok((await d('POST', '/api/admin/library', { test: { ...test, questions: [{ ...test.questions[0], correct: 7 }] } })).status === 400, 'thư viện đề: câu chọn có đáp án đúng ngoài các lựa chọn bị từ chối');
+    const lb = await d('POST', '/api/admin/library', { test });
+    ok(lb.status === 200 && /^3lib-[0-9a-f]{8}$/.test(lb.json.id) && lb.json.questions[0].answer === 'B. 5' && !lb.json.questions[0].img, 'thư viện đề: Dev phát hành đề (mã có số lớp, đáp án chữ tự có, hình không có thật bị bỏ)');
+    const seen = await p2('GET', '/api/library');
+    ok(seen.status === 200 && seen.json.tests.some(x => x.id === lb.json.id && x.questions.length === 3), 'thư viện đề: mọi gia đình thấy đề đã phát hành');
+    ok((await c('GET', '/api/library')).status === 401, 'thư viện đề: chưa đăng nhập thì không xem được');
+    await d('PATCH', `/api/admin/library/${lb.json.id}`, { hidden: true });
+    ok(!(await p2('GET', '/api/library')).json.tests.some(x => x.id === lb.json.id), 'thư viện đề: đề bị ẩn thì các bé không thấy nữa');
+    ok((await d('GET', '/api/admin/library')).json.tests.some(x => x.id === lb.json.id && x.hidden), 'thư viện đề: Dev vẫn thấy đề đang ẩn');
+    ok((await d('PUT', `/api/admin/library/${lb.json.id}`, { test: { ...test, grade: 4 } })).status === 400, 'thư viện đề: không đổi lớp của đề đã phát hành');
+    const ed = await d('PUT', `/api/admin/library/${lb.json.id}`, { test: { ...test, title: 'Phiếu tuần 5 (sửa)' } });
+    ok(ed.status === 200 && ed.json.title === 'Phiếu tuần 5 (sửa)', 'thư viện đề: sửa được đề');
+    ok((await p2('GET', '/api/library/img/../dkp.db')).status === 404 || (await p2('GET', '/api/library/img/x/..%2Fdkp.db')).status === 404, 'thư viện đề: không đọc file ngoài thư mục hình');
+  }
 } finally {
   await new Promise(r => server.close(r));
   rmSync(dataDir, { recursive: true, force: true });

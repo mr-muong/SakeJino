@@ -99,6 +99,34 @@ Câu nào đã đọc một lần được lưu ở `C:\DaoKhamPha\data\tts-cach
 Chưa cài bước này thì trang vẫn chạy như cũ, chỉ là máy không có giọng sẽ im lặng.
 Trên Windows, trang còn gợi ý một lần mở bằng Microsoft Edge (Edge có sẵn giọng tiếng Việt).
 
+## Bước 5. Tài khoản quản trị (Dev), một lần
+
+Tài khoản quản trị chỉ tạo được ngay trên mini PC, không tạo qua trang web. Mở PowerShell trên mini PC:
+
+```powershell
+node C:\DaoKhamPha\server\quan-tri.mjs tao <tên-quản-trị>
+```
+
+Gõ mật khẩu hai lần (không hiện chữ khi gõ; ít nhất 12 ký tự). Sau đó vào sakejino.com, đăng nhập bằng tên đó như Ba Mẹ:
+trang mở thẳng trang **Quản trị** (ai đang online, các gia đình, số bé tối đa, khóa tài khoản, đặt lại mật khẩu Ba Mẹ,
+mã mời, thư viện đề, tình trạng máy chủ). Trang hỏi lại mật khẩu sau 15 phút không dùng.
+
+Các lệnh khác trên mini PC:
+- `node C:\DaoKhamPha\server\quan-tri.mjs mat-khau <tên>`: đặt mật khẩu mới cho một tài khoản (quản trị hoặc gia đình).
+- `node C:\DaoKhamPha\server\quan-tri.mjs mo-khoa <tên>`: mở khóa một gia đình.
+
+Mã mời chung cũ (trong `C:\DaoKhamPha\data\config.json`) vẫn dùng được cho tới khi bạn tắt nó ở trang Quản trị → Mã mời;
+sau đó gia đình mới chỉ đăng ký bằng mã mời tạo ở trang Quản trị (dùng mấy lần, hết hạn khi nào).
+
+**Đọc đề giấy (doc-scan), khi đã cài doc-scan trên mini PC:** thêm vào `C:\DaoKhamPha\data\config.json`
+(token của SakeJino để trong một file riêng, không chép vào config):
+
+```json
+"docScan": { "url": "http://127.0.0.1:8847/v1", "tokenFile": "D:\\doc-scan-data\\sakejino-token.txt" }
+```
+
+rồi khởi động lại tác vụ DaoKhamPha-Web. Chưa có doc-scan thì trang Quản trị → Nhập đề vẫn soạn tay được.
+
 ## Hằng ngày: cập nhật trang
 
 ```powershell

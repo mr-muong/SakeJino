@@ -5,7 +5,8 @@ import { MINI_KINDS, renderGame, GAME_ICONS, GAME_TEXT } from './games/index.js'
 import { UNITS } from './words.js';
 import { ZONES, LEVELS, ISLANDS, levelById, levelsOfZone, zoneById } from './levels.js';
 import { state, save, recordWin, skipLevel, bump, totalStars, setStarFilter, addPlay, minutesLeft, addBonus, playToday, resetProgress, logResult } from './store.js';
-import { acct, init, login, register, logout, isParent, unlockParent, changePassword, addKid, editKid, deleteKid, enterKid, leaveKid, resetKidOnServer, refresh, lockParent } from './account.js';
+import { acct, init, login, register, logout, isParent, unlockParent, changePassword, addKid, editKid, deleteKid, enterKid, leaveKid, resetKidOnServer, refresh, lockParent, isAdmin, changeKidPassword, setPlace } from './account.js';
+import { renderAdmin, ADMIN_TEXT } from './admin.js';
 import { t, tr, fill, AGES, THEMES, addText } from './i18n.js';
 import { CHARACTERS, characterById } from './characters.js';
 import { sfx, speak, speakEn, speakVi, stopSpeaking, hasVoice, onMissingVoice } from './sound.js';
@@ -18,7 +19,29 @@ import { renderKidHome, renderRewards, tabbar, tabOf } from './home.js';
 
 addText(GAME_TEXT);
 addText(PARENT_TEXT);
+addText(ADMIN_TEXT);
 addText({
+  lockTitle: ['Cách vào hồ sơ', 'How to open the profile'],
+  lockNote: ['Bé nhỏ: không mã hoặc mã hình. Bé lớn: mật khẩu riêng, anh chị em không vào được; Ba Mẹ chỉ đặt lại, không xem được.',
+    'Little ones: no code or a picture code. Bigger kids: their own password that siblings can\'t open; parents can reset it but never see it.'],
+  lockNone: ['Không mã', 'No code'],
+  lockPic: ['Mã hình', 'Picture code'],
+  lockText: ['Mật khẩu chữ', 'Password'],
+  kidPwNew: ['Mật khẩu của bé (ít nhất 6 ký tự)', 'Kid\'s password (6+ characters)'],
+  kidPwKeep: ['Để trống nếu giữ mật khẩu cũ', 'Leave empty to keep the old one'],
+  kidPwSet: ['Đã đặt mật khẩu', 'Password set'],
+  kidPwEnter: ['Mật khẩu của {name}', '{name}\'s password'],
+  kidPwOk: ['Vào', 'Open'],
+  gatePwAdmin: ['Nhập mật khẩu quản trị.', 'Type the admin password.'],
+  kidsLimit: ['Gia đình có tối đa {n} bé.', 'The family can have up to {n} kids.'],
+  kidPwLabel: ['Gõ mật khẩu của bạn', 'Type your password'],
+  kidPwChange: ['Đổi mật khẩu', 'Change password'],
+  kidPwOld: ['Mật khẩu đang dùng', 'Current password'],
+  kidPwNew2: ['Mật khẩu mới (ít nhất 6 ký tự)', 'New password (6+ characters)'],
+  kidPwDone: ['Đã đổi mật khẩu.', 'Password changed.'],
+  kidPwOffline: ['Bé dùng mật khẩu cần có mạng để vào.', 'A kid with a password needs the internet to open.'],
+  kidPwForgot: ['Quên mật khẩu? Nhờ Ba Mẹ đặt lại trong Góc Ba Mẹ.', 'Forgot it? Ask a parent to reset it in the Parents\' Corner.'],
+
   edgeTitle: ['Đọc to hay hơn với Microsoft Edge', 'Better reading aloud in Microsoft Edge'],
   edgeBody: ['Trình duyệt này chưa có giọng đọc {lang} nên trang đang mượn giọng của máy chủ (chậm hơn một chút, cần có mạng). Microsoft Edge có sẵn giọng đọc {lang} rõ và nhanh. Mở trang này bằng Microsoft Edge nhé?',
     'This browser has no {lang} voice, so the page borrows the server\'s voice (a little slower, needs the internet). Microsoft Edge has a clear {lang} voice built in. Open this page in Microsoft Edge?'],
@@ -53,7 +76,7 @@ setStarFilter(id => SCHOOL_IDS.has(id) || !!levelById(id));
 
 // ───────────────────────── Giao diện theo tuổi & ngôn ngữ ─────────────────────────
 // Parent-only pages (corner, kid profile) always use the adult look, whatever the kid's theme.
-const adultPage = () => /^#\/(ba-me|be|be-moi)(\/|$)/.test(location.hash);
+const adultPage = () => /^#\/(ba-me|be|be-moi|quan-tri)(\/|$)/.test(location.hash) || isAdmin();
 // Night colours over any kid look: the kid's setting, or the device's when it is 'auto' (parent pages stay light)
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 const isDark = () => state.mode === 'dark' || (state.mode === 'auto' && darkQuery.matches);
@@ -150,8 +173,8 @@ const errText = e => t(`err.${e?.code}`) === `err.${e?.code}` ? t('err.server') 
 // Parent check: the family password, verified by the server (valid 15 minutes).
 function parentGate(onOk, onCancel) {
   const w = modal(`<form class="pgate">
-    <div class="pg-head"><span class="pg-ico">${icon('lock', 22)}</span><div><h2>${t('gateTitle')}</h2><small>${t('gateAcct', { u: esc(acct.user?.username || '') })}</small></div></div>
-    <label for="gate-in">${t('gatePw')}</label>
+    <div class="pg-head"><span class="pg-ico">${icon('lock', 22)}</span><div><h2>${isAdmin() ? t('aTitle') : t('gateTitle')}</h2><small>${t('gateAcct', { u: esc(acct.user?.username || '') })}</small></div></div>
+    <label for="gate-in">${isAdmin() ? t('gatePwAdmin') : t('gatePw')}</label>
     <div class="pg-in"><input id="gate-in" type="password" autocomplete="current-password">
       <button type="button" class="pg-eye" aria-label="${t('gateShow')}" aria-pressed="false">${icon('eye')}</button></div>
     <p class="gate-err" aria-live="polite"></p>
@@ -176,6 +199,7 @@ function parentGate(onOk, onCancel) {
 // Show a page only to a parent; others see the password box first.
 function requireParent(show) {
   if (isParent()) return show();
+  if (isAdmin()) { app.innerHTML = '<div class="ppage"></div>'; parentGate(() => route(), () => logout().then(() => go('#/'))); return; }
   if (state.setup) renderKidHome(schoolH()); else renderWho();
   parentGate(() => route(), () => { location.hash = state.setup ? kidHash : '#/ai-choi'; });
 }
@@ -189,6 +213,8 @@ function route() {
   if (!adultPage()) kidHash = location.hash || '#/';
   render();
   if ($('#update-bar')) fillUpdateBar($('#update-bar')); // language may have changed
+  // what this device shows, for the admin's 'who is online' (the page's title, or its address)
+  if (acct.user && !isAdmin()) setPlace(location.hash.startsWith('#/ba-me') ? t('parents') : ($('#app h1')?.textContent || location.hash || '#/').trim());
   // Hết giờ chơi thì khóa lại, trừ khi đang ở Góc Ba Mẹ
   if (state.setup && minutesLeft() <= 0 && !location.hash.startsWith('#/ba-me')) timeUp();
 }
@@ -222,11 +248,17 @@ function renderPage() {
   const place = ['hoc', 'bai', 'on-tap', 'giang', 'thi'].includes(page) ? 'school' : ['', 'nang-khieu', 'thuong'].includes(page) ? 'doors' : '';
   if (place) document.documentElement.dataset.place = place; else delete document.documentElement.dataset.place;
   if (!acct.user) return renderAuth();
+  if (isAdmin()) return requireParent(() => renderAdmin(adminH(), page === 'quan-tri' ? arg : '', parts[2]));
   if (page === 'ai-choi') { if (state.setup) leaveKid(); return renderWho(); }
   if (page === 'be-moi') return requireParent(() => renderKidForm(null));
   if (page === 'be' && arg) return requireParent(() => renderKidForm(+arg));
+  // no kid on this device yet: the corner still opens (family page: kids, their profiles and passwords, account)
+  if (!state.setup && page === 'ba-me') return requireParent(() => renderParentPage(parentH(), 'gia-dinh'));
   if (!state.setup) return renderWho();
-  if (page !== 'ba-me') lockParent(); // back in the game: the parent corner locks again
+  if (page !== 'ba-me') {
+    lockParent(); // back in the game: the parent corner locks again
+    if (!state.setup) return renderWho(); // the parent only looked at a kid with a password: who plays now?
+  }
   if (page === 'vung' && zoneById(+arg)) return renderZone(+arg);
   if (page === 'man' && levelById(arg)) return renderLevel(levelById(arg));
   // a study level that moved to door 1 (đợt 3): its old link opens the zone
@@ -344,18 +376,51 @@ function pinPad(title, done) {
   $('[data-m="close"]', w).onclick = closeModal;
 }
 
+// Text password box for a kid with lock 'text' (bigger kids). done(password) returns false when it is wrong.
+function kidPwBox(title, done, { change = false } = {}) {
+  const w = modal(`<form class="pgate kidpw">
+    <div class="pg-head"><span class="pg-ico">${icon('key', 22)}</span><div><h2>${title}</h2></div></div>
+    ${change ? `<label for="kpw-old">${t('kidPwOld')}</label><div class="pg-in"><input id="kpw-old" type="password" autocomplete="current-password"></div>` : ''}
+    <label for="kpw-in">${change ? t('kidPwNew2') : t('kidPwLabel')}</label>
+    <div class="pg-in"><input id="kpw-in" type="password" autocomplete="${change ? 'new-password' : 'current-password'}">
+      <button type="button" class="pg-eye" aria-label="${t('gateShow')}" aria-pressed="false">${icon('eye')}</button></div>
+    <p class="gate-err" aria-live="polite"></p>
+    ${change ? '' : `<small class="pg-note">${t('kidPwForgot')}</small>`}
+    <div class="pg-btns"><button type="button" class="pbtn" data-m="close">${t('cancel')}</button><button class="pbtn primary">${change ? t('save') : t('kidPwOk')}</button></div></form>`, { cls: 'adult-modal' });
+  const inp = $('#kpw-in', w), old = $('#kpw-old', w);
+  setTimeout(() => (old || inp).focus(), 50);
+  $('[data-m="close"]', w).onclick = closeModal;
+  const eye = $('.pg-eye', w);
+  eye.onclick = () => {
+    const show = inp.type === 'password';
+    for (const el of [inp, old]) if (el) el.type = show ? 'text' : 'password';
+    eye.innerHTML = icon(show ? 'eyeOff' : 'eye'); eye.setAttribute('aria-pressed', show); inp.focus();
+  };
+  $('form', w).onsubmit = async e => {
+    e.preventDefault();
+    const err = $('.gate-err', w);
+    if (change && inp.value.length < 6) { err.textContent = t('err.bad_kidpw_len'); sfx.oops(); return; }
+    try {
+      const r = await done(inp.value, old?.value);
+      // wrong: only the box that was wrong is emptied (the new password typed stays)
+      if (r === false) { err.textContent = t('err.bad_kidpw'); if (old) old.value = ''; else inp.value = ''; sfx.oops(); (old || inp).focus(); }
+    } catch (ex) { err.textContent = errText(ex); sfx.oops(); }
+  };
+}
+
 function renderWho() {
+  lockParent(); // back at 'who is playing?': the corner locks (a kid may be the next to tap it)
   const kids = acct.kids;
   const ageLabel = id => AGES.find(a => a.id === id)?.label || '';
   app.innerHTML = `<main class="setup">
     <div class="setup-card who">
       <h1>${kids.length ? t('whoPlays') : t('welcomeFamily')}</h1>
       ${kids.length ? `<div class="hero-cards">${kids.map(k => `<button class="hero-card" data-kid="${k.id}">
-          ${art.hero('idle', characterById(k.hero))}<b>${esc(k.name)}</b><small>${k.hasPin ? '🔒 ' : ''}${ageLabel(k.age)} ${t('years')} · ${tr(gradeName(k.grade || 2)).toLowerCase()}</small></button>`).join('')}</div>`
+          ${art.hero('idle', characterById(k.hero))}<b>${esc(k.name)}</b><small>${k.lock === 'text' ? '🔑 ' : k.hasPin ? '🔒 ' : ''}${ageLabel(k.age)} ${t('years')} · ${tr(gradeName(k.grade || 2)).toLowerCase()}</small></button>`).join('')}</div>`
         : `<p class="muted">${t('noKids')}</p>`}
       <a class="btn ${kids.length ? 'ghost' : 'primary big'}" href="#/be-moi">＋ ${t('addKid')}</a>
       ${acct.online ? '' : `<p class="muted small">📴 ${t('offlineMode')}</p>`}
-      <p class="muted small who-foot">${t('signedInAs', { u: esc(acct.user.username) })} · <button class="linkish" data-act="logout">${t('logout')}</button></p>
+      <p class="muted small who-foot">${t('signedInAs', { u: esc(acct.user.username) })} · <a class="linkish" href="#/ba-me">${t('parents')}</a> · <button class="linkish" data-act="logout">${t('logout')}</button></p>
     </div>
   </main>`;
   const enter = async (id, pin) => {
@@ -365,6 +430,13 @@ function renderWho() {
   $$('[data-kid]').forEach(b => b.onclick = () => {
     const k = kids.find(x => x.id === +b.dataset.kid);
     sfx.tap();
+    if (k.lock === 'text') {
+      if (!acct.online) { toast(t('kidPwOffline')); return; }
+      return kidPwBox(t('kidPwEnter', { name: esc(k.name) }), async password => {
+        try { await enterKid(k.id, '', { password }); } catch (e) { if (e.code === 'bad_kidpw') return false; throw e; }
+        closeModal(); sfx.win(); go('#/'); return true;
+      });
+    }
     if (k.hasPin && acct.online) pinPad(`${esc(k.name)} · ${t('pinEnter')}`, pin => enter(k.id, pin));
     else enter(k.id, '');
   });
@@ -381,10 +453,19 @@ function requireLogout() {
 function renderKidForm(id) {
   const kid = id ? acct.kids.find(k => k.id === id) : null;
   if (id && !kid) { go('#/ba-me'); return; }
-  const f = { name: kid?.name || '', age: kid?.age || 'choi', grade: kid?.grade || 2, gradeText: null, hero: kid?.hero || 'bip', lang: state.lang, pin: null };
+  // a new kid when the family already has its most kids (set by the site admin): say so instead of a form
+  if (!kid && acct.user?.maxKids && acct.kids.length >= acct.user.maxKids) {
+    const back = state.setup ? '#/ba-me/gia-dinh' : '#/ai-choi';
+    app.innerHTML = `${topbar({ back, title: t('addKid') })}<main class="setup"><div class="setup-card kid-form">
+      <p class="feedback bad">${t('err.too_many')}</p><p class="muted">${t('kidsLimit', { n: acct.user.maxKids })}</p>
+      <div class="row"><a class="btn primary" href="${back}">${t('back')}</a></div></div></main>`;
+    return;
+  }
+  const f = { name: kid?.name || '', age: kid?.age || 'choi', grade: kid?.grade || 2, gradeText: null, hero: kid?.hero || 'bip', lang: state.lang, pin: null,
+    lock: kid?.lock || (kid?.hasPin ? 'pic' : 'none'), password: '' };
   const back = kid ? (kid.id === acct.kidId ? '#/ba-me' : '#/ba-me/gia-dinh') : (state.setup ? '#/ba-me/gia-dinh' : '#/ai-choi');
   const draw = () => {
-    const hasPin = f.pin === null ? !!kid?.hasPin : !!f.pin;
+    const hasPin = f.pin === null ? kid?.lock === 'pic' || (!!kid?.hasPin && !kid?.lock) : !!f.pin;
     app.innerHTML = `${topbar({ back, title: kid ? t('editKid') : t('addKid') })}
     <main class="setup"><div class="setup-card kid-form">
       <label class="field"><span>${t('kidName')}</span><input id="kname" maxlength="24" value="${esc(f.name)}" required></label>
@@ -397,25 +478,32 @@ function renderKidForm(id) {
       <h2>${t('chooseHero')}</h2>
       ${heroCards(f.hero)}
       ${kid ? '' : `<h2>${t('chooseLang')}</h2>${langChips()}`}
-      <h2>${t('pinTitle')}</h2>
-      <p class="muted small">${t('pinNote')}</p>
-      <div class="row">
+      <h2>${t('lockTitle')}</h2>
+      <p class="muted small">${t('lockNote')}</p>
+      <div class="chips" data-group="lock">${['none', 'pic', 'text'].map(l => `<button class="chip ${f.lock === l ? 'on' : ''}" data-val="${l}">${l === 'text' ? '🔑 ' : l === 'pic' ? '🍎 ' : ''}${t(l === 'none' ? 'lockNone' : l === 'pic' ? 'lockPic' : 'lockText')}</button>`).join('')}</div>
+      ${f.lock === 'pic' ? `<div class="row">
         <span class="pill">${hasPin ? (f.pin ? [...f.pin].map(i => PIN_EMOJI[+i]).join(' ') : '🔒 ' + t('pinOn')) : t('pinOff')}</span>
-        <button class="btn small" data-act="setpin">${t('pinSet')}</button>
-        ${hasPin ? `<button class="btn ghost small" data-act="nopin">${t('pinRemove')}</button>` : ''}
-      </div>
+        <button class="btn small" data-act="setpin">${t('pinSet')}</button></div>` : ''}
+      ${f.lock === 'text' ? `<label class="field"><span>${t('kidPwNew')}</span>
+        <input id="kpw" type="password" autocomplete="new-password" maxlength="64" value="${esc(f.password)}" placeholder="${kid?.lock === 'text' ? esc(t('kidPwKeep')) : ''}">
+        ${kid?.lock === 'text' ? `<small class="muted">🔑 ${t('kidPwSet')} · ${t('kidPwKeep')}</small>` : ''}</label>` : ''}
       <p class="feedback bad kid-err" aria-live="polite"></p>
       <div class="row"><a class="btn ghost" href="${back}">${t('cancel')}</a><button class="btn primary big" data-act="savekid">${t('save')}</button></div>
       ${kid ? `<section class="pgroup danger"><h2>${t('pCareful')}</h2><div class="plist pad">
         <small>${t('pDeleteKidNote', { name: esc(kid.name) })}</small>
         <button class="pbtn danger" data-act="delkid">${t('pDeleteKidBtn', { name: esc(kid.name) })}</button></div></section>` : ''}
     </div></main>`;
-    const keepName = () => { f.name = $('#kname').value; f.gradeText = $('#kgrade').value; };
+    const keepName = () => { f.name = $('#kname').value; f.gradeText = $('#kgrade').value; if ($('#kpw')) f.password = $('#kpw').value; };
+    $$('[data-group="lock"] button').forEach(b => b.onclick = () => {
+      keepName(); f.lock = b.dataset.val; sfx.tap();
+      if (f.lock === 'pic' && !hasPin) { draw(); pinPad(t('pinChoose'), pin => { f.pin = pin; closeModal(); draw(); return true; }); return; }
+      draw();
+    });
     $$('[data-group="age"] button').forEach(b => b.onclick = () => { keepName(); f.age = b.dataset.val; sfx.tap(); draw(); });
     $$('[data-group="lang"] button').forEach(b => b.onclick = () => { keepName(); f.lang = b.dataset.val; state.lang = f.lang; save(); sfx.tap(); draw(); });
     bindHeroCards(app, h => { keepName(); f.hero = h; draw(); });
-    $('[data-act="setpin"]').onclick = () => { keepName(); pinPad(t('pinChoose'), pin => { f.pin = pin; closeModal(); draw(); return true; }); };
-    const np = $('[data-act="nopin"]'); if (np) np.onclick = () => { keepName(); f.pin = ''; draw(); };
+    const sp = $('[data-act="setpin"]');
+    if (sp) sp.onclick = () => { keepName(); pinPad(t('pinChoose'), pin => { f.pin = pin; closeModal(); draw(); return true; }); };
     const dk = $('[data-act="delkid"]');
     if (dk) dk.onclick = async () => {
       if (!confirm(t('deleteConfirm', { name: kid.name }))) return;
@@ -428,13 +516,20 @@ function renderKidForm(id) {
       const g = parseGrade(f.gradeText ?? String(f.grade));
       if (g === null) { $('.kid-err').textContent = t('gradeBad'); sfx.oops(); $('#kgrade').focus(); return; }
       f.grade = g;
+      // the way in: none, picture code or text password (a kept text password is not sent again)
+      const keepText = f.lock === 'text' && kid?.lock === 'text' && !f.password;
+      if (f.lock === 'text' && !keepText && f.password.length < 6) { $('.kid-err').textContent = t('err.bad_kidpw_len'); sfx.oops(); $('#kpw')?.focus(); return; }
+      if (f.lock === 'pic' && !hasPin) { $('.kid-err').textContent = t('pinChoose'); sfx.oops(); return; }
+      const lock = f.lock === 'none' ? (kid && !kid.hasPin ? {} : { pin: '' })
+        : f.lock === 'pic' ? (f.pin === null ? {} : { pin: f.pin })
+        : keepText ? {} : { password: f.password };
       try {
         if (kid) {
-          await editKid(kid.id, { name, age: f.age, grade: f.grade, hero: f.hero, ...(f.pin === null ? {} : { pin: f.pin }) });
+          await editKid(kid.id, { name, age: f.age, grade: f.grade, hero: f.hero, ...lock });
           sfx.collect(); go(back);
         } else {
-          const k = await addKid({ name, age: f.age, grade: f.grade, hero: f.hero, pin: f.pin || '', lang: f.lang });
-          await enterKid(k.id, f.pin || '');
+          const k = await addKid({ name, age: f.age, grade: f.grade, hero: f.hero, ...lock, lang: f.lang });
+          await enterKid(k.id, f.pin || '', f.lock === 'text' ? { password: f.password } : {});
           sfx.win(); go('#/');
         }
       } catch (e) { $('.kid-err').textContent = errText(e); sfx.oops(); }
@@ -520,11 +615,17 @@ function kidMenu() {
     <div class="km-list">
       <button class="km-row" data-km="hero"><span class="km-hero">${art.hero('mini')}</span><b>${t('changeHero')}</b></button>
       <button class="km-row" data-act="reload">${icon('reload', 22)}<b>${t('reload')}</b></button>
+      ${acct.kids.find(k => k.id === acct.kidId)?.lock === 'text' && !acct.view ? `<button class="km-row" data-km="pw">${icon('key', 22)}<b>${t('kidPwChange')}</b></button>` : ''}
       <a class="km-row" href="#/ba-me">${icon('lock', 22)}<b>${t('parents')}</b><small>${t('kmNeedPw')}</small></a>
     </div>`, { cls: 'sheet' });
   w.classList.add('sheet-wrap');
   $('[data-km="close"]', w).onclick = closeModal;
   $('[data-km="hero"]', w).onclick = () => { closeModal(); heroPicker(); };
+  const kpw = $('[data-km="pw"]', w);
+  if (kpw) kpw.onclick = () => kidPwBox(t('kidPwChange'), async (password, old) => {
+    try { await changeKidPassword(old, password); } catch (e) { if (e.code === 'bad_kidpw') return false; throw e; }
+    closeModal(); toast(t('kidPwDone')); return true;
+  }, { change: true });
   $$('[data-lang]', w).forEach(b => b.onclick = () => { if (state.lang !== b.dataset.lang) { state.lang = b.dataset.lang; save(); } sfx.tap(); route(); kidMenu(); });
   $$('[data-km-mode]', w).forEach(b => b.onclick = () => { if (state.mode !== b.dataset.kmMode) { state.mode = b.dataset.kmMode; save(); } sfx.tap(); route(); kidMenu(); });
   $$('a', w).forEach(a => a.addEventListener('click', () => closeModal()));
@@ -537,6 +638,12 @@ async function switchKidAsParent(id) {
   if (!k) return;
   try { await enterKid(id, '', { asParent: true }); sfx.tap(); route(); }
   catch (e) {
+    if (e.code === 'bad_kidpw') {
+      return kidPwBox(t('kidPwEnter', { name: esc(k.name) }), async password => {
+        try { await enterKid(id, '', { password }); } catch (e2) { if (e2.code === 'bad_kidpw') return false; throw e2; }
+        closeModal(); route(); return true;
+      });
+    }
     if (e.code !== 'bad_pin') { toast(errText(e)); return; }
     pinPad(`${esc(k.name)} · ${t('pinEnter')}`, async pin => {
       try { await enterKid(id, pin); closeModal(); route(); return true; }
@@ -544,6 +651,7 @@ async function switchKidAsParent(id) {
     });
   }
 }
+const adminH = () => ({ app, toast, route, go, errText, requireLogout, modal, closeModal });
 const parentH = () => ({
   app, toast, route, go, requireLogout, starRow, zoneStars, mistakesHtml, errText,
   schoolH, switchKid: switchKidAsParent,

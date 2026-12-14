@@ -1,5 +1,5 @@
 // Admin (Dev) account, made on the server machine only (never through the web page):
-//   node quan-tri.mjs tao <name>        create the admin account (asks the password twice, hidden; at least 12 characters)
+//   node quan-tri.mjs tao <name>        create the admin account (asks the password twice, shown as *; at least 12 characters)
 //   node quan-tri.mjs mat-khau <name>   set a new password for any account (admin or family)
 //   node quan-tri.mjs mo-khoa <name>    unlock a family account
 // Data folder: ../data next to this file (C:\DaoKhamPha\data on the mini PC, ./data in the repo), or --data <folder>.
@@ -19,28 +19,48 @@ if (!['tao', 'mat-khau', 'mo-khoa'].includes(cmd) || !/^[a-z0-9._-]{3,32}$/.test
   stop('Cách dùng: node quan-tri.mjs tao|mat-khau|mo-khoa <tên đăng nhập> [--data <thư mục data>]');
 }
 
-// read lines without showing what is typed (one reader for all questions, so piped input works too)
-let rl = null, muted = false;
+// Read a password. In a terminal each typed character shows as '*' (so it is clear that keys arrive);
+// piped input (tests, scripts) is read line by line through one reader.
+let rl = null;
 const lines = [], waiting = [];
-function hidden(question) {
+function piped(question) {
   if (!rl) {
-    rl = createInterface({ input: process.stdin, output: process.stdout, terminal: !!process.stdin.isTTY });
-    rl._writeToOutput = s => { if (!muted) process.stdout.write(s); else if (/[\r\n]/.test(s)) process.stdout.write('\n'); };
+    rl = createInterface({ input: process.stdin, terminal: false });
     rl.on('line', l => (waiting.length ? waiting.shift()(l) : lines.push(l)));
     rl.on('close', () => { while (waiting.length) waiting.shift()(null); });
   }
-  muted = false; process.stdout.write(question); muted = true;
-  return new Promise(res => (lines.length ? res(lines.shift()) : waiting.push(res))).then(a => {
-    if (!process.stdin.isTTY) process.stdout.write('\n');
-    if (a === null) stop('Chưa nhập mật khẩu.');
-    return a;
+  process.stdout.write(question);
+  return new Promise(res => (lines.length ? res(lines.shift()) : waiting.push(res))).then(a => { process.stdout.write('\n'); return a; });
+}
+function typed(question) {
+  return new Promise(res => {
+    const input = process.stdin;
+    let a = '';
+    process.stdout.write(question);
+    input.setRawMode(true); input.setEncoding('utf8'); input.resume();
+    const done = v => { input.off('data', onData); input.setRawMode(false); input.pause(); process.stdout.write('\n'); res(v); };
+    function onData(chunk) {
+      for (const ch of chunk) {
+        if (ch === '\r' || ch === '\n') return done(a);
+        if (ch === '\u0003') { process.stdout.write('\n'); process.exit(1); }       // Ctrl+C
+        if (ch === '\b' || ch === '\u007f') { if (a) { a = a.slice(0, -1); process.stdout.write('\b \b'); } continue; }
+        if (ch < ' ') continue;                                                      // other control keys
+        a += ch; process.stdout.write('*');
+      }
+    }
+    input.on('data', onData);
   });
+}
+async function hidden(question) {
+  const a = await (process.stdin.isTTY ? typed(question) : piped(question));
+  if (a === null) stop('Chưa nhập mật khẩu.');
+  return a;
 }
 async function newPassword(min) {
   const a = await hidden('Mật khẩu mới: ');
   if (a.length < min) stop(`Mật khẩu cần ít nhất ${min} ký tự.`);
   if (a !== await hidden('Gõ lại mật khẩu: ')) stop('Hai lần gõ chưa giống nhau.');
-  rl.close();
+  rl?.close();
   return a;
 }
 

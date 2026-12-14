@@ -617,10 +617,12 @@ function kidMenu() {
       <button class="km-row" data-act="reload">${icon('reload', 22)}<b>${t('reload')}</b></button>
       ${acct.kids.find(k => k.id === acct.kidId)?.lock === 'text' && !acct.view ? `<button class="km-row" data-km="pw">${icon('key', 22)}<b>${t('kidPwChange')}</b></button>` : ''}
       <a class="km-row" href="#/ba-me">${icon('lock', 22)}<b>${t('parents')}</b><small>${t('kmNeedPw')}</small></a>
+      <button class="km-row" data-km="out">${icon('out', 22)}<b>${t('logout')}</b><small>${t('kmNeedPw')}</small></button>
     </div>`, { cls: 'sheet' });
   w.classList.add('sheet-wrap');
   $('[data-km="close"]', w).onclick = closeModal;
   $('[data-km="hero"]', w).onclick = () => { closeModal(); heroPicker(); };
+  $('[data-km="out"]', w).onclick = () => { closeModal(); requireLogout(); };   // the parents' password first
   const kpw = $('[data-km="pw"]', w);
   if (kpw) kpw.onclick = () => kidPwBox(t('kidPwChange'), async (password, old) => {
     try { await changeKidPassword(old, password); } catch (e) { if (e.code === 'bad_kidpw') return false; throw e; }

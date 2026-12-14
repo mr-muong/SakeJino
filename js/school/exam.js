@@ -70,6 +70,9 @@ addText({
   examLeft: ['Còn {n} câu chưa làm. Vẫn nộp bài?', '{n} questions are not answered. Hand in anyway?'],
   examPaper: ['Con làm câu này ra giấy (hoặc nói cho Ba Mẹ nghe), rồi bấm "Câu sau".', 'Do this one on paper (or say it to a parent), then tap "Next".'],
   examParentKey: ['Dành cho Ba Mẹ: đáp án', 'For parents: the answer'],
+  examKeyLocked: ['Ba Mẹ nhập mật khẩu để xem đáp án.', 'A parent enters the password to see the answer.'],
+  examMarkGate: ['Phần tự luận do Ba Mẹ chấm. Ba Mẹ nhập mật khẩu để xem đáp án và chấm.', 'A parent marks the written answers: enter the password to see the key and mark.'],
+  examMarkOpen: ['Ba Mẹ chấm bài', 'Parent marks now'],
   examMark: ['Ba Mẹ chấm phần tự luận', 'Parents: mark the written answers'],
   examMarkHint: ['Xem bài con làm, so với đáp án rồi chọn điểm cho từng câu.', "Check the child's answer against the key and choose a mark for each."],
   examFull: ['Đủ điểm', 'Full'],
@@ -283,8 +286,21 @@ function columnHtml(f, k, v) {
     <div class="co-row">${row(b)}</div><div class="co-row co-res">${cells}</div></div>`;
 }
 
+// Boxes drawn in the text ("20 → + 28 → ☐ → − 9 → ☐"): as many ☐ as boxes = the boxes go right there, in the line
+const BOX = /[☐□]/g;
+const inlineBoxes = q => q.type === 'fields' && !q.column && !q.fields.some(f => f.choices?.length) && (q.prompt.match(BOX) || []).length === q.fields.length;
+function inlineHtml(q, a) {
+  let k = 0;
+  return q.prompt.split('\n').filter(ln => /[☐□]/.test(ln)).map(ln => `<p class="co-chain">${ln.split(BOX).map((part, i) => {
+    if (!i) return esc(part);
+    const f = q.fields[k], v = a?.[k] ?? '';
+    return `<input class="co-in co-inl" data-f="${k++}" value="${esc(v)}" autocomplete="off" ${/^[\d\s.,:/-]+$/.test(f.answer) ? 'inputmode="numeric"' : ''} aria-label="${esc(f.label)}">${esc(part)}`;
+  }).join('')}</p>`).join('');
+}
+
 // A fill-in prompt often lists its boxes line by line; the boxes show them, so drop those lines
 const promptOf = q => q.type !== 'fields' ? q.prompt
+  : inlineBoxes(q) ? q.prompt.split('\n').filter(ln => !/[☐□]/.test(ln)).join('\n')
   : q.prompt.split('\n').filter((ln, i) => !i || !q.fields.some(f => norm(f.label) && norm(ln) === norm(f.label))).join('\n');
 
 function question(H) {
@@ -296,7 +312,7 @@ function question(H) {
   if (q.type === 'choice') {
     body = `<div class="co-opts">${q.options.map((o, k) => `<button class="co-opt ${a === k ? 'on' : ''}" data-k="${k}"><b>${'ABCDEF'[k]}</b> ${esc(o)}</button>`).join('')}</div>`;
   } else if (q.type === 'fields') {
-    body = `<div class="co-fields ${q.column ? 'cols' : ''}">${q.fields.map((f, k) => {
+    body = inlineBoxes(q) ? inlineHtml(q, a) : `<div class="co-fields ${q.column ? 'cols' : ''}">${q.fields.map((f, k) => {
       const v = a?.[k] ?? '';
       const col = q.column && columnHtml(f, k, v);
       if (col) return col;
@@ -307,7 +323,7 @@ function question(H) {
     }).join('')}</div>`;
   } else {
     body = `<p class="co-paper">✍️ ${t('examPaper')}</p>
-      ${q.answer ? `<details class="co-key"><summary>👪 ${t('examParentKey')}</summary><p>${br(q.answer)}</p></details>` : ''}`;
+      ${q.answer ? `<button class="btn co-keybtn" data-act="key">🔒 👪 ${t('examParentKey')}</button><p class="co-keytext" hidden>${br(q.answer)}</p>` : ''}`;
   }
   const say = e.subject === 'ta' && q.speak ? `<button class="btn icon" data-act="say" aria-label="🔊">🔊</button>` : '';
   H.app.innerHTML = `${H.topbar({ back: `#/thi/${e.id}`, title: `🏰 ${t('examQ', { i: run.i + 1, n })}<span class="t-name"> · ${esc(e.title)}</span>` })}
@@ -345,6 +361,10 @@ function question(H) {
     else if (b.dataset.act === 'prev') go(H, run.i - 1);
     else if (b.dataset.act === 'next') { if (q.type === 'manual') run.ans[run.i] = true; go(H, run.i + 1); }
     else if (b.dataset.act === 'submit') { if (q.type === 'manual') run.ans[run.i] = true; submit(H); }
+    else if (b.dataset.act === 'key') {   // the answer key is for the parent: the password first
+      const show = () => { const p = b.nextElementSibling; if (p) p.hidden = false; b.remove(); };
+      if (H.askParent) H.askParent(show); else show();
+    }
     else if (b.dataset.act === 'say') speakEn(q.speak, { force: true });
     else if (b.dataset.act === 'read') { ev.preventDefault(); speakVi(test.passage, { force: true }); }
   });
@@ -404,6 +424,17 @@ function handIn(H) {
 // Parents mark the written answers
 function markScreen(H) {
   const { e, test } = run, s = subjectOf(e.grade, e.subject);
+  // the key and the marks are the parent's: ask the password first (or mark later from the Parents' Corner)
+  if (H.parentOk && !H.parentOk()) {
+    H.app.innerHTML = `${H.topbar({ back: `#/thi/k${e.term}`, title: `👪 ${t('examMark')}` })}
+    <main class="menu-page co-test" style="--sc:${s.color}">
+      <section class="card"><h2>👪 ${t('examMark')}</h2><p>🔒 ${t('examMarkGate')}</p></section>
+      <div class="row co-nav"><button class="btn" data-act="auto">${t('examMarkLater')}</button>
+        <button class="btn primary" data-act="open">${t('examMarkOpen')} →</button></div></main>`;
+    $('[data-act="open"]').onclick = () => H.askParent(() => markScreen(H));
+    $('[data-act="auto"]').onclick = () => { test.questions.forEach((q, k) => { if (q.type === 'manual') run.marks[k] = 'skip'; }); result(H); };
+    return;
+  }
   const man = test.questions.map((q, k) => ({ q, k })).filter(x => x.q.type === 'manual');
   const opts = [['1', 'examFull'], ['0.5', 'examHalf'], ['0', 'examZero'], ['skip', 'examSkip']];
   H.app.innerHTML = `${H.topbar({ back: `#/thi/k${e.term}`, title: `👪 ${t('examMark')}` })}
@@ -455,7 +486,7 @@ function reviewHtml(test, ans, per) {
     if (q.type === 'choice') mine = ans?.[k] != null ? `${'ABCDEF'[ans[k]]}. ${esc(q.options[ans[k]])}` : '—';
     else if (q.type === 'fields') mine = q.fields.map((f, i) => `${esc(f.label)}${q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b class="${fieldOk(f, ans?.[k]?.[i]) ? 'ok' : 'bad'}">${esc(ans?.[k]?.[i] || '—')}</b>`).join(' · ');
     const keyTxt = q.type === 'choice' ? `${'ABCDEF'[q.correct]}. ${esc(q.options[q.correct])}` : q.type === 'fields' ? q.fields.map(f => `${esc(f.label)}${q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b>${esc(f.answer)}</b>`).join(' · ') : br(q.answer);
-    return `<li value="${q.number}" class="${full ? 'ok' : ''}"><span class="co-mark">${mark}</span> ${br(promptOf(q))}${q.pic ? ` <span class="co-rpic">${q.pic}</span>` : ''}${q.img ? `<br><img class="co-rimg" src="${imgSrc(q.img)}" alt="" loading="lazy">` : ''}
+    return `<li value="${q.number}" class="${full ? 'ok' : ''}"><span class="co-mark">${mark}</span> ${br(inlineBoxes(q) ? q.prompt : promptOf(q))}${q.pic ? ` <span class="co-rpic">${q.pic}</span>` : ''}${q.img ? `<br><img class="co-rimg" src="${imgSrc(q.img)}" alt="" loading="lazy">` : ''}
       ${q.type !== 'manual' ? `<div class="small">${t('examYour')}: ${mine}</div>` : `<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>`}
       ${!full ? `<div class="small co-keytext">${t('examKey')}: ${keyTxt}</div>` : ''}</li>`;
   }).join('')}</ol>`;

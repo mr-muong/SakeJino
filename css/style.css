@@ -1257,6 +1257,9 @@ html[data-place="school"] body {
 .co-opt.on { border-color: var(--sc, #2563eb); background: #eef4ff; }
 .co-opt.sm { padding: .45rem .9rem; text-align: center; min-width: 3rem; }
 .co-fields { display: grid; gap: .55rem; }
+/* boxes inside the line ("20 → + 28 → ☐ → − 9 → ☐") */
+.co-chain { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .45rem; font-size: 1.5rem; font-weight: 800; margin: .4rem 0; }
+.co-chain .co-inl { width: 4.2ch; min-width: 3.2em; text-align: center; font: inherit; }
 /* column sums ("Đặt tính rồi tính"): digits in columns, result boxes under the line */
 .co-fields.cols { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1.2rem; justify-items: center; }
 .co-col { position: relative; display: grid; gap: .15rem; padding: .4rem .6rem .4rem 2rem; font-size: 1.8rem; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -1271,6 +1274,7 @@ html[data-place="school"] body {
 .co-in:focus { border-color: var(--sc, #2563eb); outline: none; }
 .co-paper { background: #fff7d6; border-radius: 12px; padding: .6rem .8rem; }
 .co-key summary { cursor: pointer; color: #6b7280; }
+.co-keybtn { margin-top: .6rem; font-size: .95rem; }
 .co-keytext { color: #166534; }
 .co-nav { justify-content: center; gap: .6rem; margin: .4rem 0 1.2rem; }
 .co-review { padding-left: 1.4rem; display: grid; gap: .6rem; }

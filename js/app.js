@@ -665,8 +665,11 @@ const parentH = () => ({
 });
 
 // Helpers handed to the door 1 / home screens (js/school/screens.js)
+// a grown-up step inside a kid page (answer keys, marking): the parent password first (none without an account)
+const askParent = (fn, onCancel = () => {}) => (!acct.user || isParent() ? fn() : parentGate(fn, onCancel));
 const schoolH = () => ({
-  app, topbar, toast, modal, closeModal, starRow, route, homeExtras, seedFor, newPuzzle,
+  app, topbar, toast, modal, closeModal, starRow, route, homeExtras, seedFor, newPuzzle, askParent,
+  parentOk: () => !acct.user || isParent(),
   curTerm, zoneOpen, passed, heroCards: () => heroCards(),
   bindHeroes: root => bindHeroCards(root, h => { state.hero = h; save(); route(); speak(tr(characterById(state.hero).name) + '!'); }),
   bindHomeExtras: () => {},

@@ -1275,6 +1275,19 @@ html[data-place="school"] body {
 .co-paper { background: #fff7d6; border-radius: 12px; padding: .6rem .8rem; }
 .co-key summary { cursor: pointer; color: #6b7280; }
 .co-keybtn { margin-top: .6rem; font-size: .95rem; }
+/* a table / number pyramid with the boxes in place */
+.co-gridwrap { overflow-x: auto; margin: .6rem 0; }
+.co-grid { border-collapse: collapse; font-size: 1.35rem; font-weight: 800; }
+.co-grid th, .co-grid td { border: 2px solid var(--line); padding: .35rem .5rem; text-align: center; min-width: 4.2rem; }
+.co-grid th { background: color-mix(in srgb, var(--sc, #2563eb) 12%, transparent); white-space: nowrap; }
+.co-grid .co-inl, .co-pyr .co-inl { width: 3.6rem; min-width: 0; padding: .3rem; }
+.co-pyr { display: grid; justify-items: center; gap: .3rem; margin: .8rem 0; font-size: 1.4rem; font-weight: 800; }
+.co-pyr-row { display: flex; gap: .3rem; }
+.co-pyr .co-gc { width: 4.6rem; height: 3.2rem; display: grid; place-items: center; border: 2px solid var(--line); border-radius: 10px; }
+.co-pyr .co-gc.given { background: #fff7d6; }
+html[data-mode="dark"] .co-pyr .co-gc.given { background: color-mix(in srgb, #f59e0b 20%, var(--card)); }
+.co-pyr .co-gc:has(input) { border: 0; }
+.co-pyr .co-gc input { width: 100%; height: 100%; text-align: center; font: inherit; }
 /* parents' view of a whole test */
 .co-viewpage .co-q { margin-bottom: .8rem; }
 .co-viewpage .co-opts div.co-opt { cursor: default; }

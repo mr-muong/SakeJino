@@ -289,12 +289,12 @@ function viewTest(H, id) {
     const test = e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end }) : e.src;
     const ro = html => html.replace(/<input /g, '<input readonly tabindex="-1" ');
     const qHtml = (q, k) => {
-      const pic = q.img ? `<img class="co-img" src="${imgSrc(q.img)}" alt="${esc(q.pictureAlt || '')}" loading="lazy">` : q.pic ? `<div class="co-pic" aria-hidden="true">${q.pic}</div>` : '';
+      const pic = noPic(q) ? '' : q.img ? `<img class="co-img" src="${imgSrc(q.img)}" alt="${esc(q.pictureAlt || '')}" loading="lazy">` : q.pic ? `<div class="co-pic" aria-hidden="true">${q.pic}</div>` : '';
       let body = '';
       if (q.type === 'choice') body = `<div class="co-opts">${q.options.map((o, j) => `<div class="co-opt ${j === q.correct ? 'on' : ''}"><b>${'ABCDEF'[j]}</b> ${esc(o)}${j === q.correct ? ' ✅' : ''}</div>`).join('')}</div>`;
       else if (q.type === 'fields') {
         const ans = q.fields.map(f => f.answer);
-        body = inlineBoxes(q) ? ro(inlineHtml(q, ans)) : `<div class="co-fields ${q.column ? 'cols' : ''}">${q.fields.map((f, j) => {
+        body = q.grid ? ro(gridHtml(q, ans)) : inlineBoxes(q) ? ro(inlineHtml(q, ans)) : `<div class="co-fields ${q.column ? 'cols' : ''}">${q.fields.map((f, j) => {
           const col = q.column && columnHtml(f, j, f.answer);
           return col ? ro(col) : `<p class="co-field"><span>${esc(f.label)}</span> <b class="co-keytext">${esc(f.answer)}</b></p>`;
         }).join('')}</div>`;
@@ -335,9 +335,23 @@ function columnHtml(f, k, v) {
     <div class="co-row">${row(b)}</div><div class="co-row co-res">${cells}</div></div>`;
 }
 
+// A table or a number pyramid with the boxes in their places: q.grid = rows of cells, a cell is a given text or the
+// number of a field; q.gridKind 'pyramid' centres the rows (each box sits on the two below it), otherwise a table
+// whose first column is the header
+function gridHtml(q, a) {
+  const cell = (c, tag) => typeof c === 'number'
+    ? `<${tag} class="co-gc"><input class="co-in co-inl" data-f="${c}" value="${esc(a?.[c] ?? '')}" autocomplete="off" inputmode="numeric" aria-label="${esc(q.fields[c]?.label || '')}"></${tag}>`
+    : `<${tag} class="co-gc ${c ? 'given' : 'empty'}">${esc(c ?? '')}</${tag}>`;
+  if (q.gridKind === 'pyramid') return `<div class="co-pyr">${q.grid.map(row => `<div class="co-pyr-row">${row.map(c => cell(c, 'div')).join('')}</div>`).join('')}</div>`;
+  return `<div class="co-gridwrap"><table class="co-grid">${q.grid.map(row => `<tr>${row.map((c, i) => i ? cell(c, 'td') : `<th>${esc(c)}</th>`).join('')}</tr>`).join('')}</table></div>`;
+}
+
+// The paper's picture is left out when the page draws the question itself, or when it only repeats the words (noImg)
+const noPic = q => !!(q.noImg || q.grid || q.column || inlineBoxes(q));
+
 // Boxes drawn in the text ("20 → + 28 → ☐ → − 9 → ☐"): as many ☐ as boxes = the boxes go right there, in the line
 const BOX = /[☐□]/g;
-const inlineBoxes = q => q.type === 'fields' && !q.column && !q.fields.some(f => f.choices?.length) && (q.prompt.match(BOX) || []).length === q.fields.length;
+const inlineBoxes = q => q.type === 'fields' && !q.column && !q.grid && !q.fields.some(f => f.choices?.length) && (q.prompt.match(BOX) || []).length === q.fields.length;
 function inlineHtml(q, a) {
   let k = 0;
   return q.prompt.split('\n').filter(ln => /[☐□]/.test(ln)).map(ln => `<p class="co-chain">${ln.split(BOX).map((part, i) => {
@@ -355,13 +369,13 @@ const promptOf = q => q.type !== 'fields' ? q.prompt
 function question(H) {
   const { e, test } = run, q = test.questions[run.i], n = test.questions.length, s = subjectOf(e.grade, e.subject);
   const a = run.ans[run.i];
-  const pic = q.img ? `<img class="co-img" src="${imgSrc(q.img)}" alt="${esc(q.pictureAlt || '')}" loading="lazy">`
+  const pic = noPic(q) ? '' : q.img ? `<img class="co-img" src="${imgSrc(q.img)}" alt="${esc(q.pictureAlt || '')}" loading="lazy">`
     : q.pic ? `<div class="co-pic" aria-hidden="true">${q.pic}</div>` : '';
   let body = '';
   if (q.type === 'choice') {
     body = `<div class="co-opts">${q.options.map((o, k) => `<button class="co-opt ${a === k ? 'on' : ''}" data-k="${k}"><b>${'ABCDEF'[k]}</b> ${esc(o)}</button>`).join('')}</div>`;
   } else if (q.type === 'fields') {
-    body = inlineBoxes(q) ? inlineHtml(q, a) : `<div class="co-fields ${q.column ? 'cols' : ''}">${q.fields.map((f, k) => {
+    body = q.grid ? gridHtml(q, a) : inlineBoxes(q) ? inlineHtml(q, a) : `<div class="co-fields ${q.column ? 'cols' : ''}">${q.fields.map((f, k) => {
       const v = a?.[k] ?? '';
       const col = q.column && columnHtml(f, k, v);
       if (col) return col;
@@ -536,7 +550,7 @@ function reviewHtml(test, ans, per) {
     if (q.type === 'choice') mine = ans?.[k] != null ? `${'ABCDEF'[ans[k]]}. ${esc(q.options[ans[k]])}` : '—';
     else if (q.type === 'fields') mine = q.fields.map((f, i) => `${esc(f.label)}${q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b class="${fieldOk(f, ans?.[k]?.[i]) ? 'ok' : 'bad'}">${esc(ans?.[k]?.[i] || '—')}</b>`).join(' · ');
     const keyTxt = q.type === 'choice' ? `${'ABCDEF'[q.correct]}. ${esc(q.options[q.correct])}` : q.type === 'fields' ? q.fields.map(f => `${esc(f.label)}${q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b>${esc(f.answer)}</b>`).join(' · ') : br(q.answer);
-    return `<li value="${q.number}" class="${full ? 'ok' : ''}"><span class="co-mark">${mark}</span> ${br(inlineBoxes(q) ? q.prompt : promptOf(q))}${q.pic ? ` <span class="co-rpic">${q.pic}</span>` : ''}${q.img ? `<br><img class="co-rimg" src="${imgSrc(q.img)}" alt="" loading="lazy">` : ''}
+    return `<li value="${q.number}" class="${full ? 'ok' : ''}"><span class="co-mark">${mark}</span> ${br(inlineBoxes(q) ? q.prompt : promptOf(q))}${q.pic ? ` <span class="co-rpic">${q.pic}</span>` : ''}${q.img && !noPic(q) ? `<br><img class="co-rimg" src="${imgSrc(q.img)}" alt="" loading="lazy">` : ''}
       ${q.type !== 'manual' ? `<div class="small">${t('examYour')}: ${mine}</div>` : `<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>`}
       ${!full ? `<div class="small co-keytext">${t('examKey')}: ${keyTxt}</div>` : ''}</li>`;
   }).join('')}</ol>`;

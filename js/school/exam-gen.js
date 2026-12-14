@@ -186,7 +186,8 @@ function mathFill(r, ctx) {
   const b = [r.int(10, 30), r.int(10, 30), r.int(10, 30)], m = [b[0] + b[1], b[1] + b[2]], top = m[0] + m[1];
   if (top > 100) return mathFill(r, ctx);
   const fields = [{ label: 'Hàng giữa bên trái', answer: String(m[0]) }, { label: 'Hàng giữa bên phải', answer: String(m[1]) }, { label: 'Ô trên đỉnh', answer: String(top) }];
-  return { type: 'fields', prompt: `Tháp số: mỗi ô bằng tổng hai ô ngay bên dưới. Hàng dưới cùng là ${b.join(', ')}. Viết số thích hợp vào ô trống.`, fields, answer: fields.map(f => `${f.label}: ${f.answer}`).join('; '), points: 1, tag: 'Tháp số' };
+  return { type: 'fields', prompt: 'Tháp số: mỗi ô bằng tổng hai ô ngay bên dưới. Viết số thích hợp vào ô trống.', fields,
+    gridKind: 'pyramid', grid: [[2], [0, 1], b.map(String)], answer: fields.map(f => `${f.label}: ${f.answer}`).join('; '), points: 1, tag: 'Tháp số' };
 }
 
 // Word problems, answered on paper; the key reads like a teacher's model answer

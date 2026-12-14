@@ -21,6 +21,13 @@ addText({
   crsPreview: ['Chơi thử', 'Try it'],
   crsPreviewDone: ['Học sinh sẽ được {n} sao. (Chơi thử không lưu sao.)', 'The kid would get {n} stars. (A try is not saved.)'],
   crsBack: ['Về môn học', 'Back to the subject'],
+  crsAsKid: ['Xem như học sinh', 'View as a student'],
+  crsAsKidBar: ['👁 Cô đang xem như học sinh: bài làm thử, không lưu sao.', '👁 You are viewing as a student: plays are tries, no stars are saved.'],
+  crsAsKidExit: ['Thoát', 'Exit'],
+  crsAsKidHead: ['Các môn của cô', 'Your subjects'],
+  crsAsKidNone: ['Cô chưa có môn nào. Tạo môn ở "Nội dung môn học".', 'No subjects yet. Make one in "Subject content".'],
+  crsLessonsN: ['{n} bài', '{n} lessons'],
+  crsHiddenTag: ['đang ẩn, học sinh không thấy', 'hidden, students do not see it'],
 });
 
 const KEY = 'dkp-courses';
@@ -78,7 +85,25 @@ export function renderCourse(H, cid) {
   const c = courseById(cid);
   if (!c) { location.replace('#/'); return; }
   H.app.innerHTML = `${H.topbar({ back: '#/', title: `${esc(c.icon)} ${esc(c.name)}<span class="t-name"> · ${esc(t('crsBy', { cls: c.cls || '' }))}</span>` })}
-  <main class="menu-page subject-page" style="--sc:${colorOk(c.color)}">
+  ${coursePath(c)}`;
+}
+const asKidBar = () => `<div class="askid-bar"><span>${t('crsAsKidBar')}</span><a class="btn" href="#/ba-me/chuong-trinh">${t('crsAsKidExit')}</a></div>`;
+const AK = '#/ba-me/chuong-trinh/~hs';
+// The teacher's "view as a student": every subject she keeps, drawn as her students see them (tries only, nothing saved)
+export function renderAsKidHome(H, list) {
+  const n = c => (c.topics || []).flatMap(tp => tp.lessons.filter(l => l.acts?.length)).length;
+  H.app.innerHTML = `${H.topbar({ back: '#/ba-me/chuong-trinh', title: `👁 ${t('crsAsKid')}` })}${asKidBar()}
+  <main class="home-page" data-level="older"><h2 class="hm-h">${t('crsAsKidHead')}</h2>
+    <div class="hm-rows">${list.length ? list.map(c => `<a class="hm-row" href="${AK}.${c.id}" style="--sc:${colorOk(c.color)}"><span class="hm-mark">${esc(c.icon)}</span>
+      <span class="hm-row-main"><b>${esc(c.name)}</b><small class="muted">${n(c) ? t('crsLessonsN', { n: n(c) }) : t('crsEmpty')}${c.hidden ? ` · 🙈 ${t('crsHiddenTag')}` : ''}</small></span>
+      <span class="hm-pct">›</span></a>`).join('') : `<p class="center muted">${t('crsAsKidNone')}</p>`}</div></main>`;
+}
+export function renderAsKidCourse(H, c) {
+  H.app.innerHTML = `${H.topbar({ back: AK, title: `${esc(c.icon)} ${esc(c.name)}<span class="t-name"> · 👁 ${t('crsAsKid')}</span>` })}${asKidBar()}
+  ${coursePath(c, { lesson: l => `#/ba-me/chuong-trinh/${c.id}.${l.id}.hs`, test: () => '' })}`;
+}
+function coursePath(c, link = { lesson: l => `#/lop-bai/${c.id}/${l.id}`, test: id => `#/thi/${encodeURIComponent(id)}` }) {
+  return `<main class="menu-page subject-page" style="--sc:${colorOk(c.color)}">
     ${c.topics?.length ? '' : `<p class="center muted">${t('crsEmpty')}</p>`}
     <ol class="topic-path">${(c.topics || []).map((tp, i) => {
       const ls = tp.lessons.filter(l => l.acts?.length), done = ls.filter(l => stars(courseLessonId(c.id, l.id))).length;
@@ -86,9 +111,10 @@ export function renderCourse(H, cid) {
         <span class="st-ico">${esc(tp.icon)}</span>
         <div class="st-body"><small class="st-n">${t('crsTopic', { n: i + 1 })}</small><b>${esc(tp.name)}</b>
           <div class="lessons">${ls.map((l, k) => { const id = courseLessonId(c.id, l.id), st = stars(id);
-            return `<a class="lesson ${st ? 'done' : ''}" href="#/lop-bai/${c.id}/${l.id}" title="${esc(l.title)}"><span class="ls-n">${k + 1}</span><span class="ls-t">${esc(l.title)}</span><span class="ls-s">${st ? '★'.repeat(st) : '☆'}</span></a>`; }).join('')}
+            return `<a class="lesson ${st ? 'done' : ''}" href="${link.lesson(l)}" title=""${esc(l.title)}"><span class="ls-n">${k + 1}</span><span class="ls-t">${esc(l.title)}</span><span class="ls-s">${st ? '★'.repeat(st) : '☆'}</span></a>`; }).join('')}
             ${(tp.tests || []).map(id => { const r = state.exams?.[id];
-              return `<a class="lesson chest ${r ? 'done' : ''}" href="#/thi/${encodeURIComponent(id)}"><span class="ls-n">📝</span><span class="ls-t">${t('crsTest')}</span><span class="ls-s">${r ? `${String(r.best).replace('.', ',')}/10` : '☆'}</span></a>`; }).join('')}
+              const href = link.test(id);
+              return `<a class="lesson chest ${r ? 'done' : ''}" ${href ? `href="${href}"` : 'aria-disabled="true"'}><span class="ls-n">📝</span><span class="ls-t">${t('crsTest')}</span><span class="ls-s">${r ? `${String(r.best).replace('.', ',')}/10` : '☆'}</span></a>`; }).join('')}
           </div></div></li>`;
     }).join('')}</ol>
   </main>`;

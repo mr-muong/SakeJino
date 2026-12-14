@@ -2035,3 +2035,8 @@ html[data-mode="dark"] .gb-mine tr.grp td { background: #1d2a55; } html[data-mod
 .gf-fs { border: 0; padding: 0; margin: 0; min-width: 0; } .gf-fs:disabled { opacity: .6; }
 .gf-fs { border: 0; padding: 0; margin: 0; min-width: 0; } .gf-fs:disabled { opacity: .6; }
 .ce-trybar.top { position: static; justify-content: flex-end; padding: 0; } .ce-play { color: #fff; background: #16a34a; border-color: #16a34a; }
+/* teacher's "view as a student" */
+.askid-bar { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: .4rem auto; max-width: 860px; padding: .5rem .8rem; border-radius: 12px; background: #fff7d6; color: #5b4300; font-size: .92rem; }
+.askid-bar .btn { padding: .3em .9em; }
+.ce-askid { display: flex; align-items: center; justify-content: center; min-height: 46px; height: auto; margin: 0 0 1rem; text-decoration: none; }
+.lesson.chest[aria-disabled="true"] { opacity: .6; cursor: default; }

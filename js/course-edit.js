@@ -8,7 +8,7 @@ import { acct, isClass, courses as api, adminLib, rooms } from './account.js';
 import { t, tr, addText } from './i18n.js';
 import { gradeName, PRE, UNI } from './school/index.js';
 import { CATALOG, catalogOf, gameValues } from './school/course-kit.js';
-import { playCourseLesson } from './school/course.js';
+import { playCourseLesson, renderAsKidHome, renderAsKidCourse } from './school/course.js';
 
 addText({
   ceTitle: ['Nội dung môn học', 'Course content'],
@@ -60,6 +60,8 @@ addText({
   ceActsHead: ['Các hoạt động (chơi lần lượt)', 'Activities (played in turn)'],
   ceAddAct: ['Thêm hoạt động', 'Add an activity'],
   ceMaxActs: ['Mỗi bài tối đa 5 hoạt động.', 'At most 5 activities per lesson.'],
+  ceAsKid: ['Xem như học sinh (tất cả môn)', 'View as a student (all subjects)'],
+  ceAsKid1: ['Xem môn này như học sinh', 'View this subject as a student'],
   ceTry: ['Chơi thử bài này', 'Try this lesson'],
   ceTryEmpty: ['Thêm ít nhất một hoạt động hợp lệ trước đã.', 'Add at least one complete activity first.'],
   ceDelAct: ['Xóa hoạt động này?', 'Delete this activity?'],
@@ -184,11 +186,18 @@ export function renderCoursePages(H, P, where = '') {
   load(H).then(ok => {
     if (!ok) return;
     if (!cid) return listPage(H, P);
+    // view as a student: every subject she keeps, in the kid's look (#/ba-me/chuong-trinh/~hs[.<course>])
+    if (cid === '~hs') {
+      const k = lid && findCourse(lid);
+      if (lid && !k) { H.go('#/ba-me/chuong-trinh/~hs'); return; }
+      return k ? renderAsKidCourse(H.schoolH(), k) : renderAsKidHome(H.schoolH(), mine.list);
+    }
     const c = findCourse(cid);
     if (!c) { H.go('#/ba-me/chuong-trinh'); return; }
     if (!lid) return coursePage(H, P, c);
     const tp = c.topics.find(x => x.lessons.some(l => l.id === lid)), l = tp?.lessons.find(x => x.id === lid);
     if (!l) { H.go(`#/ba-me/chuong-trinh/${cid}`); return; }
+    if (mode === 'hs') return playCourseLesson(H.schoolH(), { ...c, cls: acct.user.username }, lid, { back: `#/ba-me/chuong-trinh/~hs.${cid}`, preview: true });
     if (mode === 'thu') return playCourseLesson(H.schoolH(), { ...c, cls: acct.user.username }, lid, { back: `#/ba-me/chuong-trinh/${cid}.${lid}`, preview: true });
     lessonPage(H, P, c, tp, l);
   });
@@ -204,6 +213,7 @@ function listPage(H, P) {
     ${tpls.map(x => `<div class="pset"><span class="ce-ico" style="--sc:#0ea5e9">${esc(x.icon)}</span><span class="prow-t grow"><b>${esc(x.name)}</b>
       <small>${esc(x.note)} · ${t('ceTplCount', { t: x.topics, l: x.lessons })}</small></span><button class="pbtn primary" data-tpl="${esc(x.id)}">${t('ceTplBtn')}</button></div>`).join('')}
     <p class="pnote-s">${t('ceTplSub')}</p></div></section>` : ''}
+  ${mine.list.length ? `<a class="pbtn primary ce-askid" href="#/ba-me/chuong-trinh/~hs">👁 ${t('ceAsKid')}</a>` : ''}
   <section class="pgroup"><h2>${t('ceList')}</h2><div class="plist">
     ${mine.list.length ? mine.list.map(c => `<a class="prow" href="#/ba-me/chuong-trinh/${c.id}"><span class="ce-ico" style="--sc:${esc(c.color)}">${esc(c.icon)}</span>
       <span class="prow-t"><b>${esc(c.name)}</b><small>${esc(tr(gradeName(c.grade)))} · ${t('ceCount', n(c))}${c.hidden ? ` · 🙈 ${t('ceHidden')}` : ''}</small></span>
@@ -242,6 +252,7 @@ function coursePage(H, P, c) {
   const draw = () => {
     H.app.innerHTML = `<div class="ppage ce-page">
     ${P.head({ back: '#/ba-me/chuong-trinh', title: `${esc(c.icon)} ${esc(c.name)}`, sub: `<span class="ce-save"></span>` })}
+    <a class="pbtn primary ce-askid" href="#/ba-me/chuong-trinh/~hs.${c.id}">👁 ${t('ceAsKid1')}</a>
     <section class="pgroup"><div class="plist pad ce-form">
       <label><b>${t('ceName')}</b><input data-f="name" maxlength="60" value="${esc(c.name)}"></label>
       <div><b>${t('ceIcon')}</b><div class="ce-chips">${ICONS.map(i => `<button class="chip ${i === c.icon ? 'on' : ''}" data-icon="${i}">${i}</button>`).join('')}</div></div>

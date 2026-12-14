@@ -284,7 +284,7 @@ function renderPage() {
     if (!g || g.soon) { location.replace('#/hoc'); return; }
     if (!arg || /^k[12]$/.test(arg)) return renderCastle(schoolH(), g.id, arg ? +arg[1] : curTerm());
     if (arg === 'bang') return renderBoard(schoolH(), g.id, parts[2]);
-    return renderExam(schoolH(), arg);
+    return renderExam(schoolH(), arg, parts[2] === 'xem');
   }
   if (page === 'thuong') return renderRewards(schoolH());
   renderKidHome(schoolH());

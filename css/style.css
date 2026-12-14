@@ -1275,6 +1275,11 @@ html[data-place="school"] body {
 .co-paper { background: #fff7d6; border-radius: 12px; padding: .6rem .8rem; }
 .co-key summary { cursor: pointer; color: #6b7280; }
 .co-keybtn { margin-top: .6rem; font-size: .95rem; }
+/* parents' view of a whole test */
+.co-viewpage .co-q { margin-bottom: .8rem; }
+.co-viewpage .co-opts div.co-opt { cursor: default; }
+.co-viewpage .co-dg, .co-viewpage .co-inl { color: #166534; font-weight: 800; }
+@media print { .co-viewpage .row, .topbar { display: none !important; } .co-viewpage .card { break-inside: avoid; box-shadow: none; } }
 .co-keytext { color: #166534; }
 .co-nav { justify-content: center; gap: .6rem; margin: .4rem 0 1.2rem; }
 .co-review { padding-left: 1.4rem; display: grid; gap: .6rem; }

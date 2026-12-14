@@ -57,6 +57,12 @@ addText({
   examMedals: ['{n} huy chương', '{n} medals'],
   examMedal1: ['1 huy chương', '1 medal'],
   examQuit: ['Dừng thi? Bài đang làm sẽ không được tính.', 'Stop the test? This attempt will not count.'],
+  examView: ['Ba Mẹ xem đề', 'Parents: view the test'],
+  examViewTitle: ['Ba Mẹ xem đề và đáp án', 'The test and its answers'],
+  examViewNote: ['Chỉ để xem: không tính giờ, không chấm điểm, thoát ra lúc nào cũng được.', 'Viewing only: no clock, no score, leave at any time.'],
+  examViewMade: ['Đề tự sinh: mỗi lần bé thi các số sẽ khác, dạng câu thì giống đề này.', 'A generated test: the numbers change each time, the kinds of questions stay.'],
+  examViewOther: ['Đề khác', 'Another one'],
+  examViewPrint: ['In đề', 'Print'],
   examParents: ['Kết quả thi theo đề', 'Test results, test by test'],
   examParentsSub: ['{n} đề đã thi', '{n} tests taken'],
   examSeeWork: ['Xem bài làm', 'See the work'],
@@ -234,8 +240,9 @@ function givenHtml(gid) {
 }
 
 // One test: the intro card, then the questions, then (if any) the parents' marking, then the result
-export function renderExam(H, id) {
+export function renderExam(H, id, view) {
   const gid = +state.grade || 2;
+  if (view) return viewTest(H, id);
   if (run && run.id === id && !run.done) return question(H);
   stopTicker(); run = null;
   withClassTests(H, () => {
@@ -260,12 +267,54 @@ export function renderExam(H, id) {
           <ul>${e.topics.map(tp => `<li>${tp.icon} ${tr(tp.name)} <small class="muted">${tp.lessons.filter(l => state.stars[l.id]).length}/${tp.lessons.length}</small></li>`).join('')}</ul></div>` : ''}
         ${todo.length ? `<p class="exam-advice">💡 ${t('examAdvice', { list: todo.map(tp => tr(tp.name)).join(', ') })}</p>` : ''}
         <button class="btn primary big" data-act="start">${rec ? t('examAgain') : t('examGo')} →</button>
+        <p><a class="btn" href="#/thi/${esc(id)}/xem">👪 ${t('examView')}</a></p>
       </section>
     </main>`;
     $('[data-act="start"]').onclick = () => {
       run = { id, e, test, i: 0, ans: [], marks: {}, start: Date.now(), min, over: false, done: false };
       sfx.tap(); question(H);
     };
+  });
+}
+
+// Parents look through a whole test with its answers: no clock, no score, the back button just leaves
+function viewTest(H, id) {
+  stopTicker(); run = null;
+  // (drawn right here after the password: a new route would lock the parents' corner again, kid pages do that)
+  if (H.parentOk && !H.parentOk()) { H.askParent(() => viewTest(H, id), () => { location.hash = `#/thi/${id}`; }); return; }
+  withClassTests(H, () => {
+    const e = examById(+state.grade || 2, id);
+    if (!e) { location.replace('#/thi'); return; }
+    const s = subjectOf(e.grade, e.subject);
+    const test = e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end }) : e.src;
+    const ro = html => html.replace(/<input /g, '<input readonly tabindex="-1" ');
+    const qHtml = (q, k) => {
+      const pic = q.img ? `<img class="co-img" src="${imgSrc(q.img)}" alt="${esc(q.pictureAlt || '')}" loading="lazy">` : q.pic ? `<div class="co-pic" aria-hidden="true">${q.pic}</div>` : '';
+      let body = '';
+      if (q.type === 'choice') body = `<div class="co-opts">${q.options.map((o, j) => `<div class="co-opt ${j === q.correct ? 'on' : ''}"><b>${'ABCDEF'[j]}</b> ${esc(o)}${j === q.correct ? ' ✅' : ''}</div>`).join('')}</div>`;
+      else if (q.type === 'fields') {
+        const ans = q.fields.map(f => f.answer);
+        body = inlineBoxes(q) ? ro(inlineHtml(q, ans)) : `<div class="co-fields ${q.column ? 'cols' : ''}">${q.fields.map((f, j) => {
+          const col = q.column && columnHtml(f, j, f.answer);
+          return col ? ro(col) : `<p class="co-field"><span>${esc(f.label)}</span> <b class="co-keytext">${esc(f.answer)}</b></p>`;
+        }).join('')}</div>`;
+      }
+      const key = q.type === 'manual' && q.answer ? `<p class="co-keytext small">✅ ${br(q.answer)}</p>` : '';
+      return `<section class="card co-q co-view">
+        <p class="co-meta muted small">${tr(['Câu', 'Question'])} ${k + 1} · ${q.tag ? esc(q.tag) + ' · ' : ''}${num(pts(q))} ${tr(['điểm', 'pt'])}</p>
+        <h2 class="co-prompt">${br(inlineBoxes(q) ? q.prompt.split('\n').filter(ln => !/[☐□]/.test(ln)).join('\n') : promptOf(q))}</h2>${pic}${body}${key}</section>`;
+    };
+    H.app.innerHTML = `${H.topbar({ back: `#/thi/${id}`, title: `👪 ${t('examView')}<span class="t-name"> · ${esc(e.title)}</span>` })}
+    <main class="menu-page co-test co-viewpage" style="--sc:${s.color}">
+      <section class="card"><h2>${s.icon} ${esc(fullName(e))}</h2>
+        <p class="muted small">${t('examViewNote')}</p>${e.made ? `<p class="muted small">🎲 ${t('examViewMade')}</p>` : ''}
+        <div class="row">${e.made ? `<button class="btn" data-act="other">🎲 ${t('examViewOther')}</button>` : ''}<button class="btn" data-act="print">🖨️ ${t('examViewPrint')}</button></div></section>
+      ${test.passage ? `<section class="card co-passage"><h3>📖 ${esc(test.passageTitle || '')}</h3><p>${br(test.passage)}</p></section>` : ''}
+      ${test.questions.map(qHtml).join('')}
+    </main>`;
+    $('[data-act="print"]').onclick = () => window.print();
+    const other = $('[data-act="other"]');
+    if (other) other.onclick = () => { viewTest(H, id); window.scrollTo(0, 0); };
   });
 }
 
@@ -326,7 +375,8 @@ function question(H) {
       ${q.answer ? `<button class="btn co-keybtn" data-act="key">🔒 👪 ${t('examParentKey')}</button><p class="co-keytext" hidden>${br(q.answer)}</p>` : ''}`;
   }
   const say = e.subject === 'ta' && q.speak ? `<button class="btn icon" data-act="say" aria-label="🔊">🔊</button>` : '';
-  H.app.innerHTML = `${H.topbar({ back: `#/thi/${e.id}`, title: `🏰 ${t('examQ', { i: run.i + 1, n })}<span class="t-name"> · ${esc(e.title)}</span>` })}
+  // (back leads out to the castle: the question page has the test's own address, a link to it would not move)
+  H.app.innerHTML = `${H.topbar({ back: `#/thi/k${e.term}`, title: `🏰 ${t('examQ', { i: run.i + 1, n })}<span class="t-name"> · ${esc(e.title)}</span>` })}
   <main class="menu-page co-test" style="--sc:${s.color}">
     <nav class="co-dots">${test.questions.map((qq, k) => `<button class="co-dot ${k === run.i ? 'cur' : ''} ${answeredQ(qq, run.ans[k]) ? 'done' : ''}" data-go="${k}">${k + 1}</button>`).join('')}</nav>
     ${test.passage ? `<details class="card co-passage" open><summary>📖 ${t('examReading')}: <b>${esc(test.passageTitle || '')}</b>

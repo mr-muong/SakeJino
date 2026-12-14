@@ -4,6 +4,7 @@
 import { acct, admin, adminLib } from './account.js';
 import { IMPORT_TEXT, libraryHtml, bindLibrary, renderImport } from './admin-import.js';
 import { t } from './i18n.js';
+import { state } from './store.js';
 import { icon } from './parents.js';
 
 export const ADMIN_TEXT = {
@@ -95,7 +96,7 @@ export function renderAdmin(H, sub, id) {
 }
 
 function head() {
-  return `<header class="pbar"><div class="pbar-t"><h1>${t('aTitle')}</h1><small>${t('aSub', { u: esc(acct.user?.username) })}</small></div>
+  return `<header class="pbar"><a class="pbtn sq" href="${state.setup ? '#/ba-me' : '#/ai-choi'}" aria-label="${t('back')}">${icon('back')}</a><div class="pbar-t"><h1>${t('aTitle')}</h1><small>${t('aSub', { u: esc(acct.user?.username) })}</small></div>
     <button class="pbtn sq" data-a="refresh" aria-label="${t('aRefresh')}">${icon('reload')}</button>
     <button class="pbtn sq" data-a="logout" aria-label="${t('logout')}">${icon('out')}</button></header>`;
 }

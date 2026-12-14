@@ -3,7 +3,7 @@
 // #/ba-me/gia-dinh[/tai-khoan|/ung-dung]. The kid's profile is #/be/<id> (app.js renderKidForm).
 import { ZONES, levelsOfZone } from './levels.js';
 import { state, save, totalStars, playToday, resetProgress } from './store.js';
-import { acct, changePassword, resetKidOnServer } from './account.js';
+import { acct, changePassword, resetKidOnServer, isAdmin } from './account.js';
 import { t, tr, AGES, THEMES } from './i18n.js';
 import { characterById } from './characters.js';
 import { hasVoice, sfx } from './sound.js';
@@ -84,6 +84,8 @@ export const PARENT_TEXT = {
   kmOpen: ['Mở menu của {name}', 'Open {name}\'s menu'],
   kmBoard: ['Bảng đua', 'Leaderboard'],
   kmNeedPw: ['cần mật khẩu', 'password'],
+  pAdmin: ['Quản trị trang', 'Site admin'],
+  pAdminSub: ['Gia đình, mã mời, ai đang online, thư viện đề', 'Families, invites, who is online, test library'],
   gateAcct: ['Tài khoản {u}', 'Account {u}'],
   gateShow: ['Hiện mật khẩu', 'Show password'],
   gateHide: ['Ẩn mật khẩu', 'Hide password'],
@@ -110,6 +112,7 @@ const ICON = {
   phone: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/>',
   pen: '<path d="M4 20l4-1 11-11-3-3L5 16z"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
+  shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
   out: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -151,6 +154,9 @@ export function renderParentPage(H, sub, arg) {
   if (sub === 'gia-dinh' && arg) document.getElementById(`p-${arg}`)?.scrollIntoView();
 }
 
+// the admin (Dev) account is also a family: its corner leads to the admin page
+const adminGroup = () => (isAdmin() ? group(t('pAdmin'), row({ href: '#/quan-tri', ico: 'shield', tint: 'blue', title: t('pAdmin'), sub: t('pAdminSub') })) : '');
+
 // ───── A. main page ─────
 function hubPage(H) {
   const played = Math.round(playToday().ms / 60000);
@@ -184,6 +190,7 @@ function hubPage(H) {
     row({ href: '#/ba-me/gia-dinh/tai-khoan', ico: 'key', tint: 'grey', title: t('pAccount'), sub: t('pAccountSub') }),
     row({ href: '#/ba-me/gia-dinh/ung-dung', ico: 'phone', tint: 'grey', title: t('pApp'), sub: t('pAppSub') }),
   ].join(''))}
+  ${adminGroup()}
   <p class="pfoot">${syncLine()} · ${offlineText()}</p>
   </div>`;
   $('[data-act="plock"]').onclick = () => { sfx.tap(); H.go('#/'); };
@@ -287,6 +294,7 @@ function familyPage(H) {
       <span class="prow-go">${icon('next', 16)}</span></a>`).join('')}
     <a class="prow add" href="#/be-moi"><span class="kid-av dash">${icon('plus', 18)}</span><b>${t('pAddKid')}</b></a></div>
     <p class="pnote-s">${t('pKidsNote')}</p></section>
+  ${adminGroup()}
   <section class="pgroup" id="p-tai-khoan"><h2>${t('pAccount')}</h2><div class="plist">
     <div class="pset"><b class="grow">${t('pUser')}</b><span class="muted">${u}</span></div>
     <div class="pset"><b class="grow">${t('pSync')}</b><span class="psync">${syncLine()}</span></div>

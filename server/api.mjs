@@ -87,7 +87,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     editKid: db.prepare('UPDATE kids SET name = ?, hero = ?, age = ?, grade = ?, updated = ? WHERE id = ?'),
     saveKid: db.prepare('UPDATE kids SET data = ?, hero = ?, age = ?, updated = ? WHERE id = ?'),
     dropKid: db.prepare('DELETE FROM kids WHERE id = ? AND family_id = ?'),
-    allKids: db.prepare('SELECT id, family_id, name, grade, data FROM kids'),
+    allKids: db.prepare('SELECT k.id, k.family_id, k.name, k.grade, k.data, f.role FROM kids k JOIN families f ON f.id = k.family_id'),
   };
 
   // ── helpers ──
@@ -127,7 +127,6 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   // A kid's way in: '' none, 'pic' picture PIN (3 pictures), 'text' own password (bigger kids, kept from brothers and sisters)
   const lockOf = k => (!k.pin ? 'none' : String(k.pin).startsWith('scrypt$') ? 'text' : 'pic');
   const admin = s => { if (s.role !== 'admin') fail(403, 'admin'); parent(s); };
-  const noAdmin = s => { if (s.role === 'admin') fail(403, 'admin_only'); };   // the admin account has no kids
   const setting = (key, fallback) => { const r = q.getSetting.get(key); return r ? r.value : fallback; };
   const maxKids = f => Number(f.max_kids) || Number(setting('defaultMaxKids', DEFAULT_MAX_KIDS)) || DEFAULT_MAX_KIDS;
   // wrong kid passwords: in memory, per kid
@@ -144,8 +143,9 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     return k;
   }
   const kidView = k => ({ id: k.id, name: k.name, hero: k.hero, age: k.age, grade: k.grade, hasPin: !!k.pin, lock: lockOf(k), updated: k.updated });
-  const me = s => ({ user: { username: s.username, role: s.role, maxKids: s.role === 'admin' ? 0 : maxKids(s) },
-    parentUntil: s.parent_until, kids: s.role === 'admin' ? [] : q.kids.all(s.family_id).map(kidView) });
+  // the admin (Dev) account is also a family of its own (test kids), with the admin page on top
+  const me = s => ({ user: { username: s.username, role: s.role, maxKids: maxKids(s) },
+    parentUntil: s.parent_until, kids: q.kids.all(s.family_id).map(kidView) });
 
   // ── validation ──
   const username = v => { const u = String(v || '').trim().toLowerCase(); if (!/^[a-z0-9._-]{3,32}$/.test(u)) fail(400, 'bad_username'); return u; };
@@ -172,8 +172,9 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   // grade of a test from its id: generated 'h2-…', class tests '2c6-…'
   const examGrade = (id, fallback) => Number((/^h?(\d)/.exec(id) || [])[1]) || fallback || 2;
   function buildBoard() {
-    const kids = [], exams = {};
+    const kids = [], exams = {}, test = new Set();   // test: kids of the admin (Dev) account, shown only to that account
     for (const k of q.allKids.all()) {
+      if (k.role === 'admin') test.add(k.id);
       let d; try { d = JSON.parse(k.data); } catch { continue; }
       if (!d || d.boardOff === true || !d.exams || typeof d.exams !== 'object') continue;
       // one row per kid and per grade of the tests: a kid moved up a grade keeps the old results on the old grade's board
@@ -192,18 +193,19 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     }
     kids.sort((a, b) => b.g - a.g || b.s - a.s || b.b - a.b || b.total - a.total || a.name.localeCompare(b.name));
     for (const ex of Object.values(exams)) ex.rows.sort((a, b) => b.best - a.best || a.sec - b.sec);
-    return { at: now(), kids, exams };
+    return { at: now(), kids, exams, test };
   }
   function boardFor(s, grade) {
     if (!board || now() - board.at > 30000) board = buildBoard();
     const names = new Map(board.kids.map(k => [k.id, k.name]));
     const mine = id => board.kids.find(k => k.id === id)?.family === s.family_id;
-    const kids = board.kids.filter(k => k.grade === grade);
+    const shown = r => !board.test.has(r.id) || mine(r.id);   // the Dev's test kids stay off the other families' board
+    const kids = board.kids.filter(k => k.grade === grade && shown(k));
     const view = r => ({ name: names.get(r.id), mine: mine(r.id), ...(mine(r.id) ? { kid: r.id } : {}) });
     return {
       kids: kids.map(({ id, family, grade: _g, ...k }) => ({ ...k, ...view({ id }) })),
       exams: Object.fromEntries(Object.entries(board.exams).filter(([, ex]) => ex.grade === grade)
-        .map(([id, { grade: _g, ...ex }]) => [id, { ...ex, rows: ex.rows.slice(0, 50).map(r => ({ ...view(r), best: r.best, sec: r.sec, tries: r.tries })) }])),
+        .map(([id, { grade: _g, ...ex }]) => [id, { ...ex, rows: ex.rows.filter(shown).slice(0, 50).map(r => ({ ...view(r), best: r.best, sec: r.sec, tries: r.tries })) }])),
     };
   }
 
@@ -277,7 +279,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       return { ok: true };
     },
     'POST /api/kids': async req => {
-      const s = auth(req); noAdmin(s); parent(s);
+      const s = auth(req); parent(s);
       const b = await body(req);
       if (q.countKids.get(s.family_id).n >= maxKids(s)) fail(400, 'too_many');
       const data = b.data ? progress(b.data) : {};
@@ -376,7 +378,6 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   // Routes with a kid id: /api/kids/:id[/enter|/data|/password]
   async function kidRoute(req, res, id, action) {
     const s = auth(req);
-    noAdmin(s);
     const k = kidOf(s, id);
     const m = req.method;
     const text = lockOf(k) === 'text';

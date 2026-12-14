@@ -76,7 +76,7 @@ setStarFilter(id => SCHOOL_IDS.has(id) || !!levelById(id));
 
 // ───────────────────────── Giao diện theo tuổi & ngôn ngữ ─────────────────────────
 // Parent-only pages (corner, kid profile) always use the adult look, whatever the kid's theme.
-const adultPage = () => /^#\/(ba-me|be|be-moi|quan-tri)(\/|$)/.test(location.hash) || isAdmin();
+const adultPage = () => /^#\/(ba-me|be|be-moi|quan-tri)(\/|$)/.test(location.hash);
 // Night colours over any kid look: the kid's setting, or the device's when it is 'auto' (parent pages stay light)
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 const isDark = () => state.mode === 'dark' || (state.mode === 'auto' && darkQuery.matches);
@@ -199,7 +199,8 @@ function parentGate(onOk, onCancel) {
 // Show a page only to a parent; others see the password box first.
 function requireParent(show) {
   if (isParent()) return show();
-  if (isAdmin()) { app.innerHTML = '<div class="ppage"></div>'; parentGate(() => route(), () => logout().then(() => go('#/'))); return; }
+  // the admin page: an empty grown-up page under the password box; cancel goes back to the family side
+  if (location.hash.startsWith('#/quan-tri')) { app.innerHTML = '<div class="ppage"></div>'; parentGate(() => route(), () => go(state.setup ? '#/ba-me' : '#/ai-choi')); return; }
   if (state.setup) renderKidHome(schoolH()); else renderWho();
   parentGate(() => route(), () => { location.hash = state.setup ? kidHash : '#/ai-choi'; });
 }
@@ -248,7 +249,8 @@ function renderPage() {
   const place = ['hoc', 'bai', 'on-tap', 'giang', 'thi'].includes(page) ? 'school' : ['', 'nang-khieu', 'thuong'].includes(page) ? 'doors' : '';
   if (place) document.documentElement.dataset.place = place; else delete document.documentElement.dataset.place;
   if (!acct.user) return renderAuth();
-  if (isAdmin()) return requireParent(() => renderAdmin(adminH(), page === 'quan-tri' ? arg : '', parts[2]));
+  // the admin (Dev) account is a family too (its own test kids); its admin page is #/quan-tri
+  if (page === 'quan-tri') return isAdmin() ? requireParent(() => renderAdmin(adminH(), arg, parts[2])) : go('#/');
   if (page === 'ai-choi') { if (state.setup) leaveKid(); return renderWho(); }
   if (page === 'be-moi') return requireParent(() => renderKidForm(null));
   if (page === 'be' && arg) return requireParent(() => renderKidForm(+arg));
@@ -420,7 +422,7 @@ function renderWho() {
         : `<p class="muted">${t('noKids')}</p>`}
       <a class="btn ${kids.length ? 'ghost' : 'primary big'}" href="#/be-moi">＋ ${t('addKid')}</a>
       ${acct.online ? '' : `<p class="muted small">📴 ${t('offlineMode')}</p>`}
-      <p class="muted small who-foot">${t('signedInAs', { u: esc(acct.user.username) })} · <a class="linkish" href="#/ba-me">${t('parents')}</a> · <button class="linkish" data-act="logout">${t('logout')}</button></p>
+      <p class="muted small who-foot">${t('signedInAs', { u: esc(acct.user.username) })} · <a class="linkish" href="#/ba-me">${t('parents')}</a>${isAdmin() ? ` · <a class="linkish" href="#/quan-tri">${t('aTitle')}</a>` : ''} · <button class="linkish" data-act="logout">${t('logout')}</button></p>
     </div>
   </main>`;
   const enter = async (id, pin) => {

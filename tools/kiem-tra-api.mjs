@@ -178,8 +178,13 @@ try {
     const d = client(), p = client(), c = client();
     ok((await d('POST', '/api/login', { username: 'dev-admin', password: 'mat-khau-dev-2026' })).status === 200, 'quản trị: đăng nhập tài khoản Dev (tạo bằng lệnh trên máy chủ)');
     const dme = await d('GET', '/api/me');
-    ok(dme.json.user.role === 'admin' && dme.json.kids.length === 0, 'quản trị: /api/me cho biết vai trò admin, không có bé');
-    ok((await d('POST', '/api/kids', { name: 'X' })).status === 403, 'quản trị: tài khoản Dev không tạo hồ sơ bé');
+    ok(dme.json.user.role === 'admin' && dme.json.kids.length === 0, 'quản trị: /api/me cho biết vai trò admin');
+    const dk = await d('POST', '/api/kids', { name: 'Bé Thử Dev', age: '7-8' });
+    ok(dk.status === 200 && (await d('GET', '/api/me')).json.kids.length === 1, 'quản trị: tài khoản Dev có bé thử như một gia đình');
+    await d('PUT', `/api/kids/${dk.json.id}/data`, { data: { grade: 2, exams: { 'h2-toan-k1-gk': ex(10, 50, 'Toán · Thi giữa kì 1') } } });
+    const devB = (await d('GET', '/api/board?grade=2')).json, famB = (await a('GET', '/api/board?grade=2')).json;
+    ok(devB.kids.some(k => k.name === 'Bé Thử Dev' && k.mine), 'bảng thi đua: Dev thấy bé thử của mình');
+    ok(!famB.kids.some(k => k.name === 'Bé Thử Dev') && !JSON.stringify(famB.exams).includes('Bé Thử Dev'), 'bảng thi đua: gia đình khác không thấy bé thử của Dev');
     ok((await a('GET', '/api/admin')).status === 403, 'quản trị: tài khoản gia đình không mở được trang quản trị');
     const ov = await d('GET', '/api/admin');
     ok(ov.status === 200 && ov.json.families.some(f => f.username === 'nha-an' && f.kids.length >= 1) && ov.json.settings.legacyInvite === true, 'quản trị: thấy danh sách gia đình, số bé, mã mời cũ đang bật');

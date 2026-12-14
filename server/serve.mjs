@@ -25,7 +25,7 @@ const SECURITY = {
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'",
 };
 
 // /api/tts: GET -> { ok } (is the server voice there?); POST { lang, text, speed } -> audio/wav.
@@ -41,7 +41,10 @@ export function start({ port = 5173, root, dataDir, host = '127.0.0.1', quiet = 
   const config = loadConfig(dataDir);
   const tts = createTts({ dataDir, quiet });
   const api = createApi({ db, config, dataDir, status: () => ({ tts: tts.ok }) });
-  const backup = () => { try { backupDaily(db, dataDir); } catch (e) { console.error('Backup failed:', e.message); } };
+  const backup = () => {
+    try { backupDaily(db, dataDir); } catch (e) { console.error('Backup failed:', e.message); }
+    try { api.cleanup(); } catch (e) { console.error('Photo clean-up failed:', e.message); }   // old answer photos
+  };
   backup();
   const timer = setInterval(backup, 6 * 3600000); timer.unref();
 

@@ -69,3 +69,17 @@
 - Hạn mức trang chỉ kiểm trước khi gửi đề: một file dài cuối ngày có thể vượt số trang của ngày đó.
 - Chưa làm: giao đề có sẵn (đề giữa kì / cuối kì tự sinh, đề lớp 2C6) — hiện chỉ giao được đề nhập từ giấy; đợt 3 nối học sinh
   giữa gia đình và lớp.
+
+## Đợt 3: đã dựng, chưa push (2026-12-14)
+- Máy chủ (add-only): `families.class_code`, bảng `class_links` (lớp ↔ bé của gia đình) và `photos` (ảnh bài làm);
+  module `server/classes.mjs` và `server/photos.mjs`.
+- Nối học sinh: tài khoản lớp có **mã lớp** (Góc Giáo viên → Lớp học, đổi mã được). Ba Mẹ nhập mã ở Góc Ba Mẹ → Gia đình →
+  "Lớp học của các bé" (nhập mã = Ba Mẹ đồng ý). Mỗi bé tối đa 3 lớp; tính vào số học sinh tối đa của lớp.
+  Hai bên đều bỏ liên kết được. Bé đã vào lớp thấy đề của lớp và bài cô giao (cả bài giao "cả lớp" đúng khối lớp).
+- Cô xem kết quả thi của học sinh học ở nhà (chỉ phần thi, không xem tiến độ khác), mở bài làm, xem ảnh và chấm câu tự luận;
+  điểm ghi vào tiến độ của bé (markedAt: lần chấm mới nhất thắng khi đồng bộ).
+- Ảnh bài làm: bé bấm "📷 Chụp bài làm" ở câu tự luận (mỗi câu 2 ảnh, câu từ 3 điểm 3 ảnh). Trang thu nhỏ ảnh
+  (cạnh dài 1400 px, đen trắng tăng tương phản, JPEG 60 %: khoảng 50–120 KB), chờ trong IndexedDB nếu mất mạng.
+  Máy chủ lưu tệp ở `data/photos/`, chỉ giữ ảnh của 3 lần làm gần nhất mỗi đề, tự xóa sau 60 ngày kể từ lúc chụp,
+  mỗi tài khoản 100 MB (Dev đổi được). Chỉ gia đình của bé và cô của lớp đã liên kết xem được.
+- Hồ sơ bé: tuổi chọn trong ô (5–6 … 21–22, từ 13 tuổi dùng giao diện "teen"), lớp chọn trong ô (Mầm non = 0, Lớp 1–12, Sinh viên).

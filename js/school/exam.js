@@ -7,8 +7,11 @@
 //   choice - pick one option            fields - fill boxes (pick, or type); the points are shared between the boxes
 //            (column: true = "Đặt tính rồi tính": each box is a sum "a + b" set out in columns, the child types the
 //            result digit by digit under the line, ones first, as on paper)
+//            (match: true = "Nối": the labels on the left, the answers on the right; the child drags (or taps) one to
+//            the other and a line joins them; q.right lists the right-hand cards when there are more than the answers)
 //   manual - written answers (word problems, sentences, a paragraph, dictation): done on paper, a parent marks them with
-//            the answer key after the test is handed in (full / half / not yet / skip)
+//            the answer key after the test is handed in (full / half / not yet / skip). The child may photograph the
+//            paper answer (photos.js): the parent, or the teacher of a linked class, looks at it while marking
 // Score = points scaled to 10 (to the half point). 5 or more passes: 🥉 5–6, 🥈 7–8, 🥇 9–10. Kept in state.exams[id]
 // (best, last, time, tries, missed questions), synced like stars. A countdown runs; parents choose in the Parents' Corner
 // whether time-up hands the test in (state.examStop).
@@ -19,6 +22,8 @@ import * as art from '../art.js';
 import { sfx, speak, speakEn, speakVi } from '../sound.js';
 import { makeTest } from './exam-gen.js';
 import { acct, getBoard } from '../account.js';
+import { dragDrop } from '../games/kit.js';
+import { shrink, addPhoto, removePhoto, newPhotoId, thumbsHtml } from './photos.js';
 
 addText({
   examTitle: ['Lâu đài thi', 'Test castle'],
@@ -76,6 +81,7 @@ addText({
   examLeft: ['Còn {n} câu chưa làm. Vẫn nộp bài?', '{n} questions are not answered. Hand in anyway?'],
   examPaper: ['Con làm câu này ra giấy (hoặc nói cho Ba Mẹ nghe), rồi bấm "Câu sau".', 'Do this one on paper (or say it to a parent), then tap "Next".'],
   examParentKey: ['Dành cho Ba Mẹ: đáp án', 'For parents: the answer'],
+  examMatchHelp: ['Kéo từ ô bên trái sang ô bên phải để nối (hoặc chạm ô trái rồi chạm ô phải). Nối lại để đổi, chạm ✕ để bỏ.', 'Drag from a card on the left to one on the right (or tap one, then the other). Join again to change, tap ✕ to undo.'],
   examKeyLocked: ['Ba Mẹ nhập mật khẩu để xem đáp án.', 'A parent enters the password to see the answer.'],
   examMarkGate: ['Phần tự luận do Ba Mẹ chấm. Ba Mẹ nhập mật khẩu để xem đáp án và chấm.', 'A parent marks the written answers: enter the password to see the key and mark.'],
   examMarkOpen: ['Ba Mẹ chấm bài', 'Parent marks now'],
@@ -87,6 +93,10 @@ addText({
   examSkip: ['Bỏ qua', 'Skip'],
   examMarkDone: ['Xem điểm', 'See the score'],
   examMarkLater: ['Chỉ tính phần máy chấm', 'Count the checked part only'],
+  examSnap: ['Chụp bài làm', 'Photo of my answer'],
+  examSnapNote: ['Chụp rõ phần con viết trên giấy để Ba Mẹ (hoặc cô) xem và chấm.', 'Take a clear photo of what you wrote, for your parents (or teacher) to mark.'],
+  examSnapBusy: ['Đang thu nhỏ ảnh…', 'Making the photo small…'],
+  examNoPhoto: ['Chưa có ảnh bài làm.', 'No photo of the answer.'],
   examUnmarked: ['Còn {n} câu chưa chấm.', '{n} not marked yet.'],
   examReview: ['Xem lại bài', 'Review'],
   examYour: ['Con chọn', 'Your answer'],
@@ -241,7 +251,7 @@ function givenHtml(gid) {
 
 // One test: the intro card, then the questions, then (if any) the parents' marking, then the result
 export function renderExam(H, id, view) {
-  const gid = +state.grade || 2;
+  const gid = +(state.grade ?? 2);
   if (view) return viewTest(H, id);
   if (run && run.id === id && !run.done) return question(H);
   stopTicker(); run = null;
@@ -271,7 +281,7 @@ export function renderExam(H, id, view) {
       </section>
     </main>`;
     $('[data-act="start"]').onclick = () => {
-      run = { id, e, test, i: 0, ans: [], marks: {}, start: Date.now(), min, over: false, done: false };
+      run = { id, e, test, i: 0, ans: [], marks: {}, ph: {}, start: Date.now(), min, over: false, done: false };
       sfx.tap(); question(H);
     };
   });
@@ -283,7 +293,7 @@ function viewTest(H, id) {
   // (drawn right here after the password: a new route would lock the parents' corner again, kid pages do that)
   if (H.parentOk && !H.parentOk()) { H.askParent(() => viewTest(H, id), () => { location.hash = `#/thi/${id}`; }); return; }
   withClassTests(H, () => {
-    const e = examById(+state.grade || 2, id);
+    const e = examById(+(state.grade ?? 2), id);
     if (!e) { location.replace('#/thi'); return; }
     const s = subjectOf(e.grade, e.subject);
     const test = e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end }) : e.src;
@@ -294,7 +304,7 @@ function viewTest(H, id) {
       if (q.type === 'choice') body = `<div class="co-opts">${q.options.map((o, j) => `<div class="co-opt ${j === q.correct ? 'on' : ''}"><b>${'ABCDEF'[j]}</b> ${esc(o)}${j === q.correct ? ' ✅' : ''}</div>`).join('')}</div>`;
       else if (q.type === 'fields') {
         const ans = q.fields.map(f => f.answer);
-        body = q.grid ? ro(gridHtml(q, ans)) : inlineBoxes(q) ? ro(inlineHtml(q, ans)) : `<div class="co-fields ${q.column ? 'cols' : ''}">${q.fields.map((f, j) => {
+        body = q.match ? matchHtml(q, ans, true) : q.grid ? ro(gridHtml(q, ans)) : inlineBoxes(q) ? ro(inlineHtml(q, ans)) : `<div class="co-fields ${q.column ? 'cols' : ''}">${q.fields.map((f, j) => {
           const col = q.column && columnHtml(f, j, f.answer);
           return col ? ro(col) : `<p class="co-field"><span>${esc(f.label)}</span> <b class="co-keytext">${esc(f.answer)}</b></p>`;
         }).join('')}</div>`;
@@ -312,6 +322,7 @@ function viewTest(H, id) {
       ${test.passage ? `<section class="card co-passage"><h3>📖 ${esc(test.passageTitle || '')}</h3><p>${br(test.passage)}</p></section>` : ''}
       ${test.questions.map(qHtml).join('')}
     </main>`;
+    test.questions.forEach((q, k) => { const box = $$('.co-view')[k]?.querySelector('.co-match'); if (box) { const a = q.fields.map(f => f.answer); new ResizeObserver(() => matchLines(box, q, a)).observe(box); } });
     $('[data-act="print"]').onclick = () => window.print();
     const other = $('[data-act="other"]');
     if (other) other.onclick = () => { viewTest(H, id); window.scrollTo(0, 0); };
@@ -347,11 +358,11 @@ function gridHtml(q, a) {
 }
 
 // The paper's picture is left out when the page draws the question itself, or when it only repeats the words (noImg)
-const noPic = q => !!(q.noImg || q.grid || q.column || inlineBoxes(q));
+const noPic = q => !!(q.noImg || q.grid || q.column || q.match || inlineBoxes(q));
 
 // Boxes drawn in the text ("20 → + 28 → ☐ → − 9 → ☐"): as many ☐ as boxes = the boxes go right there, in the line
 const BOX = /[☐□]/g;
-const inlineBoxes = q => q.type === 'fields' && !q.column && !q.grid && !q.fields.some(f => f.choices?.length) && (q.prompt.match(BOX) || []).length === q.fields.length;
+const inlineBoxes = q => q.type === 'fields' && !q.column && !q.grid && !q.match && !q.fields.some(f => f.choices?.length) && (q.prompt.match(BOX) || []).length === q.fields.length;
 function inlineHtml(q, a) {
   let k = 0;
   return q.prompt.split('\n').filter(ln => /[☐□]/.test(ln)).map(ln => `<p class="co-chain">${ln.split(BOX).map((part, i) => {
@@ -361,10 +372,63 @@ function inlineHtml(q, a) {
   }).join('')}</p>`).join('');
 }
 
+// "Nối": the cards on the right are q.right, or the choices, or the answers in a mixed order (the same every time)
+const hashOf = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+function matchRight(q) {
+  if (q.right?.length) return q.right;
+  if (q.fields[0].choices?.length) return q.fields[0].choices;
+  const r = [...new Set(q.fields.map(f => f.answer))], h = hashOf(q.prompt);
+  const mixed = r.map((v, i) => [hashOf(v + h), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+  return mixed.length > 1 && mixed.every((v, i) => v === r[i]) ? [...mixed.slice(1), mixed[0]] : mixed;   // never in the left's order
+}
+function matchHtml(q, a, ro = false) {
+  const right = matchRight(q), has = k => a?.[k] != null && a[k] !== '';
+  const dd = (side, k) => (ro ? '' : `data-drag="${side}${k}" data-drop="${side}${k}"`);
+  return `<div class="co-match ${ro ? 'ro' : ''}">
+    <svg class="co-mlines" aria-hidden="true"></svg>
+    <div class="co-mcol">${q.fields.map((f, k) => `<div class="co-mrow">${ro ? '' : `<button class="co-mx" data-unl="${k}" aria-label="✕" ${has(k) ? '' : 'hidden'}>✕</button>`}
+      <div class="co-mi l ${has(k) ? 'on' : ''}" ${dd('l', k)}><span>${esc(f.label)}</span><i class="co-mdot"></i></div></div>`).join('')}</div>
+    <div class="co-mcol">${right.map((v, j) => `<div class="co-mi r ${q.fields.some((_, k) => a?.[k] === v) ? 'on' : ''}" ${dd('r', j)}>
+      <i class="co-mdot"></i><span>${esc(v)}</span></div>`).join('')}</div>
+  </div>${ro ? '' : `<p class="muted small co-mhelp">👆 ${t('examMatchHelp')}</p>`}`;
+}
+// The lines between the joined dots (drawn again when the page changes size); tmp = a line being dragged to the finger
+function matchLines(box, q, a, tmp) {
+  const svg = $('.co-mlines', box);
+  if (!svg) return;
+  const o = box.getBoundingClientRect(), right = matchRight(q), ls = $$('.co-mi.l', box), rs = $$('.co-mi.r', box);
+  const dot = el => { const r = $('.co-mdot', el).getBoundingClientRect(); return [r.left + r.width / 2 - o.left, r.top + r.height / 2 - o.top]; };
+  svg.setAttribute('viewBox', `0 0 ${o.width} ${o.height}`);
+  const line = ([x1, y1], [x2, y2], cls = '') => `<line class="${cls}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+  svg.innerHTML = q.fields.map((_, k) => { const j = right.indexOf(a?.[k]); return j < 0 || !ls[k] || !rs[j] ? '' : line(dot(ls[k]), dot(rs[j])); }).join('')
+    + (tmp ? line(dot(tmp.el), [tmp.x - o.left, tmp.y - o.top], 'tmp') : '');
+}
+// Joins in a live question: drag (or tap) a card on one side onto a card on the other; the answer of left card k is the
+// right card's text, so the marking is the same as for any box
+function bindMatch(box, q, getA, onChange) {
+  const right = matchRight(q), draw = tmp => matchLines(box, q, getA(), tmp);
+  const off = dragDrop(box, (el, tgt) => {
+    const [s1, i1] = [el.dataset.drag[0], +el.dataset.drag.slice(1)], [s2, i2] = [tgt.dataset.drop[0], +tgt.dataset.drop.slice(1)];
+    if (s1 === s2) return;
+    const [k, j] = s1 === 'l' ? [i1, i2] : [i2, i1];
+    onChange(k, right[j]); sfx.pick();
+  });
+  const move = e => { const g = $('.co-mi.dragging', box); if (g) draw({ el: g, x: e.clientX, y: e.clientY }); };
+  const end = () => setTimeout(() => draw(), 0);
+  window.addEventListener('pointermove', move); window.addEventListener('pointerup', end);
+  box.addEventListener('click', e => { const x = e.target.closest('[data-unl]'); if (x) { e.stopPropagation(); onChange(+x.dataset.unl, ''); } });
+  const ro = new ResizeObserver(() => draw()); ro.observe(box);
+  draw();
+  return () => { off(); ro.disconnect(); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); };
+}
+let matchOff = null;
+
 // A fill-in prompt often lists its boxes line by line; the boxes show them, so drop those lines
 const promptOf = q => q.type !== 'fields' ? q.prompt
   : inlineBoxes(q) ? q.prompt.split('\n').filter(ln => !/[☐□]/.test(ln)).join('\n')
   : q.prompt.split('\n').filter((ln, i) => !i || !q.fields.some(f => norm(f.label) && norm(ln) === norm(f.label))).join('\n');
+
+const maxPhotos = q => (pts(q) >= 3 ? 3 : 2);   // a paragraph may take more than one page
 
 function question(H) {
   const { e, test } = run, q = test.questions[run.i], n = test.questions.length, s = subjectOf(e.grade, e.subject);
@@ -375,7 +439,7 @@ function question(H) {
   if (q.type === 'choice') {
     body = `<div class="co-opts">${q.options.map((o, k) => `<button class="co-opt ${a === k ? 'on' : ''}" data-k="${k}"><b>${'ABCDEF'[k]}</b> ${esc(o)}</button>`).join('')}</div>`;
   } else if (q.type === 'fields') {
-    body = q.grid ? gridHtml(q, a) : inlineBoxes(q) ? inlineHtml(q, a) : `<div class="co-fields ${q.column ? 'cols' : ''}">${q.fields.map((f, k) => {
+    body = q.match ? matchHtml(q, a) : q.grid ? gridHtml(q, a) : inlineBoxes(q) ? inlineHtml(q, a) : `<div class="co-fields ${q.column ? 'cols' : ''}">${q.fields.map((f, k) => {
       const v = a?.[k] ?? '';
       const col = q.column && columnHtml(f, k, v);
       if (col) return col;
@@ -385,7 +449,12 @@ function question(H) {
       return `<label class="co-field"><span>${esc(f.label)}</span>${ctl}</label>`;
     }).join('')}</div>`;
   } else {
+    // photos only for a kid on a signed-in account (they go to the server)
+    const snap = acct.user && acct.kidId != null, n = run.ph[run.i]?.length || 0;
     body = `<p class="co-paper">✍️ ${t('examPaper')}</p>
+      ${snap ? `<div class="co-photos">${thumbsHtml(run.ph[run.i], { edit: true })}
+        ${n < maxPhotos(q) ? `<label class="btn co-snap">📷 ${t('examSnap')}<input type="file" accept="image/*" capture="environment" data-snap hidden></label>` : ''}</div>
+        <p class="muted small">${t('examSnapNote')}</p>` : ''}
       ${q.answer ? `<button class="btn co-keybtn" data-act="key">🔒 👪 ${t('examParentKey')}</button><p class="co-keytext" hidden>${br(q.answer)}</p>` : ''}`;
   }
   const say = e.subject === 'ta' && q.speak ? `<button class="btn icon" data-act="say" aria-label="🔊">🔊</button>` : '';
@@ -412,9 +481,37 @@ function question(H) {
   tick(H); stopTicker(); ticker = setInterval(() => tick(H), 1000);
 
   const main = $('main');
+  matchOff?.(); matchOff = null;
+  const mbox = $('.co-match', main);
+  if (mbox) {   // the answer is rebuilt on each join, then the cards and lines show it
+    matchOff = bindMatch(mbox, q, () => run?.ans[run.i], (k, v) => {
+      const cur = run.ans[run.i] || (run.ans[run.i] = []);
+      cur[k] = cur[k] === v ? '' : v;
+      const right = matchRight(q);
+      $$('.co-mi.l', mbox).forEach((el, i) => { const on = !!cur[i]; el.classList.toggle('on', on); el.previousElementSibling.hidden = !on; });
+      $$('.co-mi.r', mbox).forEach((el, j) => el.classList.toggle('on', cur.includes(right[j])));
+      matchLines(mbox, q, cur); markDot();
+    });
+  }
+  main.addEventListener('change', async ev => {   // a photo of the paper answer
+    const inp = ev.target.closest('[data-snap]'), file = inp?.files?.[0];
+    if (!file) return;
+    const k = run.i, ex = run, lab = inp.closest('.co-snap');
+    if (lab) lab.firstChild.textContent = `⏳ ${t('examSnapBusy')}`;
+    try {
+      const blob = await shrink(file), id = newPhotoId();
+      (ex.ph[k] || (ex.ph[k] = [])).push(id); ex.ans[k] = true;
+      const no = await addPhoto({ id, kid: acct.kidId, exam: ex.id, att: ex.start, q: k, blob });
+      if (no) { ex.ph[k] = ex.ph[k].filter(x => x !== id); H.toast(t(`err.${no}`) === `err.${no}` ? no : t(`err.${no}`)); }
+      else sfx.collect?.();
+    } catch { H.toast(t('err.server')); }
+    if (run === ex && run.i === k) question(H);
+  });
   main.addEventListener('click', ev => {
     const b = ev.target.closest('button');
     if (!b) return;
+    if (b.dataset.unl != null) return;
+    if (b.dataset.phx) { const k = run.i; run.ph[k] = (run.ph[k] || []).filter(x => x !== b.dataset.phx); removePhoto(b.dataset.phx); question(H); return; }
     if (b.dataset.k != null) { run.ans[run.i] = +b.dataset.k; sfx.pick(); $$('.co-opts .co-opt', main).forEach(x => x.classList.toggle('on', x === b)); markDot(); }
     else if (b.dataset.f != null) {
       const k = +b.dataset.f, cur = run.ans[run.i] || (run.ans[run.i] = []);
@@ -507,6 +604,7 @@ function markScreen(H) {
     ${man.map(({ q, k }) => `<section class="card co-q co-markq" data-k="${k}">
       <p class="co-meta muted small">${tr(['Câu', 'Question'])} ${q.number} · ${num(pts(q))} ${tr(['điểm', 'pt'])}${q.tag ? ' · ' + esc(q.tag) : ''}</p>
       <p><b>${br(q.prompt)}</b></p>
+      ${photosLine(run.ph?.[k])}
       <p class="co-keytext">✅ ${br(q.answer)}</p>
       <div class="co-pick">${opts.map(([v, lab]) => `<button class="co-opt sm ${run.marks[k] === v ? 'on' : ''}" data-m="${v}">${t(lab)}</button>`).join('')}</div>
     </section>`).join('')}
@@ -529,6 +627,9 @@ function markScreen(H) {
   });
 }
 
+// the photos of one written answer (or a line saying there is none, when photos are possible)
+const photosLine = ids => (ids?.length ? `<div class="co-photos">${thumbsHtml(ids)}</div>` : acct.user ? `<p class="muted small">📷 ${t('examNoPhoto')}</p>` : '');
+
 // Points of every question (null = written answer skipped / not marked), the total and the score out of 10
 function scoreOf(test, ans, marks) {
   let got = 0, total = 0;
@@ -543,15 +644,15 @@ function scoreOf(test, ans, marks) {
   return { per, got, total, score: total ? Math.round(got / total * 20) / 2 : 0 };   // out of 10, to the half point
 }
 // Every question with the child's answer and, when not fully right, the key
-function reviewHtml(test, ans, per) {
+function reviewHtml(test, ans, per, ph = {}) {
   return `<ol class="co-review">${test.questions.map((q, k) => {
     const p = per[k], full = p != null && p >= pts(q), mark = p == null ? '➖' : full ? '✅' : p > 0 ? '🟡' : '❌';
     let mine = '';
     if (q.type === 'choice') mine = ans?.[k] != null ? `${'ABCDEF'[ans[k]]}. ${esc(q.options[ans[k]])}` : '—';
-    else if (q.type === 'fields') mine = q.fields.map((f, i) => `${esc(f.label)}${q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b class="${fieldOk(f, ans?.[k]?.[i]) ? 'ok' : 'bad'}">${esc(ans?.[k]?.[i] || '—')}</b>`).join(' · ');
-    const keyTxt = q.type === 'choice' ? `${'ABCDEF'[q.correct]}. ${esc(q.options[q.correct])}` : q.type === 'fields' ? q.fields.map(f => `${esc(f.label)}${q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b>${esc(f.answer)}</b>`).join(' · ') : br(q.answer);
+    else if (q.type === 'fields') mine = q.fields.map((f, i) => `${esc(f.label)}${q.match ? ' →' : q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b class="${fieldOk(f, ans?.[k]?.[i]) ? 'ok' : 'bad'}">${esc(ans?.[k]?.[i] || '—')}</b>`).join(' · ');
+    const keyTxt = q.type === 'choice' ? `${'ABCDEF'[q.correct]}. ${esc(q.options[q.correct])}` : q.type === 'fields' ? q.fields.map(f => `${esc(f.label)}${q.match ? ' →' : q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b>${esc(f.answer)}</b>`).join(' · ') : br(q.answer);
     return `<li value="${q.number}" class="${full ? 'ok' : ''}"><span class="co-mark">${mark}</span> ${br(inlineBoxes(q) ? q.prompt : promptOf(q))}${q.pic ? ` <span class="co-rpic">${q.pic}</span>` : ''}${q.img && !noPic(q) ? `<br><img class="co-rimg" src="${imgSrc(q.img)}" alt="" loading="lazy">` : ''}
-      ${q.type !== 'manual' ? `<div class="small">${t('examYour')}: ${mine}</div>` : `<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>`}
+      ${q.type !== 'manual' ? `<div class="small">${t('examYour')}: ${mine}</div>` : `<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>${ph?.[k]?.length ? `<div class="co-photos">${thumbsHtml(ph[k])}</div>` : ''}`}
       ${!full ? `<div class="small co-keytext">${t('examKey')}: ${keyTxt}</div>` : ''}</li>`;
   }).join('')}</ol>`;
 }
@@ -564,7 +665,7 @@ function result(H) {
   const miss = test.questions.filter((q, k) => per[k] != null && per[k] < pts(q)).map(q => q.number);
   const old = examRec(e.id) || { best: 0, tries: 0 };
   const better = old.tries ? (score > (old.best || 0) || (score === old.best && run.sec < (old.bestSec || 1e9))) : true;
-  const attempt = { at: Date.now(), score, sec: run.sec, ...(e.made ? { seed: test.seed } : {}), ans: packAns(run.ans), marks: run.marks, late: run.over ? 1 : 0 };
+  const attempt = { at: Date.now(), score, sec: run.sec, ...(e.made ? { seed: test.seed } : {}), ans: packAns(run.ans), marks: run.marks, late: run.over ? 1 : 0, ...(Object.keys(run.ph).length ? { ph: run.ph } : {}) };
   (state.exams || (state.exams = {}))[e.id] = { best: better ? score : old.best, bestSec: better ? run.sec : old.bestSec, last: score, sec: run.sec,
     tries: (old.tries || 0) + 1, at: attempt.at, late: attempt.late, name: fullName(e), subject: e.subject, term: e.term,
     miss: [...new Set(miss)].slice(0, 20), hist: [attempt, ...(old.hist || [])].slice(0, HIST) };
@@ -583,16 +684,17 @@ function result(H) {
         <a class="btn" href="#/thi/bang">🏅 ${t('boardTitle')}</a>
         <a class="btn primary" href="#/thi/k${e.term}">🏰 ${t('examTitle')} →</a></div>
     </section>
-    <section class="card"><h3>🔎 ${t('examReview')}</h3>${reviewHtml(test, run.ans, per)}</section>
+    <section class="card"><h3>🔎 ${t('examReview')}</h3>${reviewHtml(test, run.ans, per, run.ph)}</section>
   </main>`;
   $('[data-act="again"]').onclick = () => { run = null; H.route(); };
 }
 
 // ───── Parents' Corner: results test by test ─────
 // Each test the child took: best, last, tries; the last attempts open again with every answer.
-export function examParentsHtml() {
-  const g = gradeById(+state.grade || 2);
-  const recs = Object.entries(state.exams || {}).filter(([, r]) => r && r.name);
+// (exams / grade: another child's results, read from the server: a teacher looks at a linked student)
+export function examParentsHtml(exams = state.exams, grade = +(state.grade ?? 2)) {
+  const g = gradeById(grade);
+  const recs = Object.entries(exams || {}).filter(([, r]) => r && r.name);
   if (!recs.length || !g) return '';
   const groups = g.subjects.map(s => ({ s, rows: recs.filter(([id, r]) => (r.subject || id.split('-')[1]) === s.id || CLASS_SUBJ[id.split('-')[1]] === s.id) }))
     .filter(x => x.rows.length);
@@ -617,31 +719,33 @@ export const examPending = () => Object.values(state.exams || {}).filter(r => r 
 
 const when = at => { const d = new Date(at), p = x => String(x).padStart(2, '0'); return `${p(d.getDate())}/${p(d.getMonth() + 1)} · ${p(d.getHours())}:${p(d.getMinutes())}`; };
 
-// The parents' page calls this after drawing: "see the work" opens one attempt again
-export function bindExamParents(H, root = document) {
+// The parents' page calls this after drawing: "see the work" opens one attempt again.
+// who (a teacher and a linked student): { exams, grade, onMark(id, { at, marks, score }) } — the marks go to the server
+export function bindExamParents(H, root = document, who = {}) {
+  const recOf = id => (who.exams || state.exams || {})[id], grade = who.grade ?? +(state.grade ?? 2);
   root.querySelectorAll('[data-exam-review]').forEach(b => b.onclick = async () => {
     const id = b.dataset.examReview, at = +b.dataset.at;
-    const r = examRec(id), h = r?.hist?.find(x => x.at === at);
+    const r = recOf(id), h = r?.hist?.find(x => x.at === at);
     if (!h) return;
     await loadClassTests().catch(() => null);
-    const e = examById(+state.grade || 2, id);
+    const e = examById(grade, id);
     const test = !e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end }, h.seed) : e.src;
     if (!test) { H.toast(t('examLoad')); return; }
     const { per, got, total } = scoreOf(test, h.ans, h.marks);
     H.modal(`<div class="exam-work"><h2>${esc(r.name)}</h2>
       <p>${medalOf(h.score) || '📝'} <b>${t('examScore', { s: num(h.score) })}</b> · ${total === 10 ? '' : `${t('examPoints', { a: num(got), b: num(total) })} · `}${t('examTime', { t: mmss(h.sec || 0) })}</p>
       ${test.passage ? `<details><summary>📖 ${esc(test.passageTitle || t('examReading'))}</summary><p>${br(test.passage)}</p></details>` : ''}
-      ${reviewHtml(test, h.ans, per)}
+      ${reviewHtml(test, h.ans, per, h.ph)}
       <div class="row"><button class="btn primary" data-m="close">OK</button></div></div>`, { cls: 'exam-work-modal' });
     document.querySelector('.exam-work [data-m="close"]').onclick = () => H.closeModal();
   });
   // "mark now": the written answers of one attempt, then the score is counted again
   root.querySelectorAll('[data-exam-mark]').forEach(b => b.onclick = async () => {
     const id = b.dataset.examMark, at = +b.dataset.at;
-    const r = examRec(id), h = r?.hist?.find(x => x.at === at);
+    const r = recOf(id), h = r?.hist?.find(x => x.at === at);
     if (!h) return;
     await loadClassTests().catch(() => null);
-    const e = examById(+state.grade || 2, id);
+    const e = examById(grade, id);
     const test = !e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end }, h.seed) : e.src;
     if (!test) { H.toast(t('examLoad')); return; }
     const marks = { ...(h.marks || {}) };
@@ -649,7 +753,7 @@ export function bindExamParents(H, root = document) {
     const opts = [['1', 'examFull'], ['0.5', 'examHalf'], ['0', 'examZero'], ['skip', 'examSkip']];
     const w = H.modal(`<div class="exam-work exam-markl"><h2>✍️ ${esc(r.name)}</h2><p class="muted small">${t('examMarkHint')}</p>
       ${man.map(({ q, k }) => `<section class="co-markq" data-k="${k}"><p class="co-meta muted small">${tr(['Câu', 'Question'])} ${q.number} · ${num(pts(q))} ${tr(['điểm', 'pt'])}</p>
-        <p><b>${br(q.prompt)}</b></p><p class="co-keytext">✅ ${br(q.answer)}</p>
+        <p><b>${br(q.prompt)}</b></p>${photosLine(h.ph?.[k])}<p class="co-keytext">✅ ${br(q.answer)}</p>
         <div class="co-pick">${opts.map(([v, lab]) => `<button class="co-opt sm ${v === 'skip' ? 'on' : ''}" data-m="${v}">${t(lab)}</button>`).join('')}</div></section>`).join('')}
       <div class="row"><button class="btn" data-m2="close">${t('cancel')}</button><button class="btn primary" data-m2="save">${t('examMarkDone')}</button></div></div>`, { cls: 'exam-work-modal' });
     w.querySelectorAll('.co-markq').forEach(sec => sec.querySelectorAll('[data-m]').forEach(x => x.onclick = () => {
@@ -657,8 +761,12 @@ export function bindExamParents(H, root = document) {
       sec.querySelectorAll('[data-m]').forEach(y => y.classList.toggle('on', y === x));
     }));
     w.querySelector('[data-m2="close"]').onclick = () => H.closeModal();
-    w.querySelector('[data-m2="save"]').onclick = () => {
+    w.querySelector('[data-m2="save"]').onclick = async () => {
       const { score } = scoreOf(test, h.ans, marks);
+      if (who.onMark) {   // a linked student: the server writes it into the child's progress
+        try { await who.onMark(id, { at, marks, score }); } catch (err) { H.toast(H.errText ? H.errText(err) : t('err.server')); return; }
+        H.closeModal(); sfx.collect?.(); return;
+      }
       h.marks = marks; h.score = score; h.markedAt = Date.now(); // markedAt: sync keeps the newest marking (server/merge.mjs)
       if (r.hist[0] === h) r.last = score;
       if (score > (r.best || 0)) { r.best = score; r.bestSec = h.sec; }

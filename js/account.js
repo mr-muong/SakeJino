@@ -207,6 +207,19 @@ export const adminLib = {
   },
 };
 
+// Đợt 3: a family's kid joins a teacher's class with the class code; the teacher sees and marks that kid's tests
+export const classes = {
+  mine: () => api('GET', '/class'),                     // the teacher: { code, students }
+  newCode: () => api('POST', '/class/code', {}),
+  links: () => api('GET', '/links'),                    // a family: { links: [{ id, kid, cls, since }] }
+  join: (kid, code) => api('POST', '/links', { kid, code }),
+  leave: id => api('DELETE', `/links/${id}`),
+  student: id => api('GET', `/links/kid/${id}`),        // the teacher: a linked kid's test results
+  mark: (id, body) => api('POST', `/links/kid/${id}/mark`, body),
+};
+// the teacher's linked students, kept from the last look (names in the assign box and in 'given tests')
+export const linked = { list: [] };
+
 // Tests given to some kids (or every kid of a grade) by a parent or a teacher
 export const assign = {
   list: () => api('GET', '/assign'),

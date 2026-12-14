@@ -58,6 +58,9 @@ export const ADMIN_TEXT = {
   aVoice: ['Giọng đọc của máy chủ', 'Server voice'],
   aVoiceOn: ['đang chạy', 'running'], aVoiceOff: ['chưa cài', 'not installed'],
   aDb: ['Dữ liệu', 'Data'],
+  aPhotos: ['Ảnh bài làm', 'Answer photos'],
+  aPhotoMB: ['Chỗ lưu ảnh bài làm mỗi tài khoản', 'Answer photo room per account'],
+  aPhotoSub: ['Ảnh tự xóa sau 60 ngày; mỗi đề giữ ảnh của 3 lần làm gần nhất.', 'Photos go after 60 days; each test keeps the last 3 attempts.'],
   aBackups: ['Sao lưu', 'Backups'],
   aBackupsVal: ['{n} bản, mới nhất {d}', '{n} copies, newest {d}'],
   aDisk: ['Ổ đĩa còn trống', 'Disk free'],
@@ -176,10 +179,13 @@ function page() {
     <label class="pset"><span class="prow-t"><b>${t('aScanFamily')}</b><small>${t('aScanSub')}</small></span>
       <select data-a="scanfam">${[0, 5, 10, 20, 30, 60].map(n => `<option ${n === d.settings.scanFamily ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <label class="pset"><span class="prow-t"><b>${t('aScanClass')}</b></span>
-      <select data-a="scancls">${[0, 20, 30, 60, 100, 200].map(n => `<option ${n === d.settings.scanClass ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div></section>
+      <select data-a="scancls">${[0, 20, 30, 60, 100, 200].map(n => `<option ${n === d.settings.scanClass ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label class="pset"><span class="prow-t"><b>${t('aPhotoMB')}</b><small>${t('aPhotoSub')}</small></span>
+      <select data-a="photomb">${[...new Set([50, 100, 200, 300, 500, 1000, d.settings.photoMB])].sort((a, b) => a - b).map(n => `<option value="${n}" ${n === d.settings.photoMB ? 'selected' : ''}>${n} MB</option>`).join('')}</select></label></div></section>
   <section class="pgroup"><h2>${t('aServer')}</h2><div class="plist">
     <div class="pset"><b class="grow">${t('aVoice')}</b><span class="${s.tts ? 'a-good' : 'a-bad'}">${s.tts ? t('aVoiceOn') : t('aVoiceOff')}</span></div>
     <div class="pset"><b class="grow">${t('aDb')}</b><span class="muted">${size(s.dbBytes)}</span></div>
+    <div class="pset"><b class="grow">${t('aPhotos')}</b><span class="muted">${s.photos != null ? `${s.photos} · ${size(s.photoBytes)}` : '—'}</span></div>
     <div class="pset"><b class="grow">${t('aBackups')}</b><span class="muted">${s.backups != null ? t('aBackupsVal', { n: s.backups, d: s.lastBackup }) : '—'}</span></div>
     <div class="pset"><b class="grow">${t('aDisk')}</b><span class="muted">${s.diskFree != null ? `${size(s.diskFree)} / ${size(s.diskSize)}` : '—'}</span></div>
   </div></section></div>`;
@@ -218,6 +224,7 @@ function bind(H, load) {
   $('[data-a="defclass"]').onchange = e => act(() => admin.settings({ defaultMaxClass: +e.target.value }), t('aSaved'));
   $('[data-a="scanfam"]').onchange = e => act(() => admin.settings({ scanFamily: +e.target.value }), t('aSaved'));
   $('[data-a="scancls"]').onchange = e => act(() => admin.settings({ scanClass: +e.target.value }), t('aSaved'));
+  $('[data-a="photomb"]').onchange = e => act(() => admin.settings({ photoMB: +e.target.value }), t('aSaved'));
 }
 const open = new Set();
 

@@ -7,13 +7,15 @@ import { statSync, readdirSync, statfsSync } from 'node:fs';
 import { join } from 'node:path';
 import { mergeProgress } from './merge.mjs';
 import { createLibrary } from './library.mjs';
+import { createPhotos, PHOTO_MB } from './photos.mjs';
+import { createClasses } from './classes.mjs';
 
 const DAY = 86400000;
 const SESSION_MS = 180 * DAY;
 const PARENT_MS = 15 * 60000;
 const MAX_BODY = 256 * 1024;
 const HEROES = new Set(['bip', 'rex', 'shark']);
-const AGES = new Set(['mam', 'choi', 'la', 'cay', 'teen']);
+const AGES = new Set(['mam', 'choi', 'la', 'cay', 'teen', 't15', 't17', 't19', 't21']);
 
 const sha = s => createHash('sha256').update(s).digest('hex');
 
@@ -169,7 +171,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   const lockFrom = (id, b) => (b.password !== undefined && b.password !== null ? hashPassword(kidPassword(b.password)) : pinHash(id, pinText(b.pin)));
   const hero = v => (HEROES.has(v) ? v : 'bip');
   const age = v => (AGES.has(v) ? v : 'choi');
-  const grade = v => (Number.isInteger(+v) && +v >= 1 && +v <= 13 ? +v : 2); // 1-12, 13 = university student
+  const grade = v => (Number.isInteger(+v) && +v >= 0 && +v <= 13 ? +v : 2); // 0 preschool, 1-12, 13 = university student
   // what the profile decides, put into the progress the device gets (the profile wins over any copy)
   const fromProfile = (d, k) => ({ ...d, age: k.age, grade: k.grade });
   function progress(v) {
@@ -231,7 +233,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     // ── assigned tests (a parent or a teacher gives a test to some kids, or to every kid of a grade) ──
     'GET /api/assign': async req => {
       const s = auth(req);
-      return { assigned: q.assigns.all(s.family_id).map(assignView) };
+      return { assigned: assignedTo(s) };
     },
     'POST /api/assign': async req => {
       const s = auth(req); parent(s);
@@ -240,12 +242,12 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       if (!/^[\w-]{1,40}$/.test(examId) || !library.canAssign(examId, s.family_id)) fail(400, 'bad_assign');
       const title = String(b.title || '').trim().slice(0, 80) || examId;
       const grade = count(b.grade, 1, 13), days = count(b.days ?? 0, 0, 60), term = count(b.term ?? 0, 0, 2);
-      const mine = new Set(q.kids.all(s.family_id).map(k => k.id));
+      const mine = new Set([...q.kids.all(s.family_id).map(k => k.id), ...(s.role === 'class' ? classes.studentIds(s.family_id) : [])]);
       const kids = Array.isArray(b.kids) ? [...new Set(b.kids.map(Number))].filter(id => mine.has(id)) : [];
       if (Array.isArray(b.kids) && b.kids.length && !kids.length) fail(400, 'bad_assign');
       if (q.assigns.all(s.family_id).length >= 200) fail(400, 'too_many');
       q.addAssign.run(s.family_id, examId, title, grade, String(b.subject || '').slice(0, 8), term, days ? now() + days * DAY : 0, kids.join(','), now());
-      return { assigned: q.assigns.all(s.family_id).map(assignView) };
+      return { assigned: assignedTo(s) };
     },
     'POST /api/register': async (req, res) => {
       const b = await body(req);
@@ -323,6 +325,21 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     },
   };
 
+  // the tests given to this account's kids: its own, and (đợt 3) those of the classes its kids are linked to
+  // (a class test for 'every kid of a grade' reaches a linked kid of that grade; it comes with that kid's id)
+  function assignedTo(s) {
+    const own = q.assigns.all(s.family_id).map(assignView);
+    if (s.role === 'class') return own;
+    const kids = new Map(q.kids.all(s.family_id).map(k => [k.id, k]));
+    const out = [...own];
+    for (const { kid_id: kid, class_id: cls } of classes.kidsIn(s.family_id)) {
+      for (const a of q.assigns.all(cls).map(assignView)) {
+        if (a.kids.length ? !a.kids.includes(kid) : kids.get(kid)?.grade !== a.grade) continue;
+        out.push({ ...a, kids: [kid], fromClass: true });
+      }
+    }
+    return out;
+  }
   const assignView = a => ({ id: a.id, examId: a.exam_id, title: a.title, grade: a.grade, subject: a.subject, term: a.term,
     due: a.due, kids: a.kids ? a.kids.split(',').map(Number) : [], created: a.created });
 
@@ -332,6 +349,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   function serverInfo() {
     const out = { ...status() };
     if (!dataDir) return out;
+    const ph = photos.usage(); out.photos = ph.n; out.photoBytes = ph.bytes;
     try { out.dbBytes = ['dkp.db', 'dkp.db-wal'].reduce((n, f) => { try { return n + statSync(join(dataDir, f)).size; } catch { return n; } }, 0); } catch { /* ignore */ }
     try {
       const files = readdirSync(join(dataDir, 'backups')).filter(f => /^dkp-\d{4}-\d{2}-\d{2}\.db$/.test(f)).sort();
@@ -348,11 +366,12 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       kidsBy.get(k.family_id).push({ id: k.id, name: k.name, grade: k.grade, lock: lockOf(k), updated: k.updated });
     }
     const online = q.online.all(t - ONLINE_MS);
+    const photoUse = photos.usage().byFamily;
     // the admin account itself is not listed (it has no kids and is not a family)
     const families = q.families.all().filter(f => f.role !== 'admin').map(f => ({
       id: f.id, username: f.username, role: f.role, created: f.created, seen: f.seen, locked: !!f.locked,
       maxKids: f.role === 'admin' ? 0 : maxKids(f), ownMax: f.max_kids || null, kids: kidsBy.get(f.id) || [], invite: f.invite_id,
-      scanQuota: scanQuota(f), ownScan: f.scan_quota ?? null,
+      scanQuota: scanQuota(f), ownScan: f.scan_quota ?? null, photoBytes: photoUse.get(f.id) || 0,
       devices: online.filter(o => o.family_id === f.id).length,
     }));
     return {
@@ -363,6 +382,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       shareAsks: library.requests(),
       settings: { defaultMaxKids: Number(setting('defaultMaxKids', DEFAULT_MAX_KIDS)), defaultMaxClass: Number(setting('defaultMaxClass', DEFAULT_MAX_CLASS)),
         scanFamily: Number(setting('scanFamily', SCAN_FAMILY)), scanClass: Number(setting('scanClass', SCAN_CLASS)),
+        photoMB: Number(setting('photoMB', PHOTO_MB)),
         legacyInvite: config.inviteCode ? setting('legacyInviteOff', '0') !== '1' : null },
       server: serverInfo(),
     };
@@ -377,6 +397,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       if (b.defaultMaxClass !== undefined) q.setSetting.run('defaultMaxClass', String(count(b.defaultMaxClass, 1, 60)));
       if (b.scanFamily !== undefined) q.setSetting.run('scanFamily', String(count(b.scanFamily, 0, 500)));
       if (b.scanClass !== undefined) q.setSetting.run('scanClass', String(count(b.scanClass, 0, 500)));
+      if (b.photoMB !== undefined) q.setSetting.run('photoMB', String(count(b.photoMB, 10, 2000)));
       if (b.legacyInvite !== undefined) q.setSetting.run('legacyInviteOff', b.legacyInvite ? '0' : '1');
       return overview();
     },
@@ -443,7 +464,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       board = null; // the name or grade on the board may have changed
       return kidView(q.kid.get(k.id, s.family_id));
     }
-    if (!action && m === 'DELETE') { parent(s); q.dropKid.run(k.id, s.family_id); return { ok: true }; }
+    if (!action && m === 'DELETE') { parent(s); q.dropKid.run(k.id, s.family_id); photos.dropKid(k.id); classes.dropKid(k.id); return { ok: true }; }
     if (action === 'enter' && m === 'POST') {
       const b = await body(req);
       // A parent who unlocked the corner (checked here, never trusted from the client) switches kids there:
@@ -484,6 +505,18 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     fail(404, 'not_found');
   }
 
+  // a kid of this account whose photos this device may send: a kid with a text password only from its own device
+  // (or the unlocked parent), as for its progress
+  function kidFor(s, id) {
+    const k = kidOf(s, id);
+    if (lockOf(k) === 'text' && !(s.kid_id === k.id && !s.kid_view) && s.parent_until < now()) fail(403, 'kid_locked');
+    return k;
+  }
+  const classes = createClasses({ db, now, auth, parent, fail, body, pause, maxKids, changed: () => { board = null; } });
+  const photos = dataDir ? createPhotos({ db, dataDir, now, auth, fail, kidFor, setting,
+    canSee: (s, p) => p.family_id === s.family_id || (s.role === 'class' && classes.teaches(s.family_id, p.kid_id)) })
+    : Object.assign(async () => null, { cleanup() {}, dropKid() {}, usage: () => ({ n: 0, bytes: 0, quota: PHOTO_MB * 1048576, byFamily: new Map() }) });
+
   const library = dataDir ? createLibrary({ db, dataDir, config, now, auth, admin, parent, fail, body, scanQuota })
     : Object.assign(async () => null, { seenBy: () => true, requests: () => [], canAssign: id => !/lib-/.test(id) });
 
@@ -502,8 +535,10 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
         const origin = req.headers.origin;
         if (origin && new URL(origin).host !== req.headers.host) fail(403, 'origin');
       }
-      const lb = await library(req, res, url);
-      if (lb) { if (!lb.sent) send(200, lb.json); return true; }
+      for (const mod of [library, photos, classes]) {
+        const r = await mod(req, res, url);
+        if (r) { if (!r.sent) send(200, r.json); return true; }
+      }
       const key = `${req.method} ${url.pathname}`;
       const m = url.pathname.match(/^\/api\/kids\/(\d+)(?:\/(enter|data|password))?$/);
       const a = url.pathname.match(/^\/api\/admin\/(families|invites)\/(\d+)(?:\/(password))?$/);
@@ -520,5 +555,6 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   };
   // The signed-in family of a request, or null (used by the server voice, /api/tts in serve.mjs)
   handle.family = req => { try { return auth(req).family_id; } catch { return null; } };
+  handle.cleanup = () => photos.cleanup();   // old photos (serve.mjs, every few hours)
   return handle;
 }

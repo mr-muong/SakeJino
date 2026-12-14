@@ -63,7 +63,7 @@ export const MISSION = 3; // lessons or levels won today to open the chest
 
 // School level of a grade: primary 1-5, lower secondary 6-9, upper secondary 10-12, university 13
 export const levelOf = g => (g >= 13 ? 'uni' : g >= 10 ? 'thpt' : g >= 6 ? 'thcs' : 'primary');
-const myGrade = () => gradeById(+state.grade || 2);
+const myGrade = () => gradeById(+(state.grade ?? 2));
 const winsToday = () => Math.max(0, playToday().wins || 0);
 // stars of door 1 lessons and of coding levels
 const learnStars = ids => ids.reduce((a, id) => a + stars(id), 0);

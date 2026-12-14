@@ -55,7 +55,7 @@ const lessonsOf = tps => tps.flatMap(tp => tp.lessons);
 const doneCount = ls => ls.filter(l => stars(l.id)).length;
 const starSum = ids => ids.reduce((a, id) => a + stars(id), 0);
 const pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
-const myGrade = () => gradeById(+state.grade || 2);
+const myGrade = () => gradeById(+(state.grade ?? 2));
 const gradeHome = () => (myGrade()?.soon ? '#/hoc' : `#/hoc/${myGrade().id}`);
 // Door 1 opens only the kid's own grade (set in the kid's profile by the parents). A per-kid list of allowed
 // grades / subjects can replace this one check later.

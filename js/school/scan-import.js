@@ -16,6 +16,7 @@ const DOUBT_CONF = 0.75;
 const WRITE_HINT = /Bài giải|Trả lời|Viết (?:câu|đoạn|bài)|Em hãy viết|Giải bài toán/i;
 const BLANK = /\.{2,}|…|_{3,}/g;
 const ASKS = /[:?]\s*$|\.{3,}|…|_{3,}/;                 // reads like a question (ends with ':' or '?', or has a blank)
+const MATCH = /^\s*(?:[a-d]\)\s*)?nối\b/i;                 // "Nối …": a matching, the child joins the cards
 const COLUMN = /đặt tính/i;                              // "Đặt tính rồi tính": sums done in columns, as on paper
 const SUM = /(\d{1,4})\s*([+\-–−])\s*(\d{1,4})(?![\d,])/g;
 
@@ -155,6 +156,11 @@ export function examFromScan(result, { title } = {}) {
     for (const x of parts) q.pics.push(...x.pics);
     q.prompt = q.prompt.replace(/^[a-h]\)\s*/, '');
     if (!COLUMN.test(q.prompt)) q.prompt = 'Đặt tính rồi tính:';
+  }
+  // "Nối …": a matching; the reader cannot tell which card joins which, so the parent types the pairs
+  for (const q of questions) if (q.type !== 'choice' && !q.column && MATCH.test(q.prompt)) {
+    q.type = 'fields'; q.match = true; q.blanks = Math.max(3, q.blanks || 0);
+    q.doubt.push('câu nối: ghi từng cặp (ô trái, ô phải nối với nó)');
   }
   // numbers should run 1, 2, 3 …: flag gaps and repeats
   // (a part a, b … keeps its question's number; a new part of the test "II. …" may start again from 1)

@@ -7,13 +7,13 @@ import { ZONES, LEVELS, ISLANDS, levelById, levelsOfZone, zoneById } from './lev
 import { state, save, recordWin, skipLevel, bump, totalStars, setStarFilter, addPlay, minutesLeft, addBonus, playToday, resetProgress, logResult } from './store.js';
 import { acct, init, login, register, logout, isParent, unlockParent, changePassword, addKid, editKid, deleteKid, enterKid, leaveKid, resetKidOnServer, refresh, lockParent, isAdmin, changeKidPassword, setPlace } from './account.js';
 import { renderAdmin, ADMIN_TEXT } from './admin.js';
-import { t, tr, fill, AGES, THEMES, addText } from './i18n.js';
+import { t, tr, fill, AGES, THEMES, addText, ageLook } from './i18n.js';
 import { CHARACTERS, characterById } from './characters.js';
 import { sfx, speak, speakEn, speakVi, stopSpeaking, hasVoice, onMissingVoice } from './sound.js';
 import * as art from './art.js';
 import { renderTalent, renderGrades, renderSchool, renderSubject, renderLesson, renderReview, renderTeachPage, schoolProgressHtml, curTerm, schoolStars } from './school/screens.js';
 import { renderCastle, renderExam, renderBoard, examsOf } from './school/exam.js';
-import { gradeById, gradeName, parseGrade, UNI } from './school/index.js';
+import { gradeById, gradeName, UNI, PRE } from './school/index.js';
 import { PARENT_TEXT, renderParentPage, icon } from './parents.js';
 import { renderKidHome, renderRewards, tabbar, tabOf } from './home.js';
 
@@ -82,7 +82,7 @@ const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 const isDark = () => state.mode === 'dark' || (state.mode === 'auto' && darkQuery.matches);
 darkQuery.addEventListener?.('change', () => applyLook());
 function applyLook() {
-  const theme = adultPage() ? 'cay' : state.theme === 'auto' ? state.age : state.theme;
+  const theme = adultPage() ? 'cay' : state.theme === 'auto' ? ageLook(state.age) : state.theme;
   if (state.setup && !adultPage() && isDark()) document.documentElement.dataset.mode = 'dark'; else delete document.documentElement.dataset.mode;
   if (adultPage()) document.documentElement.dataset.adult = ''; else delete document.documentElement.dataset.adult;
   document.documentElement.dataset.theme = theme;
@@ -121,7 +121,7 @@ function topbar({ back = null, title = '', extra = '' } = {}) {
   // Kid's own pages (home, map): only the kid-name button (opens the quick menu), extras and the stars
   if (!back && state.setup) return `<header class="topbar kidbar">
     <button class="kid-btn" data-act="kidmenu" aria-label="${t('kmOpen', { name: esc(state.name) })}" aria-haspopup="dialog"><span class="kb-av">${art.hero('mini')}</span>
-      <span class="kb-txt"><b>${esc(state.name)}</b><small>${tr(gradeName(+state.grade || 2))} · ${t('hmSwitch')} <span class="kb-caret">▾</span></small></span></button>
+      <span class="kb-txt"><b>${esc(state.name)}</b><small>${tr(gradeName(+(state.grade ?? 2)))} · ${t('hmSwitch')} <span class="kb-caret">▾</span></small></span></button>
     <span class="top-title"></span>
     <div class="top-right">${extra}<span class="pill star-pill" title="${t('stars')}">★ ${totalStars()}</span></div>
   </header>`;
@@ -255,7 +255,7 @@ function renderPage() {
   if (page === 'be-moi') return requireParent(() => renderKidForm(null));
   if (page === 'be' && arg) return requireParent(() => renderKidForm(+arg));
   // no kid on this device yet: the corner still opens (family page: kids, their profiles and passwords, account)
-  if (!state.setup && page === 'ba-me') return requireParent(() => renderParentPage(parentH(), arg === 'de' ? 'de' : 'gia-dinh', parts[2]));
+  if (!state.setup && page === 'ba-me') return requireParent(() => renderParentPage(parentH(), ['de', 'lop'].includes(arg) ? arg : 'gia-dinh', parts[2]));
   if (!state.setup) return renderWho();
   if (page !== 'ba-me') {
     lockParent(); // back in the game: the parent corner locks again
@@ -280,7 +280,7 @@ function renderPage() {
   if (page === 'giang' && arg) return renderTeachPage(schoolH(), arg);
   // Tests: #/thi (castle, this term), #/thi/k2 (castle, term 2), #/thi/<test id>
   if (page === 'thi') {
-    const g = gradeById(+state.grade || 2);
+    const g = gradeById(+(state.grade ?? 2));
     if (!g || g.soon) { location.replace('#/hoc'); return; }
     if (!arg || /^k[12]$/.test(arg)) return renderCastle(schoolH(), g.id, arg ? +arg[1] : curTerm());
     if (arg === 'bang') return renderBoard(schoolH(), g.id, parts[2]);
@@ -418,7 +418,7 @@ function renderWho() {
     <div class="setup-card who">
       <h1>${kids.length ? t('whoPlays') : t('welcomeFamily')}</h1>
       ${kids.length ? `<div class="hero-cards">${kids.map(k => `<button class="hero-card" data-kid="${k.id}">
-          ${art.hero('idle', characterById(k.hero))}<b>${esc(k.name)}</b><small>${k.lock === 'text' ? '🔑 ' : k.hasPin ? '🔒 ' : ''}${ageLabel(k.age)} ${t('years')} · ${tr(gradeName(k.grade || 2)).toLowerCase()}</small></button>`).join('')}</div>`
+          ${art.hero('idle', characterById(k.hero))}<b>${esc(k.name)}</b><small>${k.lock === 'text' ? '🔑 ' : k.hasPin ? '🔒 ' : ''}${ageLabel(k.age)} ${t('years')} · ${tr(gradeName(k.grade ?? 2)).toLowerCase()}</small></button>`).join('')}</div>`
         : `<p class="muted">${t('noKids')}</p>`}
       <a class="btn ${kids.length ? 'ghost' : 'primary big'}" href="#/be-moi">＋ ${t('addKid')}</a>
       ${acct.online ? '' : `<p class="muted small">📴 ${t('offlineMode')}</p>`}
@@ -463,7 +463,7 @@ function renderKidForm(id) {
       <div class="row"><a class="btn primary" href="${back}">${t('back')}</a></div></div></main>`;
     return;
   }
-  const f = { name: kid?.name || '', age: kid?.age || 'choi', grade: kid?.grade || 2, gradeText: null, hero: kid?.hero || 'bip', lang: state.lang, pin: null,
+  const f = { name: kid?.name || '', age: kid?.age || 'choi', grade: kid?.grade ?? 2, gradeText: null, hero: kid?.hero || 'bip', lang: state.lang, pin: null,
     lock: kid?.lock || (kid?.hasPin ? 'pic' : 'none'), password: '' };
   const back = kid ? (kid.id === acct.kidId ? '#/ba-me' : '#/ba-me/gia-dinh') : (state.setup ? '#/ba-me/gia-dinh' : '#/ai-choi');
   const draw = () => {
@@ -472,11 +472,10 @@ function renderKidForm(id) {
     <main class="setup"><div class="setup-card kid-form">
       <label class="field"><span>${t('kidName')}</span><input id="kname" maxlength="24" value="${esc(f.name)}" required></label>
       <h2>${t('chooseAge')}</h2>
-      <div class="chips" data-group="age">${AGES.map(a => `<button class="chip ${f.age === a.id ? 'on' : ''}" data-val="${a.id}">${a.label} ${t('years')}</button>`).join('')}</div>
+      <label class="field"><select id="kage" aria-label="${esc(t('chooseAge'))}">${AGES.map(a => `<option value="${a.id}" ${f.age === a.id ? 'selected' : ''}>${a.label} ${t('years')}</option>`).join('')}</select></label>
       <label class="field grade-field"><span>${t('kidGrade')}</span>
-        <input id="kgrade" inputmode="text" autocomplete="off" maxlength="16" placeholder="${esc(t('gradeHelp'))}"
-          value="${esc(f.gradeText ?? (f.grade === UNI ? tr(gradeName(UNI)).toLowerCase() : f.grade))}">
-        <small class="muted">${t('gradeHelp')} · ${t('kidGradeNote')}</small></label>
+        <select id="kgrade">${Array.from({ length: UNI - PRE + 1 }, (_, i) => PRE + i).map(g => `<option value="${g}" ${f.grade === g ? 'selected' : ''}>${esc(tr(gradeName(g)))}</option>`).join('')}</select>
+        <small class="muted">${t('kidGradeNote')}</small></label>
       <h2>${t('chooseHero')}</h2>
       ${heroCards(f.hero)}
       ${kid ? '' : `<h2>${t('chooseLang')}</h2>${langChips()}`}
@@ -495,13 +494,12 @@ function renderKidForm(id) {
         <small>${t('pDeleteKidNote', { name: esc(kid.name) })}</small>
         <button class="pbtn danger" data-act="delkid">${t('pDeleteKidBtn', { name: esc(kid.name) })}</button></div></section>` : ''}
     </div></main>`;
-    const keepName = () => { f.name = $('#kname').value; f.gradeText = $('#kgrade').value; if ($('#kpw')) f.password = $('#kpw').value; };
+    const keepName = () => { f.name = $('#kname').value; f.age = $('#kage').value; f.grade = +$('#kgrade').value; if ($('#kpw')) f.password = $('#kpw').value; };
     $$('[data-group="lock"] button').forEach(b => b.onclick = () => {
       keepName(); f.lock = b.dataset.val; sfx.tap();
       if (f.lock === 'pic' && !hasPin) { draw(); pinPad(t('pinChoose'), pin => { f.pin = pin; closeModal(); draw(); return true; }); return; }
       draw();
     });
-    $$('[data-group="age"] button').forEach(b => b.onclick = () => { keepName(); f.age = b.dataset.val; sfx.tap(); draw(); });
     $$('[data-group="lang"] button').forEach(b => b.onclick = () => { keepName(); f.lang = b.dataset.val; state.lang = f.lang; save(); sfx.tap(); draw(); });
     bindHeroCards(app, h => { keepName(); f.hero = h; draw(); });
     const sp = $('[data-act="setpin"]');
@@ -515,9 +513,6 @@ function renderKidForm(id) {
       keepName();
       const name = f.name.trim();
       if (!name) { $('.kid-err').textContent = t('err.bad_name'); sfx.oops(); return; }
-      const g = parseGrade(f.gradeText ?? String(f.grade));
-      if (g === null) { $('.kid-err').textContent = t('gradeBad'); sfx.oops(); $('#kgrade').focus(); return; }
-      f.grade = g;
       // the way in: none, picture code or text password (a kept text password is not sent again)
       const keepText = f.lock === 'text' && kid?.lock === 'text' && !f.password;
       if (f.lock === 'text' && !keepText && f.password.length < 6) { $('.kid-err').textContent = t('err.bad_kidpw_len'); sfx.oops(); $('#kpw')?.focus(); return; }
@@ -530,9 +525,9 @@ function renderKidForm(id) {
           await editKid(kid.id, { name, age: f.age, grade: f.grade, hero: f.hero, ...lock });
           sfx.collect(); go(back);
         } else {
-          const k = await addKid({ name, age: f.age, grade: f.grade, hero: f.hero, ...lock, lang: f.lang });
-          await enterKid(k.id, f.pin || '', f.lock === 'text' ? { password: f.password } : {});
-          sfx.win(); go('#/');
+          // (back to the list it came from: a parent / teacher often adds several in a row; the child then picks a name)
+          await addKid({ name, age: f.age, grade: f.grade, hero: f.hero, ...lock, lang: f.lang });
+          sfx.win(); toast(t('kidAdded', { name })); go(back);
         }
       } catch (e) { $('.kid-err').textContent = errText(e); sfx.oops(); }
     };
@@ -598,11 +593,11 @@ const homeExtras = () => '';
 
 // Kid's quick menu: a bottom sheet opened from the kid-name button in the top bar
 function kidMenu() {
-  const g = gradeById(+state.grade || 2);
+  const g = gradeById(+(state.grade ?? 2));
   // the shared board only when the kid's grade has tests
   const board = g && !g.soon && g.subjects.some(s => [1, 2].some(tm => examsOf(g.id, s.id, tm).length));
   const w = modal(`<span class="km-grip" aria-hidden="true"></span>
-    <div class="km-head"><span class="km-av">${art.hero('idle')}</span><div><b>${esc(state.name)}</b><small>${tr(gradeName(state.grade || 2))} · ★ ${totalStars()} ${t('stars')}</small></div>
+    <div class="km-head"><span class="km-av">${art.hero('idle')}</span><div><b>${esc(state.name)}</b><small>${tr(gradeName(state.grade ?? 2))} · ★ ${totalStars()} ${t('stars')}</small></div>
       <button class="km-x" data-km="close" aria-label="${t('close')}">${icon('close', 18)}</button></div>
     <div class="km-grid">
       <a class="km-tile t1" href="#/ai-choi">${icon('kids', 28)}<b>${t('switchKid')}</b></a>
@@ -660,7 +655,7 @@ const parentH = () => ({
   app, toast, route, go, requireLogout, starRow, zoneStars, mistakesHtml, errText, modal, closeModal,
   schoolH, switchKid: switchKidAsParent,
   // lessons of the kid's own grade (the card says that grade)
-  lessonsDone: () => (gradeById(+state.grade || 2)?.subjects || []).reduce((a, s) => a + s.topics.reduce((b, tp) => b + (tp.lessons || []).filter(l => state.stars[l.id]).length, 0), 0),
+  lessonsDone: () => (gradeById(+(state.grade ?? 2))?.subjects || []).reduce((a, s) => a + s.topics.reduce((b, tp) => b + (tp.lessons || []).filter(l => state.stars[l.id]).length, 0), 0),
   install: (run = false) => { if (run && installEvt) { installEvt.prompt(); installEvt = null; route(); } return !!installEvt; },
 });
 

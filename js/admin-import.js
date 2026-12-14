@@ -5,7 +5,7 @@
 //    right answers, removes names of children / schools, picks the pictures;
 // 3. publish: every kid of that grade sees it in the test castle (term and subject chosen here).
 import { examFromScan, columnSums } from './school/scan-import.js';
-import { adminLib, assign, acct, refresh, isAdmin } from './account.js';
+import { adminLib, assign, acct, refresh, isAdmin, isClass, classes, linked } from './account.js';
 import { t } from './i18n.js';
 import { icon } from './parents.js';
 
@@ -45,6 +45,8 @@ export const IMPORT_TEXT = {
   iAns: ['Đáp số', 'Answer'],
   iAddField: ['Thêm ô', 'Add box'],
   iColumn: ['Đặt tính cột dọc (bé điền từng chữ số như trên giấy)', 'Column sums (the child fills in each digit, as on paper)'],
+  iMatch: ['Câu nối (bé kéo ô trái sang ô phải)', 'Matching (the child drags a left card to a right card)'],
+  iMatchHint: ['Mỗi dòng: ô bên trái và ô bên phải nối với nó. Các ô phải giống nhau chỉ hiện một lần.', 'One row per pair: the left card and the right card it joins. Equal right cards show once.'],
   iColumnHint: ['Mỗi ô một phép tính, ví dụ 42 + 36 (đáp số tự tính nếu để trống).', 'One sum per box, e.g. 42 + 36 (the answer is worked out if left empty).'],
   iNeedSum: ['ô đặt tính cần một phép cộng / trừ, ví dụ 42 + 36', 'a column box needs a sum, e.g. 42 + 36'],
   iKey: ['Đáp án để chấm tay', 'Answer key for marking'],
@@ -148,7 +150,7 @@ export function asksHtml(asks) {
 }
 // the tests given to the kids of this account
 export function assignedHtml(list) {
-  const kidName = id => acct.kids.find(k => k.id === id)?.name || '?';
+  const kidName = id => [...acct.kids, ...linked.list].find(k => k.id === id)?.name || '?';
   return `<section class="pgroup"><h2 class="split">${t('iAssigned')}<span>${list.length}</span></h2><div class="plist">${list.map(a => `<div class="prow">
     <span class="prow-ico tint-orange">${icon('test', 18)}</span>
     <span class="prow-t"><b>${esc(a.title)}</b><small>${a.kids.length ? a.kids.map(id => esc(kidName(id))).join(', ') : t('iAllKids', { g: a.grade })}${a.due ? ` · ${t('iUntil', { d: dayOf(a.due) })}` : ''}</small></span>
@@ -176,13 +178,15 @@ export function bindLibrary(H, reload, tests = []) {
     const x = tests.find(z => z.id === b.dataset.libAssign);
     if (!x) return;
     try { await refresh(); } catch { /* offline: the kids known here */ }   // kids added on another device
-    const kids = acct.kids;
+    // a class also gives tests to the students linked from their families (🏠)
+    if (isClass()) { try { linked.list = (await classes.mine()).students.map(s => ({ ...s, home: true })); } catch { /* the last list */ } }
+    const kids = [...acct.kids, ...(isClass() ? linked.list : [])];
     if (!kids.length) { H.toast(t('iNoKids')); return; }
     const w = H.modal(`<form class="pgate aassign"><div class="pg-head"><span class="pg-ico">${icon('test', 22)}</span><div><h2>${t('iAssignTitle', { t: esc(x.title) })}</h2>
         <small>${t('iGrade')} ${x.grade} · ${tt(SUBJ[x.subject])}</small></div></div>
       <b>${t('iAssignTo')}</b>
       <div class="plist">${kids.map(k => `<label class="pset"><input type="checkbox" data-kid="${k.id}" aria-label="${esc(k.name)}" ${+k.grade === x.grade ? 'checked' : ''}>
-        <span class="prow-t"><b>${esc(k.name)}</b><small>${t('iGrade')} ${k.grade || '?'}</small></span></label>`).join('')}</div>
+        <span class="prow-t"><b>${k.home ? '🏠 ' : ''}${esc(k.name)}</b><small>${t('iGrade')} ${k.grade ?? '?'}</small></span></label>`).join('')}</div>
       <label><small>${t('iDue')}</small><select data-m="due">${[[0, t('iNoDue')], ...[3, 7, 14, 30].map(n => [n, t('iDays', { n })])].map(([v, l]) => `<option value="${v}" ${v === 7 ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <p class="feedback bad" data-m="err"></p>
       <div class="pg-btns"><button type="button" class="pbtn" data-m="no">${t('iCancel')}</button><button class="pbtn primary">${t('iAssign')}</button></div></form>`, { cls: 'adult-modal' });
@@ -280,13 +284,13 @@ function bindWhere(d) {
   }));
 }
 
-const blankQ = number => ({ number, type: 'choice', prompt: '', options: ['', '', '', ''], correct: null, fields: [], column: false, answer: '', points: 1, img: '', pics: [], doubt: [] });
+const blankQ = number => ({ number, type: 'choice', prompt: '', options: ['', '', '', ''], correct: null, fields: [], column: false, match: false, answer: '', points: 1, img: '', pics: [], doubt: [] });
 // a draft question from the scan: the picture crops become 'scan:<job>/<file>'
 function fromScanQ(q, job) {
   const pics = (q.pics || []).map(p => `scan:${job}/${String(p).replace(/^pictures\//, '')}`);
   return { number: q.number, type: q.type, prompt: q.prompt || '', options: q.options ? [...q.options] : ['', '', '', ''], correct: null,
     fields: q.fields ? q.fields.map(f => ({ ...f })) : q.type === 'fields' ? Array.from({ length: Math.max(1, Math.min(12, q.blanks || 1)) }, () => ({ label: '', answer: '' })) : [],
-    column: !!q.column,
+    column: !!q.column, match: !!q.match,
     answer: '', points: q.points || 1, img: pics[0] || '', pics, doubt: q.doubt || [] };
 }
 function fromTest(x) {
@@ -305,6 +309,8 @@ function qHtml(q, k) {
       ${q.options.length < 6 ? `<button type="button" class="pbtn" data-q="${k}" data-a="addopt">${icon('plus', 14)} ${t('iAddOpt')}</button>` : ''}</div>`;
   const fields = q.type !== 'fields' ? '' : `<label class="aq-col"><input type="checkbox" data-q="${k}" data-col ${q.column ? 'checked' : ''}> ${t('iColumn')}</label>
       ${q.column ? `<small>${t('iColumnHint')}</small>` : ''}
+      <label class="aq-col"><input type="checkbox" data-q="${k}" data-match ${q.match ? 'checked' : ''}> ${t('iMatch')}</label>
+      ${q.match ? `<small>${t('iMatchHint')}</small>` : ''}
       <div class="aq-opts">${q.fields.map((f, i) => `<div class="aq-opt">
       <input data-q="${k}" data-flabel="${i}" value="${esc(f.label)}" maxlength="200" placeholder="${t('iLabel')}">
       <input class="aq-short" data-q="${k}" data-fans="${i}" value="${esc(f.answer)}" maxlength="100" placeholder="${t('iAns')}">
@@ -358,7 +364,8 @@ function drawEditor(H) {
   $$('[data-flabel]').forEach(el => el.addEventListener('input', () => { Q(el).fields[+el.dataset.flabel].label = el.value; }));
   $$('[data-fans]').forEach(el => el.addEventListener('input', () => { Q(el).fields[+el.dataset.fans].answer = el.value; }));
   $$('[data-pic]').forEach(el => el.onchange = () => { Q(el).img = el.dataset.pic; });
-  $$('[data-col]').forEach(el => el.onchange = () => { Q(el).column = el.checked; redraw(); });
+  $$('[data-col]').forEach(el => el.onchange = () => { Q(el).column = el.checked; if (el.checked) Q(el).match = false; redraw(); });
+  $$('[data-match]').forEach(el => el.onchange = () => { Q(el).match = el.checked; if (el.checked) Q(el).column = false; redraw(); });
   $$('[data-delopt]').forEach(el => el.onclick = () => {
     const q = Q(el), i = +el.dataset.delopt; q.options.splice(i, 1);
     if (q.correct === i) q.correct = null; else if (q.correct > i) q.correct--;
@@ -419,6 +426,7 @@ function toTest(d) {
       }
       if (q.type === 'fields') out.fields = q.fields.map(f => ({ label: f.label.trim(), answer: f.answer.trim() }));
       if (q.type === 'fields' && q.column) out.column = true;
+      else if (q.type === 'fields' && q.match) out.match = true;
       if (q.type !== 'choice' && q.answer.trim()) out.answer = q.answer.trim();
       return out;
     }),

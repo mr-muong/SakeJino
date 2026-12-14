@@ -23,8 +23,9 @@ function client() {
   let cookie = '';
   return async (method, path, body, extra = {}) => {
     const r = await fetch(base + path, {
-      method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}), ...extra },
-      body: body ? JSON.stringify(body) : undefined,
+      // (a Uint8Array body goes as it is: a photo; its type comes in extra)
+      method, headers: { ...(body && !(body instanceof Uint8Array) ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}), ...extra },
+      body: body instanceof Uint8Array ? body : body ? JSON.stringify(body) : undefined,
     });
     const set = r.headers.get('set-cookie');
     if (set) cookie = set.split(';')[0].endsWith('=') ? '' : set.split(';')[0];
@@ -340,6 +341,59 @@ try {
     await p2('PUT', `/api/kids/${bid}/data`, { data: { grade: 3, exams: { [lb.json.id]: ex(9, 60, 'Phiếu tuần 5'), [own.json.id]: ex(8, 60, 'Đề nhà Bông') } } });
     const famB3 = (await a('GET', '/api/board?grade=3')).json, bongB3 = (await p2('GET', '/api/board?grade=3')).json;
     ok(!(own.json.id in famB3.exams) && own.json.id in bongB3.exams, 'bảng thi đua: đề riêng chưa chia sẻ không hiện với gia đình khác');
+
+    // ── Accounts, đợt 3: a family's kid joins a class (class code); answer photos ──
+    const cl = await tc('GET', '/api/class');
+    ok(cl.status === 200 && /^[a-f0-9]{4}-[a-f0-9]{4}$/.test(cl.json.code) && cl.json.students.length === 0, 'lớp: giáo viên có mã lớp');
+    ok((await p2('GET', '/api/class')).status === 403, 'lớp: gia đình không có mã lớp');
+    ok((await p2('POST', '/api/links', { kid: bid, code: 'sai-ma-00' })).json?.error === 'bad_class_code', 'lớp: sai mã lớp bị từ chối');
+    ok((await a('POST', '/api/links', { kid: bid, code: cl.json.code })).status >= 400, 'lớp: không cho bé nhà khác vào lớp');
+    const jn = await p2('POST', '/api/links', { kid: bid, code: cl.json.code.toUpperCase() });
+    ok(jn.status === 200 && jn.json.links.length === 1 && jn.json.links[0].cls === 'lop-3a' && jn.json.links[0].kid === bid, 'lớp: Ba Mẹ nhập mã, bé vào lớp');
+    ok((await p2('POST', '/api/links', { kid: bid, code: cl.json.code })).json.links.length === 1, 'lớp: nhập lại mã không tạo liên kết thứ hai');
+    ok((await tc('GET', '/api/class')).json.students.some(x => x.id === bid && x.name === 'Bông'), 'lớp: giáo viên thấy học sinh học ở nhà');
+    ok((await p2('GET', '/api/library')).json.tests.some(x => x.id === clsT.json.id) && !(await a('GET', '/api/library')).json.tests.some(x => x.id === clsT.json.id), 'lớp: bé đã vào lớp thấy đề của lớp, nhà khác không thấy');
+    const asL = await tc('POST', '/api/assign', { examId: clsT.json.id, title: 'Đề cho Bông', grade: 3, kids: [bid] });
+    ok(asL.status === 200, 'lớp: giáo viên giao đề cho học sinh học ở nhà');
+    ok((await p2('GET', '/api/assign')).json.assigned.some(x => x.title === 'Đề cho Bông' && x.kids[0] === bid && x.fromClass), 'lớp: bài giao của lớp tới máy của gia đình');
+    ok(!(await a('GET', '/api/assign')).json.assigned.some(x => x.title === 'Đề cho Bông'), 'lớp: gia đình khác không nhận bài giao đó');
+    // photos
+    const jpg = n => { const u = new Uint8Array(300 + n); u.set([0xff, 0xd8, 0xff, 0xe0]); return u; };
+    const JPG = { 'Content-Type': 'image/jpeg' };
+    const phUrl = (id, att, q = 4) => `/api/photos/${id}?kid=${bid}&exam=2c6-math-1&att=${att}&q=${q}`;
+    const pid = n => `abcdef0123456789${String(n).padStart(4, '0')}`;
+    ok((await p2('POST', phUrl(pid(1), 1001), jpg(1), JPG)).status === 200, 'ảnh bài làm: máy của bé gửi được ảnh');
+    ok((await p2('POST', phUrl(pid(1), 1001), jpg(1), JPG)).status === 200, 'ảnh bài làm: gửi lại cùng ảnh (mất mạng giữa chừng) không lỗi');
+    ok((await p2('POST', phUrl(pid(2), 1001), new Uint8Array(400), JPG)).status === 400, 'ảnh bài làm: không phải ảnh JPEG thì bị từ chối');
+    ok((await p2('POST', phUrl(pid(3), 1001), jpg(1), { 'Content-Type': 'image/png' })).status === 415, 'ảnh bài làm: chỉ nhận JPEG');
+    ok((await p2('POST', phUrl(pid(4), 1001), new Uint8Array(1000 * 1024).fill(0xff), JPG)).status === 413, 'ảnh bài làm: ảnh quá lớn bị từ chối');
+    ok((await a('POST', `/api/photos/${pid(5)}?kid=${bid}&exam=x&att=1&q=0`, jpg(1), JPG)).status === 404, 'ảnh bài làm: nhà khác không gửi ảnh vào bé này được');
+    const g1 = await fetch(base + `/api/photos/${pid(1)}`);
+    ok(g1.status === 401, 'ảnh bài làm: chưa đăng nhập thì không xem được');
+    ok((await p2('GET', `/api/photos/${pid(1)}`)).status === 200 && (await tc('GET', `/api/photos/${pid(1)}`)).status === 200, 'ảnh bài làm: Ba Mẹ và cô của lớp đã liên kết xem được');
+    ok((await a('GET', `/api/photos/${pid(1)}`)).status === 404, 'ảnh bài làm: nhà khác không xem được');
+    for (const n of [2, 3, 4]) await p2('POST', phUrl(pid(10 + n), 1000 + n), jpg(n), JPG);
+    ok((await p2('GET', `/api/photos/${pid(1)}`)).status === 404 && (await p2('GET', `/api/photos/${pid(14)}`)).status === 200, 'ảnh bài làm: mỗi đề chỉ giữ ảnh của 3 lần làm gần nhất');
+    ok((await d('GET', '/api/admin')).json.server.photos === 3, 'ảnh bài làm: Dev thấy số ảnh trên máy chủ');
+    await d('POST', '/api/admin/settings', { photoMB: 10 });
+    ok((await d('GET', '/api/admin')).json.settings.photoMB === 10, 'ảnh bài làm: Dev đổi chỗ lưu mỗi tài khoản');
+    // the teacher marks the written answers of a linked kid
+    const att = { at: 5000, score: 4, sec: 600, ans: [0, 1], marks: { 3: 'skip' }, ph: { 3: [pid(14)] } };
+    await p2('PUT', `/api/kids/${bid}/data`, { data: { exams: { '2c6-math-1': { best: 4, last: 4, sec: 600, tries: 1, at: 5000, name: 'Toán · Đề số 01', subject: 'toan', term: 1, hist: [att] } } } });
+    const st = await tc('GET', `/api/links/kid/${bid}`);
+    ok(st.status === 200 && st.json.kid.name === 'Bông' && st.json.exams['2c6-math-1'].hist[0].ph[3][0] === pid(14) && !('stars' in st.json), 'lớp: giáo viên đọc kết quả thi của học sinh (chỉ phần thi)');
+    ok((await tc('POST', `/api/links/kid/${bid}/mark`, { exam: '2c6-math-1', at: 5000, marks: { 3: '1', x: 'bad' }, score: 7 })).status === 200, 'lớp: giáo viên chấm câu tự luận');
+    const after = (await p2('GET', `/api/kids/${bid}/data`)).json.data.exams['2c6-math-1'];
+    ok(after.hist[0].score === 7 && after.hist[0].marks[3] === '1' && !('x' in after.hist[0].marks) && after.hist[0].markedAt > 0 && after.best === 7, 'lớp: điểm giáo viên chấm về tới tiến độ của bé');
+    ok((await a('GET', `/api/links/kid/${bid}`)).status === 403, 'lớp: gia đình khác không đọc được kết quả');
+    // the family ends the link
+    const lid = (await p2('GET', '/api/links')).json.links[0].id;
+    ok((await p2('DELETE', `/api/links/${lid}`)).json.links.length === 0, 'lớp: Ba Mẹ cho bé rời lớp');
+    ok((await tc('GET', `/api/links/kid/${bid}`)).status === 404 && (await tc('GET', `/api/photos/${pid(14)}`)).status === 404, 'lớp: rời lớp rồi thì cô không xem kết quả và ảnh nữa');
+    ok(!(await p2('GET', '/api/assign')).json.assigned.some(x => x.fromClass), 'lớp: rời lớp rồi thì không nhận bài giao của lớp');
+    // the profile: preschool, ages up to 22
+    const pre = await tc('POST', '/api/kids', { name: 'Bé mầm non', grade: 0, age: 't21' });
+    ok(pre.status === 200 && pre.json.grade === 0 && pre.json.age === 't21', 'hồ sơ bé: lớp mầm non và tuổi 21–22');
   }
 } finally {
   await new Promise(r => server.close(r));

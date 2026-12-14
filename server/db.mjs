@@ -75,6 +75,21 @@ export function openDb(dataDir) {
     );
     CREATE INDEX IF NOT EXISTS assignments_family ON assignments(family_id);
   `);
+  // 2026-12 accounts, đợt 3: a family's kid joins a teacher's class (class code), photos of written answers
+  addCol('families', 'class_code', "TEXT NOT NULL DEFAULT ''");
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS class_links (
+      id INTEGER PRIMARY KEY, class_id INTEGER NOT NULL, kid_id INTEGER NOT NULL, family_id INTEGER NOT NULL,
+      created INTEGER NOT NULL, removed INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS class_links_class ON class_links(class_id);
+    CREATE INDEX IF NOT EXISTS class_links_family ON class_links(family_id);
+    CREATE TABLE IF NOT EXISTS photos (
+      id TEXT PRIMARY KEY, kid_id INTEGER NOT NULL, family_id INTEGER NOT NULL, exam_id TEXT NOT NULL,
+      att INTEGER NOT NULL, q INTEGER NOT NULL, bytes INTEGER NOT NULL, created INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS photos_kid ON photos(kid_id, exam_id);
+  `);
   return db;
 }
 

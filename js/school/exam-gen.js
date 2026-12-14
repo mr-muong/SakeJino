@@ -153,8 +153,18 @@ function mathCompute(r, ctx) {
 // The fill-in question (question 8)
 function mathFill(r, ctx) {
   const big = ctx.term === 2 && ctx.T >= 12;
-  const kinds = ['chain', 'ds', 'cmp', ...(ctx.T >= 4 && ctx.term === 1 ? ['pyramid'] : [])];
+  const kinds = ['chain', 'ds', 'cmp', 'match', ...(ctx.T >= 4 && ctx.term === 1 ? ['pyramid'] : [])];
   const k = r.pick(kinds);
+  if (k === 'match') {   // "Nối": four sums, the four results on the right in another order (all different)
+    const fields = [];
+    for (const op of r.shuffle(['+', '-', '+', '-'])) {
+      const [a, b] = big ? pair(r, op, { max: 999, min: 100 }) : pair(r, op, { carry: 'any' }); const c = calc(a, op, b);
+      if (fields.some(f => f.answer === String(c))) return mathFill(r, ctx);
+      fields.push({ label: `${a} ${sign(op)} ${b}`, answer: String(c) });
+    }
+    return { type: 'fields', match: true, prompt: 'Nối mỗi phép tính với kết quả đúng:', fields, right: r.shuffle(fields.map(f => f.answer)),
+      answer: fields.map(f => `${f.label} – ${f.answer}`).join('; '), points: 1, tag: 'Nối' };
+  }
   if (k === 'chain') {
     let x = big ? r.int(120, 400) : r.int(15, 50); const steps = [], fields = [];
     for (let i = 0; i < 3; i++) {
@@ -401,7 +411,9 @@ function tvTest(r, ctx) {
   qs.push({ type: 'fields', points: 1, tag: 'Từ chỉ sự vật, hoạt động, đặc điểm', prompt: 'Mỗi từ dưới đây là từ chỉ sự vật, hoạt động hay đặc điểm?', fields: f1, answer: f1.map(f => `${f.label}: ${f.answer}`).join('; ') });
   const PN = { la: 'Câu giới thiệu', lam: 'Câu nêu hoạt động', the: 'Câu nêu đặc điểm' };
   const f2 = r.shuffle(Object.keys(PATTERNS)).map(x => ({ label: r.pick(PATTERNS[x].sentences), answer: PN[x], choices: Object.values(PN) }));
-  qs.push({ type: 'fields', points: 1, tag: 'Kiểu câu', prompt: 'Mỗi câu dưới đây thuộc kiểu câu nào?', fields: f2, answer: f2.map(f => `${f.label} → ${f.answer}`).join('; ') });
+  // (a matching, as on the class tests: the sentences on the left, the kinds on the right in another order)
+  f2.forEach(f => delete f.choices);
+  qs.push({ type: 'fields', match: true, points: 1, tag: 'Kiểu câu', prompt: 'Nối mỗi câu với kiểu câu phù hợp:', fields: f2, right: r.shuffle(Object.values(PN)), answer: f2.map(f => `${f.label} → ${f.answer}`).join('; ') });
   const [sit, key] = r.pick(SITUATIONS);
   qs.push({ type: 'manual', points: 1, tag: 'Viết câu', prompt: sit.replace('{who}', 'một bạn trong bài'), answer: key });
   for (const set of r.shuffle(sets).slice(0, 4)) { if (qs.filter(q => q.tag === 'Chính tả').length >= 2) break; const q = spellFill(r, set); if (q) qs.push(q); }

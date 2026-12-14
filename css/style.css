@@ -1260,6 +1260,29 @@ html[data-place="school"] body {
 /* boxes inside the line ("20 → + 28 → ☐ → − 9 → ☐") */
 .co-chain { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .45rem; font-size: 1.5rem; font-weight: 800; margin: .4rem 0; }
 .co-chain .co-inl { width: 4.2ch; min-width: 3.2em; text-align: center; font: inherit; }
+/* "Nối": two columns of cards, lines between the dots */
+.co-match { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: clamp(2.5rem, 12vw, 6rem); margin: .6rem 0; }
+.co-mlines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; overflow: visible; }
+.co-mlines line { stroke: var(--sc, var(--primary)); stroke-width: 4; stroke-linecap: round; }
+.co-mlines line.tmp { stroke-dasharray: 8 8; opacity: .8; }
+.co-mcol { display: flex; flex-direction: column; justify-content: space-around; gap: .7rem; }
+.co-mrow { display: flex; align-items: center; gap: .3rem; }
+.co-mrow .co-mi { flex: 1; }
+.co-mi { position: relative; display: flex; align-items: center; gap: .5rem; min-height: 3rem; padding: .45rem .7rem; border-radius: 14px;
+  border: 3px solid var(--line); background: var(--card); font-size: clamp(1rem, 3.6vw, 1.3rem); font-weight: 700; line-height: 1.25; }
+.co-mi.l { justify-content: space-between; }
+.co-mi.l .co-mdot { margin-right: -1.35rem; }
+.co-mi.r .co-mdot { margin-left: -1.35rem; }
+.co-mdot { flex: none; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: var(--card); border: 3px solid var(--line); }
+.co-mi.on { border-color: var(--sc, var(--primary)); }
+.co-mi.on .co-mdot { background: var(--sc, var(--primary)); border-color: var(--sc, var(--primary)); }
+.co-mi.dragging { opacity: 1; }
+.co-mi.sel .co-mdot { background: var(--primary); }
+.drag-ghost.co-mi { opacity: 0; }
+.co-mx { flex: none; width: 2rem; height: 2rem; border-radius: 50%; border: 2px solid var(--line); background: var(--card); color: var(--muted); font-weight: 800; cursor: pointer; }
+.co-mx[hidden] { visibility: hidden; display: block; }
+.co-mhelp { margin: .2rem 0 0; }
+.co-match.ro .co-mi { cursor: default; }
 /* column sums ("Đặt tính rồi tính"): digits in columns, result boxes under the line */
 .co-fields.cols { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1.2rem; justify-items: center; }
 .co-col { position: relative; display: grid; gap: .15rem; padding: .4rem .6rem .4rem 2rem; font-size: 1.8rem; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -1828,3 +1851,17 @@ html[data-adult] .kid-form .pgroup.danger { margin-top: 24px; }
 .aimp .aq-head { flex-wrap: wrap; row-gap: 8px; }
 .aimp .aq-head select { flex: 1 1 10rem; }
 .aimp .aq label.aq-col { flex-direction: row; align-items: center; gap: 8px; font-weight: 600; }
+
+/* Answer photos (js/school/photos.js): small pictures, a tap opens the big one */
+.co-photos { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .6rem 0 .2rem; }
+.co-ph { position: relative; display: inline-block; }
+.co-ph img { display: block; width: 104px; height: 104px; object-fit: cover; border-radius: 12px; border: 2px solid var(--line); background: var(--card); }
+.co-phx { position: absolute; top: -.5rem; right: -.5rem; width: 1.9rem; height: 1.9rem; border-radius: 50%; border: 2px solid var(--line); background: var(--card); font-weight: 800; cursor: pointer; }
+.co-snap { cursor: pointer; }
+.exam-work .co-ph img, .co-review .co-ph img { width: 88px; height: 88px; }
+/* Classes (đợt 3) */
+.pcode { font-size: 1.15rem; font-weight: 800; letter-spacing: .06em; padding: .2rem .55rem; border-radius: 8px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.plinks .prow { gap: .5rem; }
+.plinks .prow-t { flex: 1; color: inherit; text-decoration: none; }
+.pjoin .pw-line { display: flex; flex-wrap: wrap; gap: .5rem; }
+.pjoin #j-code { flex: 1; min-width: 9em; }

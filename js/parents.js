@@ -4,7 +4,7 @@
 // The kid's profile is #/be/<id> (app.js renderKidForm). A teacher's class account sees the same pages with class words.
 import { ZONES, levelsOfZone } from './levels.js';
 import { state, save, totalStars, playToday, resetProgress } from './store.js';
-import { acct, changePassword, resetKidOnServer, isAdmin, isClass, adminLib, assign } from './account.js';
+import { acct, changePassword, resetKidOnServer, isAdmin, isClass, adminLib, assign, classes, linked } from './account.js';
 import { libraryHtml, bindLibrary, assignedHtml, renderImport, OWN_AT } from './admin-import.js';
 import { t, tr, AGES, THEMES } from './i18n.js';
 import { characterById } from './characters.js';
@@ -16,6 +16,22 @@ import { examParentsHtml, bindExamParents, examPending } from './school/exam.js'
 import { gradeName } from './school/index.js';
 
 export const PARENT_TEXT = {
+  pJoinHead: ['Lớp học của các bé', 'The kids\' classes'],
+  pLinkHead: ['Mã lớp và học sinh học ở nhà', 'Class code and students at home'],
+  pJoin: ['Vào lớp của cô / thầy', 'Join a teacher\'s class'],
+  pJoinSub: ['Nhập mã lớp cô giáo gửi. Cô sẽ xem được kết quả thi, ảnh bài làm và chấm câu tự luận của bé; bé thấy đề cô giao.', 'Type the class code from the teacher. The teacher then sees the child\'s test results and answer photos and marks written answers; the child gets the teacher\'s tests.'],
+  pJoinBtn: ['Vào lớp', 'Join'],
+  pJoined: ['Bé đã vào lớp.', 'Joined the class.'],
+  pLeaveClass: ['Rời lớp', 'Leave'],
+  pLeaveAsk: ['Bé rời lớp này? Cô sẽ không xem được kết quả của bé nữa.', 'Leave this class? The teacher will no longer see the results.'],
+  pClassCode: ['Mã lớp', 'Class code'],
+  pClassCodeSub: ['Gửi mã này cho phụ huynh học sinh: phụ huynh vào mục Gia đình → Lớp học của các bé và nhập mã.', 'Give this code to the families: they open Family → The kids\' classes and type it.'],
+  pNewCode: ['Đổi mã', 'New code'],
+  pNewCodeAsk: ['Tạo mã mới? Mã cũ sẽ không dùng được nữa (học sinh đã vào lớp vẫn ở lại).', 'Make a new code? The old one stops working (students already in stay).'],
+  pSince: ['từ {d}', 'since {d}'],
+  pUnlink: ['Bỏ liên kết', 'Remove'],
+  pUnlinkAsk: ['Bỏ học sinh này khỏi lớp?', 'Remove this student from the class?'],
+  pNoLinked: ['Chưa có học sinh nào vào lớp bằng mã.', 'No student has joined with the code yet.'],
   pBack: ['Về chỗ của bé', 'Back to the game'],
   pLock: ['Khóa lại', 'Lock'],
   pToday: ['Hôm nay của {name}', '{name} today'],
@@ -158,7 +174,7 @@ const limitText = () => (state.limit ? `${t('dailyLimit')} ${state.limit} ${t('m
 
 // H: helpers from app.js { app, toast, route, go, requireLogout, starRow, zoneStars, schoolH, lessonsDone, install, switchKid }
 export function renderParentPage(H, sub, arg) {
-  const pages = { 'tien-do': progressPage, thi: testsPage, 'on-them': missPage, 'cai-dat': settingsPage, 'gia-dinh': familyPage, de: ownTestsPage };
+  const pages = { 'tien-do': progressPage, thi: testsPage, 'on-them': missPage, 'cai-dat': settingsPage, 'gia-dinh': familyPage, de: ownTestsPage, lop: studentPage };
   (pages[sub] || hubPage)(H, arg);
   window.scrollTo(0, 0);
   if (sub === 'gia-dinh' && arg) document.getElementById(`p-${arg}`)?.scrollIntoView();
@@ -180,7 +196,7 @@ function hubPage(H) {
   ${acct.kids.length > 1 ? `<div class="kid-chips" role="tablist">${acct.kids.map(k => `<button class="kid-chip ${k.id === cur ? 'on' : ''}" data-kid="${k.id}" role="tab" aria-selected="${k.id === cur}">
     <span class="kc-av">${art.hero('mini', characterById(k.hero))}</span>${esc(k.name)}</button>`).join('')}</div>` : ''}
   <section class="ptoday">
-    <div class="pt-top"><span>${t('pToday', { name: kidName() })}</span><small>${tr(gradeName(state.grade || 2))} · ${ageLabel(state.age)} ${t('years')}</small></div>
+    <div class="pt-top"><span>${t('pToday', { name: kidName() })}</span><small>${tr(gradeName(state.grade ?? 2))} · ${ageLabel(state.age)} ${t('years')}</small></div>
     <div class="pt-big"><b>${played}</b><span>${lim ? t('pPlayedOf', { m: lim }) : t('pPlayedNoLimit')}</span></div>
     ${lim ? `<div class="pt-bar"><i style="width:${pct(played, lim)}%"></i></div>` : ''}
     <div class="pt-stats"><span><b>${totalStars()}</b><small>${t('pStarsAll')}</small></span>
@@ -231,7 +247,7 @@ function progressPage(H, tab) {
   const codeStars = zones.reduce((a, z) => a + H.zoneStars(z.id), 0);
   const codeMax = zones.reduce((a, z) => a + levelsOfZone(z.id).length * 3, 0);
   H.app.innerHTML = `<div class="ppage">
-  ${head({ back: '#/ba-me', title: t('pProgress'), sub: `${kidName()} · ${tr(gradeName(state.grade || 2)).toLowerCase()}` })}
+  ${head({ back: '#/ba-me', title: t('pProgress'), sub: `${kidName()} · ${tr(gradeName(state.grade ?? 2)).toLowerCase()}` })}
   <div class="ptabs" role="tablist"><a role="tab" aria-selected="${!talent}" class="${talent ? '' : 'on'}" href="#/ba-me/tien-do">${t('pTabLearn')}</a>
     <a role="tab" aria-selected="${talent}" class="${talent ? 'on' : ''}" href="#/ba-me/tien-do/nang-khieu">${t('pTabTalent')}</a></div>
   ${talent ? `<section class="pgroup"><h2 class="split">${t('pCoding')}<span>★ ${codeStars} / ${codeMax}</span></h2>
@@ -302,10 +318,11 @@ function familyPage(H) {
   ${head({ back: state.setup ? '#/ba-me' : '#/ai-choi', title: t('pFamily'), sub: t('pFamilySub', { u }) })}
   <section class="pgroup" id="p-be"><h2>${t(isClass() ? 'pStudents' : 'pKids')}</h2><div class="plist">
     ${acct.kids.map(k => `<a class="prow kid" href="#/be/${k.id}"><span class="kid-av">${art.hero('mini', characterById(k.hero))}</span>
-      <span class="prow-t"><b>${esc(k.name)}</b><small>${ageLabel(k.age)} ${t('years')} · ${tr(gradeName(k.grade || 2)).toLowerCase()}${k.lock === 'text' ? ` · 🔑 ${t('pHasPw')}` : k.hasPin ? ` · 🔒 ${t('pHasPin')}` : ''}</small></span>
+      <span class="prow-t"><b>${esc(k.name)}</b><small>${ageLabel(k.age)} ${t('years')} · ${tr(gradeName(k.grade ?? 2)).toLowerCase()}${k.lock === 'text' ? ` · 🔑 ${t('pHasPw')}` : k.hasPin ? ` · 🔒 ${t('pHasPin')}` : ''}</small></span>
       <span class="prow-go">${icon('next', 16)}</span></a>`).join('')}
     <a class="prow add" href="#/be-moi"><span class="kid-av dash">${icon('plus', 18)}</span><b>${t('pAddKid')}</b></a></div>
     <p class="pnote-s">${t('pKidsNote')}</p></section>
+  <section class="pgroup" id="p-lop"><h2>${t(isClass() ? 'pLinkHead' : 'pJoinHead')}</h2><div class="plist pad plinks"><p class="pempty">…</p></div></section>
   ${group(isClass() ? t('pClassTests') : t('pOwnTests'), testsRow())}
   ${adminGroup()}
   <section class="pgroup" id="p-tai-khoan"><h2>${t('pAccount')}</h2><div class="plist">
@@ -338,6 +355,65 @@ function familyPage(H) {
     catch (err) { H.toast(H.errText(err)); }
   };
   $('[data-act="logout"]').onclick = () => H.requireLogout();
+  linksBox(H);
+}
+
+// ───── đợt 3: classes ─────
+// The family: which class each kid is in, and a box to join one with the teacher's code.
+// The class: its code (for the parents) and the students linked from their families.
+const since = at => new Date(at).toLocaleDateString(state.lang === 'vi' ? 'vi-VN' : 'en-GB');
+async function linksBox(H) {
+  const box = $('.plinks');
+  if (!box) return;
+  const fail = e => (e.code === 'parent' ? H.route() : H.toast(H.errText(e)));
+  const draw = d => {
+    if (!document.body.contains(box)) return;
+    if (isClass()) {
+      linked.list = d.students;
+      box.innerHTML = `<div class="pset"><span class="prow-t"><b>${t('pClassCode')}</b><small>${t('pClassCodeSub')}</small></span>
+          <code class="pcode">${esc(d.code)}</code><button class="pbtn" data-l="code">${t('pNewCode')}</button></div>
+        ${d.students.map(s => `<div class="prow"><a class="prow-t" href="#/ba-me/lop/${s.id}"><b>🏠 ${esc(s.name)}</b>
+          <small>${tr(gradeName(s.grade)).toLowerCase()} · ${t('pSince', { d: since(s.since) })}</small></a>
+          <a class="pbtn" href="#/ba-me/lop/${s.id}">${t('pTests')}</a><button class="pbtn" data-l-end="${s.link}" aria-label="${t('pUnlink')}">${icon('close', 14)}</button></div>`).join('')
+          || `<p class="pempty">${t('pNoLinked')}</p>`}`;
+      $('[data-l="code"]', box).onclick = async () => { if (!confirm(t('pNewCodeAsk'))) return; try { draw(await classes.newCode()); } catch (e) { fail(e); } };
+    } else {
+      const kidName = id => acct.kids.find(k => k.id === id)?.name || '?';
+      box.innerHTML = `${d.links.map(l => `<div class="prow"><span class="prow-t"><b>${esc(kidName(l.kid))}</b>
+          <small>🏫 ${esc(l.cls)} · ${t('pSince', { d: since(l.since) })}</small></span>
+          <button class="pbtn" data-l-end="${l.id}">${t('pLeaveClass')}</button></div>`).join('')}
+        <form class="pset col pjoin"><b>${t('pJoin')}</b><small>${t('pJoinSub')}</small>
+          <div class="pw-line">${acct.kids.length > 1 ? sel('j-kid', acct.kids.map(k => [k.id, esc(k.name)]), acct.kidId ?? acct.kids[0]?.id) : ''}
+          <input id="j-code" autocomplete="off" placeholder="abcd-1234" maxlength="20" aria-label="${t('pClassCode')}">
+          <button class="pbtn primary">${t('pJoinBtn')}</button></div></form>`;
+      $('.pjoin', box).onsubmit = async e => {
+        e.preventDefault();
+        const kid = +($('#j-kid', box)?.value ?? acct.kids[0]?.id), code = $('#j-code', box).value.trim();
+        if (!code || !kid) return;
+        try { draw(await classes.join(kid, code)); H.toast(t('pJoined')); } catch (er) { fail(er); }
+      };
+    }
+    $$('[data-l-end]', box).forEach(b => b.onclick = async () => {
+      if (!confirm(t(isClass() ? 'pUnlinkAsk' : 'pLeaveAsk'))) return;
+      try { const r = await classes.leave(+b.dataset.lEnd); draw(isClass() ? { ...d, ...r } : r); } catch (e) { fail(e); }
+    });
+  };
+  try { draw(isClass() ? await classes.mine() : await classes.links()); }
+  catch (e) { if (e.code === 'parent') H.route(); else box.innerHTML = `<p class="pempty">${esc(H.errText(e))}</p>`; }
+}
+
+// The teacher looks at a linked student's tests and marks the written answers (with the photos)
+async function studentPage(H, id) {
+  const draw = d => {
+    H.app.innerHTML = `<div class="ppage">
+    ${head({ back: '#/ba-me/gia-dinh/lop', title: t('pTests'), sub: d ? `🏠 ${esc(d.kid.name)} · ${tr(gradeName(d.kid.grade)).toLowerCase()}` : '' })}
+    <section class="pgroup ptests"><div class="plist">${!d ? '<p class="pempty">…</p>' : examParentsHtml(d.exams, d.kid.grade) || `<p class="pempty">${t('pNoTests')}</p>`}</div></section></div>`;
+    if (d) bindExamParents({ ...H.schoolH(), route: H.route, errText: H.errText }, document, { exams: d.exams, grade: d.kid.grade,
+      onMark: async (exam, body) => { const r = await classes.mark(d.kid.id, { exam, ...body }); draw({ ...d, exams: r.exams }); } });
+  };
+  draw(null);
+  try { draw(await classes.student(+id)); }
+  catch (e) { if (e.code === 'parent') H.route(); else { H.toast(H.errText(e)); H.go('#/ba-me/gia-dinh/lop'); } }
 }
 
 // ───── E. tests of this account: imported from paper, assigned to the kids ─────

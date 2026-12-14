@@ -4,7 +4,8 @@ import { grade as lop3 } from './lop-3.js';
 
 // Grades 1-12 of school, and 13 = university student. Only grades with content are in GRADES; any other is "coming soon".
 export const UNI = 13;
-export const gradeName = n => (n === UNI ? ['Sinh viên', 'University student'] : [`Lớp ${n}`, `Grade ${n}`]);
+export const PRE = 0;   // preschool (mầm non)
+export const gradeName = n => (n === UNI ? ['Sinh viên', 'University student'] : n === PRE ? ['Mầm non', 'Preschool'] : [`Lớp ${n}`, `Grade ${n}`]);
 // What a parent types in the kid's profile: a number 1-12, or "sinh viên" / "đại học" / "university" -> 13. null if not understood.
 export function parseGrade(text) {
   const s = String(text ?? '').trim().toLowerCase().normalize('NFC').replace(/^(lớp|lop|grade)\s*/, '');
@@ -36,7 +37,7 @@ for (const g of GRADES) {
   }
 }
 
-export const gradeById = n => GRADES.find(g => g.id === n) || (Number.isInteger(n) && n >= 1 && n <= UNI ? SOON(n) : undefined);
+export const gradeById = n => GRADES.find(g => g.id === n) || (Number.isInteger(n) && n >= PRE && n <= UNI ? SOON(n) : undefined);
 export const subjectOf = (g, id) => gradeById(g)?.subjects.find(s => s.id === id);
 export const lessonById = id => LESSONS.get(id);
 export const topicById = id => TOPICS.get(id);

@@ -25,7 +25,10 @@ export function createLibrary({ db, dataDir, config, now, auth, admin, parent, f
     all: db.prepare(`${WITH_OWNER} ORDER BY l.grade, l.subject, l.term, l.created`),
     mine: db.prepare(`${WITH_OWNER} WHERE l.family_id = ? ORDER BY l.grade, l.subject, l.term, l.created`),
     // what a kid of this account sees: the admin's tests, approved shared tests, and the account's own
-    visible: db.prepare(`${WITH_OWNER} WHERE l.hidden = 0 AND (l.family_id IS NULL OR f.role = 'admin' OR l.share = 'ok' OR l.family_id = ?) ORDER BY l.grade, l.subject, l.term, l.created`),
+    // (and, đợt 3, the tests of the classes its kids are linked to)
+    visible: db.prepare(`${WITH_OWNER} WHERE l.hidden = 0 AND (l.family_id IS NULL OR f.role = 'admin' OR l.share = 'ok' OR l.family_id = ?
+      OR l.family_id IN (SELECT class_id FROM class_links WHERE family_id = ? AND removed = 0)) ORDER BY l.grade, l.subject, l.term, l.created`),
+    inClass: db.prepare('SELECT 1 FROM class_links WHERE class_id = ? AND family_id = ? AND removed = 0 LIMIT 1'),
     asked: db.prepare(`${WITH_OWNER} WHERE l.share = 'asked' ORDER BY l.share_at`),
     one: db.prepare(`${WITH_OWNER} WHERE l.id = ?`),
     add: db.prepare('INSERT INTO library (id, grade, subject, term, name, data, family_id, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
@@ -104,6 +107,7 @@ export function createLibrary({ db, dataDir, config, now, auth, admin, parent, f
         if (!Array.isArray(x.fields) || !x.fields.length || x.fields.length > 12) fail(400, 'bad_test');
         qn.fields = x.fields.map(f => ({ label: str(f?.label, 200), answer: str(f?.answer, 100, 1) }));
         if (x.column === true) qn.column = true;   // column sums: the label is "a + b", the answer its result
+        else if (x.match === true) qn.match = true;   // "Nối": each label joins the card that is its answer
       }
       return qn;
     });
@@ -140,7 +144,7 @@ export function createLibrary({ db, dataDir, config, now, auth, admin, parent, f
     // every signed-in device: the tests its kids may take, and their pictures
     if (p === '/api/library' && m === 'GET') {
       const s = auth(req);
-      return { json: { tests: q.visible.all(s.family_id).map(row).map(({ hidden, created, updated, owner, ownerRole, ...t }) => t) } };
+      return { json: { tests: q.visible.all(s.family_id, s.family_id).map(row).map(({ hidden, created, updated, owner, ownerRole, ...t }) => t) } };
     }
     let mm = /^\/api\/library\/img\/([\w-]{1,40})\/([\w.-]{1,80})$/.exec(p);
     if (mm && m === 'GET') {
@@ -262,7 +266,7 @@ export function createLibrary({ db, dataDir, config, now, auth, admin, parent, f
   handle.seenBy = (examId, familyId) => {
     if (!/lib-/.test(examId)) return true;
     const r = q.one.get(examId);
-    return !r || shared(r) || r.family_id === familyId;
+    return !r || shared(r) || r.family_id === familyId || (r.family_id && !!q.inClass.get(r.family_id, familyId));
   };
   // may this account give the test to its kids? a library test they can see, or a test made by the game itself
   handle.canAssign = (examId, familyId) => {

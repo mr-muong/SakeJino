@@ -170,6 +170,7 @@ const S = {
   welcomeFamily: ['Chào gia đình!', 'Welcome!'],
   noKids: ['Thêm hồ sơ cho bé để bắt đầu. Mỗi bé có sao và tiến độ riêng.', 'Add a profile for your child to start. Each child has their own stars and progress.'],
   addKid: ['Thêm bé', 'Add a child'],
+  kidAdded: ['Đã thêm {name}.', '{name} added.'],
   editKid: ['Sửa hồ sơ', 'Edit profile'],
   kidName: ['Tên của bé', 'Child\'s name'],
   offlineMode: ['Đang không có mạng: vẫn chơi được, sao sẽ được lưu lên khi có mạng.', 'Offline: you can still play; stars are saved when the network is back.'],
@@ -226,6 +227,11 @@ const S = {
     admin_only: ['Tài khoản quản trị không có hồ sơ bé.', 'The admin account has no kids.'],
     self: ['Không làm việc này với chính tài khoản quản trị được.', 'Not possible for the admin account itself.'],
     bad_number: ['Số chưa hợp lệ.', 'That number is not valid.'],
+    photo_quota: ['Đã hết chỗ lưu ảnh bài làm của tài khoản. Ảnh cũ tự xóa sau 60 ngày.', 'No room left for answer photos. Old ones go after 60 days.'],
+    bad_class_code: ['Mã lớp chưa đúng. Hỏi lại cô giáo mã lớp nhé.', 'Wrong class code. Ask the teacher again.'],
+    class_full: ['Lớp đã đủ số học sinh.', 'The class is full.'],
+    class_only: ['Việc này dành cho tài khoản lớp học.', 'This is for class accounts.'],
+    no_kid: ['Không còn hồ sơ bé này.', 'That profile no longer exists.'],
     no_family: ['Không còn tài khoản này.', 'That account no longer exists.'],
     no_scan: ['Máy chủ chưa nối với máy đọc đề (doc-scan).', 'The server is not connected to the test reader (doc-scan).'],
     scan_down: ['Máy đọc đề đang tắt. Thử lại sau, hoặc soạn tay.', 'The test reader is off. Try later, or type the test in.'],
@@ -285,8 +291,14 @@ export const AGES = [
   { id: 'choi', label: '7–8', name: ['Chồi', 'Bud'] },
   { id: 'la', label: '9–10', name: ['Lá', 'Leaf'] },
   { id: 'cay', label: '11–12', name: ['Cây', 'Tree'] },
-  { id: 'teen', label: '13+', name: ['Thiếu niên', 'Teen'] },
+  { id: 'teen', label: '13–14', name: ['Thiếu niên', 'Teen'] },
+  { id: 't15', label: '15–16', name: ['Thiếu niên', 'Teen'], look: 'teen' },
+  { id: 't17', label: '17–18', name: ['Thanh niên', 'Young adult'], look: 'teen' },
+  { id: 't19', label: '19–20', name: ['Thanh niên', 'Young adult'], look: 'teen' },
+  { id: 't21', label: '21–22', name: ['Thanh niên', 'Young adult'], look: 'teen' },
 ];
+// the look of an age group (the older groups share the 'teen' look)
+export const ageLook = id => AGES.find(a => a.id === id)?.look || id;
 
 export const THEMES = [
   { id: 'mam', name: ['Kẹo ngọt', 'Candy'] },
@@ -334,6 +346,8 @@ const CLASS_WORDS = {
   iAssignTo: ['Cho học sinh nào', 'For which students'],
   iNeedKid: ['Hãy chọn ít nhất một học sinh.', 'Pick at least one student.'],
   iNoKids: ['Lớp chưa có học sinh: hãy thêm học sinh trước.', 'No students yet: add students first.'],
+  examGivenBy: ['Giáo viên giao cho con', 'Given by your teacher'],
+  tabParents: ['Giáo viên', 'Teacher'],
   iOwnRule: ['Đề tự nhập chỉ học sinh của lớp này thấy.', 'Imported tests are seen only by this class\'s students.'],
   iOwnSub: ['Đề nhập từ giấy, chỉ học sinh của lớp thấy. Muốn mọi người cùng dùng: bấm Chia sẻ, người quản trị sẽ duyệt.',
     'Tests imported from paper, seen only by this class. To let everyone use one: press Share, the site admin approves it.'],
@@ -350,8 +364,14 @@ export function t(keyPath, vars = {}) {
   if (!(Array.isArray(val) && typeof val[0] === 'string')) return keyPath;
   let s = val[idx()] ?? val[0];
   for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, v);
-  return fill(s);
+  return fill(isClassAcct() ? teacherWords(s) : s);
 }
+// The other texts of a class account: the grown-up is the teacher, not the parents
+const TEACHER = [[/Góc Ba Mẹ/g, 'Góc Giáo viên'], [/Ba Mẹ|Ba mẹ|Bố mẹ/g, 'Giáo viên'], [/ba mẹ|bố mẹ/g, 'giáo viên'],
+  [/Parents' Corner/g, 'Teacher\'s Corner'], [/\bA parent\b/g, 'The teacher'], [/\ba parent\b/g, 'the teacher'],
+  [/\bYour parents\b/g, 'Your teacher'], [/\byour parents\b/g, 'your teacher'], [/\bParents\b/g, 'Teacher'], [/\bparents\b/g, 'the teacher'],
+  [/\bParent\b/g, 'Teacher'], [/\bparent\b/g, 'teacher']];
+const teacherWords = s => TEACHER.reduce((x, [re, to]) => x.replace(re, to), s);
 
 export const raw = key => S[key];
 // Extra words from the mini-games (js/games/*.js -> text), added at start by app.js.

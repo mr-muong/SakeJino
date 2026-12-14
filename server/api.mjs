@@ -64,6 +64,8 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     setFullName: db.prepare('UPDATE kids SET full_name = ? WHERE id = ?'),
     moveKid: db.prepare('UPDATE kids SET family_id = ?, room_id = NULL WHERE id = ?'),
     movePhotos: db.prepare('UPDATE photos SET family_id = ? WHERE kid_id = ?'),
+    renameKid: db.prepare('UPDATE kids SET name = ?, updated = ? WHERE id = ?'),
+    dropFamily: db.prepare('DELETE FROM families WHERE id = ?'),
     setProfile: db.prepare('UPDATE families SET display_name = ?, gender = ? WHERE id = ?'),
     addSession: db.prepare('INSERT INTO sessions (token, family_id, created, expires, parent_until) VALUES (?, ?, ?, ?, ?)'),
     session: db.prepare('SELECT s.*, f.username, f.role, f.max_kids, f.scan_quota, f.display_name, f.gender, f.must_change FROM sessions s JOIN families f ON f.id = s.family_id WHERE s.token = ? AND s.expires > ?'),
@@ -160,7 +162,8 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     const r = kidTries.get(id) && now() < kidTries.get(id).until ? kidTries.get(id) : { n: 0, until: 0 };
     r.n++; r.until = now() + KID_PW_WAIT_MS; kidTries.set(id, r);
   }
-  const parent = s => { if (s.parent_until < now()) fail(403, 'parent'); };
+  // the grown-up's password again for the parents' corner; a teacher's account is the teacher's own (THIET-KE-TO-CHUC.md)
+  const parent = s => { if (s.role !== 'class' && s.parent_until < now()) fail(403, 'parent'); };
   function kidOf(s, id) {
     const k = q.kid.get(+id, s.family_id);
     if (!k) fail(404, 'no_kid');
@@ -513,6 +516,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       }
       if (b.pin !== undefined || b.password !== undefined) q.setPin.run(lockFrom(k.id, b), k.id);
       if (b.room !== undefined) classes.setKidRoom(s, k.id, b.room);
+      if (b.fullName !== undefined) q.setFullName.run(fullName(b.fullName), k.id);
       board = null; // the name or grade on the board may have changed
       return kidView(q.kid.get(k.id, s.family_id));
     }
@@ -595,6 +599,25 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
         catch (e) { if (!e.status) throw e; out.push({ fullName: fullName(row?.fullName), username: String(row?.username || ''), error: e.code || e.message }); }
       }
       return { json: { students: out } };
+    }
+    // one student of the class: change the names (accounts the teacher made), or delete that account
+    mm = p.match(/^\/api\/rooms\/(\d+)\/students\/(\d+)$/);
+    if (mm && (m === 'PATCH' || m === 'DELETE')) {
+      const s = auth(req); classes.myRoom(s, mm[1]);
+      const l = classes.link(s, mm[2]);
+      const fam = l && q.familyById.get(l.family_id);
+      if (!fam) fail(404, 'no_kid');
+      if (fam.created_by !== s.family_id) fail(403, 'not_managed');
+      if (m === 'DELETE') {
+        photos.dropKid(l.kid_id); classes.dropKid(l.kid_id);
+        q.dropFamily.run(fam.id);   // its kid profile and sessions go with it
+        return { json: { ok: true } };
+      }
+      const b = await body(req);
+      if (b.fullName !== undefined) { const f = fullName(b.fullName); if (!f) fail(400, 'bad_full_name'); q.setFullName.run(f, l.kid_id); }
+      if (b.name !== undefined) q.renameKid.run(kidName(b.name), now(), l.kid_id);
+      const k = q.kid.get(l.kid_id, fam.id);
+      return { json: { id: k.id, name: k.name, fullName: k.full_name } };
     }
     mm = p.match(/^\/api\/rooms\/(\d+)\/students\/(\d+)\/password$/);
     if (mm && m === 'POST') {

@@ -413,6 +413,8 @@ try {
     ok(tcC.length === 1 && tcC[0].kids.includes(na.json.id) && !tcC[0].kids.includes(nb.json.id), 'chương trình: học sinh của lớp thấy môn, học sinh chưa vào lớp thì không');
     ok((await tc('POST', '/api/kids', { name: 'X', room: 99999 })).status === 404, 'lớp học: không cho xếp vào lớp không phải của cô');
     // a second class sharing the same course; a copy for one class
+    await tc('POST', '/api/parent/lock');
+    ok((await tc('GET', '/api/rooms')).status === 200 && (await tc('GET', '/api/courses/mine')).status === 200, 'giáo viên: không phải nhập lại mật khẩu trong tài khoản của mình');
     const rmB = await tc('POST', '/api/rooms', { name: '3B', grade: 3, courses: [cid] });
     ok(rmB.json.room.courses[0] === cid && rmB.json.rooms.length === 2 && rmB.json.room.code !== rmA.json.room.code, 'lớp học: lớp 3B dùng chung môn với 3A, mã lớp khác');
     await tc('PATCH', `/api/kids/${nb.json.id}`, { room: rmB.json.room.id });
@@ -469,6 +471,15 @@ try {
     const rs = await tc('POST', `/api/rooms/${rid}/students/${stu.id}/password`);
     ok(rs.status === 200 && rs.json.password && (await an('GET', '/api/me')).status === 401, 'cấp tài khoản: cô đặt lại mật khẩu, em phải đăng nhập lại');
     ok((await tc('POST', `/api/rooms/${rmB.json.room.id}/students/${svMe.kids[0].id}/password`)).status !== 200, 'cấp tài khoản: không đặt lại mật khẩu tài khoản em tự tạo');
+    // the grid: change names, delete an account the teacher made
+    const bin = (await tc('GET', '/api/rooms')).json.rooms.find(r => r.id === rid).linked.find(l => l.username === 'binhtt');
+    const ren = await tc('PATCH', `/api/rooms/${rid}/students/${bin.id}`, { fullName: 'Trần Thị Bình An', name: 'Bình An' });
+    ok(ren.status === 200 && ren.json.name === 'Bình An' && ren.json.fullName === 'Trần Thị Bình An', 'lưới: cô sửa họ tên, tên hiển thị');
+    ok((await tc('PATCH', `/api/rooms/${rid}/students/${bin.id}`, { fullName: '  ' })).status === 400, 'lưới: họ tên trống bị từ chối');
+    ok((await tc('DELETE', `/api/rooms/${rmB.json.room.id}/students/${svMe.kids[0].id}`)).status !== 200, 'lưới: không xoá tài khoản học sinh tự tạo');
+    ok((await tc('DELETE', `/api/rooms/${rid}/students/${bin.id}`)).status === 200
+      && !(await tc('GET', '/api/rooms')).json.rooms.find(r => r.id === rid).linked.some(l => l.id === bin.id), 'lưới: cô xoá tài khoản em do cô cấp');
+    ok((await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'binhtt', password: sb.password }) })).status === 401, 'lưới: tài khoản đã xoá không đăng nhập được');
     // an old profile in the teacher's account gets its own account
     const old = await tc('POST', '/api/kids', { name: 'Cũ', age: 'la', grade: 3, room: rid });
     const mv = await tc('POST', `/api/kids/${old.json.id}/account`, { fullName: 'Phạm Văn Cũ' });

@@ -192,7 +192,7 @@ function looseKids(kids, kidRow) {
   const loose = kids.filter(k => !ids.has(k.room));
   if (!loose.length) return '';
   return group(ids.size ? t('tNoClassKids') : t('tStudentsTitle'),
-    (loose.length ? loose.map(kidRow).join('') : `<div class="pset"><span class="prow-t"><small>${t('tNoStudents')}</small></span></div>`)
+    `<div class="pset"><span class="prow-t"><small>⚠ ${t('tLoose', { n: loose.length })}</small></span></div>`
     + `<div class="pset"><span class="prow-t"><small>${t(ids.size ? 'tNoClassHow' : 'tNoClassFirst')}</small></span></div>`);
 }
 
@@ -209,7 +209,7 @@ export function teacherStartHtml(kids, online) {
     return group(`🏫 ${esc(r.name)} · ${esc(tr(gradeName(r.grade)))}`,
       row({ href: `#/ba-me/lop-hoc/${r.id}`, ico: 'sliders', tint: 'purple', title: t('tManage'),
         sub: t('tManageSub', { code: esc(r.code || ''), s: r.students, c: r.courses, h: r.linked || 0 }) })
-      + (old.length ? `<div class="pset"><span class="prow-t"><small>⚠ ${t('tOldKids', { n: old.length })}</small></span></div>` + old.map(kidRow).join('') : ''));
+      + (old.length ? `<div class="pset"><span class="prow-t"><small>⚠ ${t('tOldKids', { n: old.length })}</small></span></div>` : ''));
   }).join('')}
   ${looseKids(kids, kidRow)}
   ${group(acct.rooms?.length ? '' : t('rmClasses'), row({ href: '#/ba-me/lop-hoc/moi', ico: 'plus', tint: 'purple', title: t('rmNew'), sub: t('tNewSub') }))}

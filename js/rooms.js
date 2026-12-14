@@ -99,6 +99,41 @@ addText({
   saGiveAsk: ['Họ tên đầy đủ của {name}:', 'Full name of {name}:'],
   saGiveAllAsk: ['Cấp tài khoản riêng cho {n} em? Họ tên lấy theo tên hiện tại (sửa sau được). Sao và tiến độ đi theo các em.', 'Give {n} students their own accounts? Full names come from their current names. Their stars go with them.'],
   rmClassRow: ['{g} · {s} học sinh · {c} môn', '{g} · {s} students · {c} subjects'],
+  rmTopicsC: ['{n} môn', '{n} subjects'],
+  rgTabStudents: ['Học sinh ({n})', 'Students ({n})'],
+  rgTabCourses: ['Môn học ({n})', 'Subjects ({n})'],
+  rgTabSettings: ['Mã lớp & cài đặt', 'Code & settings'],
+  rgSearch: ['Tìm theo tên, tên đăng nhập…', 'Search name, username…'],
+  rgStat: ['{n} học sinh', '{n} students'],
+  rgStatFresh: ['{n} chưa đổi mật khẩu', '{n} have not changed the password'],
+  rgStatOld: ['{n} chưa có tài khoản', '{n} without an account'],
+  rgPick: ['Chọn', 'Pick'],
+  rgPickAll: ['Chọn tất cả', 'Pick all'],
+  rgPicked: ['Đã chọn {n}', '{n} picked'],
+  rgUnpick: ['Bỏ chọn', 'Clear'],
+  rgBulkGive: ['Cấp tài khoản ({n})', 'Give accounts ({n})'],
+  rgBulkReset: ['Đặt lại mật khẩu ({n})', 'Reset passwords ({n})'],
+  rgBulkRemove: ['Xoá khỏi lớp ({n})', 'Remove from class ({n})'],
+  rgAccount: ['Tài khoản', 'Account'],
+  rgGiven: ['Cô cấp', 'Given'],
+  rgFresh: ['chưa đổi MK', 'temp password'],
+  rgSelf: ['Tự đăng ký / gia đình', 'Own / family'],
+  rgNone: ['Chưa có tài khoản', 'No account yet'],
+  rgNew: ['Mới', 'New'],
+  rgNewPh: ['Họ tên học sinh mới…', 'New student\'s full name…'],
+  rgEmpty: ['Lớp chưa có học sinh. Gõ họ tên vào dòng ＋ (mỗi dòng một em) hoặc dán danh sách, rồi bấm "Lưu thay đổi"; hoặc đưa mã lớp cho phụ huynh / sinh viên.',
+    'No students yet. Type full names on the ＋ lines (one a line) or paste a list, then press "Save changes"; or give the class code to families / students.'],
+  rgHint: ['Sửa trực tiếp trong bảng; dòng ＋ để thêm học sinh mới', 'Edit in the grid; ＋ lines add new students'],
+  rgPending: ['{n} thay đổi chưa lưu', '{n} unsaved changes'],
+  rgSave: ['Lưu thay đổi', 'Save changes'],
+  rgNote: ['Tài khoản "Cô cấp": cô sửa tên, đặt lại mật khẩu, xoá được. "Tự đăng ký / gia đình": tài khoản của em hoặc của ba mẹ; cô chỉ xem kết quả và cho rời lớp. "Chưa có tài khoản": hồ sơ cũ còn trong tài khoản cô, bấm "Cấp tài khoản" để chuyển (sao giữ nguyên).',
+    '"Given": you can rename, reset and delete it. "Own / family": the student\'s or the family\'s account; you see results and can remove it from the class. "No account yet": an old profile in your account; give it an account (stars stay).'],
+  rgDelete: ['Xoá tài khoản', 'Delete the account'],
+  rgLeave: ['Cho rời lớp', 'Remove from class'],
+  rgResetAsk: ['Đặt mật khẩu tạm mới cho {n} em? Mật khẩu cũ thôi dùng.', 'New temporary passwords for {n} students? The old ones stop working.'],
+  rgDeleteAsk1: ['Xoá hẳn tài khoản của {name}? Kết quả của em mất theo, không lấy lại được.', 'Delete {name}\'s account for good? Their results go too.'],
+  rgLeaveAsk1: ['Cho {name} rời lớp? Tài khoản và kết quả của em vẫn còn.', 'Remove {name} from the class? Their account and results stay.'],
+  rgRemoveAsk: ['Xoá hẳn {d} tài khoản do cô cấp (mất kết quả) và cho {o} em khác rời lớp?', 'Delete {d} accounts you gave (results go too) and remove {o} others from the class?'],
 });
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -158,64 +193,106 @@ async function newPage(H, P) {
   };
 }
 
+// ───── one class: tabs Students (a grid) / Subjects / Code & settings ─────
+// The grid: one line a student; full name and display name are typed in place (accounts the teacher gave, old profiles);
+// blank lines at the end make new accounts; ticked lines take the bulk actions (give account, reset password, remove).
 async function roomPage(H, P, id) {
-  H.app.innerHTML = `<div class="ppage">${P.head({ back: '#/ai-choi', title: '…' })}<p class="pempty">…</p></div>`;
+  H.app.innerHTML = `<div class="ppage rm-page">${P.head({ back: '#/ai-choi', title: '…' })}<p class="pempty">…</p></div>`;
   let room, mine, tpls = [];
   try { [room, mine, tpls] = await Promise.all([rooms.list().then(r => r.rooms.find(x => x.id === id)), courses.mine().then(r => r.courses),
     courses.templates().then(r => r.templates).catch(() => [])]); }
   catch (e) { return failTo(H)(e); }
   if (!location.hash.startsWith(`#/ba-me/lop-hoc/${id}`)) return;   // the page was left while loading
   if (!room) { H.go('#/ai-choi'); return; }
-  let view = 'main', rows = [], slips = [];
+
+  let tab = 'hs', slips = null, query = '', pasteOpen = false;
+  const sel = new Set();                 // ticked line keys
+  const edits = new Map();               // key → { fullName?, name? } typed and not saved yet
   const blank = () => ({ fullName: '', name: '', username: '', error: '' });
-  const drawAdd = () => {
-    H.app.innerHTML = `<div class="ppage rm-page">
-    ${P.head({ back: '#/ai-choi', title: t('saAdd'), sub: `🏫 ${esc(room.name)}` })}
-    <p class="pnote-s">${t('saAddLead')}</p>
-    <section class="pgroup"><div class="plist pad sa-rows">
-      <div class="sa-row sa-head"><b>${t('saFull')}</b><b>${t('saNick')}</b><b>${t('saUser')}</b><span></span></div>
-      ${rows.map((r, i) => `<div class="sa-row" data-i="${i}">
-        <input data-f="fullName" maxlength="60" value="${esc(r.fullName)}" placeholder="${t('saFullPh')}" aria-label="${t('saFull')}">
-        <input data-f="name" maxlength="24" value="${esc(r.name)}" placeholder="${t('saNickPh')}" aria-label="${t('saNick')}">
-        <input data-f="username" maxlength="32" autocapitalize="off" spellcheck="false" value="${esc(r.username)}" placeholder="${r.fullName ? esc(t('saUserAuto', { u: userFrom(r.fullName) })) : ''}" aria-label="${t('saUser')}">
-        <button class="pbtn sq" data-delrow="${i}" aria-label="✕">✕</button>
-        ${r.error ? `<small class="feedback bad sa-err">${esc(H.errText({ code: r.error }))}</small>` : ''}</div>`).join('')}
-      <div class="pw-line"><button class="pbtn" data-act="row">${t('saRow')}</button></div>
-    </div></section>
-    ${P.group(t('saPaste'), `<div class="pset col"><small class="muted">${t('saPasteLead')}</small>
-      <textarea id="sa-paste" rows="5" placeholder="Nguyễn Văn An; Bé An&#10;Trần Thị Bình"></textarea>
-      <div class="pw-line"><span class="grow"></span><button class="pbtn" data-act="paste">${t('saPasteBtn')}</button></div></div>`)}
-    <div class="pw-line sa-go"><button class="pbtn" data-act="back">${t('saCancel')}</button><span class="grow"></span><button class="pbtn primary" data-act="create">${t('saCreate')}</button></div>
-    </div>`;
-  };
-  const slipText = x => `${x.fullName || x.name}\n${t('saSite')}: sakejino.com\n${t('username')}: ${x.username}\n${t('saTemp')}: ${x.password}`;
-  const drawSlips = () => {
-    H.app.innerHTML = `<div class="ppage rm-page">
-    <div class="no-print">${P.head({ back: '#/ai-choi', title: t('saSlips'), sub: `🏫 ${esc(room.name)}` })}
-    <p class="pnote-s">${t('saSlipsLead')}</p>
-    <div class="pw-line sa-go"><button class="pbtn" data-act="copyall">${t('saCopyAll')}</button><button class="pbtn" data-act="print">${t('saPrint')}</button><span class="grow"></span><button class="pbtn primary" data-act="back">${t('saDone')}</button></div></div>
-    <div class="slips">${slips.map(x => `<div class="slip"><b>${esc(x.fullName || x.name)}</b>${x.fullName && x.fullName !== x.name ? `<small>${esc(x.name)}</small>` : ''}
-      <dl><dt>${t('saClass')}</dt><dd>${esc(room.name)}</dd><dt>${t('saSite')}</dt><dd>sakejino.com</dd>
-      <dt>${t('username')}</dt><dd><code>${esc(x.username)}</code></dd><dt>${t('saTemp')}</dt><dd><code>${esc(x.password)}</code></dd></dl></div>`).join('')}</div>
-    </div>`;
-  };
-  const show = (v, list) => {
-    view = v; if (list) slips = list;
-    if (v === 'add' && !rows.length) rows = [blank(), blank(), blank()];
-    (v === 'add' ? drawAdd : v === 'slips' ? drawSlips : draw)();
-    window.scrollTo(0, 0);
-  };
+  let news = [blank()];                  // new lines at the end of the grid
+  const here = () => location.hash.startsWith(`#/ba-me/lop-hoc/${id}`);
   const reload = async () => { await refreshMe(); room = (await rooms.list()).rooms.find(x => x.id === id) || room; };
-  const draw = () => {
-    if (!location.hash.startsWith(`#/ba-me/lop-hoc/${id}`)) return;
-    if (view !== 'main') return show(view);
-    const own = acct.kids.filter(k => k.room === id);
-    const others = acct.kids.filter(k => k.room !== id);
-    const roomOf = rid => (acct.rooms || []).find(r => r.id === rid);
-    const n = own.length + room.linked.length;
-    H.app.innerHTML = `<div class="ppage rm-page">
-    ${P.head({ back: '#/ai-choi', title: `🏫 ${esc(room.name)}`, sub: `${esc(tr(gradeName(room.grade)))} · ${t('rmStudents', { n })}` })}
-    ${P.group(t('rmInfo'), `<form class="pset col rm-info"><label for="rm-name"><b>${t('rmName')}</b></label>
+
+  // the lines: accounts in the class (given by the teacher or their own), then old profiles of the teacher's account
+  const lines = () => [
+    ...room.linked.map(s => ({ key: `l${s.id}`, id: s.id, link: s.link, kind: s.managed ? 'managed' : 'self', name: s.name, fullName: s.fullName || '',
+      username: s.username, fresh: !!s.fresh })),
+    ...acct.kids.filter(k => k.room === id).map(k => ({ key: `o${k.id}`, id: k.id, kind: 'old', name: k.name, fullName: k.fullName || '', username: '', fresh: false })),
+  ].sort((a, b) => (a.fullName || a.name).split(' ').pop().localeCompare((b.fullName || b.name).split(' ').pop(), 'vi') || (a.fullName || a.name).localeCompare(b.fullName || b.name, 'vi'));
+  const editable = l => l.kind !== 'self';
+  const val = (l, f) => edits.get(l.key)?.[f] ?? l[f];
+  const pending = () => edits.size + news.filter(r => r.fullName.trim()).length;
+
+  const badge = l => l.kind === 'managed' ? `<span class="rg-b ok">${t('rgGiven')}</span>${l.fresh ? ` <span class="rg-b warn">${t('rgFresh')}</span>` : ''}`
+    : l.kind === 'self' ? `<span class="rg-b">${t('rgSelf')}</span>` : `<span class="rg-b warn">${t('rgNone')}</span>`;
+  const lineHtml = (l, i) => {
+    const search = plain(`${l.fullName} ${l.name} ${l.username}`);
+    return `<tr data-key="${l.key}" data-s="${esc(search)}" class="${sel.has(l.key) ? 'on' : ''} ${edits.has(l.key) ? 'changed' : ''}">
+      <td class="rg-c"><input type="checkbox" data-sel="${l.key}" ${sel.has(l.key) ? 'checked' : ''} aria-label="${t('rgPick')}"></td>
+      <td class="rg-n">${i + 1}</td>
+      <td>${editable(l) ? `<input data-e="fullName" maxlength="60" value="${esc(val(l, 'fullName'))}" placeholder="${t('saFullPh')}" aria-label="${t('saFull')}">` : esc(l.fullName || '—')}</td>
+      <td>${editable(l) ? `<input data-e="name" maxlength="24" value="${esc(val(l, 'name'))}" aria-label="${t('saNick')}">` : esc(l.name)}</td>
+      <td class="rg-u">${l.username ? `@${esc(l.username)}` : '—'}</td>
+      <td>${badge(l)}</td>
+      <td class="rg-a">
+        ${l.kind === 'old' ? `<button class="pbtn primary sm" data-one="give" title="${t('saGive')}">${t('saGive')}</button>` : `<a class="pbtn sm" href="#/ba-me/lop/${l.id}" title="${t('pTests')}">${P.icon('chart', 14)}</a>`}
+        ${l.kind === 'managed' ? `<button class="pbtn sm" data-one="reset" title="${t('saReset')}">${P.icon('key', 14)}</button>` : ''}
+        <button class="pbtn sm danger" data-one="remove" title="${t(l.kind === 'managed' ? 'rgDelete' : 'rgLeave')}">${P.icon('close', 14)}</button>
+      </td></tr>`;
+  };
+  const newHtml = (r, i) => `<tr class="rg-new" data-new="${i}">
+      <td class="rg-c"></td><td class="rg-n">＋</td>
+      <td><input data-nf="fullName" maxlength="60" value="${esc(r.fullName)}" placeholder="${t('rgNewPh')}" aria-label="${t('saFull')}"></td>
+      <td><input data-nf="name" maxlength="24" value="${esc(r.name)}" placeholder="${t('saNickPh')}" aria-label="${t('saNick')}"></td>
+      <td class="rg-u"><input data-nf="username" maxlength="32" autocapitalize="off" spellcheck="false" value="${esc(r.username)}" placeholder="${r.fullName ? esc(t('saUserAuto', { u: userFrom(r.fullName) })) : ''}" aria-label="${t('saUser')}"></td>
+      <td>${r.error ? `<span class="rg-b bad">${esc(H.errText({ code: r.error }))}</span>` : r.fullName.trim() ? `<span class="rg-b">${t('rgNew')}</span>` : ''}</td>
+      <td class="rg-a">${news.length > 1 || r.fullName ? `<button class="pbtn sm" data-delnew="${i}" aria-label="✕">${P.icon('close', 14)}</button>` : ''}</td></tr>`;
+
+  const studentsTab = () => {
+    const ls = lines();
+    const fresh = ls.filter(l => l.fresh).length, old = ls.filter(l => l.kind === 'old').length;
+    const picked = ls.filter(l => sel.has(l.key));
+    const n = k => picked.filter(l => l.kind === k).length;
+    return `
+    <div class="rg-bar">
+      <input class="rg-q" type="search" placeholder="${t('rgSearch')}" value="${esc(query)}" aria-label="${t('rgSearch')}">
+      <span class="rg-stat">${t('rgStat', { n: ls.length })}${fresh ? ` · ⚠ ${t('rgStatFresh', { n: fresh })}` : ''}${old ? ` · ⚠ ${t('rgStatOld', { n: old })}` : ''}</span>
+      <span class="grow"></span>
+      ${old ? `<button class="pbtn" data-act="giveall">${t('saGiveAll', { n: old })}</button>` : ''}
+    </div>
+    ${picked.length ? `<div class="rg-bulk"><b>${t('rgPicked', { n: picked.length })}</b>
+      ${n('old') ? `<button class="pbtn primary sm" data-bulk="give">${t('rgBulkGive', { n: n('old') })}</button>` : ''}
+      ${n('managed') ? `<button class="pbtn sm" data-bulk="reset">${t('rgBulkReset', { n: n('managed') })}</button>` : ''}
+      <button class="pbtn sm danger" data-bulk="remove">${t('rgBulkRemove', { n: picked.length })}</button>
+      <span class="grow"></span><button class="pbtn sm" data-act="unpick">${t('rgUnpick')}</button></div>` : ''}
+    <div class="rg-wrap"><table class="rg">
+      <thead><tr><th class="rg-c"><input type="checkbox" data-act="pickall" ${ls.length && picked.length === ls.length ? 'checked' : ''} aria-label="${t('rgPickAll')}"></th>
+        <th class="rg-n">#</th><th>${t('saFull')}</th><th>${t('saNick')}</th><th>${t('saUser')}</th><th>${t('rgAccount')}</th><th></th></tr></thead>
+      <tbody>${ls.map(lineHtml).join('')}${news.map(newHtml).join('')}</tbody>
+    </table></div>
+    ${ls.length ? '' : `<p class="pnote-s">${t('rgEmpty')}</p>`}
+    <div class="rg-foot">
+      <button class="pbtn" data-act="row">${t('saRow')}</button>
+      <button class="pbtn" data-act="paste">${t('saPaste')}</button>
+      <span class="grow"></span>
+      <span class="rg-hint">${pending() ? t('rgPending', { n: pending() }) : t('rgHint')}</span>
+      <button class="pbtn primary" data-act="save" ${pending() ? '' : 'disabled'}>${t('rgSave')}</button>
+    </div>
+    ${pasteOpen ? `<div class="pset col rg-paste"><small class="muted">${t('saPasteLead')}</small>
+      <textarea id="sa-paste" rows="6" placeholder="Nguyễn Văn An; Bé An&#10;Trần Thị Bình"></textarea>
+      <div class="pw-line"><span class="grow"></span><button class="pbtn" data-act="pastego">${t('saPasteBtn')}</button></div></div>` : ''}
+    <p class="pnote-s">${t('rgNote')}</p>`;
+  };
+
+  const coursesTab = () => `${P.group(t('rmCourses'), `<p class="pnote-s rm-note">${t('rmCoursesSub')}</p>
+      ${mine.filter(c => !c.hidden).map(c => `<label class="pset"><span class="prow-t"><b>${esc(c.icon)} ${esc(c.name)}</b><small>${esc(tr(gradeName(c.grade)))} · ${t('rmTopics', { n: c.topics.length })}</small></span>
+        <input type="checkbox" class="sw" data-course="${esc(c.id)}" ${room.courses.includes(c.id) ? 'checked' : ''} role="switch"></label>`).join('')
+        || `<p class="pempty">${t('rmNoCourses')}</p>`}`)}
+    ${tpls.length ? P.group(t('rmTplH'), tpls.map(x => `<div class="pset"><span class="prow-t"><b>${esc(x.icon)} ${esc(x.name)}</b><small>${esc(x.note)}</small></span>
+        <button class="pbtn" data-usetpl="${esc(x.id)}">${t('rmUseTpl')}</button></div>`).join('')) : ''}
+    ${P.group('', P.row({ href: '#/ba-me/chuong-trinh', ico: 'pen', tint: 'blue', title: t('rmEditCourses') }))}`;
+
+  const settingsTab = () => `${P.group(t('rmInfo'), `<form class="pset col rm-info"><label for="rm-name"><b>${t('rmName')}</b></label>
       <div class="pw-line"><input id="rm-name" maxlength="40" value="${esc(room.name)}"></div>
       <label for="rm-grade"><b>${t('rmGrade')}</b></label>${gradeSel('rm-grade', room.grade)}
       <div class="pw-line"><span class="grow"></span><button class="pbtn primary">${t('rmSave')}</button></div></form>`)}
@@ -226,58 +303,155 @@ async function roomPage(H, P, id) {
         <input type="checkbox" class="sw" id="rm-signup" ${room.signup ? 'checked' : ''} role="switch"></label>
       <label class="pset"><span class="prow-t"><b>${t('rmMax')}</b><small>${t('rmMaxSub')}</small></span>
         <input id="rm-max" type="number" min="0" max="200" value="${room.maxStudents}" class="rm-max"></label>`)}
-    ${P.group(t('rmCourses'), `<p class="pnote-s rm-note">${t('rmCoursesSub')}</p>
-      ${mine.filter(c => !c.hidden).map(c => `<label class="pset"><span class="prow-t"><b>${esc(c.icon)} ${esc(c.name)}</b><small>${esc(tr(gradeName(c.grade)))} · ${t('rmTopics', { n: c.topics.length })}</small></span>
-        <input type="checkbox" class="sw" data-course="${esc(c.id)}" ${room.courses.includes(c.id) ? 'checked' : ''} role="switch"></label>`).join('')
-        || `<p class="pempty">${t('rmNoCourses')}</p>`}
-      ${tpls.map(x => `<div class="pset"><span class="prow-t"><b>${esc(x.icon)} ${esc(x.name)}</b><small>${t('rmTplH')} · ${esc(x.note)}</small></span>
-        <button class="pbtn" data-usetpl="${esc(x.id)}">${t('rmUseTpl')}</button></div>`).join('')}
-      ${P.row({ href: '#/ba-me/chuong-trinh', ico: 'pen', tint: 'blue', title: t('rmEditCourses') })}`)}
-    ${P.group(t('rmStudents', { n }), `<button class="prow" data-act="add"><span class="prow-ico tint-green">${P.icon('plus', 18)}</span><span class="prow-t"><b>${t('saAdd')}</b></span><span class="prow-go">${P.icon('next', 16)}</span></button>`
-      + (n ? '' : `<p class="pempty">${t('rmNoStudents')}</p>`)
-      + room.linked.map(s => `<div class="prow"><a class="prow-t" href="#/ba-me/lop/${s.id}"><b>${esc(s.name)}${s.fullName && s.fullName !== s.name ? ` <span class="muted">· ${esc(s.fullName)}</span>` : ''}</b>
-          <small>@${esc(s.username)} · ${s.managed ? t('saManaged') : t('saSelf')}${s.managed && s.fresh ? ` · ⚠ ${t('saFresh')}` : ''}</small></a>
-          <a class="pbtn" href="#/ba-me/lop/${s.id}">${t('pTests')}</a>
-          ${s.managed ? `<button class="pbtn" data-reset="${s.id}">${t('saReset')}</button>` : ''}
-          <button class="pbtn" data-unlink="${s.link}" aria-label="✕">${P.icon('close', 14)}</button></div>`).join('')
-      + own.map(k => `<div class="prow"><a class="prow-t" href="#/be/${k.id}"><b>${esc(k.name)}</b><small>⚠ ${t('saOld')}</small></a>
-          <button class="pbtn primary" data-give="${k.id}">${t('saGive')}</button></div>`).join('')
-      + (own.length > 1 ? `<div class="pset"><span class="grow"></span><button class="pbtn" data-act="giveall">${t('saGiveAll', { n: own.length })}</button></div>` : '')
-      + (others.length ? `<div class="pset col"><b>${t('rmMove')}</b><small class="muted">${t('rmMoveSub')}</small>
-          <div class="pw-line"><select id="rm-move"><option value="">${t('rmMovePick')}</option>${others.map(k => `<option value="${k.id}">${esc(k.name)} · ${roomOf(k.room) ? t('rmFrom', { cls: esc(roomOf(k.room).name) }) : t('rmFromNone')}</option>`).join('')}</select>
-          <button class="pbtn primary" data-act="move">${t('rmMoveBtn')}</button></div></div>` : '')
-      )}
     <section class="pgroup danger"><h2>${t('rmDelete')}</h2><div class="plist pad"><small>${t('rmDeleteNote')}</small>
-      <button class="pbtn danger" data-act="delete">${t('rmDelete')}</button></div></section>
+      <button class="pbtn danger" data-act="delete">${t('rmDelete')}</button></div></section>`;
+
+  const slipsView = () => `<div class="ppage rm-page">
+    <div class="no-print">${P.head({ back: '#/ai-choi', title: t('saSlips'), sub: `🏫 ${esc(room.name)}` })}
+    <p class="pnote-s">${t('saSlipsLead')}</p>
+    <div class="pw-line sa-go"><button class="pbtn" data-act="copyall">${t('saCopyAll')}</button><button class="pbtn" data-act="print">${t('saPrint')}</button><span class="grow"></span><button class="pbtn primary" data-act="slipsdone">${t('saDone')}</button></div></div>
+    <div class="slips">${slips.map(x => `<div class="slip"><b>${esc(x.fullName || x.name)}</b>${x.fullName && x.fullName !== x.name ? `<small>${esc(x.name)}</small>` : ''}
+      <dl><dt>${t('saClass')}</dt><dd>${esc(room.name)}</dd><dt>${t('saSite')}</dt><dd>sakejino.com</dd>
+      <dt>${t('username')}</dt><dd><code>${esc(x.username)}</code></dd><dt>${t('saTemp')}</dt><dd><code>${esc(x.password)}</code></dd></dl></div>`).join('')}</div></div>`;
+  const slipText = x => `${x.fullName || x.name}\n${t('saSite')}: sakejino.com\n${t('username')}: ${x.username}\n${t('saTemp')}: ${x.password}`;
+
+  const draw = () => {
+    if (!here()) return;
+    if (slips) { H.app.innerHTML = slipsView(); window.scrollTo(0, 0); return; }
+    const ls = lines();
+    H.app.innerHTML = `<div class="ppage rm-page">
+    ${P.head({ back: '#/ai-choi', title: `🏫 ${esc(room.name)}`, sub: `${esc(tr(gradeName(room.grade)))} · ${t('rmStudents', { n: ls.length })} · ${t('rmTopicsC', { n: room.courses.length })}`,
+      right: `<button class="rm-codechip" data-act="copy" title="${t('rmCopyCode')}">${t('rmCode')}: <b>${esc(room.code)}</b></button>` })}
+    <div class="rm-tabs" role="tablist">${[['hs', t('rgTabStudents', { n: ls.length })], ['mon', t('rgTabCourses', { n: room.courses.length })], ['cai-dat', t('rgTabSettings')]]
+      .map(([k, label]) => `<button class="rm-tab ${tab === k ? 'on' : ''}" data-tab="${k}" role="tab" aria-selected="${tab === k}">${label}</button>`).join('')}</div>
+    ${tab === 'hs' ? studentsTab() : tab === 'mon' ? coursesTab() : settingsTab()}
     </div>`;
+    if (tab === 'hs') filter();
+  };
+  const filter = () => {
+    const q = plain(query.trim());
+    $$('tr[data-s]').forEach(tr => { tr.hidden = !!q && !tr.dataset.s.includes(q); });
+  };
+  const refreshFoot = () => {
+    const b = $('[data-act="save"]'), h = $('.rg-hint');
+    if (b) b.disabled = !pending();
+    if (h) h.textContent = pending() ? t('rgPending', { n: pending() }) : t('rgHint');
   };
   const save = async body => {
     try { room = (await rooms.save(id, body)).room; refreshMe().catch(() => {}); H.toast(t('rmSaved')); draw(); } catch (e) { failTo(H)(e); }
   };
   draw();
+
+  H.app.oninput = e => {
+    const el = e.target;
+    if (el.classList.contains('rg-q')) { query = el.value; return filter(); }
+    if (el.dataset.e) {
+      const tr = el.closest('[data-key]'), key = tr.dataset.key, l = lines().find(x => x.key === key);
+      const ed = { ...(edits.get(key) || {}), [el.dataset.e]: el.value };
+      if ((ed.fullName ?? l.fullName) === l.fullName && (ed.name ?? l.name) === l.name) edits.delete(key); else edits.set(key, ed);
+      tr.classList.toggle('changed', edits.has(key));
+      return refreshFoot();
+    }
+    if (el.dataset.nf) {
+      const tr = el.closest('[data-new]'), i = +tr.dataset.new;
+      news[i][el.dataset.nf] = el.value; news[i].error = '';
+      if (el.dataset.nf === 'fullName') {
+        const u = $('[data-nf="username"]', tr); if (u) u.placeholder = el.value.trim() ? t('saUserAuto', { u: userFrom(el.value) }) : '';
+        // typing in the last blank line opens a fresh one below it
+        if (i === news.length - 1 && el.value.trim()) { news.push(blank()); $('tbody').insertAdjacentHTML('beforeend', newHtml(news[news.length - 1], news.length - 1)); }
+      }
+      return refreshFoot();
+    }
+  };
   H.app.onsubmit = e => {
     if (!e.target.matches('.rm-info')) return;
     e.preventDefault();
     const name = $('#rm-name').value.trim();
     if (name) save({ name, grade: +$('#rm-grade').value });
   };
-  H.app.oninput = e => {
-    const el = e.target, row = el.closest('[data-i]');
-    if (view !== 'add' || !row || !el.dataset.f) return;
-    const r = rows[+row.dataset.i];
-    r[el.dataset.f] = el.value;
-    if (el.dataset.f === 'fullName') { const u = $('[data-f="username"]', row); if (u) u.placeholder = el.value.trim() ? t('saUserAuto', { u: userFrom(el.value) }) : ''; }
-  };
   H.app.onchange = e => {
     const el = e.target;
+    if (el.dataset.sel) { if (el.checked) sel.add(el.dataset.sel); else sel.delete(el.dataset.sel); return draw(); }
+    if (el.dataset.act === 'pickall') { const ls = lines(); if (el.checked) ls.forEach(l => sel.add(l.key)); else sel.clear(); return draw(); }
     if (el.id === 'rm-signup') save({ signup: el.checked });
     else if (el.id === 'rm-max') save({ maxStudents: Math.max(0, +el.value || 0) });
     else if (el.dataset.course) save({ courses: $$('[data-course]').filter(x => x.checked).map(x => x.dataset.course) });
   };
+
+  // the actions on lines: one at a time (buttons on the line) or the ticked ones (bulk bar)
+  const give = async list => {
+    const made = [];
+    for (const l of list) {
+      try { made.push(await rooms.ownAccount(l.id, { fullName: (val(l, 'fullName') || val(l, 'name')).trim() })); edits.delete(l.key); sel.delete(l.key); }
+      catch (er) { H.toast(`${l.name}: ${H.errText(er)}`); }
+    }
+    await reload();
+    if (made.length) slips = made; draw();
+  };
+  const reset = async list => {
+    if (!confirm(list.length === 1 ? t('saResetAsk', { name: list[0].name }) : t('rgResetAsk', { n: list.length }))) return;
+    const made = [];
+    for (const l of list) { try { made.push(await rooms.resetPassword(id, l.id)); sel.delete(l.key); } catch (er) { H.toast(`${l.name}: ${H.errText(er)}`); } }
+    await reload();
+    if (made.length) slips = made; draw();
+  };
+  const remove = async list => {
+    const del = list.filter(l => l.kind === 'managed'), out = list.filter(l => l.kind !== 'managed');
+    const ask = list.length === 1 ? t(del.length ? 'rgDeleteAsk1' : 'rgLeaveAsk1', { name: list[0].name }) : t('rgRemoveAsk', { d: del.length, o: out.length });
+    if (!confirm(ask)) return;
+    for (const l of list) {
+      try {
+        if (l.kind === 'managed') await rooms.removeStudent(id, l.id);
+        else if (l.kind === 'self') await classes.leave(l.link);
+        else await editKid(l.id, { room: null });
+        sel.delete(l.key); edits.delete(l.key);
+      } catch (er) { H.toast(`${l.name}: ${H.errText(er)}`); }
+    }
+    await reload(); draw();
+  };
+  const saveGrid = async btn => {
+    btn.disabled = true;
+    const ls = lines();
+    try {
+      for (const [key, ed] of [...edits]) {
+        const l = ls.find(x => x.key === key);
+        if (!l) { edits.delete(key); continue; }
+        const body = { ...(ed.fullName !== undefined ? { fullName: ed.fullName.trim() } : {}), ...(ed.name !== undefined ? { name: ed.name.trim() } : {}) };
+        try {
+          if (l.kind === 'managed') await rooms.editStudent(id, l.id, body); else await editKid(l.id, body);
+          edits.delete(key);
+        } catch (er) { H.toast(`${l.name}: ${H.errText(er)}`); }
+      }
+      const add = news.filter(r => r.fullName.trim());
+      let made = [];
+      if (add.length) {
+        const res = (await rooms.addStudents(id, add.map(r => ({ fullName: r.fullName, name: r.name, username: r.username })))).students;
+        made = res.filter(x => !x.error);
+        news = add.map((r, i) => ({ ...r, error: res[i].error || '' })).filter(r => r.error);
+        news.push(blank());
+        if (news.length > 1) H.toast(t('saFailed', { n: news.length - 1 }));
+      }
+      await reload();
+      if (made.length) slips = made; else H.toast(t('rmSaved'));
+      draw();
+    } catch (er) { btn.disabled = false; failTo(H)(er); }
+  };
+
   H.app.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     const act = b.dataset.act;
-    if (act === 'add') return show('add');
+    if (b.dataset.tab) { tab = b.dataset.tab; return draw(); }
+    if (b.dataset.one) {
+      const l = lines().find(x => x.key === b.closest('[data-key]').dataset.key); if (!l) return;
+      return ({ give, reset, remove })[b.dataset.one]([l]);
+    }
+    if (b.dataset.bulk) {
+      const picked = lines().filter(l => sel.has(l.key));
+      if (b.dataset.bulk === 'give') return give(picked.filter(l => l.kind === 'old'));
+      if (b.dataset.bulk === 'reset') return reset(picked.filter(l => l.kind === 'managed'));
+      return remove(picked);
+    }
+    if (b.dataset.delnew) { news.splice(+b.dataset.delnew, 1); if (!news.length) news.push(blank()); return draw(); }
     if (b.dataset.usetpl) {
       b.disabled = true;
       try {
@@ -287,62 +461,28 @@ async function roomPage(H, P, id) {
         refreshMe().catch(() => {}); H.toast(t('rmTplMade', { name: c.name })); return draw();
       } catch (er) { b.disabled = false; return failTo(H)(er); }
     }
-    if (act === 'back') { rows = []; slips = []; return show('main'); }
-    if (act === 'row') { rows.push(blank()); return drawAdd(); }
-    if (b.dataset.delrow) { rows.splice(+b.dataset.delrow, 1); if (!rows.length) rows.push(blank()); return drawAdd(); }
-    if (act === 'paste') {
-      const lines = $('#sa-paste').value.split(/\r?\n/).map(l => l.split(/[;\t]/).map(x => x.trim())).filter(p => p[0]);
-      rows = [...rows.filter(r => r.fullName.trim()), ...lines.map(p => ({ ...blank(), fullName: p[0], name: p[1] || '', username: p[2] || '' }))];
-      if (!rows.length) rows.push(blank());
-      return drawAdd();
+    if (act === 'unpick') { sel.clear(); return draw(); }
+    if (act === 'row') { news.push(blank()); draw(); return $$('[data-nf="fullName"]').pop()?.focus(); }
+    if (act === 'paste') { pasteOpen = !pasteOpen; draw(); return $('#sa-paste')?.focus(); }
+    if (act === 'pastego') {
+      const got = $('#sa-paste').value.split(/\r?\n/).map(x => x.split(/[;\t]/).map(y => y.trim())).filter(p => p[0]);
+      news = [...news.filter(r => r.fullName.trim()), ...got.map(p => ({ ...blank(), fullName: p[0], name: p[1] || '', username: p[2] || '' })), blank()];
+      pasteOpen = false; return draw();
     }
-    if (act === 'create') {
-      const list = rows.filter(r => r.fullName.trim());
-      if (!list.length) return;
-      b.disabled = true;
-      try {
-        const res = (await rooms.addStudents(id, list.map(r => ({ fullName: r.fullName, name: r.name, username: r.username })))).students;
-        const made = res.filter(x => !x.error);
-        rows = list.map((r, i) => ({ ...r, error: res[i].error || '' })).filter(r => r.error);
-        await reload();
-        if (rows.length) { H.toast(t('saFailed', { n: rows.length })); slips = [...slips, ...made]; return drawAdd(); }
-        return show('slips', [...slips, ...made]);
-      } catch (er) { b.disabled = false; return failTo(H)(er); }
+    if (act === 'save') return saveGrid(b);
+    if (act === 'giveall') {
+      const old = lines().filter(l => l.kind === 'old');
+      if (!confirm(t('saGiveAllAsk', { n: old.length }))) return;
+      return give(old);
     }
     if (act === 'print') return window.print();
     if (act === 'copyall') { const txt = slips.map(slipText).join('\n\n'); try { await navigator.clipboard.writeText(txt); H.toast(t('rmCopied')); } catch { H.toast(txt); } return; }
-    if (b.dataset.reset) {
-      const st = room.linked.find(x => x.id === +b.dataset.reset);
-      if (!st || !confirm(t('saResetAsk', { name: st.name }))) return;
-      try { const x = await rooms.resetPassword(id, st.id); await reload(); return show('slips', [x]); } catch (er) { return failTo(H)(er); }
-    }
-    if (b.dataset.give) {
-      const k = acct.kids.find(x => x.id === +b.dataset.give);
-      const full = k && prompt(t('saGiveAsk', { name: k.name }), k.fullName || k.name);
-      if (!full || !full.trim()) return;
-      try { const x = await rooms.ownAccount(k.id, { fullName: full.trim() }); await reload(); return show('slips', [x]); } catch (er) { return failTo(H)(er); }
-    }
-    if (act === 'giveall') {
-      const list = acct.kids.filter(k => k.room === id);
-      if (!confirm(t('saGiveAllAsk', { n: list.length }))) return;
-      const made = [];
-      for (const k of list) { try { made.push(await rooms.ownAccount(k.id, { fullName: k.fullName || k.name })); } catch (er) { H.toast(`${k.name}: ${H.errText(er)}`); } }
-      await reload();
-      return made.length ? show('slips', made) : draw();
-    }
-    if (act === 'copy') { try { await navigator.clipboard.writeText(room.code); H.toast(t('rmCopied')); } catch { H.toast(room.code); } }
-    else if (act === 'code') { if (!confirm(t('rmNewCodeAsk'))) return; try { room = (await rooms.newCode(id)).room; draw(); } catch (er) { failTo(H)(er); } }
-    else if (act === 'move') {
-      const kid = acct.kids.find(k => k.id === +$('#rm-move').value);
-      if (!kid) return;
-      try { await editKid(kid.id, { room: id }); await refreshMe(); room = (await rooms.list()).rooms.find(x => x.id === id) || room; H.toast(t('rmMoved', { name: kid.name })); draw(); } catch (er) { failTo(H)(er); }
-    }
-    else if (act === 'delete') {
+    if (act === 'slipsdone') { slips = null; return draw(); }
+    if (act === 'copy') { try { await navigator.clipboard.writeText(room.code); H.toast(t('rmCopied')); } catch { H.toast(room.code); } return; }
+    if (act === 'code') { if (!confirm(t('rmNewCodeAsk'))) return; try { room = (await rooms.newCode(id)).room; draw(); } catch (er) { failTo(H)(er); } return; }
+    if (act === 'delete') {
       if (!confirm(t('rmDeleteAsk', { name: room.name }))) return;
       try { await rooms.remove(id); await refreshMe(); H.go('#/ai-choi'); } catch (er) { failTo(H)(er); }
-    } else if (b.dataset.unlink) {
-      if (!confirm(t('rmUnlinkAsk'))) return;
-      try { await classes.leave(+b.dataset.unlink); room = (await rooms.list()).rooms.find(x => x.id === id); refreshMe().catch(() => {}); draw(); } catch (er) { failTo(H)(er); }
     }
   };
 }

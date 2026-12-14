@@ -33,6 +33,15 @@ Thay cho cách cũ "học sinh nằm trong tài khoản cô". Đọc cùng THIET
 - `POST /api/kids/:id/account` (cô, hồ sơ cũ trong tài khoản cô) → tài khoản riêng + mật khẩu tạm.
 - `/api/me`: `user.mustChange`. `POST /api/password` xoá cờ phải đổi.
 
+## Tài khoản giáo viên và trang lớp (2026-12-14)
+- Tài khoản giáo viên là của riêng cô: vào các chức năng không phải nhập lại mật khẩu (máy chủ: `parent()` bỏ qua vai `class`).
+- Trang đầu của cô chỉ có các lớp (dòng "Quản lý lớp") và thông báo số hồ sơ cũ, không có danh sách học sinh.
+- Trang lớp có ba mục: **Học sinh** (bảng lưới), **Môn học**, **Mã lớp & cài đặt**.
+- Bảng lưới: tìm kiếm; sửa họ tên / tên hiển thị ngay trong ô; dòng ＋ cuối bảng để thêm em mới (gõ dòng cuối là có dòng mới);
+  dán danh sách; "Lưu thay đổi" lưu cả sửa và tạo mới (ra phiếu); chọn nhiều dòng để cấp tài khoản, đặt lại mật khẩu, xoá khỏi lớp.
+  Xoá: tài khoản cô cấp thì xoá hẳn (mất kết quả); tài khoản tự đăng ký / gia đình thì chỉ rời lớp; hồ sơ cũ thì bỏ lớp.
+- API thêm: `PATCH /api/rooms/:id/students/:kid` { fullName, name }, `DELETE /api/rooms/:id/students/:kid` (chỉ tài khoản cô cấp).
+
 ## Chọn môn khi tạo lớp
 - Trang "Tạo lớp mới" có mục "Môn học cho lớp": môn của cô và khung mẫu (khung mẫu tạo bản riêng của cô rồi bật cho lớp).
 - Trang lớp: nút "Dùng khung mẫu cho lớp". Trang Nội dung môn học: khung mẫu ở trên cùng.

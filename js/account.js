@@ -96,7 +96,8 @@ export async function logout() {
 export async function refresh() { applyMe(await api('GET', '/me')); }
 
 // ── Parent unlock (password checked by the server, valid 15 minutes) ──
-export const isParent = () => acct.parentUntil > Date.now() + 5000;
+// a teacher's account is the teacher's own (students have their own accounts): no second password inside it
+export const isParent = () => acct.user?.role === 'class' || acct.parentUntil > Date.now() + 5000;
 export async function unlockParent(password) {
   const r = await api('POST', '/parent', { password });
   acct.parentUntil = r.parentUntil;
@@ -247,6 +248,8 @@ export const rooms = {
   // accounts the teacher gives students (THIET-KE-TO-CHUC.md): each answer carries a temporary password, shown once
   addStudents: (id, students) => api('POST', `/rooms/${id}/students`, { students }),
   resetPassword: (id, kid) => api('POST', `/rooms/${id}/students/${kid}/password`, {}),
+  editStudent: (id, kid, body) => api('PATCH', `/rooms/${id}/students/${kid}`, body),
+  removeStudent: (id, kid) => api('DELETE', `/rooms/${id}/students/${kid}`),
   ownAccount: (kid, body) => api('POST', `/kids/${kid}/account`, body),
 };
 export async function refreshMe() { applyMe(await api('GET', '/me')); }

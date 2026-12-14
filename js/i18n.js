@@ -183,6 +183,7 @@ const S = {
   tManage: ['Quản lý lớp', 'Manage the class'],
   tManageSub: ['Mã {code} · {s} học sinh · {c} môn · thêm học sinh, cấp tài khoản', 'Code {code} · {s} students · {c} subjects · add students, accounts'],
   tOldKids: ['{n} em còn học trong tài khoản của cô. Mở "Quản lý lớp" và bấm "Cấp tài khoản" để mỗi em có tài khoản riêng (sao giữ nguyên).', '{n} students still learn in your account. Open "Manage the class" and give each an account of their own (stars stay).'],
+  tLoose: ['{n} hồ sơ cũ trong tài khoản cô chưa thuộc lớp nào.', '{n} old profiles in your account are in no class.'],
   tNoClassFirst: ['Tạo lớp trước, rồi thêm học sinh và cấp tài khoản trong trang lớp.', 'Make a class first, then add students and accounts on its page.'],
   tAddTo: ['Thêm học sinh vào lớp {name}', 'Add a student to {name}'],
   tNoClassKids: ['Học sinh chưa xếp lớp', 'Students without a class'],

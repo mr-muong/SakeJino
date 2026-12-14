@@ -1933,3 +1933,41 @@ html[data-adult] .kid-form .pgroup.danger { margin-top: 24px; }
   body, html, .ppage { background: #fff !important; }
   .slips { grid-template-columns: 1fr 1fr; }
 }
+
+/* The class page: tabs and the student grid */
+.ppage.rm-page { max-width: 1080px; }
+.rm-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line, #d0d5dd); overflow-x: auto; }
+.rm-tab { border: 0; background: none; padding: 10px 14px; font: inherit; font-weight: 700; color: var(--muted, #667085); border-bottom: 3px solid transparent; cursor: pointer; white-space: nowrap; }
+.rm-tab.on { color: var(--ink, #101828); border-bottom-color: #0B44AE; }
+.rm-codechip { border: 1px solid var(--line, #d0d5dd); background: var(--card, #fff); color: inherit; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.rg-bar, .rg-foot, .rg-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rg-q { flex: 1 1 240px; max-width: 360px; padding: 8px 12px; border: 1px solid var(--line, #d0d5dd); border-radius: 10px; font: inherit; background: var(--card, #fff); color: inherit; }
+.rg-stat, .rg-hint { font-size: 13px; color: var(--muted, #667085); }
+.rg-bulk { padding: 8px 12px; border-radius: 12px; background: #eef3ff; border: 1px solid #c7d6f7; color: #0B2A6B; }
+.rg-wrap { overflow-x: auto; border: 1px solid var(--line, #d0d5dd); border-radius: 12px; background: var(--card, #fff); }
+.rg { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 760px; }
+.rg th { position: sticky; top: 0; background: var(--card2, #f8fafc); text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .3px; color: var(--muted, #667085); padding: 8px 8px; border-bottom: 1px solid var(--line, #d0d5dd); }
+.rg td { padding: 3px 8px; border-bottom: 1px solid var(--line2, #eef0f3); vertical-align: middle; }
+.rg tr:last-child td { border-bottom: 0; }
+.rg tbody tr:hover { background: rgba(11, 68, 174, .04); }
+.rg tr.on { background: rgba(11, 68, 174, .08); }
+.rg tr.changed td:first-child { box-shadow: inset 3px 0 0 #f59e0b; }
+.rg input:not([type="checkbox"]) { width: 100%; min-width: 0; border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; font: inherit; background: transparent; color: inherit; }
+.rg input:not([type="checkbox"]):hover { border-color: var(--line, #d0d5dd); }
+.rg input:not([type="checkbox"]):focus { border-color: #0B44AE; outline: none; background: var(--card, #fff); }
+.rg-new input:not([type="checkbox"]) { border-color: var(--line2, #e4e7ec); border-style: dashed; }
+.rg-c { width: 34px; text-align: center; }
+.rg-n { width: 34px; color: var(--muted, #667085); font-size: 12px; text-align: right; }
+.rg-u { color: var(--muted, #667085); font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+.rg-a { white-space: nowrap; text-align: right; width: 1%; }
+.rg-a .pbtn { margin-left: 2px; }
+.pbtn.sm { padding: 4px 8px; font-size: 12px; min-height: 0; }
+.rg-b { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #f2f4f7; color: #475467; white-space: nowrap; }
+.rg-b.ok { background: #e8f5ee; color: #11683e; }
+.rg-b.warn { background: #fff4e0; color: #9a5b00; }
+.rg-b.bad { background: #fde8e8; color: #a11; white-space: normal; }
+.rg-paste textarea { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--line, #d0d5dd); border-radius: 10px; background: var(--card, #fff); color: inherit; }
+html[data-mode="dark"] .rg-bulk { background: #13244a; border-color: #2a4380; color: #dbe6ff; }
+.rg-bulk .pbtn.danger, .rg-a .pbtn.danger { width: auto; }
+.rg-a .pbtn.sm { min-height: 30px; }
+.rg-bulk .pbtn.sm { min-height: 32px; }

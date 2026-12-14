@@ -180,6 +180,8 @@ function examById(gid, id) {
 const subjOf = e => subjectOf(e.grade, e.subject) || subjectOf(2, e.subject) || { id: e.subject, icon: '📝', name: ['Đề', 'Test'], color: '#5b7cfa' };
 export const medalOf = s => (s >= 9 ? '🥇' : s >= 7 ? '🥈' : s >= 5 ? '🥉' : '');
 export const examRec = id => state.exams?.[id];
+// a test is under way (or its score is on screen): the daily play-time lock waits until the kid leaves it
+export const examRunning = () => !!(run && location.hash.startsWith(`#/thi/${run.id}`));
 // A test's grade from its id: h3-… is grade 3, the class tests (2c6-…) are grade 2
 export const examGrade = id => Number((/^h?(\d)/.exec(id) || [])[1]) || 2;
 export const allMedals = gid => Object.entries(state.exams || {}).filter(([id]) => !gid || examGrade(id) === gid).map(([, r]) => medalOf(r.best || 0)).filter(Boolean);

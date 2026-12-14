@@ -12,7 +12,7 @@ import { CHARACTERS, characterById } from './characters.js';
 import { sfx, speak, speakEn, speakVi, stopSpeaking, hasVoice, onMissingVoice } from './sound.js';
 import * as art from './art.js';
 import { renderTalent, renderGrades, renderSchool, renderSubject, renderLesson, renderReview, renderTeachPage, schoolProgressHtml, curTerm, schoolStars } from './school/screens.js';
-import { renderCastle, renderExam, renderBoard, examsOf } from './school/exam.js';
+import { renderCastle, renderExam, renderBoard, examsOf, examRunning } from './school/exam.js';
 import { renderCourse, renderCourseLesson, forgetCourses } from './school/course.js';
 import { gradeById, gradeName, UNI, PRE } from './school/index.js';
 import { PARENT_TEXT, renderParentPage, icon, teacherStartHtml } from './parents.js';
@@ -218,7 +218,7 @@ function route() {
   // what this device shows, for the admin's 'who is online' (the page's title, or its address)
   if (acct.user && !isAdmin()) setPlace(location.hash.startsWith('#/ba-me') ? t('parents') : ($('#app h1')?.textContent || location.hash || '#/').trim());
   // Hết giờ chơi thì khóa lại, trừ khi đang ở Góc Ba Mẹ
-  if (state.setup && minutesLeft() <= 0 && !location.hash.startsWith('#/ba-me')) timeUp();
+  if (state.setup && minutesLeft() <= 0 && !location.hash.startsWith('#/ba-me') && !examRunning()) timeUp();
 }
 
 // Bottom tab bar (home, door 1 and door 2 menus, rewards): outside #app so late renders (castle) keep it
@@ -1868,7 +1868,7 @@ const TICK = 10000;
 setInterval(() => {
   if (document.hidden || !state.setup || location.hash.startsWith('#/ba-me')) return;
   addPlay(TICK);
-  if (minutesLeft() <= 0 && !$('.time-up')) timeUp();
+  if (minutesLeft() <= 0 && !$('.time-up') && !examRunning()) timeUp();   // a test is not cut off; the lock comes after it
 }, TICK);
 
 function timeUp() {

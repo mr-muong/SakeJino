@@ -144,7 +144,7 @@ const blank = kind => ({ game: { t: 'game', kind: 'mtable', p: {} }, quiz: { t: 
 // ───── state of this page ─────
 let mine = null;        // { user, list } of the teacher's courses
 let lib = null;         // the class's library tests, for pinning
-let tpls = null;        // ready-made courses (GET /api/courses/templates)
+let tpls = null, tplsAt = 0;   // ready-made courses (GET /api/courses/templates); an empty answer is asked again
 // a course was made somewhere else (the class page): read the store again next time
 export const forgetCourses = () => { mine = null; };
 let timer = null, saving = null;
@@ -212,7 +212,11 @@ function listPage(H, P) {
       <div class="pw-line"><input id="ce-name" maxlength="60" placeholder="${t('ceNewPh')}" autocomplete="off"><button class="pbtn primary">${t('ceCreate')}</button></div></form>
   </div></section>
   </div>`;
-  if (!tpls) api.templates().then(r => { tpls = r.templates; if (location.hash === '#/ba-me/chuong-trinh') listPage(H, P); }).catch(() => { tpls = []; });
+  if (!tpls || (!tpls.length && Date.now() - tplsAt > 5000)) {
+    tplsAt = Date.now();
+    api.templates().then(r => { const had = tpls; tpls = r.templates; if ((had == null || tpls.length !== had.length) && location.hash === '#/ba-me/chuong-trinh') listPage(H, P); })
+      .catch(() => { tpls = tpls || []; });
+  }
   $$('[data-tpl]').forEach(b => b.onclick = async () => {
     b.disabled = true;
     try { const r = await api.fromTemplate(b.dataset.tpl); mine.list.push(r.course); H.go(`#/ba-me/chuong-trinh/${r.course.id}`); }

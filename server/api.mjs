@@ -9,7 +9,7 @@ import { mergeProgress } from './merge.mjs';
 import { createLibrary } from './library.mjs';
 import { createPhotos, PHOTO_MB } from './photos.mjs';
 import { createClasses } from './classes.mjs';
-import { createCourses } from './courses.mjs';
+import { createCourses, courseTemplates } from './courses.mjs';
 import { createGrades } from './grades.mjs';
 
 const DAY = 86400000;
@@ -402,7 +402,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   const inviteView = i => ({ id: i.id, code: i.code, kind: i.kind, maxUses: i.max_uses, used: i.used, expires: i.expires,
     note: i.note, created: i.created, state: i.revoked ? 'revoked' : i.used >= i.max_uses ? 'used' : i.expires && i.expires <= now() ? 'expired' : 'open' });
   function serverInfo() {
-    const out = { ...status() };
+    const out = { ...status(), templates: courseTemplates().length };
     if (!dataDir) return out;
     const ph = photos.usage(); out.photos = ph.n; out.photoBytes = ph.bytes;
     try { out.dbBytes = ['dkp.db', 'dkp.db-wal'].reduce((n, f) => { try { return n + statSync(join(dataDir, f)).size; } catch { return n; } }, 0); } catch { /* ignore */ }

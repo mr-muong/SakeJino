@@ -62,6 +62,7 @@ export const ADMIN_TEXT = {
   aPhotoMB: ['Chỗ lưu ảnh bài làm mỗi tài khoản', 'Answer photo room per account'],
   aPhotoSub: ['Ảnh tự xóa sau 60 ngày; mỗi đề giữ ảnh của 3 lần làm gần nhất.', 'Photos go after 60 days; each test keeps the last 3 attempts.'],
   aBackups: ['Sao lưu', 'Backups'],
+  aTemplates: ['Khung mẫu máy chủ đọc được', 'Ready-made courses found'],
   aBackupsVal: ['{n} bản, mới nhất {d}', '{n} copies, newest {d}'],
   aDisk: ['Ổ đĩa còn trống', 'Disk free'],
   aSaved: ['Đã lưu.', 'Saved.'],
@@ -186,6 +187,7 @@ function page() {
     <div class="pset"><b class="grow">${t('aVoice')}</b><span class="${s.tts ? 'a-good' : 'a-bad'}">${s.tts ? t('aVoiceOn') : t('aVoiceOff')}</span></div>
     <div class="pset"><b class="grow">${t('aDb')}</b><span class="muted">${size(s.dbBytes)}</span></div>
     <div class="pset"><b class="grow">${t('aPhotos')}</b><span class="muted">${s.photos != null ? `${s.photos} · ${size(s.photoBytes)}` : '—'}</span></div>
+    <div class="pset"><b class="grow">${t('aTemplates')}</b><span class="muted">${s.templates ?? '—'}</span></div>
     <div class="pset"><b class="grow">${t('aBackups')}</b><span class="muted">${s.backups != null ? t('aBackupsVal', { n: s.backups, d: s.lastBackup }) : '—'}</span></div>
     <div class="pset"><b class="grow">${t('aDisk')}</b><span class="muted">${s.diskFree != null ? `${size(s.diskFree)} / ${size(s.diskSize)}` : '—'}</span></div>
   </div></section></div>`;

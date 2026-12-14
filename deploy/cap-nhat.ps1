@@ -99,6 +99,13 @@ try {
       $changed = $true
     }
   }
+  # ... and the ready-made courses (server\mau\*.json), which the server reads from the folder next to it
+  $mauSrc = Join-Path $repo 'server\mau'
+  if (Test-Path $mauSrc) {
+    $null = & robocopy $mauSrc (Join-Path $server 'mau') /MIR /NFL /NDL /NJH /NJS /NP /R:2 /W:1
+    if ($LASTEXITCODE -ge 8) { Write-Log "LỖI chép khung mẫu (robocopy mã $LASTEXITCODE)" }
+    elseif ($LASTEXITCODE -ge 1) { $changed = $true }   # templates are read once: restart to pick up new ones
+  }
   if ($changed) {
     if (Get-ScheduledTask -TaskName $WebTask -ErrorAction SilentlyContinue) {
       Stop-ScheduledTask -TaskName $WebTask -ErrorAction SilentlyContinue

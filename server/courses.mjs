@@ -3,12 +3,14 @@
 // and pins tests of its library to a topic. The class's own kids and the kids linked to the class (đợt 3) play them.
 // A course is hidden or deleted (hidden = 2: gone from the teacher's store and every class), never erased: the kids' stars point at its lessons.
 import { randomBytes } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // Ready-made courses a class can start from (server/mau/<id>.json: { id, name, note, course }). Only class accounts
 // see them (they hold a teacher's own material), never the public site.
-const MAU = fileURLToPath(new URL('./mau/', import.meta.url));
+// In the repo they sit next to this file; on the home mini PC the server runs from C:\DaoKhamPha\server while the
+// templates stay in C:\DaoKhamPha\repo\server\mau unless the update script copied them (deploy/cap-nhat.ps1).
+const MAU = ['./mau/', '../repo/server/mau/'].map(p => fileURLToPath(new URL(p, import.meta.url))).find(p => existsSync(p)) || fileURLToPath(new URL('./mau/', import.meta.url));
 let templates = null;
 function loadTemplates() {
   if (templates) return templates;

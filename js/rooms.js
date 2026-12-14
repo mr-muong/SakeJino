@@ -1,7 +1,7 @@
 // A teacher's classes (THIET-KE-GIAO-VIEN.md), in the Teacher's Corner: #/ba-me/lop-hoc/moi (new class) and
 // #/ba-me/lop-hoc/<id> (one class: name and grade, class code and sign-up, the courses it uses, its students).
 // P: the corner's page parts from parents.js { head, row, group, icon }.
-import { acct, rooms, courses, classes, refreshMe } from './account.js';
+import { acct, rooms, courses, classes, refreshMe, editKid } from './account.js';
 import { t, tr, addText } from './i18n.js';
 import { gradeName, PRE, UNI } from './school/index.js';
 
@@ -34,7 +34,14 @@ addText({
   rmNoStudents: ['Lớp chưa có học sinh. Đưa mã lớp cho phụ huynh / sinh viên, hoặc thêm hồ sơ học trên máy này.', 'No students yet. Give the class code to families / students, or add a profile on this device.'],
   rmOwn: ['Học trên máy của lớp', 'Learns on the class device'],
   rmLinked: ['Tài khoản riêng / học ở nhà · từ {d}', 'Own account / at home · since {d}'],
-  rmAddOwn: ['Thêm học sinh học trên máy này', 'Add a student on this device'],
+  rmAddOwn: ['Thêm học sinh mới học trên máy này', 'Add a new student on this device'],
+  rmMove: ['Đưa học sinh vào lớp này', 'Move a student here'],
+  rmMoveSub: ['Học sinh học trên máy này đang ở lớp khác hoặc chưa xếp lớp', 'Students on this device in another class or in none'],
+  rmMovePick: ['Chọn học sinh…', 'Pick a student…'],
+  rmMoveBtn: ['Đưa vào', 'Move'],
+  rmMoved: ['Đã đưa {name} vào lớp.', '{name} moved here.'],
+  rmFrom: ['đang ở {cls}', 'in {cls}'],
+  rmFromNone: ['chưa xếp lớp', 'no class'],
   rmUnlinkAsk: ['Cho học sinh này rời lớp? Kết quả của em vẫn còn trong tài khoản của em.', 'Let this student leave the class? Their results stay in their own account.'],
   rmDelete: ['Xoá lớp', 'Delete the class'],
   rmDeleteNote: ['Học sinh nối vào sẽ rời lớp; hồ sơ học trên máy này còn lại (chưa xếp lớp). Môn học vẫn còn trong kho của cô.',
@@ -90,6 +97,8 @@ async function roomPage(H, P, id) {
   const draw = () => {
     if (!location.hash.startsWith(`#/ba-me/lop-hoc/${id}`)) return;
     const own = acct.kids.filter(k => k.room === id);
+    const others = acct.kids.filter(k => k.room !== id);
+    const roomOf = rid => (acct.rooms || []).find(r => r.id === rid);
     const n = own.length + room.linked.length;
     H.app.innerHTML = `<div class="ppage rm-page">
     ${P.head({ back: '#/ai-choi', title: `🏫 ${esc(room.name)}`, sub: `${esc(tr(gradeName(room.grade)))} · ${t('rmStudents', { n })}` })}
@@ -114,6 +123,9 @@ async function roomPage(H, P, id) {
       + room.linked.map(s => `<div class="prow"><a class="prow-t" href="#/ba-me/lop/${s.id}"><b>🏠 ${esc(s.name)}</b>
           <small>${esc(tr(gradeName(s.grade)))} · ${t('rmLinked', { d: since(s.since) })}</small></a>
           <a class="pbtn" href="#/ba-me/lop/${s.id}">${t('pTests')}</a><button class="pbtn" data-unlink="${s.link}" aria-label="✕">${P.icon('close', 14)}</button></div>`).join('')
+      + (others.length ? `<div class="pset col"><b>${t('rmMove')}</b><small class="muted">${t('rmMoveSub')}</small>
+          <div class="pw-line"><select id="rm-move"><option value="">${t('rmMovePick')}</option>${others.map(k => `<option value="${k.id}">${esc(k.name)} · ${roomOf(k.room) ? t('rmFrom', { cls: esc(roomOf(k.room).name) }) : t('rmFromNone')}</option>`).join('')}</select>
+          <button class="pbtn primary" data-act="move">${t('rmMoveBtn')}</button></div></div>` : '')
       + `<button class="prow" data-act="addown"><span class="prow-ico tint-green">${P.icon('plus', 18)}</span><span class="prow-t"><b>${t('rmAddOwn')}</b></span><span class="prow-go">${P.icon('next', 16)}</span></button>`)}
     <section class="pgroup danger"><h2>${t('rmDelete')}</h2><div class="plist pad"><small>${t('rmDeleteNote')}</small>
       <button class="pbtn danger" data-act="delete">${t('rmDelete')}</button></div></section>
@@ -141,6 +153,11 @@ async function roomPage(H, P, id) {
     if (act === 'copy') { try { await navigator.clipboard.writeText(room.code); H.toast(t('rmCopied')); } catch { H.toast(room.code); } }
     else if (act === 'code') { if (!confirm(t('rmNewCodeAsk'))) return; try { room = (await rooms.newCode(id)).room; draw(); } catch (er) { failTo(H)(er); } }
     else if (act === 'addown') { acct.newRoom = id; H.go('#/be-moi'); }
+    else if (act === 'move') {
+      const kid = acct.kids.find(k => k.id === +$('#rm-move').value);
+      if (!kid) return;
+      try { await editKid(kid.id, { room: id }); await refreshMe(); room = (await rooms.list()).rooms.find(x => x.id === id) || room; H.toast(t('rmMoved', { name: kid.name })); draw(); } catch (er) { failTo(H)(er); }
+    }
     else if (act === 'delete') {
       if (!confirm(t('rmDeleteAsk', { name: room.name }))) return;
       try { await rooms.remove(id); await refreshMe(); H.go('#/ai-choi'); } catch (er) { failTo(H)(er); }

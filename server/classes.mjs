@@ -96,7 +96,7 @@ export function createClasses({ db, now, auth, parent, fail, body, pause, maxKid
     return q.rooms.all(teacherId).map(r => roomView(r, linkedAll, own));
   }
   // a short list for /api/me (the teacher's start page)
-  const roomList = teacherId => roomsOf(teacherId).map(r => ({ id: r.id, name: r.name, grade: r.grade,
+  const roomList = teacherId => roomsOf(teacherId).map(r => ({ id: r.id, name: r.name, grade: r.grade, code: r.code, linked: r.linked.length,
     students: r.own.length + r.linked.length, courses: r.courses.length }));
   const full = r => r.max_students > 0 && q.roomLinks.get(r.id).n + q.roomOwn.get(r.id).n >= r.max_students;
   const roomText = v => { const n = String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40); if (!n) fail(400, 'bad_name'); return n; };

@@ -54,7 +54,7 @@ Ba mẹ (role 'family'): chỉ có con; mỗi con nối vào lớp bằng mã l�
 - `GET /api/courses`: môn theo lớp; `kids` = các hồ sơ của tài khoản này học môn đó.
 
 ## Trạng thái (2026-12-14)
-Đã làm xong, chưa đẩy lên GitHub: dữ liệu và API (chuyển dữ liệu cũ: mỗi tài khoản lớp đã dùng có một lớp mang tên tài khoản,
+Đã làm xong, đẩy lên GitHub (3e19c1f): dữ liệu và API (chuyển dữ liệu cũ: mỗi tài khoản lớp đã dùng có một lớp mang tên tài khoản,
 giữ mã lớp, môn, học sinh), trang lớp `js/rooms.js`, danh sách lớp ở trang đầu và trang Tài khoản của cô, chọn lớp trong hồ sơ
 học sinh, nhân bản và xoá môn, "Có mã lớp" ở trang đăng nhập, phía gia đình thấy tên lớp và tên cô.
 Kiểm tra: `tools/kiem-tra-api.mjs` 230 mục.

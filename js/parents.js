@@ -176,7 +176,7 @@ const row = ({ href, ico, tint, title, sub = '', badge = '' }) => `<a class="pro
   ${ico ? `<span class="prow-ico tint-${tint}">${icon(ico, 18)}</span>` : ''}
   <span class="prow-t"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>
   ${badge ? `<span class="pbadge">${badge}</span>` : ''}<span class="prow-go">${icon('next', 16)}</span></a>`;
-const group = (title, body, cls = '') => `<section class="pgroup ${cls}"><h2>${title}</h2><div class="plist">${body}</div></section>`;
+const group = (title, body, cls = '') => `<section class="pgroup ${cls}">${title ? `<h2>${title}</h2>` : ''}<div class="plist">${body}</div></section>`;
 const sw = (id, on) => `<input type="checkbox" class="sw" id="${id}" ${on ? 'checked' : ''} role="switch">`;
 const swRow = (id, on, title, sub = '') => `<label class="pset"><span class="prow-t"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${sw(id, on)}</label>`;
 const sel = (id, opts, cur) => `<select id="${id}">${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
@@ -186,19 +186,37 @@ const limitText = () => (state.limit ? `${t('dailyLimit')} ${state.limit} ${t('m
 
 // The first page of a teacher's class account (instead of 'who is playing?'): the teacher's work, then the students
 // who learn on this device (rows with data-kid; app.js opens them as on the kid picker), add a student, sign out.
+// students not in any of the teacher's classes (all of them while there is no class yet)
+function looseKids(kids, kidRow) {
+  const ids = new Set((acct.rooms || []).map(r => r.id));
+  const loose = kids.filter(k => !ids.has(k.room));
+  if (!loose.length && ids.size) return '';
+  return group(ids.size ? t('tNoClassKids') : t('tStudentsTitle'),
+    (loose.length ? loose.map(kidRow).join('') : `<div class="pset"><span class="prow-t"><small>${t('tNoStudents')}</small></span></div>`)
+    + (ids.size ? `<div class="pset"><span class="prow-t"><small>${t('tNoClassHow')}</small></span></div>` : row({ href: '#/be-moi', ico: 'plus', tint: 'green', title: t('addKid') })));
+}
+
 export function teacherStartHtml(kids, online) {
   const kidRow = k => `<button class="prow" data-kid="${k.id}"><span class="prow-ico tint-green">${icon('user', 18)}</span>
     <span class="prow-t"><b>${esc(k.name)}</b><small>${k.lock === 'text' ? '🔑 ' : k.hasPin ? '🔒 ' : ''}${tr(gradeName(k.grade ?? 2))}</small></span><span class="prow-go">${icon('next', 16)}</span></button>`;
   return `<div class="ppage">
   <header class="pbar"><div class="pbar-t"><h1>${t('tWelcome', { who: esc(grownTitle(state.lang)) })}</h1><small>${t('signedInAs', { u: esc(acct.user.username) })}</small></div></header>
   ${acct.user.name ? '' : group(t('pMeHead'), row({ href: '#/ba-me/gia-dinh/thong-tin', ico: 'user', tint: 'gold', title: t('pMeAdd'), sub: t('pMeAddSub') }))}
-  ${group(t('rmClasses'), roomRows({ row }))}
+  ${(acct.rooms || []).map(r => {
+    // one class: its manage row (code, subjects, all students), then the students who learn on this device
+    const mine = kids.filter(k => k.room === r.id);
+    return group(`🏫 ${esc(r.name)} · ${esc(tr(gradeName(r.grade)))}`,
+      row({ href: `#/ba-me/lop-hoc/${r.id}`, ico: 'sliders', tint: 'purple', title: t('tManage'),
+        sub: t('tManageSub', { code: esc(r.code || ''), s: r.students, c: r.courses, h: r.linked || 0 }) })
+      + mine.map(kidRow).join('')
+      + `<button class="prow" data-newroom="${r.id}"><span class="prow-ico tint-green">${icon('plus', 18)}</span><span class="prow-t"><b>${t('tAddTo', { name: esc(r.name) })}</b></span><span class="prow-go">${icon('next', 16)}</span></button>`);
+  }).join('')}
+  ${looseKids(kids, kidRow)}
+  ${group(acct.rooms?.length ? '' : t('rmClasses'), row({ href: '#/ba-me/lop-hoc/moi', ico: 'plus', tint: 'purple', title: t('rmNew'), sub: t('tNewSub') }))}
+  ${kids.length ? `<p class="pnote-s">${t('tStudentsHere')}</p>` : ''}
   ${group(t('tWork'), row({ href: '#/ba-me/chuong-trinh', ico: 'pen', tint: 'blue', title: t('tCourses'), sub: t('tCoursesSub') })
     + row({ href: '#/ba-me/de', ico: 'test', tint: 'orange', title: t('tTests'), sub: t('tTestsSub') })
     + row({ href: '#/ba-me', ico: 'chart', tint: 'grey', title: t('pTeacher'), sub: t('tCornerSub') }))}
-  ${group(t('tStudentsTitle'), (kids.length ? kids.map(kidRow).join('') : `<div class="pset"><span class="prow-t"><small>${t('tNoStudents')}</small></span></div>`)
-    + row({ href: '#/be-moi', ico: 'plus', tint: 'green', title: t('addKid') }))}
-  ${kids.length ? `<p class="pnote-s">${t('tStudentsHere')}</p>` : ''}
   ${online ? '' : `<p class="pnote-s">📴 ${t('offlineMode')}</p>`}
   ${group(t('pAccount'), `<button class="prow" data-act="logout"><span class="prow-ico tint-red">${icon('out', 18)}</span><span class="prow-t"><b>${t('logout')}</b></span></button>`)}
   </div>`;

@@ -464,6 +464,8 @@ function renderWho() {
     if (k.hasPin && acct.online) pinPad(`${esc(k.name)} · ${t('pinEnter')}`, pin => enter(k.id, pin));
     else enter(k.id, '');
   });
+  // a teacher adds a student straight into one class
+  $$('[data-newroom]').forEach(b => b.onclick = () => { acct.newRoom = +b.dataset.newroom; sfx.tap(); go('#/be-moi'); });
   $('[data-act="logout"]').onclick = () => requireLogout();
 }
 

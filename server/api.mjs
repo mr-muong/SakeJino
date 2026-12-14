@@ -10,6 +10,7 @@ import { createLibrary } from './library.mjs';
 import { createPhotos, PHOTO_MB } from './photos.mjs';
 import { createClasses } from './classes.mjs';
 import { createCourses } from './courses.mjs';
+import { createGrades } from './grades.mjs';
 
 const DAY = 86400000;
 const SESSION_MS = 180 * DAY;
@@ -569,6 +570,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     return k;
   }
   const classes = createClasses({ db, now, auth, parent, fail, body, pause, maxKids, changed: () => { board = null; } });
+  const grades = createGrades({ db, now, auth, fail, body, classes });
 
   // ── a teacher gives students their own accounts (THIET-KE-TO-CHUC.md) ──
   const slip = (fam, kid, pw) => ({ username: fam.username, password: pw, name: kid.name, fullName: kid.full_name || '', kid: kid.id });
@@ -675,7 +677,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
         const origin = req.headers.origin;
         if (origin && new URL(origin).host !== req.headers.host) fail(403, 'origin');
       }
-      for (const mod of [library, photos, classes, courses, studentAccounts]) {
+      for (const mod of [library, photos, classes, courses, studentAccounts, grades]) {
         const r = await mod(req, res, url);
         if (r) { if (!r.sent) send(200, r.json); return true; }
       }

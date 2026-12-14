@@ -252,6 +252,17 @@ export const rooms = {
   removeStudent: (id, kid) => api('DELETE', `/rooms/${id}/students/${kid}`),
   ownAccount: (kid, body) => api('POST', `/kids/${kid}/account`, body),
 };
+// grade books of a class (server/grades.mjs, THIET-KE-SO-DIEM.md)
+export const books = {
+  list: room => api('GET', `/rooms/${room}/books`),
+  add: (room, name, frame) => api('POST', `/rooms/${room}/books`, { name, frame }),
+  get: id => api('GET', `/books/${id}`),
+  save: (id, book) => api('PUT', `/books/${id}`, { book }),
+  remove: id => api('DELETE', `/books/${id}`),
+  scores: (id, changes) => api('PUT', `/books/${id}/scores`, { changes }),
+  exams: id => api('GET', `/books/${id}/exams`),
+  mine: () => api('GET', '/my-grades'),
+};
 export async function refreshMe() { applyMe(await api('GET', '/me')); }
 
 export const courses = {

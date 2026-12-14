@@ -1,7 +1,9 @@
 // A teacher's classes (THIET-KE-GIAO-VIEN.md), in the Teacher's Corner: #/ba-me/lop-hoc/moi (new class) and
 // #/ba-me/lop-hoc/<id> (one class: name and grade, class code and sign-up, the courses it uses, its students).
 // P: the corner's page parts from parents.js { head, row, group, icon }.
-import { acct, rooms, courses, classes, refreshMe, editKid } from './account.js';
+import { acct, rooms, courses, classes, refreshMe, editKid, books } from './account.js';
+import { renderBook } from './gradebook.js';
+import { FRAMES } from './grade-calc.js';
 import { forgetCourses } from './course-edit.js';
 
 // 'Nguyễn Văn An' → 'annv' (the server picks the same, then adds a number if it is taken)
@@ -103,6 +105,14 @@ addText({
   rgTabStudents: ['Học sinh ({n})', 'Students ({n})'],
   rgTabCourses: ['Môn học ({n})', 'Subjects ({n})'],
   rgTabSettings: ['Mã lớp & cài đặt', 'Code & settings'],
+  rgTabGrades: ['📒 Sổ điểm', '📒 Grade books'],
+  gbNone: ['Lớp chưa có sổ điểm. Tạo sổ cho từng học phần / môn: chọn khung điểm có sẵn rồi sửa trọng số cho đúng của trường.', 'No grade book yet. Make one per course: pick a frame, then set the weights.'],
+  gbNewH: ['Tạo sổ điểm', 'New grade book'],
+  gbNewName: ['Tên sổ (học phần / môn)', 'Name (course / subject)'],
+  gbNewNamePh: ['Ví dụ: Tiếng Anh A1 – HK1', 'e.g. English A1 – Term 1'],
+  gbFramePick: ['Khung điểm', 'Frame'],
+  gbCreate: ['Tạo sổ', 'Create'],
+  gbCols: ['{n} cột điểm', '{n} columns'],
   rgSearch: ['Tìm theo tên, tên đăng nhập…', 'Search name, username…'],
   rgStat: ['{n} học sinh', '{n} students'],
   rgStatFresh: ['{n} chưa đổi mật khẩu', '{n} have not changed the password'],
@@ -153,6 +163,8 @@ export function roomRows(P) {
 
 export function renderRoomPages(H, P, arg) {
   if (arg === 'moi' || !arg) return newPage(H, P);
+  const [rid, bid] = String(arg).split('.');
+  if (bid) return renderBook(H, P, +rid, bid);
   return roomPage(H, P, +arg);
 }
 
@@ -205,7 +217,19 @@ async function roomPage(H, P, id) {
   if (!location.hash.startsWith(`#/ba-me/lop-hoc/${id}`)) return;   // the page was left while loading
   if (!room) { H.go('#/ai-choi'); return; }
 
-  let tab = 'hs', slips = null, query = '', pasteOpen = false;
+  let tab = 'hs', slips = null, query = '', pasteOpen = false, bookList = null;
+  try { const back = sessionStorage.getItem('rmTab'); if (back) { tab = back; sessionStorage.removeItem('rmTab'); } } catch { /* ignore */ }
+  // the grade books tab (THIET-KE-SO-DIEM.md): the list, and a small form to make one from a frame
+  const loadBooks = () => books.list(id).then(r => { bookList = r.books; if (tab === 'diem') draw(); }, failTo(H));
+  const gradesTab = () => {
+    if (!bookList) { loadBooks(); return `<p class="pempty">…</p>`; }
+    return `${bookList.length ? P.group('', bookList.map(b => P.row({ href: `#/ba-me/lop-hoc/${id}.${b.id}`, ico: 'chart', tint: 'blue', title: esc(b.name), sub: t('gbCols', { n: b.cols }) })).join(''))
+      : `<p class="pnote-s">${t('gbNone')}</p>`}
+    <form class="gb-new"><section class="pgroup"><h2>${t('gbNewH')}</h2><div class="plist pad">
+      <label class="pset col"><b>${t('gbNewName')}</b><input id="gb-name" maxlength="60" placeholder="${t('gbNewNamePh')}" required></label>
+      <label class="pset col"><b>${t('gbFramePick')}</b><select id="gb-frame">${Object.entries(FRAMES).map(([k, f]) => `<option value="${k}">${esc(tr(f.name))}</option>`).join('')}</select></label>
+      <div class="pw-line"><span class="grow"></span><button class="pbtn primary">${t('gbCreate')}</button></div></div></section></form>`;
+  };
   const sel = new Set();                 // ticked line keys
   const edits = new Map();               // key → { fullName?, name? } typed and not saved yet
   const blank = () => ({ fullName: '', name: '', username: '', error: '' });
@@ -322,9 +346,9 @@ async function roomPage(H, P, id) {
     H.app.innerHTML = `<div class="ppage rm-page">
     ${P.head({ back: '#/ai-choi', title: `🏫 ${esc(room.name)}`, sub: `${esc(tr(gradeName(room.grade)))} · ${t('rmStudents', { n: ls.length })} · ${t('rmTopicsC', { n: room.courses.length })}`,
       right: `<button class="rm-codechip" data-act="copy" title="${t('rmCopyCode')}">${t('rmCode')}: <b>${esc(room.code)}</b></button>` })}
-    <div class="rm-tabs" role="tablist">${[['hs', t('rgTabStudents', { n: ls.length })], ['mon', t('rgTabCourses', { n: room.courses.length })], ['cai-dat', t('rgTabSettings')]]
+    <div class="rm-tabs" role="tablist">${[['hs', t('rgTabStudents', { n: ls.length })], ['mon', t('rgTabCourses', { n: room.courses.length })], ['diem', t('rgTabGrades')], ['cai-dat', t('rgTabSettings')]]
       .map(([k, label]) => `<button class="rm-tab ${tab === k ? 'on' : ''}" data-tab="${k}" role="tab" aria-selected="${tab === k}">${label}</button>`).join('')}</div>
-    ${tab === 'hs' ? studentsTab() : tab === 'mon' ? coursesTab() : settingsTab()}
+    ${tab === 'hs' ? studentsTab() : tab === 'mon' ? coursesTab() : tab === 'diem' ? gradesTab() : settingsTab()}
     </div>`;
     if (tab === 'hs') filter();
   };
@@ -364,6 +388,7 @@ async function roomPage(H, P, id) {
     }
   };
   H.app.onsubmit = e => {
+    if (e.target.matches('.gb-new')) { e.preventDefault(); return $('.gb-new .primary')?.click(); }
     if (!e.target.matches('.rm-info')) return;
     e.preventDefault();
     const name = $('#rm-name').value.trim();
@@ -441,6 +466,14 @@ async function roomPage(H, P, id) {
     const b = e.target.closest('button'); if (!b) return;
     const act = b.dataset.act;
     if (b.dataset.tab) { tab = b.dataset.tab; return draw(); }
+    if (b.closest('.gb-new') && b.classList.contains('primary')) {
+      e.preventDefault();
+      const name = $('#gb-name').value.trim(); if (!name) return $('#gb-name').focus();
+      b.disabled = true;
+      try { const r = await books.add(id, name, $('#gb-frame').value); H.go(`#/ba-me/lop-hoc/${id}.${r.book.id}`); }
+      catch (er) { b.disabled = false; failTo(H)(er); }
+      return;
+    }
     if (b.dataset.one) {
       const l = lines().find(x => x.key === b.closest('[data-key]').dataset.key); if (!l) return;
       return ({ give, reset, remove })[b.dataset.one]([l]);

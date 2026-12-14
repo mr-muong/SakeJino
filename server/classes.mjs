@@ -254,6 +254,12 @@ export function createClasses({ db, now, auth, parent, fail, body, pause, maxKid
   // the teacher's own class (page routes in api.mjs), the room check, a linked student's link
   handle.myRoom = (s, id) => { isClass(s); parent(s); return myRoom(s, id); };
   handle.checkRoom = checkRoom;
+  // everyone in one class (accounts in it, and old profiles of the teacher's account), for the grade book
+  const ownInRoom = st('SELECT id, name, full_name AS fullName FROM kids WHERE family_id = ? AND room_id = ?');
+  handle.roomStudents = (teacherId, roomId) => [
+    ...q.students.all(teacherId).filter(l => l.room === +roomId).map(l => ({ id: l.id, name: l.name, fullName: l.fullName || '', username: l.username })),
+    ...ownInRoom.all(teacherId, +roomId).map(k => ({ id: k.id, name: k.name, fullName: k.fullName || '', username: '' })),
+  ];
   handle.link = (s, kidId) => q.active.get(s.family_id, +kidId);
   return handle;
 }

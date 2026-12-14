@@ -15,6 +15,7 @@ import { schoolProgressHtml } from './school/screens.js';
 import { examParentsHtml, bindExamParents, examPending } from './school/exam.js';
 import { renderCoursePages } from './course-edit.js';
 import { renderRoomPages, roomRows } from './rooms.js';
+import { renderMyGrades } from './gradebook.js';
 import { gradeName } from './school/index.js';
 
 export const PARENT_TEXT = {
@@ -225,7 +226,7 @@ export function teacherStartHtml(kids, online) {
 // H: helpers from app.js { app, toast, route, go, requireLogout, starRow, zoneStars, schoolH, lessonsDone, install, switchKid }
 export function renderParentPage(H, sub, arg) {
   const pages = { 'tien-do': progressPage, thi: testsPage, 'on-them': missPage, 'cai-dat': settingsPage, 'gia-dinh': familyPage, de: ownTestsPage, lop: studentPage, 'chuong-trinh': (h, arg) => renderCoursePages(h, { head, row, group, icon }, arg),
-    'lop-hoc': (h, arg) => renderRoomPages(h, { head, row, group, icon }, arg) };
+    'lop-hoc': (h, arg) => renderRoomPages(h, { head, row, group, icon }, arg), diem: h => renderMyGrades(h, { head, row, group, icon }) };
   (pages[sub] || hubPage)(H, arg);
   window.scrollTo(0, 0);
   if (sub === 'gia-dinh' && arg) document.getElementById(`p-${arg}`)?.scrollIntoView();
@@ -444,7 +445,7 @@ async function linksBox(H) {
     // a family: its children's classes, and joining one with a class code
     {
       const kidName = id => acct.kids.find(k => k.id === id)?.name || '?';
-      box.innerHTML = `${d.links.map(l => `<div class="prow"><span class="prow-t"><b>${esc(kidName(l.kid))}</b>
+      box.innerHTML = `${d.links.length ? row({ href: '#/ba-me/diem', ico: 'chart', tint: 'blue', title: t('gbMine'), sub: t('gbMineSub') }) : ''}${d.links.map(l => `<div class="prow"><span class="prow-t"><b>${esc(kidName(l.kid))}</b>
           <small>🏫 ${esc(l.cls)} · ${esc(l.teacherName ? `${{ f: 'cô', m: 'thầy' }[l.teacherGender] || ''} ${l.teacherName}`.trim() : l.teacher || '')} · ${t('pSince', { d: since(l.since) })}</small></span>
           <button class="pbtn" data-l-end="${l.id}">${t('pLeaveClass')}</button></div>`).join('')}
         <form class="pset col pjoin"><b>${t('pJoin')}</b><small>${t('pJoinSub')}</small>

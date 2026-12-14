@@ -480,6 +480,66 @@ try {
     ok((await tc('DELETE', `/api/rooms/${rid}/students/${bin.id}`)).status === 200
       && !(await tc('GET', '/api/rooms')).json.rooms.find(r => r.id === rid).linked.some(l => l.id === bin.id), 'lưới: cô xoá tài khoản em do cô cấp');
     ok((await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'binhtt', password: sb.password }) })).status === 401, 'lưới: tài khoản đã xoá không đăng nhập được');
+    {
+    // grade book (THIET-KE-SO-DIEM.md)
+    const gc = await import('../js/grade-calc.js');
+    const bk = await tc('POST', `/api/rooms/${rid}/books`, { name: 'Tiếng Anh – HK1', frame: 'chung' });
+    ok(bk.status === 200 && bk.json.book.items.length === 3 && gc.cols(bk.json.book).length === 12, 'sổ điểm: tạo sổ theo khung chung (3 nhóm, 12 cột)');
+    const gbid = bk.json.book.id;
+    ok((await tc('GET', `/api/rooms/${rid}/books`)).json.books[0].id === gbid, 'sổ điểm: danh sách sổ của lớp');
+    const g1 = (await tc('GET', `/api/books/${gbid}`)).json;
+    const anId = g1.students.find(x => x.username === 'annv')?.id;
+    ok(anId && g1.students.length >= 3, 'sổ điểm: có học sinh của lớp');
+    const pu = await tc('PUT', `/api/books/${gbid}/scores`, { changes: [
+      { kid: anId, col: 't1n', v: 8 }, { kid: anId, col: 't1s', v: 7 }, { kid: anId, col: 't1d', v: 9 }, { kid: anId, col: 't1v', v: 6 }, { kid: anId, col: 't1g', v: 10 },
+      { kid: anId, col: 'gk1', v: 120 }, { kid: anId, col: 'nope', v: 1 }, { kid: 999999, col: 't1n', v: 1 }, { kid: anId, col: 'ck1', m: 'absent' }] });
+    ok(pu.status === 200 && pu.json.bad.length === 3, 'sổ điểm: lưu điểm, báo ô sai (quá thang, cột lạ, học sinh lạ)');
+    const g2 = (await tc('GET', `/api/books/${gbid}`)).json;
+    const sc = g2.scores[anId];
+    ok(sc.t1n.v === 8 && sc.ck1.m === 'absent' && !sc.gk1, 'sổ điểm: đọc lại điểm đã lưu');
+    ok(gc.onScale(g2.book, gc.share(gc.findNode(g2.book, 't1'), sc, false)) === 7.6, 'sổ điểm: bài test 1 = 8×30% + 7×30% + 9×10% + 6×20% + 10×10% = 7,6');
+    // not final: empty columns skipped (Quá trình = bài test 1, Cuối kỳ vắng = 0); total = (7.6×30 + 0×50) / 80 = 2.85 → 2.9
+    ok(gc.onScale(g2.book, gc.total(g2.book, sc)) === 2.9, 'sổ điểm: chưa chốt thì bỏ cột trống, vắng tính 0');
+    const fin = { ...g2.book, final: true };
+    ok(gc.onScale(fin, gc.total(fin, sc)) === 1.1, 'sổ điểm: đã chốt thì cột trống tính 0 (7,6 × 30% ÷ 2 bài = 1,14)');
+    const ex = await tc('PUT', `/api/books/${gbid}/scores`, { changes: [{ kid: anId, col: 'gk1', m: 'exempt' }, { kid: anId, col: 'ck1', v: null }] });
+    const g3 = (await tc('GET', `/api/books/${gbid}`)).json;
+    ok(ex.json.bad.length === 0 && g3.scores[anId].gk1.m === 'exempt' && !g3.scores[anId].ck1, 'sổ điểm: miễn, xoá ô');
+    // the frame: rename, change weights, lock a column
+    const fr = structuredClone(g3.book); fr.name = 'Tiếng Anh – Học kỳ 1'; fr.items[0].w = 40; gc.findNode(fr, 't1n').locked = true; fr.items.push({ name: 'Cộng', kind: 'col', w: 0, max: 1, id: '<x>' });
+    const sv = await tc('PUT', `/api/books/${gbid}`, { book: fr });
+    ok(sv.status === 200 && sv.json.book.name === 'Tiếng Anh – Học kỳ 1' && sv.json.book.items[0].w === 40 && sv.json.book.items[3].id !== '<x>', 'sổ điểm: sửa khung (tên, trọng số, cột mới có mã mới)');
+    ok((await tc('PUT', `/api/books/${gbid}/scores`, { changes: [{ kid: anId, col: 't1n', v: 1 }] })).json.bad[0]?.error === 'locked', 'sổ điểm: cột đã khoá không sửa được');
+    ok((await tc('PUT', `/api/books/${gbid}`, { book: { items: 'x' } })).status === 400, 'sổ điểm: khung sai bị từ chối');
+    ok((await p2('GET', `/api/books/${gbid}`)).status !== 200 && (await an('GET', `/api/books/${gbid}`)).status !== 200, 'sổ điểm: gia đình / học sinh không mở sổ của cô');
+    // step 2: a column linked to a test; the class's results (annv signs in again: the teacher reset the password above)
+    const an2In = await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'annv', password: rs.json.password }) });
+    const an2Ck = (an2In.headers.get('set-cookie') || '').split(';')[0];
+    const an2 = (m, u, b) => fetch(base + u, { method: m, headers: { cookie: an2Ck, 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }).then(async r => ({ status: r.status, json: await r.json() }));
+    await an2('PUT', `/api/kids/${anId}/data`, { data: { grade: 13, exams: { 'my-t1-nghe': { best: 8, last: 6, tries: 2, at: 5, name: 'Test 1 – Nghe', subject: 'ta', hist: [{ at: 5, score: 6 }, { at: 2, score: 8 }] } } } });
+    const exs = (await tc('GET', `/api/books/${gbid}/exams`)).json;
+    ok(exs.exams?.some(e => e.id === 'my-t1-nghe' && e.n === 1) && exs.results[anId]['my-t1-nghe'].best === 8 && exs.results[anId]['my-t1-nghe'].last === 6, 'sổ điểm: cô thấy điểm bài thi của lớp (tốt nhất / gần nhất)');
+    ok((await an2('GET', `/api/books/${gbid}/exams`)).status !== 200, 'sổ điểm: học sinh không xem điểm thi của lớp');
+    const fr2 = (await tc('GET', `/api/books/${gbid}`)).json.book; gc.findNode(fr2, 't1s').src = { exam: 'my-t1-nghe', pick: 'last' };
+    ok((await tc('PUT', `/api/books/${gbid}`, { book: fr2 })).json.book && gc.findNode((await tc('GET', `/api/books/${gbid}`)).json.book, 't1s').src.pick === 'last', 'sổ điểm: nối cột với đề');
+    // step 3: publish, lock
+    ok((await an2('GET', '/api/my-grades')).json.books.length === 0, 'công bố: chưa công bố thì học sinh không thấy sổ');
+    const fr3 = (await tc('GET', `/api/books/${gbid}`)).json.book; gc.findNode(fr3, 't1n').pub = true;
+    await tc('PUT', `/api/books/${gbid}`, { book: fr3 });
+    const mg = (await an2('GET', '/api/my-grades')).json.books;
+    ok(mg.length === 1 && !mg[0].all && mg[0].book.items.length === 1 && mg[0].scores.t1n.v === 8 && !mg[0].scores.t1s, 'công bố: một cột thì chỉ thấy cột đó, điểm của mình');
+    fr3.pub = true; fr3.locked = true; await tc('PUT', `/api/books/${gbid}`, { book: fr3 });
+    const mg2 = (await an2('GET', '/api/my-grades')).json.books[0];
+    ok(mg2.all && mg2.book.items.length === 4 && mg2.scores.t1s.v === 7, 'công bố cả sổ: thấy mọi cột và tổng');
+    ok((await tc('PUT', `/api/books/${gbid}/scores`, { changes: [{ kid: anId, col: 't1d', v: 1 }] })).json.error === 'book_locked', 'khoá sổ: không sửa điểm được');
+    { const lk = (await tc('GET', `/api/books/${gbid}`)).json.book; lk.items[0].w = 99; lk.name = 'Đổi tên';
+      const sv2 = (await tc('PUT', `/api/books/${gbid}`, { book: lk })).json.book;
+      ok(sv2.items[0].w === 40 && sv2.name === 'Tiếng Anh – Học kỳ 1' && sv2.locked, 'khoá sổ: khung điểm và tên không đổi được');
+      lk.locked = false; const un = (await tc('PUT', `/api/books/${gbid}`, { book: lk })).json.book;
+      ok(!un.locked && un.items[0].w === 40, 'khoá sổ: mở khoá chỉ đổi khoá, chưa đổi khung'); }
+    { const o = await f('GET', '/api/my-grades'); ok(o.status === 200 && Array.isArray(o.json.books) && o.json.books.every(b => b.id !== gbid), 'công bố: gia đình khác không thấy'); }
+    ok((await tc('DELETE', `/api/books/${gbid}`)).status === 200 && (await tc('GET', `/api/books/${gbid}`)).status === 404, 'sổ điểm: xoá sổ');
+    }
     // an old profile in the teacher's account gets its own account
     const old = await tc('POST', '/api/kids', { name: 'Cũ', age: 'la', grade: 3, room: rid });
     const mv = await tc('POST', `/api/kids/${old.json.id}/account`, { fullName: 'Phạm Văn Cũ' });

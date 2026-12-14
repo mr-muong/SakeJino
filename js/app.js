@@ -11,10 +11,12 @@ import { CHARACTERS, characterById } from './characters.js';
 import { sfx, speak, speakEn, speakVi, stopSpeaking, hasVoice } from './sound.js';
 import * as art from './art.js';
 import { renderHome, renderTalent, renderGrades, renderSchool, renderSubject, renderLesson, renderReview, renderTeachPage, schoolProgressHtml, curTerm, schoolStars } from './school/screens.js';
-import { renderCastle, renderExam, examParentsHtml, bindExamParents, renderBoard } from './school/exam.js';
+import { renderCastle, renderExam, renderBoard, examsOf } from './school/exam.js';
 import { gradeById, gradeName, parseGrade, UNI } from './school/index.js';
+import { PARENT_TEXT, renderParentPage, icon } from './parents.js';
 
 addText(GAME_TEXT);
+addText(PARENT_TEXT);
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -26,8 +28,11 @@ const SCHOOL_IDS = new Set(schoolStars());
 setStarFilter(id => SCHOOL_IDS.has(id) || !!levelById(id));
 
 // ───────────────────────── Giao diện theo tuổi & ngôn ngữ ─────────────────────────
+// Parent-only pages (corner, kid profile) always use the adult look, whatever the kid's theme.
+const adultPage = () => /^#\/(ba-me|be|be-moi)(\/|$)/.test(location.hash);
 function applyLook() {
-  const theme = state.theme === 'auto' ? state.age : state.theme;
+  const theme = adultPage() ? 'cay' : state.theme === 'auto' ? state.age : state.theme;
+  if (adultPage()) document.documentElement.dataset.adult = ''; else delete document.documentElement.dataset.adult;
   document.documentElement.dataset.theme = theme;
   document.documentElement.lang = state.lang;
   document.title = `${t('appName')} · sakejino.com`;
@@ -61,6 +66,12 @@ const starRow = n => `<span class="stars" aria-label="${n}/3">${[1, 2, 3].map(i 
 
 // ───────────────────────── Thành phần chung ─────────────────────────
 function topbar({ back = null, title = '', extra = '' } = {}) {
+  // Kid's own pages (home, map): only the kid-name button (opens the quick menu), extras and the stars
+  if (!back && state.setup) return `<header class="topbar kidbar">
+    <button class="kid-btn" data-act="kidmenu" aria-label="${t('kmOpen', { name: esc(state.name) })}" aria-haspopup="dialog">${art.hero('mini')}<b>${esc(state.name)}</b><span class="kb-caret">▾</span></button>
+    <span class="top-title"></span>
+    <div class="top-right">${extra}<span class="pill star-pill" title="${t('stars')}">★ ${totalStars()}</span></div>
+  </header>`;
   return `<header class="topbar">
     ${back ? `<a class="btn icon" href="${back}" aria-label="${t('back')}">‹</a>` : `<a class="brand" href="#/ai-choi" title="${t('switchKid')}">${art.hero('mini')}<span>${t('appName')}</span></a>`}
     <h1 class="top-title">${title}</h1>
@@ -85,13 +96,19 @@ function modal(html, { onClose, cls = '' } = {}) {
   closeModal();
   const wrap = document.createElement('div');
   wrap.className = 'modal-wrap';
-  wrap.innerHTML = `<div class="modal ${cls}" role="dialog" aria-modal="true">${html}</div>`;
+  wrap.innerHTML = `<div class="modal ${cls}" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
   document.body.append(wrap);
   wrap._onClose = onClose;
   wrap.addEventListener('click', e => { if (e.target === wrap && !cls.includes('locked')) closeModal(); });
+  requestAnimationFrame(() => { if (!wrap.contains(document.activeElement)) (wrap.querySelector('[autofocus]') || wrap.querySelector('.modal')).focus?.(); });
   requestAnimationFrame(() => wrap.classList.add('show'));
   return wrap;
 }
+// Esc closes a dialog the kid may close by tapping outside (not the locked ones: gate over a page, time-up)
+document.addEventListener('keydown', e => {
+  const w = $('.modal-wrap');
+  if (e.key === 'Escape' && w && !w.querySelector('.modal.locked')) closeModal();
+});
 function closeModal() {
   const w = $('.modal-wrap'); if (!w) return;
   const cb = w._onClose; w.remove(); cb && cb();
@@ -102,14 +119,23 @@ const errText = e => t(`err.${e?.code}`) === `err.${e?.code}` ? t('err.server') 
 
 // Parent check: the family password, verified by the server (valid 15 minutes).
 function parentGate(onOk, onCancel) {
-  const w = modal(`<h2>🔒 ${t('gateTitle')}</h2>
-    <p>${t('gatePw')}</p>
-    <form class="gate-form"><input id="gate-in" type="password" autocomplete="current-password" aria-label="${t('password')}">
-    <button class="btn primary">${t('gateOk')}</button></form>
-    <p class="gate-err muted"></p>
-    ${onCancel ? `<button class="btn ghost small" id="gate-cancel">${t('back')}</button>` : ''}`, { cls: onCancel ? 'locked' : '' });
-  if (onCancel) $('#gate-cancel', w).onclick = () => { closeModal(); onCancel(); };
+  const w = modal(`<form class="pgate">
+    <div class="pg-head"><span class="pg-ico">${icon('lock', 22)}</span><div><h2>${t('gateTitle')}</h2><small>${t('gateAcct', { u: esc(acct.user?.username || '') })}</small></div></div>
+    <label for="gate-in">${t('gatePw')}</label>
+    <div class="pg-in"><input id="gate-in" type="password" autocomplete="current-password">
+      <button type="button" class="pg-eye" aria-label="${t('gateShow')}" aria-pressed="false">${icon('eye')}</button></div>
+    <p class="gate-err" aria-live="polite"></p>
+    <div class="pg-btns"><button type="button" class="pbtn" id="gate-cancel">${t('back')}</button><button class="pbtn primary">${t('gateOk')}</button></div>
+    <small class="pg-note">${t('gateAutoLock')}</small></form>`, { cls: `adult-modal ${onCancel ? 'locked' : ''}` });
+  $('#gate-cancel', w).onclick = () => { closeModal(); onCancel?.(); };
   const inp = $('#gate-in', w); setTimeout(() => inp.focus(), 50);
+  const eye = $('.pg-eye', w);
+  eye.onclick = () => {
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    eye.innerHTML = icon(show ? 'eyeOff' : 'eye'); eye.setAttribute('aria-pressed', show); eye.setAttribute('aria-label', t(show ? 'gateHide' : 'gateShow'));
+    inp.focus();
+  };
   $('form', w).onsubmit = async e => {
     e.preventDefault();
     try { await unlockParent(inp.value); closeModal(); onOk(); }
@@ -121,14 +147,18 @@ function parentGate(onOk, onCancel) {
 function requireParent(show) {
   if (isParent()) return show();
   if (state.setup) renderHome(schoolH()); else renderWho();
-  parentGate(() => route(), () => { location.hash = state.setup ? '#/' : '#/ai-choi'; });
+  parentGate(() => route(), () => { location.hash = state.setup ? kidHash : '#/ai-choi'; });
 }
 
 // ───────────────────────── Điều hướng ─────────────────────────
 let cleanup = null;
 
+// The last kid page, so "back" on the parent gate returns there instead of home
+let kidHash = '#/';
 function route() {
+  if (!adultPage()) kidHash = location.hash || '#/';
   render();
+  if ($('#update-bar')) fillUpdateBar($('#update-bar')); // language may have changed
   // Hết giờ chơi thì khóa lại, trừ khi đang ở Góc Ba Mẹ
   if (state.setup && minutesLeft() <= 0 && !location.hash.startsWith('#/ba-me')) timeUp();
 }
@@ -158,7 +188,7 @@ function render() {
   // a study level that moved to door 1 (đợt 3): its old link opens the zone
   if (page === 'man' && /^\d+-\d+$/.test(arg) && zoneById(+arg.split('-')[0])) { location.replace(`#/vung/${arg.split('-')[0]}`); return; }
   if (page === 'tu-lam' && customDef(arg)) return renderLevel(customDef(arg));
-  if (page === 'ba-me') return requireParent(renderParent);
+  if (page === 'ba-me') return requireParent(() => renderParentPage(parentH(), arg, parts[2]));
   if (page === 'dao' && arg === 'la') { location.replace('#/dao/choi2'); return; } // old link: Leaf Isle became Big Bud Isle
   if (page === 'dao' && ISLANDS.some(i => i.id === arg && i.ready) && isleOpen(arg)) return renderMap(arg);
   // Door 2: talents (coding = the island map); door 1: school
@@ -188,6 +218,7 @@ async function reloadApp() {
 }
 document.addEventListener('click', e => {
   if (e.target.closest('[data-act="reload"]')) { reloadApp(); return; }
+  if (e.target.closest('[data-act="kidmenu"]')) { sfx.tap(); kidMenu(); return; }
   const b = e.target.closest('[data-act="lang"]');
   if (!b) return;
   state.lang = state.lang === 'vi' ? 'en' : 'vi'; save(); sfx.tap();
@@ -305,7 +336,7 @@ function renderKidForm(id) {
   const kid = id ? acct.kids.find(k => k.id === id) : null;
   if (id && !kid) { go('#/ba-me'); return; }
   const f = { name: kid?.name || '', age: kid?.age || 'choi', grade: kid?.grade || 2, gradeText: null, hero: kid?.hero || 'bip', lang: state.lang, pin: null };
-  const back = kid ? '#/ba-me' : (state.setup ? '#/ba-me' : '#/ai-choi');
+  const back = kid ? (kid.id === acct.kidId ? '#/ba-me' : '#/ba-me/gia-dinh') : (state.setup ? '#/ba-me/gia-dinh' : '#/ai-choi');
   const draw = () => {
     const hasPin = f.pin === null ? !!kid?.hasPin : !!f.pin;
     app.innerHTML = `${topbar({ back, title: kid ? t('editKid') : t('addKid') })}
@@ -329,6 +360,9 @@ function renderKidForm(id) {
       </div>
       <p class="feedback bad kid-err" aria-live="polite"></p>
       <div class="row"><a class="btn ghost" href="${back}">${t('cancel')}</a><button class="btn primary big" data-act="savekid">${t('save')}</button></div>
+      ${kid ? `<section class="pgroup danger"><h2>${t('pCareful')}</h2><div class="plist pad">
+        <small>${t('pDeleteKidNote', { name: esc(kid.name) })}</small>
+        <button class="pbtn danger" data-act="delkid">${t('pDeleteKidBtn', { name: esc(kid.name) })}</button></div></section>` : ''}
     </div></main>`;
     const keepName = () => { f.name = $('#kname').value; f.gradeText = $('#kgrade').value; };
     $$('[data-group="age"] button').forEach(b => b.onclick = () => { keepName(); f.age = b.dataset.val; sfx.tap(); draw(); });
@@ -336,6 +370,11 @@ function renderKidForm(id) {
     bindHeroCards(app, h => { keepName(); f.hero = h; draw(); });
     $('[data-act="setpin"]').onclick = () => { keepName(); pinPad(t('pinChoose'), pin => { f.pin = pin; closeModal(); draw(); return true; }); };
     const np = $('[data-act="nopin"]'); if (np) np.onclick = () => { keepName(); f.pin = ''; draw(); };
+    const dk = $('[data-act="delkid"]');
+    if (dk) dk.onclick = async () => {
+      if (!confirm(t('deleteConfirm', { name: kid.name }))) return;
+      try { await deleteKid(kid.id); sfx.trash(); go(state.setup ? '#/ba-me/gia-dinh' : '#/ai-choi'); } catch (e) { toast(errText(e)); }
+    };
     $('[data-act="savekid"]').onclick = async () => {
       keepName();
       const name = f.name.trim();
@@ -346,7 +385,7 @@ function renderKidForm(id) {
       try {
         if (kid) {
           await editKid(kid.id, { name, age: f.age, grade: f.grade, hero: f.hero, ...(f.pin === null ? {} : { pin: f.pin }) });
-          sfx.collect(); go('#/ba-me');
+          sfx.collect(); go(back);
         } else {
           const k = await addKid({ name, age: f.age, grade: f.grade, hero: f.hero, pin: f.pin || '', lang: f.lang });
           await enterKid(k.id, f.pin || '');
@@ -413,14 +452,62 @@ function renderMap(isle = homeIsle()) {
 }
 
 // Top bar buttons of the home page and the island map: hero, switch kid, parents
-const homeExtras = () => `<button class="btn icon hero-btn" data-act="hero" aria-label="${t('changeHero')}" title="${t('changeHero')}">${art.hero('mini')}</button>
-            <a class="btn small switch-kid" href="#/ai-choi" title="${t('switchKid')}">👥<span class="t-name"> ${t('switchKidShort')}</span></a>
-            <a class="btn ghost small" href="#/ba-me">🔒<span class="t-name"> ${t('parents')}</span></a>`;
+// The old topbar buttons (buddy, switch, parents, language, reload) live in the kid's quick menu now (kidMenu)
+const homeExtras = () => '';
+
+// Kid's quick menu: a bottom sheet opened from the kid-name button in the top bar
+function kidMenu() {
+  const g = gradeById(+state.grade || 2);
+  // the shared board only when the kid's grade has tests
+  const board = g && !g.soon && g.subjects.some(s => [1, 2].some(tm => examsOf(g.id, s.id, tm).length));
+  const w = modal(`<span class="km-grip" aria-hidden="true"></span>
+    <div class="km-head"><span class="km-av">${art.hero('idle')}</span><div><b>${esc(state.name)}</b><small>${tr(gradeName(state.grade || 2))} · ★ ${totalStars()} ${t('stars')}</small></div>
+      <button class="km-x" data-km="close" aria-label="${t('close')}">${icon('close', 18)}</button></div>
+    <div class="km-grid">
+      <a class="km-tile t1" href="#/ai-choi">${icon('kids', 28)}<b>${t('switchKid')}</b></a>
+      ${board ? `<a class="km-tile t2" href="#/thi/bang">${icon('trophy', 28)}<b>${t('kmBoard')}</b></a>` : ''}
+    </div>
+    <div class="km-lang"><b>${t('language')}</b><div class="km-seg" role="radiogroup" aria-label="${t('language')}">
+      <button role="radio" aria-checked="${state.lang === 'vi'}" class="${state.lang === 'vi' ? 'on' : ''}" data-lang="vi">Tiếng Việt</button>
+      <button role="radio" aria-checked="${state.lang === 'en'}" class="${state.lang === 'en' ? 'on' : ''}" data-lang="en">English</button></div></div>
+    <div class="km-list">
+      <button class="km-row" data-km="hero"><span class="km-hero">${art.hero('mini')}</span><b>${t('changeHero')}</b></button>
+      <button class="km-row" data-act="reload">${icon('reload', 22)}<b>${t('reload')}</b></button>
+      <a class="km-row" href="#/ba-me">${icon('lock', 22)}<b>${t('parents')}</b><small>${t('kmNeedPw')}</small></a>
+    </div>`, { cls: 'sheet' });
+  w.classList.add('sheet-wrap');
+  $('[data-km="close"]', w).onclick = closeModal;
+  $('[data-km="hero"]', w).onclick = () => { closeModal(); heroPicker(); };
+  $$('[data-lang]', w).forEach(b => b.onclick = () => { if (state.lang !== b.dataset.lang) { state.lang = b.dataset.lang; save(); } sfx.tap(); route(); kidMenu(); });
+  $$('a', w).forEach(a => a.addEventListener('click', () => closeModal()));
+}
+
+// Parents' Corner: a parent picks another kid on the chips at the top. The server lets the unlocked parent in
+// without the picture PIN and keeps the corner open; an older server asks the PIN (then the password again).
+async function switchKidAsParent(id) {
+  const k = acct.kids.find(x => x.id === id);
+  if (!k) return;
+  try { await enterKid(id, '', { asParent: true }); sfx.tap(); route(); }
+  catch (e) {
+    if (e.code !== 'bad_pin') { toast(errText(e)); return; }
+    pinPad(`${esc(k.name)} · ${t('pinEnter')}`, async pin => {
+      try { await enterKid(id, pin); closeModal(); route(); return true; }
+      catch (e2) { if (e2.code === 'bad_pin') return false; closeModal(); toast(errText(e2)); return true; }
+    });
+  }
+}
+const parentH = () => ({
+  app, toast, route, go, requireLogout, starRow, zoneStars, mistakesHtml, errText,
+  schoolH, switchKid: switchKidAsParent,
+  // lessons of the kid's own grade (the card says that grade)
+  lessonsDone: () => (gradeById(+state.grade || 2)?.subjects || []).reduce((a, s) => a + s.topics.reduce((b, tp) => b + (tp.lessons || []).filter(l => state.stars[l.id]).length, 0), 0),
+  install: (run = false) => { if (run && installEvt) { installEvt.prompt(); installEvt = null; route(); } return !!installEvt; },
+});
 
 // Helpers handed to the door 1 / home screens (js/school/screens.js)
 const schoolH = () => ({
   app, topbar, toast, modal, closeModal, starRow, route, homeExtras, seedFor, newPuzzle,
-  bindHomeExtras: () => $$('[data-act="hero"]').forEach(b => b.onclick = heroPicker),
+  bindHomeExtras: () => {},
   resetSeed: id => { genSeeds[id] = 0; },
   setCleanup: fn => { cleanup = fn; },
   gameHelpers,
@@ -1540,106 +1627,7 @@ function renderFindBug(def, lv) {
 }
 
 // ───────────────────────── Góc Ba Mẹ ─────────────────────────
-function renderParent() {
-  const played = Math.round(playToday().ms / 60000);
-  const sel = (id, opts, cur) => `<select id="${id}">${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-  const tog = (id, on) => `<input type="checkbox" id="${id}" ${on ? 'checked' : ''} role="switch">`;
-  const offline = navigator.serviceWorker?.controller ? t('offlineReady') : ('serviceWorker' in navigator && isSecureContext ? t('offlinePrep') : t('offlineNot'));
-
-  app.innerHTML = `${topbar({ back: '#/', title: t('parents') })}
-  <main class="parent-page">
-    <section class="card">
-      <h2>${t('progress')}</h2>
-      <h3>🚀 ${t('doorTalent')} · 💻 ${t('tCoding')}</h3>
-      ${ZONES.map(z => {
-        if (!z.ready) return `<div class="skill soon"><b>${tr(z.skill)}</b><small>${tr(z.name)} · ${t('comingSoon')}</small></div>`;
-        const ls = levelsOfZone(z.id), st = zoneStars(z.id), mx = ls.length * 3;
-        return `<details class="skill"><summary><b>${tr(z.skill)}</b><small>${tr(z.name)}</small>
-          <div class="bar"><i style="width:${st / mx * 100}%"></i></div><span class="pill">★ ${st}/${mx}</span></summary>
-          <table>${ls.map((l, i) => {
-            const s = state.stats[l.id];
-            return `<tr><td>${z.id}-${i + 1}</td><td>${tr(l.title)}</td><td>${!state.stars[l.id] && state.skipped?.[l.id] ? `⏩ ${t('skipped')}` : starRow(state.stars[l.id] || 0)}</td>
-              <td class="muted small">${s ? `${s.runs || 0} ${t('attempts')} · ${s.hints || 0} ${t('hintsUsed')}` : t('notStarted')}</td></tr>`;
-          }).join('')}</table></details>`;
-      }).join('')}
-      <h3>📚 ${t('doorLearn')}</h3>
-      ${schoolProgressHtml({ starRow })}
-      ${examParentsHtml()}
-      <p class="today">⏱ ${t('today')}: <b>${played} ${t('minutes')}</b>${state.limit ? ` / ${state.limit + playToday().bonus}` : ''}</p>
-    </section>
-
-    <section class="card settings">
-      <h2>${t('settings')}</h2>
-      <label><span>${t('language')}</span>${sel('s-lang', [['vi', 'Tiếng Việt'], ['en', 'English']], state.lang)}</label>
-      <label><span>${t('look')}</span>${sel('s-theme', [['auto', t('lookAuto')], ...THEMES.map(th => [th.id, tr(th.name)])], state.theme)}</label>
-      <label><span>${t('enUnit')}</span>${sel('s-unit', [[0, t('allUnits')], ...UNITS.map(u => [u.n, `Unit ${u.n} · ${tr(u.topic)}`])], state.enUnit)}</label>
-      <label><span>${t('dailyLimit')}</span>${sel('s-limit', [[0, t('noLimit')], ...[15, 20, 30, 45, 60].map(m => [m, `${m} ${t('minutes')}`])], state.limit)}</label>
-      <label class="tog"><span>${t('voiceOn')}${hasVoice() ? '' : ` <small class="muted">(${t('noVoice')})</small>`}</span>${tog('s-voice', state.voice)}</label>
-      <label class="tog"><span>${t('soundOn')}</span>${tog('s-sound', state.sound)}</label>
-      <label class="tog"><span>${t('unlockAll')}</span>${tog('s-unlock', state.unlockAll)}</label>
-      <label class="tog"><span>${t('examStopSet')}</span>${tog('s-examstop', state.examStop !== false)}</label>
-      <label class="tog"><span>${t('boardSet')}</span>${tog('s-board', !state.boardOff)}</label>
-      <p class="muted small">${offline}</p>
-      ${installEvt ? `<button class="btn" id="install">📲 ${t('install')}</button>` : ''}
-    </section>
-
-    <section class="card">
-      <h2>${t('mistakes')} · ${esc(state.name)}</h2>
-      ${mistakesHtml()}
-    </section>
-
-    <section class="card family">
-      <h2>${t('family')} · ${esc(acct.user.username)}</h2>
-      <ul class="kid-list">${acct.kids.map(k => `<li>${art.hero('mini', characterById(k.hero))}<b>${esc(k.name)}</b>
-        ${k.hasPin ? '<span class="pill">🔒</span>' : ''}
-        <a class="btn small" href="#/be/${k.id}">${t('editKid')}</a>
-        <button class="btn ghost small danger" data-del-kid="${k.id}">${t('deleteKid')}</button></li>`).join('')}</ul>
-      <a class="btn" href="#/be-moi">＋ ${t('addKid')}</a>
-      <p class="muted small">${acct.pending ? '⏳ ' + t('syncPending') : '☁️ ' + t('syncOk')}</p>
-      <form class="pw-form row"><input id="newpw" type="password" autocomplete="new-password" placeholder="${t('newPassword')}" aria-label="${t('newPassword')}">
-        <button class="btn small">${t('changePassword')}</button></form>
-      <button class="btn ghost" data-act="logout">${t('logout')}</button>
-    </section>
-
-    <section class="card">
-      <h2>${t('aboutTitle')}</h2>
-      <p>${t('about')}</p>
-      <button class="btn ghost danger" id="reset">${t('resetAll')}</button>
-    </section>
-  </main>`;
-
-  const on = (id, fn) => { $('#' + id).onchange = e => { fn(e.target); save(); route(); }; };
-  on('s-lang', el => state.lang = el.value);
-  on('s-theme', el => state.theme = el.value);
-  on('s-limit', el => state.limit = +el.value);
-  on('s-unit', el => state.enUnit = +el.value);
-  on('s-voice', el => state.voice = el.checked);
-  on('s-sound', el => state.sound = el.checked);
-  on('s-unlock', el => state.unlockAll = el.checked);
-  on('s-examstop', el => state.examStop = el.checked);
-  on('s-board', el => state.boardOff = !el.checked);
-  bindExamParents(schoolH());
-  const ins = $('#install'); if (ins) ins.onclick = async () => { installEvt.prompt(); installEvt = null; };
-  $('#reset').onclick = async () => {
-    if (!confirm(t('resetConfirm', { name: state.name }))) return;
-    resetProgress();
-    try { await resetKidOnServer(); } catch (e) { toast(errText(e)); }
-    route();
-  };
-  $$('[data-del-kid]').forEach(b => b.onclick = async () => {
-    const k = acct.kids.find(x => x.id === +b.dataset.delKid);
-    if (!confirm(t('deleteConfirm', { name: k.name }))) return;
-    try { await deleteKid(k.id); sfx.trash(); route(); } catch (e) { toast(errText(e)); }
-  });
-  $('.pw-form').onsubmit = async e => {
-    e.preventDefault();
-    const pw = $('#newpw').value;
-    try { if (pw.length < 8) throw { code: 'bad_password' }; await changePassword(pw); $('#newpw').value = ''; toast(t('passwordChanged')); }
-    catch (err) { toast(errText(err)); }
-  };
-  $('.family [data-act="logout"]').onclick = () => requireLogout();
-}
-
+// The corner itself is drawn by js/parents.js (renderParentPage); this is its 'needs more practice' list.
 function mistakesHtml() {
   const top = (book, fmt) => Object.entries(book || {}).filter(([, v]) => v[1] > 0).sort((a, b) => b[1][1] - a[1][1]).slice(0, 8)
     .map(([k, v]) => `<li><b>${fmt(k)}</b> <span class="muted small">✗ ${v[1]} · ✓ ${v[0]}</span></li>`).join('');
@@ -1660,11 +1648,11 @@ function timeUp() {
   if (cleanup) { cleanup(); cleanup = null; }
   stopSpeaking();
   modal(`<div class="time-up">${art.hero('sleepy')}<h2>${t('timeUp')}</h2><p>${t('timeUpMsg')}</p>
-    <button class="btn ghost" id="more15">🔒 ${t('parentMore')}</button>
-    <div class="row center time-up-more">
-      <button class="btn small" id="tu-parent">👨‍👩‍👧 ${t('parents')}</button>
-      <button class="btn small" id="tu-switch">👥 ${t('switchKid')}</button>
-    </div></div>`, { cls: 'locked' });
+    <div class="time-up-main">
+      <button class="btn primary" id="tu-switch">👥 ${t('switchKid')}</button>
+      <button class="btn" id="tu-parent">👨‍👩‍👧 ${t('parents')}</button>
+    </div>
+    <button class="linkish more15" id="more15">🔒 ${t('parentMore')}</button></div>`, { cls: 'locked' });
   speak(t('timeUpMsg'));
   $('#more15').onclick = () => parentGate(() => { addBonus(15); route(); }, timeUp);
   // Parents can still look at what the kid played (or sign out there); the corner asks for the password.
@@ -1691,9 +1679,12 @@ function showUpdateBar() {
   if ($('#update-bar')) return;
   const bar = document.createElement('div');
   bar.id = 'update-bar'; bar.setAttribute('role', 'status');
+  fillUpdateBar(bar);
+  document.body.append(bar);
+}
+function fillUpdateBar(bar) {
   bar.innerHTML = `<span>✨ ${t('updateReady')}</span><button class="btn primary" data-act="reload">⟳ ${t('reload')}</button><button class="btn icon" data-x aria-label="${t('close')}">✕</button>`;
   bar.querySelector('[data-x]').onclick = () => bar.remove();
-  document.body.append(bar);
 }
 
 window.addEventListener('hashchange', route);

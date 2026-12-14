@@ -248,10 +248,13 @@ export function createApi({ db, config, now = () => Date.now() }) {
     if (!action && m === 'DELETE') { parent(s); q.dropKid.run(k.id, s.family_id); return { ok: true }; }
     if (action === 'enter' && m === 'POST') {
       const b = await body(req);
-      if (k.pin) {
+      // A parent who unlocked the corner (checked here, never trusted from the client) switches kids there:
+      // no picture PIN, and the unlock stays as it is (not extended). Otherwise exactly as for a child.
+      const asParent = b.asParent === true && s.parent_until >= now();
+      if (k.pin && !asParent) {
         if (!sameText(pinHash(k.id, pinText(b.pin)), k.pin)) { await pause(); fail(401, 'bad_pin'); }
       }
-      q.unlock.run(0, s.tokenHash); // a child is playing now: parent corner needs the password again
+      if (!asParent) q.unlock.run(0, s.tokenHash); // a child is playing now: parent corner needs the password again
       return { kid: kidView(k), data: fromProfile(JSON.parse(k.data), k), updated: k.updated };
     }
     if (action === 'data' && m === 'GET') return { data: fromProfile(JSON.parse(k.data), k), updated: k.updated };

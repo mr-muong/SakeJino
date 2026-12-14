@@ -52,8 +52,9 @@ addText({
   examParents: ['Kết quả thi theo đề', 'Test results, test by test'],
   examParentsSub: ['{n} đề đã thi', '{n} tests taken'],
   examSeeWork: ['Xem bài làm', 'See the work'],
+  examMarkNow: ['Chấm {n} câu', 'Mark {n}'],
   examStopSet: ['Thi: hết giờ thì nộp bài', 'Tests: hand in when time is up'],
-  examTries: ['{n} lần thi', '{n} tries'],
+  examTries: ['{n} lần thi', 'Tries: {n}'],
   examReading: ['Bài đọc', 'Reading'],
   examPrev: ['Câu trước', 'Back'],
   examNext: ['Câu sau', 'Next'],
@@ -426,11 +427,15 @@ export function examParentsHtml() {
         <table>${(r.hist?.length ? r.hist : [{ at: r.at, score: r.last, sec: r.sec, late: r.late }]).map(h => `<tr>
           <td>${when(h.at)}</td>
           <td>${medalOf(h.score) || '📝'} <b>${num(h.score)}</b>/10</td><td class="muted small">⏱ ${mmss(h.sec || 0)}${h.late ? ' ⏰' : ''}</td>
-          <td>${h.ans ? `<button class="btn sm" data-exam-review="${esc(id)}" data-at="${h.at}">🔎 ${t('examSeeWork')}</button>` : ''}</td></tr>`).join('')}</table>
+          <td>${h.ans ? `<button class="btn sm" data-exam-review="${esc(id)}" data-at="${h.at}">🔎 ${t('examSeeWork')}</button>` : ''}${skipsOf(h) ? ` <button class="btn sm primary" data-exam-mark="${esc(id)}" data-at="${h.at}">✍️ ${t('examMarkNow', { n: skipsOf(h) })}</button>` : ''}</td></tr>`).join('')}</table>
         ${r.miss?.length ? `<p class="muted small">${t('examMissed')}${r.miss.join(', ')} <span class="muted">(${tr(['lần gần nhất', 'last attempt'])})</span></p>` : ''}
       </details>`).join('')}`).join('')}
   </details>`;
 }
+
+// Written answers a parent left unmarked ('Count the checked part only'): they can be marked later in the Parents' Corner
+const skipsOf = h => (h?.ans ? Object.values(h.marks || {}).filter(m => m === 'skip').length : 0);
+export const examPending = () => Object.values(state.exams || {}).filter(r => r && r.name).reduce((a, r) => a + skipsOf(r.hist?.[0]), 0);
 
 const when = at => { const d = new Date(at), p = x => String(x).padStart(2, '0'); return `${p(d.getDate())}/${p(d.getMonth() + 1)} · ${p(d.getHours())}:${p(d.getMinutes())}`; };
 
@@ -451,6 +456,36 @@ export function bindExamParents(H, root = document) {
       ${reviewHtml(test, h.ans, per)}
       <div class="row"><button class="btn primary" data-m="close">OK</button></div></div>`, { cls: 'exam-work-modal' });
     document.querySelector('.exam-work [data-m="close"]').onclick = () => H.closeModal();
+  });
+  // "mark now": the written answers of one attempt, then the score is counted again
+  root.querySelectorAll('[data-exam-mark]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.examMark, at = +b.dataset.at;
+    const r = examRec(id), h = r?.hist?.find(x => x.at === at);
+    if (!h) return;
+    await loadClassTests().catch(() => null);
+    const e = examById(+state.grade || 2, id);
+    const test = !e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end }, h.seed) : e.src;
+    if (!test) { H.toast(t('examLoad')); return; }
+    const marks = { ...(h.marks || {}) };
+    const man = test.questions.map((q, k) => ({ q, k })).filter(x => x.q.type === 'manual' && marks[x.k] === 'skip');
+    const opts = [['1', 'examFull'], ['0.5', 'examHalf'], ['0', 'examZero'], ['skip', 'examSkip']];
+    const w = H.modal(`<div class="exam-work exam-markl"><h2>✍️ ${esc(r.name)}</h2><p class="muted small">${t('examMarkHint')}</p>
+      ${man.map(({ q, k }) => `<section class="co-markq" data-k="${k}"><p class="co-meta muted small">${tr(['Câu', 'Question'])} ${q.number} · ${num(pts(q))} ${tr(['điểm', 'pt'])}</p>
+        <p><b>${br(q.prompt)}</b></p><p class="co-keytext">✅ ${br(q.answer)}</p>
+        <div class="co-pick">${opts.map(([v, lab]) => `<button class="co-opt sm ${v === 'skip' ? 'on' : ''}" data-m="${v}">${t(lab)}</button>`).join('')}</div></section>`).join('')}
+      <div class="row"><button class="btn" data-m2="close">${t('cancel')}</button><button class="btn primary" data-m2="save">${t('examMarkDone')}</button></div></div>`, { cls: 'exam-work-modal' });
+    w.querySelectorAll('.co-markq').forEach(sec => sec.querySelectorAll('[data-m]').forEach(x => x.onclick = () => {
+      marks[+sec.dataset.k] = x.dataset.m; sfx.pick();
+      sec.querySelectorAll('[data-m]').forEach(y => y.classList.toggle('on', y === x));
+    }));
+    w.querySelector('[data-m2="close"]').onclick = () => H.closeModal();
+    w.querySelector('[data-m2="save"]').onclick = () => {
+      const { score } = scoreOf(test, h.ans, marks);
+      h.marks = marks; h.score = score; h.markedAt = Date.now(); // markedAt: sync keeps the newest marking (server/merge.mjs)
+      if (r.hist[0] === h) r.last = score;
+      if (score > (r.best || 0)) { r.best = score; r.bestSec = h.sec; }
+      save(); H.closeModal(); sfx.collect?.(); H.route();
+    };
   });
 }
 

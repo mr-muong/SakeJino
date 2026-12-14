@@ -8,10 +8,11 @@
 // The scope follows the term and the mid-term mark of the textbooks (grade.mid in lop-2.js).
 import { rng } from '../gen.js';
 import { subjectOf, gradeById } from './index.js';
-import { UNITS } from '../words.js';
+import { UNITS, UNITS3 } from '../words.js';
 import { UNIT_SENTENCES } from '../games/order.js';
 import { WORD_KINDS, PATTERNS } from '../games/vsort.js';
 import { SPELL, spellOptions } from '../games/vspell.js';
+import { MODES as M3 } from '../games/math3.js';
 
 // ───── helpers ─────
 const W = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
@@ -243,6 +244,76 @@ function pickTemplates(r, list, ctx, n) {
   return out;
 }
 
+// ───── Toán lớp 3 ─────
+// Multiple choice from the grade-3 game (math3.js) modes the term's lessons use; computing, Đ/S and two word problems.
+const plain = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+function m3Choice(r, mode) {
+  for (let i = 0; i < 20; i++) {
+    const rd = M3[mode](r); if (!rd) continue;
+    if (/<svg|<table/.test(rd.pic)) return null;                       // a drawing the test page cannot show
+    const big = /m3-big/.test(rd.pic), bars = /m3-bars/.test(rd.pic);
+    const prompt = bars || big ? rd.ask[0] : `${rd.ask[0]}\n${plain(rd.pic)}`;
+    const wrong = rd.options.filter((_, k) => k !== rd.answer).map(String);
+    return { ...choice(r, prompt, String(rd.value), wrong), ...(big ? { pic: plain(rd.pic) } : {}), tag: rd.log.split(':')[0].slice(0, 30) };
+  }
+  return null;
+}
+const M3_COMPUTE = { mul21: 1, div21: 1, mul31: 1, div31: 1, add4: 1, sub4: 1, mul41: 1, div41: 1, add5: 1, sub5: 1, mul51: 1, div51: 1 };
+const WP3 = [ // [topic, maker] — our own stories, answered on paper
+  [4, r => { const a = r.int(4, 15), k = r.int(2, 5);
+    return { prompt: `Lan gấp được ${a} con hạc giấy. Mai gấp được số con hạc gấp ${k} lần số hạc của Lan. Hỏi Mai gấp được bao nhiêu con hạc giấy?`, answer: KEY('Mai gấp được số con hạc giấy là', `${a} × ${k}`, a * k, 'con hạc') }; }],
+  [4, r => { const k = r.int(2, 6), a = r.int(4, 15) * k;
+    return { prompt: `Thùng có ${a} l nước. Sau khi dùng, số nước giảm đi ${k} lần. Hỏi trong thùng còn lại bao nhiêu lít nước?`, answer: KEY('Trong thùng còn lại số lít nước là', `${a} : ${k}`, a / k, 'l') }; }],
+  [4, r => { const b = r.int(4, 8), q = r.int(5, 9), d = r.int(1, b - 1), a = b * q + d;
+    return { prompt: `Có ${a} học sinh, mỗi thuyền chở được ${b} học sinh. Hỏi cần ít nhất bao nhiêu chiếc thuyền để chở hết số học sinh đó?`,
+      answer: `${a} : ${b} = ${q} (dư ${d}). ${q} thuyền chở được ${q * b} bạn, còn ${d} bạn cần thêm 1 thuyền nữa. Cần ít nhất ${q + 1} chiếc thuyền. Đáp số: ${q + 1} chiếc thuyền. (Phép chia 0,5đ; lập luận và đáp số 0,5đ)` }; }],
+  [4, r => { const n = r.int(3, 6), e = r.int(6, 12), g = r.int(5, n * e - 5);
+    return { prompt: `Mỗi túi có ${e} cái kẹo. Mẹ mua ${n} túi kẹo rồi chia cho các bạn ${g} cái. Hỏi còn lại bao nhiêu cái kẹo?`,
+      answer: `Mẹ mua số cái kẹo là: ${e} × ${n} = ${e * n} (cái). Còn lại số cái kẹo là: ${e * n} − ${g} = ${e * n - g} (cái). Đáp số: ${e * n - g} cái kẹo. (Mỗi bước 0,5 điểm)` }; }],
+  [5, r => { const a = r.int(2, 5) * 100, b = r.int(2, 8) * 50;
+    return { prompt: `Một quả dưa nặng ${a} g, một quả táo nặng ${b} g. Hỏi cả hai quả nặng bao nhiêu gam?`, answer: KEY('Cả hai quả nặng là', `${a} + ${b}`, a + b, 'g') }; }],
+  [6, r => { const b = r.int(2, 9), a = b * r.int(2, 9);
+    return { prompt: `Con gà nặng ${b} kg, con ngỗng nặng ${a} kg. Hỏi con ngỗng nặng gấp mấy lần con gà?`, answer: KEY('Con ngỗng nặng gấp con gà số lần là', `${a} : ${b}`, a / b, 'lần') }; }],
+  [6, r => { const a = r.int(110, 240), k = r.int(2, 4);
+    return { prompt: `Mỗi bao gạo nặng ${a} kg. Hỏi ${k} bao gạo như thế nặng bao nhiêu ki-lô-gam?`, answer: KEY(`${k} bao gạo nặng là`, `${a} × ${k}`, a * k, 'kg') }; }],
+  [9, r => { const a = r.int(8, 30), b = r.int(4, a - 2);
+    return { prompt: `Một mảnh vườn hình chữ nhật có chiều dài ${a} m, chiều rộng ${b} m. Hỏi chu vi mảnh vườn là bao nhiêu mét?`, answer: KEY('Chu vi mảnh vườn là', `(${a} + ${b}) × 2`, (a + b) * 2, 'm') }; }],
+  [9, r => { const a = r.int(4, 12);
+    return { prompt: `Một tờ giấy hình vuông có cạnh ${a} cm. Tính diện tích tờ giấy đó.`, answer: KEY('Diện tích tờ giấy là', `${a} × ${a}`, a * a, 'cm²') }; }],
+  [10, r => { const a = r.int(1200, 4800), b = r.int(500, a - 300);
+    return { prompt: `Một nhà máy làm được ${a} chiếc áo, đã chuyển đi ${b} chiếc áo. Hỏi nhà máy còn lại bao nhiêu chiếc áo?`, answer: KEY('Nhà máy còn lại số chiếc áo là', `${a} − ${b}`, a - b, 'chiếc áo') }; }],
+  [10, r => { const k = r.int(3, 5), n = r.int(1100, Math.floor(9999 / k)) ;
+    return { prompt: `Mỗi chuyến xe chở được ${n} kg hàng. Hỏi ${k} chuyến như thế chở được bao nhiêu ki-lô-gam hàng?`, answer: KEY(`${k} chuyến chở được số hàng là`, `${n} × ${k}`, n * k, 'kg') }; }],
+  [12, r => { const a = r.int(20000, 60000), b = r.int(5000, 30000);
+    return { prompt: `Thư viện có ${a} quyển sách, năm nay mua thêm ${b} quyển. Hỏi thư viện có tất cả bao nhiêu quyển sách?`, answer: KEY('Thư viện có tất cả số quyển sách là', `${a} + ${b}`, a + b, 'quyển sách') }; }],
+  [13, r => { const p = r.int(3, 9) * 1000, n = r.int(2, 4), paid = 50000;
+    return { prompt: `Mẹ mua ${n} quyển vở, mỗi quyển giá ${p} đồng. Mẹ đưa cô bán hàng tờ ${paid} đồng. Hỏi cô bán hàng trả lại mẹ bao nhiêu tiền?`,
+      answer: `Mua vở hết số tiền là: ${p} × ${n} = ${p * n} (đồng). Cô trả lại mẹ số tiền là: ${paid} − ${p * n} = ${paid - p * n} (đồng). Đáp số: ${paid - p * n} đồng. (Mỗi bước 0,5 điểm)` }; }],
+  [14, r => { const k = r.int(2, 6), q = r.int(2000, Math.floor(99999 / k)), a = q * k;
+    return { prompt: `Có ${a} cây giống chia đều cho ${k} xã. Hỏi mỗi xã nhận được bao nhiêu cây giống?`, answer: KEY('Mỗi xã nhận được số cây giống là', `${a} : ${k}`, q, 'cây') }; }],
+];
+function math3Test(r, ctx) {
+  const s = subjectOf(3, 'toan');
+  const tps = s.topics.filter(tp => tp.term === ctx.term && tp.n <= ctx.T && tp.lessons.length);
+  const modes = uniq(tps.flatMap(tp => tp.lessons.flatMap(l => (l.parts || [l.gen]).filter(g => g.kind === 'math3').flatMap(g => g.modes))));
+  const late = ctx.term === 2 ? modes : modes;
+  const qs = [];
+  for (const m of r.shuffle([...late, ...late])) { if (qs.length >= 6) break; if (qs.some(q => q.mode === m)) continue; const q = m3Choice(r, m); if (q) qs.push({ ...q, mode: m }); }
+  qs.forEach(q => delete q.mode);
+  // Tính: four sums of the scope
+  const comp = modes.filter(m => M3_COMPUTE[m]), ops = [];
+  for (const m of r.shuffle([...comp, ...comp, ...comp])) { if (ops.length >= 4) break; const rd = M3[m](r); if (!rd || !/=/.test(rd.log)) continue; const [l, a] = rd.log.split(' = '); if (ops.some(o => o.label === `${l} =`)) continue; ops.push({ label: `${l} =`, answer: a }); }
+  if (ops.length < 4) for (const t of r.shuffle([6, 7, 8, 9]).slice(0, 4 - ops.length)) { const n = r.int(2, 10); ops.push({ label: `${t} × ${n} =`, answer: String(t * n) }); }
+  qs.push({ type: 'fields', prompt: 'Đặt tính rồi tính (con tính ở bảng nháp, viết kết quả vào ô):', fields: ops, answer: ops.map(f => `${f.label} ${f.answer}`).join('; '), points: 1, tag: 'Đặt tính rồi tính' });
+  // Đ / S on the same kinds of sums
+  const ds = [];
+  for (const o of r.shuffle(ops.slice())) { const ok = r() < 0.5, v = +o.answer + (ok ? 0 : r.pick([10, -10, 1, 100])); ds.push({ label: `${o.label} ${v}`, answer: ok ? 'Đ' : 'S', choices: ['Đ', 'S'] }); }
+  qs.push({ type: 'fields', prompt: 'Đúng ghi Đ, sai ghi S:', fields: ds.slice(0, 3), answer: ds.slice(0, 3).map(f => `${f.label}: ${f.answer}`).join('; '), points: 1, tag: 'Đúng / sai' });
+  const wp = pickTemplates(r, WP3, { ...ctx, term: 0 }, 2);
+  for (const w of wp) qs.push({ type: 'manual', points: 1, tag: 'Toán có lời văn', ...w });
+  return { questions: qs };
+}
+
 function mathTest(r, ctx) {
   const qs = [...pickTemplates(r, MATH_CHOICE, ctx, 6), mathCompute(r, ctx), mathFill(r, ctx)];
   const easy = pickTemplates(r, WP1, ctx, 2), hard = ctx.end ? pickTemplates(r, WP2, ctx, 1)[0] : null;
@@ -280,7 +351,7 @@ const PARAGRAPHS = {
 const lower1 = s => s[0].toLowerCase() + s.slice(1);
 
 function tvParts(ctx) {
-  const s = subjectOf(2, 'tv');
+  const s = subjectOf(ctx.grade === 3 ? 3 : 2, 'tv');
   const topics = s.topics.filter(tp => tp.term === ctx.term && tp.n <= ctx.T);
   const lessons = topics.flatMap(tp => tp.lessons);
   const passages = uniq(lessons.flatMap(l => l.parts.filter(g => g.kind === 'vread' && g.passage).map(g => g.passage)));
@@ -336,13 +407,21 @@ const DIST = {
   is: ['are', 'am'], are: ['is', 'am'], am: ['is', 'are'], "isn't": ["aren't", "don't"], "can't": ["don't", "isn't"], "don't": ["can't", "isn't"],
   "Let's": ['Can', 'Is'], What: ['Where', 'How'], Where: ['What', 'How'], How: ['What', 'Where'], on: ['in', 'under'], in: ['on', 'under'], near: ['on', 'under'], some: ['a', 'an'],
 };
+// Units a test covers: grade 3 reads them off the term's lessons (unit −(100+n)); grade 2 keeps its 2-units-per-topic rule
+function enUnits(ctx) {
+  if (ctx.grade !== 3) return UNITS.filter(u => u.n >= (ctx.term === 1 ? 1 : 9) && u.n <= ctx.T * 2);
+  const ids = new Set(subjectOf(3, 'ta').topics.filter(tp => tp.term === ctx.term && tp.n <= ctx.T)
+    .flatMap(tp => tp.lessons.map(l => Math.abs(l.unit || 0))).filter(n => n >= 100 && n <= 120));
+  return UNITS3.filter(u => ids.has(u.n));
+}
+const unitName = n => n === 100 ? 'Starter' : `Unit ${n > 100 ? n - 100 : n}`;
 function enTest(r, ctx) {
-  const units = UNITS.filter(u => u.n >= (ctx.term === 1 ? 1 : 9) && u.n <= ctx.T * 2);
+  const units = enUnits(ctx);
   const words = units.flatMap(u => u.words.map(([en, vi, emoji]) => ({ en, vi, emoji, unit: u.n })));
   const qs = [];
   for (const w of r.shuffle(words).slice(0, 8)) {
     const same = words.filter(x => x.unit === w.unit && x.en !== w.en), rest = words.filter(x => x.unit !== w.unit);
-    qs.push(choice(r, 'Bức tranh này là từ nào?', w.en, r.shuffle([...r.shuffle(same).slice(0, 2), ...r.shuffle(rest)]).map(x => x.en), { pic: w.emoji, speak: w.en, tag: `Unit ${w.unit}` }));
+    qs.push(choice(r, 'Bức tranh này là từ nào?', w.en, r.shuffle([...r.shuffle(same).slice(0, 2), ...r.shuffle(rest)]).map(x => x.en), { pic: w.emoji, speak: w.en, tag: unitName(w.unit) }));
   }
   const vocab = new Set(words.map(w => w.en));
   const sentences = r.shuffle(units.flatMap(u => (UNIT_SENTENCES[u.n] || []).map(s => ({ s, unit: u.n }))));
@@ -355,7 +434,7 @@ function enTest(r, ctx) {
     const wrong = DIST[tok] || r.shuffle(words.filter(w => w.en !== tok.toLowerCase() && !w.en.includes(' '))).slice(0, 2).map(w => w.en);
     const end = /^(What|Is|Can|Do|Where|How|Are)\b/.test(en) ? '?' : '.';
     const shown = toks.map((x, i) => (i === idx ? '___' + comma : x)).join(' ') + end;
-    qs.push(choice(r, `${vi}\n${shown}`, tok, wrong, { tag: `Unit ${unit} · Mẫu câu` }));
+    qs.push(choice(r, `${vi}\n${shown}`, tok, wrong, { tag: `${unitName(unit)} · Mẫu câu` }));
   }
   return { questions: qs };
 }
@@ -367,8 +446,8 @@ export function makeTest(spec, seed = Math.floor(Math.random() * 2 ** 31)) {
   const s = subjectOf(spec.grade, spec.subject);
   const terms = s.topics.filter(tp => tp.term === spec.term);
   const T = spec.end ? Math.max(...terms.map(tp => tp.n)) : gradeById(spec.grade).mid[spec.subject][spec.term - 1];
-  const ctx = { term: spec.term, end: spec.end, T };
-  const made = spec.subject === 'toan' ? mathTest(r, ctx) : spec.subject === 'tv' ? tvTest(r, ctx) : enTest(r, ctx);
+  const ctx = { grade: spec.grade, term: spec.term, end: spec.end, T };
+  const made = spec.subject === 'toan' ? (spec.grade === 3 ? math3Test(r, ctx) : mathTest(r, ctx)) : spec.subject === 'tv' ? tvTest(r, ctx) : enTest(r, ctx);
   made.questions.forEach((q, i) => { q.number = i + 1; });
   return { ...made, seed };
 }

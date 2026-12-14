@@ -1,4 +1,4 @@
-// Mini-game 'pairs': match words with the same ('same') or opposite ('opp') meaning.
+// Mini-game 'pairs': match words with the same ('same') or opposite ('opp') meaning. gen.book: 3 uses the grade-3 word lists.
 // One file per game: generator (gen, pure: same seed -> same puzzle), screen, check, own text and CSS. Registered in index.js.
 import { $, dragDrop, frame, starsFrom, esc, rounds, pair } from './kit.js';
 
@@ -39,20 +39,30 @@ export const OPPOSITES = [['to', 'nhỏ', 'size'], ['cao', 'thấp', 'height'], 
 export const SAMES = [['chăm chỉ', 'siêng năng'], ['to', 'lớn'], ['bé', 'nhỏ'], ['xinh', 'đẹp'], ['nhanh', 'mau'], ['bố', 'ba'], ['mẹ', 'má'], ['thông minh', 'sáng dạ'],
   ['dũng cảm', 'gan dạ'], ['trẻ em', 'thiếu nhi'], ['đất nước', 'tổ quốc'], ['yên lặng', 'im lặng'], ['ngăn nắp', 'gọn gàng'], ['vui vẻ', 'vui tươi'], ['hiền lành', 'hiền hậu']];
 
+// Grade 3 lists (Tiếng Việt 3), our own pairs; every word appears once.
+export const OPPOSITES3 = [['rộng', 'hẹp', 'width'], ['dày', 'mỏng', 'thick'], ['sớm', 'muộn', 'time'], ['ngọt', 'đắng', 'taste'], ['khô', 'ướt', 'wet'], ['giàu', 'nghèo', 'rich'],
+  ['thật thà', 'gian dối', 'honest'], ['dũng cảm', 'hèn nhát', 'brave'], ['trước', 'sau', 'order'], ['vào', 'ra', 'in'], ['lên', 'xuống', 'up'], ['đông vui', 'vắng vẻ', 'crowd'],
+  ['ấm áp', 'lạnh lẽo', 'warm'], ['sâu', 'nông', 'deep'], ['cứng', 'mềm', 'hard'], ['thắng', 'thua', 'win'], ['khen', 'chê', 'praise'], ['nhớ', 'quên', 'mem'],
+  ['bắt đầu', 'kết thúc', 'start'], ['hiền', 'dữ', 'kind']];
+export const SAMES3 = [['bao la', 'mênh mông'], ['siêng năng', 'cần cù'], ['chăm sóc', 'săn sóc'], ['xinh đẹp', 'xinh xắn'], ['to lớn', 'khổng lồ'], ['thông minh', 'nhanh trí'],
+  ['đất nước', 'non sông'], ['quê hương', 'quê nhà'], ['vui mừng', 'vui sướng'], ['giúp đỡ', 'hỗ trợ'], ['hiền hậu', 'hiền từ'], ['kiên trì', 'bền bỉ'],
+  ['trò chuyện', 'nói chuyện'], ['cố gắng', 'gắng sức'], ['yên tĩnh', 'tĩnh lặng']];
+
 function genPairs(def, r) {
   const g = def.gen;
   const modes = g.modes || ['opp'];
   const per = g.per || 4;
   const rounds = [];
   const usedAll = new Set(); // a pair never comes back in a later round
+  const OPP = g.book === 3 ? OPPOSITES3 : OPPOSITES, SAME = g.book === 3 ? SAMES3 : SAMES;
   for (const m of modes) {
     let list;
     if (m === 'opp') {
       list = []; const groups = new Set();
-      for (const p of r.shuffle(OPPOSITES)) { if (list.length >= per) break; if (groups.has(p[2]) || usedAll.has(p[0]) || usedAll.has(p[1])) continue; groups.add(p[2]); list.push(p); }
+      for (const p of r.shuffle(OPP)) { if (list.length >= per) break; if (groups.has(p[2]) || usedAll.has(p[0]) || usedAll.has(p[1])) continue; groups.add(p[2]); list.push(p); }
     } else {
       list = []; const words = new Set();
-      for (const p of r.shuffle(SAMES)) { if (list.length >= per) break; if (words.has(p[0]) || words.has(p[1]) || usedAll.has(p[0]) || usedAll.has(p[1])) continue; p.forEach(w => words.add(w)); list.push(p); }
+      for (const p of r.shuffle(SAME)) { if (list.length >= per) break; if (words.has(p[0]) || words.has(p[1]) || usedAll.has(p[0]) || usedAll.has(p[1])) continue; p.forEach(w => words.add(w)); list.push(p); }
     }
     if (list.length < per) return null;
     list.forEach(p => { usedAll.add(p[0]); usedAll.add(p[1]); });
@@ -62,7 +72,7 @@ function genPairs(def, r) {
   }
   const opp = modes.includes('opp'), same = modes.includes('same');
   return {
-    kind: 'pairs', rounds, expr: rounds.map(x => Object.entries(x.match).map(([a, b]) => `${a}–${b}`).join(', ')).join(' | '),
+    kind: 'pairs', rounds, book: g.book === 3 ? 3 : 2, expr: rounds.map(x => Object.entries(x.match).map(([a, b]) => `${a}–${b}`).join(', ')).join(' | '),
     say: opp && same ? (modes[0] === 'same' ? pair('Nối từ với bạn của nó: lượt đầu tìm từ CÙNG nghĩa, lượt sau tìm từ TRÁI nghĩa.', 'Match each word with its partner: first the SAME meaning, then OPPOSITE meanings.')
       : pair('Nối từ với bạn của nó: lượt đầu tìm từ TRÁI nghĩa, lượt sau tìm từ CÙNG nghĩa.', 'Match each word with its partner: first OPPOSITE meanings, then the SAME meaning.'))
       : opp ? pair('Kéo mỗi thẻ đến từ có nghĩa TRÁI NGƯỢC với nó (như nóng – lạnh).', 'Drag each card to the word with the OPPOSITE meaning (like hot – cold).')
@@ -78,7 +88,7 @@ export function check(lv, id, bad) {
     const vals = Object.values(rd.match);
     if ([...vals].sort().join() !== [...rd.right].sort().join() || new Set(vals).size !== vals.length) return bad(id, 'thẻ nối không khớp');
     if (rd.left.some(w => rd.right.includes(w))) return bad(id, 'một từ nằm cả hai bên');
-    const book = rd.mode === 'opp' ? OPPOSITES : SAMES;
+    const book = lv.book === 3 ? (rd.mode === 'opp' ? OPPOSITES3 : SAMES3) : rd.mode === 'opp' ? OPPOSITES : SAMES;
     for (const [a, b] of Object.entries(rd.match)) if (!book.some(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a))) return bad(id, `cặp lạ ${a}–${b}`);
     // no left word may also fit another card (e.g. to–nhỏ and lớn–bé in one opposite round)
     for (const a of rd.left) for (const b of rd.right) if (b !== rd.match[a] && book.some(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a))) return bad(id, `hai cách nối: ${a}–${b}`);

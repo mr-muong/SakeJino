@@ -72,6 +72,12 @@ try {
   ok((await d('POST', '/api/login', { username: 'NHA-AN', password: 'matkhau123' })).status === 200, 'đăng nhập trên máy thứ hai');
   ok((await d('POST', '/api/parent', { password: 'sai' })).status === 401, 'mở Góc Ba Mẹ sai mật khẩu bị từ chối');
   ok((await d('POST', '/api/parent', { password: 'matkhau123' })).status === 200, 'mở Góc Ba Mẹ đúng mật khẩu');
+  // Parents' Corner kid chips: an unlocked parent switches kids without the picture PIN, the unlock is kept as it was
+  const pu = (await d('GET', '/api/me')).json.parentUntil;
+  ok((await d('POST', `/api/kids/${k1.json.id}/enter`, { asParent: true })).status === 200 && (await d('GET', '/api/me')).json.parentUntil === pu,
+    'Ba Mẹ đã mở khóa đổi bé không cần mã hình, Góc Ba Mẹ vẫn mở (không gia hạn)');
+  ok((await a('POST', `/api/kids/${k1.json.id}/enter`, { asParent: true })).status === 401, 'chưa mở khóa (hoặc hết hạn) thì asParent vẫn phải nhập mã hình');
+  ok((await c('POST', `/api/kids/${k1.json.id}/enter`, { asParent: true })).status === 404, 'asParent không vào được bé của gia đình khác');
   ok((await d('PATCH', `/api/kids/${k2.json.id}`, { name: 'Bình Bình', pin: '' })).json?.name === 'Bình Bình', 'Ba Mẹ sửa tên bé');
   // Age is set in the profile: an older copy syncing later must not bring the old age (and look) back
   ok((await d('PATCH', `/api/kids/${k2.json.id}`, { age: 'la' })).json?.age === 'la', 'Ba Mẹ đổi độ tuổi trong hồ sơ bé');
@@ -142,6 +148,20 @@ try {
   const x = mergeProgress({ exams: { t: { best: 8, bestSec: 300, tries: 2, at: 5, hist: [{ at: 5, score: 8 }, { at: 2, score: 6 }] } } },
     { exams: { t: { best: 8, bestSec: 200, tries: 3, at: 9, hist: [{ at: 9, score: 7 }, { at: 5, score: 8 }] } } }).exams.t;
   ok(x.best === 8 && x.bestSec === 200 && x.tries === 3 && x.hist.map(h => h.at).join() === '9,5,2', 'gộp điểm thi: điểm cao nhất, thời gian tốt nhất, 3 lần thi gần nhất');
+  // Written answers marked later in the Parents' Corner (markedAt) survive an older device copy
+  const skip = { 2: 'skip', 3: 'skip' }, full = { 2: '1', 3: '1' };
+  const rec = (h, last, best) => ({ exams: { t: { best, bestSec: 300, last, sec: 300, tries: 1, at: 5, hist: [h] } } });
+  const marked = rec({ at: 5, score: 9, sec: 300, marks: full, markedAt: Date.now() - 1000 }, 9, 9);
+  const stale = rec({ at: 5, score: 4, sec: 300, marks: skip }, 4, 4);
+  const y = mergeProgress(marked, stale).exams.t;
+  ok(y.hist[0].marks[2] === '1' && y.hist[0].score === 9 && y.last === 9 && y.best === 9, 'chấm sau: bản cũ còn "bỏ qua" ở máy khác không xóa điểm Ba Mẹ chấm, last = lần gần nhất');
+  const z = mergeProgress(stale, marked).exams.t;
+  ok(z.hist[0].score === 9 && z.last === 9 && z.best === 9 && z.bestSec === 300, 'chấm sau gửi lên: điểm lần đó, last và best được tính lại (best không giảm)');
+  const fut = mergeProgress(rec({ at: 5, score: 9, sec: 300, marks: full, markedAt: Date.now() - 5000 }, 9, 9),
+    rec({ at: 5, score: 2, sec: 300, marks: { 2: '0' }, markedAt: Date.now() + 9e9 }, 2, 2)).exams.t;
+  ok(fut.hist[0].score === 9 && fut.best === 9, 'chấm sau: giờ máy chạy trước (quá 1 phút) không thắng lần chấm thật, best không giảm');
+  const plain = mergeProgress(rec({ at: 5, score: 6, sec: 300 }, 6, 6), rec({ at: 5, score: 7, sec: 300 }, 7, 7)).exams.t;
+  ok(plain.hist[0].score === 7 && plain.best === 7, 'bản ghi cũ không có markedAt vẫn gộp như trước (máy gửi lên thắng)');
 } finally {
   await new Promise(r => server.close(r));
   rmSync(dataDir, { recursive: true, force: true });

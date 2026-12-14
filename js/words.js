@@ -53,15 +53,86 @@ export const UNITS = [
     ['fire', 'lửa trại', '🔥'], ['map', 'bản đồ', '🗺️'], ['star', 'ngôi sao', '⭐'], ['backpack', 'ba lô', '🎒'] ] },
 ];
 
-export const allWords = () => UNITS.flatMap(u => u.words.map(([en, vi, emoji]) => ({ en, vi, emoji, unit: u.n })));
+// Grade-3 English book (Global Success): unit n of the book has id 100 + n (Starter = 100), so it never mixes
+// with the grade-2 units above. Same shape as UNITS; topics, word lists and focus sounds follow the book map.
+export const UNITS3 = [
+  { n: 100, topic: ['Bắt đầu: số đếm', 'Starter: numbers'], sound: '', words: [
+    ['one', 'số một', '1️⃣'], ['two', 'số hai', '2️⃣'], ['three', 'số ba', '3️⃣'], ['four', 'số bốn', '4️⃣'], ['five', 'số năm', '5️⃣'],
+    ['six', 'số sáu', '6️⃣'], ['seven', 'số bảy', '7️⃣'], ['eight', 'số tám', '8️⃣'], ['nine', 'số chín', '9️⃣'], ['ten', 'số mười', '🔟'] ] },
+  { n: 101, topic: ['Xin chào', 'Hello'], sound: 'h, b', words: [
+    ['hello', 'xin chào', '🙋'], ['hi', 'chào', '🤗'], ['bye', 'tạm biệt', '👋'], ['fine', 'khỏe', '👌'], ['thanks', 'cảm ơn', '🙏'],
+    ['you', 'bạn', '🫵'], ['how', 'thế nào', '🤔'], ['bee', 'con ong', '🐝'], ['hat', 'cái mũ', '👒'] ] },
+  { n: 102, topic: ['Tên của chúng mình', 'Our names'], sound: 'm, n', words: [
+    ['name', 'tên', '📛'], ['what', 'cái gì', '❔'], ['old', 'tuổi, già', '🎂'], ['years', 'năm (tuổi)', '📅'],
+    ['boy', 'bạn trai', '👦'], ['girl', 'bạn gái', '👧'], ['eight', 'số tám', '8️⃣'], ['nine', 'số chín', '9️⃣'] ] },
+  { n: 103, topic: ['Bạn bè của chúng mình', 'Our friends'], sound: 'th', words: [
+    ['friend', 'người bạn', '🧑‍🤝‍🧑'], ['teacher', 'giáo viên', '👩‍🏫'], ['this', 'đây, cái này', '👇'], ['that', 'kia, cái kia', '👉'],
+    ['yes', 'vâng, có', '✅'], ['no', 'không', '❌'], ['thumb', 'ngón tay cái', '👍'], ['three', 'số ba', '3️⃣'] ] },
+  { n: 104, topic: ['Cơ thể của chúng mình', 'Our bodies'], sound: 'h, ear', words: [
+    ['ear', 'cái tai', '👂'], ['eye', 'con mắt', '👁️'], ['face', 'khuôn mặt', '😊'], ['hair', 'mái tóc', '💇'], ['hand', 'bàn tay', '✋'],
+    ['mouth', 'cái miệng', '👄'], ['nose', 'cái mũi', '👃'], ['open', 'mở ra', '👐'], ['touch', 'chạm vào', '👆'] ] },
+  { n: 105, topic: ['Sở thích của tớ', 'My hobbies'], sound: 'p, r', words: [
+    ['cooking', 'nấu ăn', '🍳'], ['dancing', 'nhảy múa', '💃'], ['drawing', 'vẽ', '🖍️'], ['painting', 'tô màu, vẽ tranh', '🎨'],
+    ['running', 'chạy', '🏃'], ['singing', 'hát', '🎤'], ['swimming', 'bơi', '🏊'], ['walking', 'đi bộ', '🚶'] ] },
+  { n: 106, topic: ['Trường của chúng mình', 'Our school'], sound: 'pl, cl', words: [
+    ['school', 'trường học', '🏫'], ['classroom', 'phòng học', '🧑‍🏫'], ['playground', 'sân chơi', '🛝'], ['library', 'thư viện', '📚'],
+    ['gym', 'phòng thể chất', '🏋️'], ['computer', 'máy tính', '💻'], ['music', 'âm nhạc', '🎵'], ['art', 'mĩ thuật', '🖌️'], ['clock', 'đồng hồ', '🕐'] ] },
+  { n: 107, topic: ['Lệnh trong lớp học', 'Classroom instructions'], sound: 'sp, st', words: [
+    ['stand', 'đứng', '🧍'], ['sit', 'ngồi', '💺'], ['speak', 'nói', '🗣️'], ['close', 'đóng lại', '📕'],
+    ['quiet', 'im lặng', '🤫'], ['stop', 'dừng lại', '🛑'], ['star', 'ngôi sao', '⭐'], ['spider', 'con nhện', '🕷️'] ] },
+  { n: 108, topic: ['Đồ dùng học tập', 'My school things'], sound: 'oo, e', words: [
+    ['book', 'quyển sách', '📘'], ['notebook', 'quyển vở', '📓'], ['pen', 'cây bút', '🖊️'], ['pencil', 'bút chì', '✏️'],
+    ['ruler', 'cây thước', '📏'], ['bag', 'cặp sách', '🎒'], ['scissors', 'cái kéo', '✂️'], ['foot', 'bàn chân', '🦶'] ] },
+  { n: 109, topic: ['Màu sắc', 'Colours'], sound: 'bl, br', words: [
+    ['black', 'màu đen', '⚫'], ['blue', 'màu xanh dương', '🔵'], ['brown', 'màu nâu', '🟤'], ['green', 'màu xanh lá', '🟢'], ['orange', 'màu cam', '🟠'],
+    ['red', 'màu đỏ', '🔴'], ['white', 'màu trắng', '⚪'], ['yellow', 'màu vàng', '🟡'], ['purple', 'màu tím', '🟣'] ] },
+  { n: 110, topic: ['Giờ ra chơi', 'Break time activities'], sound: 'f, v', words: [
+    ['chat', 'trò chuyện', '💬'], ['badminton', 'cầu lông', '🏸'], ['basketball', 'bóng rổ', '🏀'], ['chess', 'cờ vua', '♟️'],
+    ['football', 'bóng đá', '⚽'], ['volleyball', 'bóng chuyền', '🏐'], ['tennis', 'bóng bàn', '🏓'], ['puzzle', 'câu đố chữ', '🧩'] ] },
+  { n: 111, topic: ['Gia đình của tớ', 'My family'], sound: 'o, ure', words: [
+    ['father', 'bố', '👨'], ['mother', 'mẹ', '👩'], ['brother', 'anh / em trai', '👦'], ['sister', 'chị / em gái', '👧'],
+    ['family', 'gia đình', '👪'], ['eleven', 'mười một', '11'], ['fifteen', 'mười lăm', '15'], ['twenty', 'hai mươi', '20'] ] },
+  { n: 112, topic: ['Nghề nghiệp', 'Jobs'], sound: 'er, or', words: [
+    ['cook', 'đầu bếp', '🧑‍🍳'], ['doctor', 'bác sĩ', '🩺'], ['driver', 'tài xế', '🚕'], ['farmer', 'nông dân', '🧑‍🌾'], ['nurse', 'y tá', '👩‍⚕️'],
+    ['singer', 'ca sĩ', '🧑‍🎤'], ['teacher', 'giáo viên', '👩‍🏫'], ['worker', 'công nhân', '👷'], ['job', 'nghề nghiệp', '💼'] ] },
+  { n: 113, topic: ['Ngôi nhà của tớ', 'My house'], sound: 'ou, ow', words: [
+    ['house', 'ngôi nhà', '🏠'], ['bathroom', 'phòng tắm', '🛁'], ['bedroom', 'phòng ngủ', '🛌'], ['kitchen', 'nhà bếp', '🥘'],
+    ['chair', 'cái ghế', '🪑'], ['lamp', 'cái đèn', '💡'], ['sofa', 'ghế sofa', '🛋️'], ['mouse', 'con chuột', '🐭'], ['cow', 'con bò', '🐄'] ] },
+  { n: 114, topic: ['Phòng ngủ của tớ', 'My bedroom'], sound: 'oo, oor', words: [
+    ['bed', 'cái giường', '🛏️'], ['door', 'cái cửa', '🚪'], ['window', 'cửa sổ', '🪟'], ['mirror', 'cái gương', '🪞'],
+    ['picture', 'bức tranh', '🖼️'], ['new', 'mới', '🆕'], ['small', 'nhỏ', '🤏'], ['moon', 'mặt trăng', '🌙'] ] },
+  { n: 115, topic: ['Bên bàn ăn', 'At the dining table'], sound: 'ea', words: [
+    ['bean', 'hạt đậu', '🫘'], ['bread', 'bánh mì', '🍞'], ['chicken', 'thịt gà', '🍗'], ['egg', 'quả trứng', '🥚'], ['fish', 'con cá', '🐟'],
+    ['juice', 'nước ép', '🧃'], ['meat', 'thịt', '🥩'], ['milk', 'sữa', '🥛'], ['rice', 'cơm, gạo', '🍚'], ['water', 'nước', '💧'] ] },
+  { n: 116, topic: ['Thú cưng của tớ', 'My pets'], sound: 'o', words: [
+    ['bird', 'con chim', '🐦'], ['cat', 'con mèo', '🐈'], ['dog', 'con chó', '🐶'], ['goldfish', 'cá vàng', '🐠'],
+    ['parrot', 'con vẹt', '🦜'], ['rabbit', 'con thỏ', '🐰'], ['hamster', 'chuột hamster', '🐹'], ['pet', 'thú cưng', '🐾'] ] },
+  { n: 117, topic: ['Đồ chơi của chúng mình', 'Our toys'], sound: 'i, oy', words: [
+    ['bus', 'xe buýt', '🚌'], ['car', 'xe ô tô', '🚗'], ['kite', 'con diều', '🪁'], ['plane', 'máy bay', '✈️'], ['ship', 'con tàu thủy', '🚢'],
+    ['teddy', 'gấu bông', '🧸'], ['toy', 'đồ chơi', '🪀'], ['train', 'tàu hỏa', '🚂'], ['truck', 'xe tải', '🚚'] ] },
+  { n: 118, topic: ['Vui chơi và làm việc', 'Playing and doing'], sound: 'n, ng', words: [
+    ['listen', 'nghe', '🎧'], ['reading', 'đọc', '📖'], ['writing', 'viết', '✍️'], ['watching', 'xem', '📺'],
+    ['singing', 'hát', '🎤'], ['dancing', 'nhảy múa', '💃'], ['drawing', 'vẽ', '🖍️'], ['music', 'âm nhạc', '🎵'] ] },
+  { n: 119, topic: ['Hoạt động ngoài trời', 'Outdoor activities'], sound: 'pl, fl', words: [
+    ['cycling', 'đạp xe', '🚴'], ['flying', 'thả (diều), bay', '🪁'], ['skating', 'trượt pa-tanh', '⛸️'], ['skipping', 'nhảy dây', '🪢'],
+    ['walking', 'đi bộ', '🚶'], ['running', 'chạy', '🏃'], ['painting', 'vẽ tranh', '🎨'], ['park', 'công viên', '⛲'], ['flower', 'bông hoa', '🌸'] ] },
+  { n: 120, topic: ['Ở sở thú', 'At the zoo'], sound: 'a', words: [
+    ['elephant', 'con voi', '🐘'], ['horse', 'con ngựa', '🐴'], ['monkey', 'con khỉ', '🐒'], ['peacock', 'con công', '🦚'], ['tiger', 'con hổ', '🐯'],
+    ['lion', 'sư tử', '🦁'], ['parrot', 'con vẹt', '🦜'], ['climbing', 'leo trèo', '🧗'], ['counting', 'đếm', '🔢'] ] },
+];
 
-// Words for the unit the child studies now (0 = all units). Current unit counts double.
+const G3 = 100; // unit ids from 100 up are grade 3
+export const allWords = () => [...UNITS, ...UNITS3].flatMap(u => u.words.map(([en, vi, emoji]) => ({ en, vi, emoji, unit: u.n })));
+
+// Words for the unit the child studies now (0 = all grade-2 units). Current unit counts double.
 // A negative unit (-7) = only that unit's words (a school lesson on one unit). A word in two units is kept once.
+// Grade 3: -103 = only book-3 unit 3; 105 = book-3 Starter and units 1..5 (never grade-2 units).
 export function wordPool(unit) {
   const once = list => [...new Map(list.map(w => [w.en, w])).values()];
   const all = allWords();
   if (unit < 0) return all.filter(w => w.unit === -unit);
-  if (!unit) return once(all);
-  const upto = once(all.filter(w => w.unit <= unit));
+  if (!unit) return once(all.filter(w => w.unit < G3));
+  const g3 = unit >= G3;
+  const upto = once(all.filter(w => w.unit <= unit && (w.unit >= G3) === g3));
   return [...upto, ...upto.filter(w => w.unit === unit)];
 }

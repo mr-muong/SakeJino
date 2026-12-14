@@ -1,4 +1,5 @@
 // Mini-game 'vsort': drag words (sets: 'kind2' | 'kind3' word kinds, 'topic' words by topic) or sentences ('pattern') into baskets.
+// Grade 3 sets in SORT3 (kind3b, cau4, hoi4, sosanh, vt3); gen.only picks some baskets of any set.
 // One file per game: generator (gen, pure: same seed -> same puzzle), screen, check, own text and CSS. Registered in index.js.
 import { $, dragDrop, frame, starsFrom, esc, pair } from './kit.js';
 
@@ -6,7 +7,7 @@ import { $, dragDrop, frame, starsFrom, esc, pair } from './kit.js';
 export function vsort(def, lv, H) {
   let mistakes = 0, left = lv.items.length;
   const { game, say, nope } = frame(def, lv, H, `
-    <div class="tray s-tray vsort-tray">${lv.items.map(it => `<div class="scard vcard ${lv.set === 'pattern' ? 'long' : ''}" data-drag="${it.id}">${WORD_PIC[it.text] ? `<i class="vpic" aria-hidden="true">${WORD_PIC[it.text]}</i>` : ''}<b>${esc(it.text)}</b></div>`).join('')}</div>
+    <div class="tray s-tray vsort-tray">${lv.items.map(it => `<div class="scard vcard ${lv.set === 'pattern' || lv.long ? 'long' : ''}" data-drag="${it.id}">${WORD_PIC[it.text] ? `<i class="vpic" aria-hidden="true">${WORD_PIC[it.text]}</i>` : ''}<b>${esc(it.text)}</b></div>`).join('')}</div>
     <div class="baskets n${lv.baskets.length}">
       ${lv.baskets.map(b => `<div class="basket" data-drop="${b.k}"><span class="b-head">${H.tr(b.name)}</span><small class="b-ask">${H.tr(b.ask)}</small><div class="b-in"></div></div>`).join('')}
     </div>`);
@@ -66,6 +67,66 @@ export const TOPICS = {
     words: ['bầu trời', 'dòng suối', 'ngọn núi', 'cánh rừng', 'đám mây', 'mặt trăng', 'biển cả', 'cầu vồng', 'hoa dại', 'cơn mưa', 'thác nước', 'đồi cỏ'] },
 };
 
+// ───────── Grade 3 sorting sets (Tiếng Việt 3), our own words and sentences ─────────
+// set -> { long (sentence cards), hint [vi, en], groups: { key: { name, ask, words } } }. Within a set every card belongs to one basket only.
+export const SORT3 = {
+  // word kinds again, with grade-3 words
+  kind3b: { hint: ['Thử đặt từ vào câu: "Em thấy … " (sự vật), "Em đang … " (hoạt động), "Nó rất … " (đặc điểm).', 'Try it in a sentence: "I see a …" (thing), "I am …ing" (action), "It is very …" (quality).'], groups: {
+    vat: { name: WORD_KINDS.vat.name, ask: WORD_KINDS.vat.ask, words: ['cánh diều', 'con còng', 'ngọn hải đăng', 'chiếc thuyền', 'bác nông dân', 'cây phượng', 'quyển nhật kí', 'chiếc khăn quàng', 'thư viện', 'con suối', 'người thợ mộc', 'chiếc áo ấm'] },
+    hd: { name: WORD_KINDS.hd.name, ask: WORD_KINDS.hd.ask, words: ['thả diều', 'tập bơi', 'nấu ăn', 'kể chuyện', 'gặt lúa', 'đánh răng', 'tưới rau', 'leo núi', 'quét lá', 'chạy thi', 'đạp xe', 'gấp giấy'] },
+    dd: { name: WORD_KINDS.dd.name, ask: WORD_KINDS.dd.ask, words: ['rực rỡ', 'mát rượi', 'xanh thẳm', 'thơm ngát', 'cần cù', 'dũng cảm', 'tròn xoe', 'lấp lánh', 'hiền hậu', 'ấm áp', 'cao vút', 'nhanh nhẹn'] },
+  } },
+  // the four kinds of sentence
+  cau4: { long: true, hint: ['Nhìn dấu cuối câu và các từ: câu hỏi có ai, gì, đâu, sao, không…; câu cảm có ôi, chà, quá, thật…; câu khiến có hãy, đừng, nhé, đi, giúp…', 'Look at the end mark and the words: questions ask who, what, where…; exclamations say ôi, chà, quá…; commands say hãy, đừng, nhé…'], groups: {
+    ke: { name: ['Câu kể', 'Telling'], ask: ['kể, tả, giới thiệu', 'tells, describes, introduces'],
+      words: ['Mẹ em là y tá.', 'Sáng nay lớp em học vẽ.', 'Con mèo nằm sưởi nắng.', 'Cây bàng trước cổng rất cao.', 'Bố đọc truyện cho em nghe.', 'Chiều nay trời không mưa.'] },
+    hoi: { name: ['Câu hỏi', 'Question'], ask: ['dùng để hỏi', 'asks something'],
+      words: ['Bạn đã làm xong bài chưa?', 'Ai vẽ bức tranh này?', 'Thư viện mở cửa lúc mấy giờ?', 'Vì sao lá cây màu xanh?', 'Em có thích đi biển không?', 'Con đường này dẫn đến đâu?'] },
+    cam: { name: ['Câu cảm', 'Exclamation'], ask: ['bộc lộ cảm xúc', 'shows a feeling'],
+      words: ['Ôi, cánh đồng rộng quá!', 'Chà, con diều bay cao thật!', 'Ồ, hoa phượng nở đỏ rực rồi!', 'Trời ơi, chú cún đáng yêu quá!', 'A, mẹ đã về!', 'Ôi chao, nước biển xanh thật!'] },
+    khien: { name: ['Câu khiến', 'Request'], ask: ['đề nghị, yêu cầu, nhờ', 'asks someone to do something'],
+      words: ['Em hãy đóng cửa sổ lại!', 'Các bạn đừng nói chuyện trong thư viện.', 'Con lấy giúp mẹ cái chổi nhé!', 'Chúng mình cùng đi tưới cây đi!', 'Cháu hãy ngồi xuống đây!', 'Đừng bẻ cành cây nhé!'] },
+  } },
+  // parts that answer Khi nào? Ở đâu? Bằng gì? Để làm gì?
+  hoi4: { hint: ['Đặt câu hỏi cho cụm từ: chỉ lúc nào là Khi nào?, chỉ chỗ nào là Ở đâu?, có chữ "bằng" là Bằng gì?, có chữ "để" là Để làm gì?', 'Ask about the phrase: a time is When?, a place is Where?, "bằng" is With what?, "để" is What for?'], groups: {
+    khi: { name: ['Khi nào?', 'When?'], ask: ['chỉ thời gian', 'a time'], words: ['sáng sớm hôm nay', 'vào mùa hè', 'lúc tan học', 'tối thứ bảy', 'khi trời vừa sáng', 'đầu năm học mới'] },
+    o: { name: ['Ở đâu?', 'Where?'], ask: ['chỉ nơi chốn', 'a place'], words: ['ở bên bờ suối', 'trong vườn nhà bà', 'dưới gốc cây đa', 'trên sân trường', 'ngoài cánh đồng', 'giữa khu rừng'] },
+    bang: { name: ['Bằng gì?', 'With what?'], ask: ['chỉ phương tiện, chất liệu', 'a means or a material'], words: ['bằng xe đạp', 'bằng đôi đũa tre', 'bằng giấy màu', 'bằng gỗ thông', 'bằng chiếc bút chì', 'bằng tàu hỏa'] },
+    de: { name: ['Để làm gì?', 'What for?'], ask: ['chỉ mục đích', 'a purpose'], words: ['để tặng mẹ', 'để mua sách', 'để giữ ấm', 'để cây mau lớn', 'để chúc mừng sinh nhật bạn', 'để bảo vệ mắt'] },
+  } },
+  // sentences with or without a comparison (biện pháp so sánh)
+  sosanh: { long: true, hint: ['Câu có so sánh nối hai sự vật giống nhau bằng từ "như", "giống như", "tựa như": Mây trắng như bông.', 'A comparison links two alike things with "như" (like): Mây trắng như bông (clouds white like cotton).'], groups: {
+    co: { name: ['Có so sánh', 'Has a comparison'], ask: ['có từ như, giống như, tựa như…', 'uses like / as'],
+      words: ['Mặt trăng tròn như cái đĩa bạc.', 'Lá cọ xòe ra như bàn tay.', 'Tiếng suối trong như tiếng hát.', 'Hoa gạo đỏ như những ngọn đuốc.', 'Đôi mắt bé sáng như sao.', 'Cánh diều lượn tựa như con chim.', 'Mây trắng như bông.'] },
+    khong: { name: ['Không có so sánh', 'No comparison'], ask: ['chỉ kể hoặc tả', 'just tells or describes'],
+      words: ['Mặt trăng chiếu sáng cả sân.', 'Lá cọ rất to và xanh.', 'Tiếng suối chảy róc rách.', 'Hoa gạo nở đỏ cả một góc trời.', 'Đôi mắt bé đen láy.', 'Cánh diều bay cao trên trời.', 'Mây trôi lững lờ.'] },
+  } },
+  // words by topic (grade 3 "mở rộng vốn từ"); a lesson picks two or three topics with gen.only
+  vt3: { hint: ['Đọc từng từ và hỏi: từ này nói về chủ đề nào?', 'Read each word and ask: which topic is it about?'], groups: {
+    he: { name: ['Mùa hè', 'Summer'], ask: ['cảnh vật, hoạt động mùa hè', 'summer things and fun'], words: ['kì nghỉ hè', 'tắm biển', 'kem mát lạnh', 've sầu', 'hoa phượng', 'nắng chói chang', 'cắm trại', 'quạt mát'] },
+    truong: { name: ['Nhà trường', 'School'], ask: ['người, đồ vật, hoạt động ở trường', 'school people, things and doings'], words: ['bục giảng', 'hiệu trưởng', 'sân trường', 'giờ ra chơi', 'bảng lớp', 'học sinh', 'cô giáo', 'lễ khai giảng'] },
+    tv: { name: ['Thư viện', 'Library'], ask: ['sách và việc đọc sách', 'books and reading'], words: ['thủ thư', 'giá sách', 'phiếu mượn sách', 'mục lục', 'truyện tranh', 'phòng đọc', 'thẻ thư viện', 'từ điển'] },
+    than: { name: ['Người thân', 'Family'], ask: ['người trong gia đình, họ hàng', 'family and relatives'], words: ['ông nội', 'bà ngoại', 'bố mẹ', 'anh trai', 'chị gái', 'em út', 'cậu', 'dì'] },
+    nghe: { name: ['Nghề nghiệp', 'Jobs'], ask: ['công việc của người lớn', 'grown-ups\' jobs'], words: ['bác sĩ', 'phi công', 'thợ xây', 'nông dân', 'lái tàu', 'kĩ sư', 'thợ may', 'y tá'] },
+    thanh: { name: ['Thành thị', 'Town'], ask: ['cảnh vật ở thành phố', 'things in a city'], words: ['nhà cao tầng', 'đèn giao thông', 'siêu thị', 'xe buýt', 'công viên', 'đường phố', 'rạp chiếu phim', 'vỉa hè'] },
+    que: { name: ['Nông thôn', 'Countryside'], ask: ['cảnh vật ở làng quê', 'things in a village'], words: ['lũy tre', 'cánh đồng', 'con trâu', 'mái đình', 'giếng nước', 'đường làng', 'ao cá', 'rơm rạ'] },
+    tn: { name: ['Hiện tượng tự nhiên', 'Weather'], ask: ['mưa, nắng, gió, bão…', 'rain, sun, wind, storms…'], words: ['mưa rào', 'sấm chớp', 'cầu vồng', 'gió bão', 'sương mù', 'tuyết', 'nắng hạn', 'lũ lụt'] },
+    rung: { name: ['Núi rừng', 'Mountains and forests'], ask: ['cảnh vật, con vật nơi núi rừng', 'forest places and animals'], words: ['thác nước', 'vách đá', 'cây cổ thụ', 'con voi', 'tiếng vượn', 'suối reo', 'đỉnh núi', 'con hươu'] },
+    nuoi: { name: ['Vật nuôi trong nhà', 'Pets and farm animals'], ask: ['con vật người ta nuôi', 'animals people keep'], words: ['chó con', 'mèo mướp', 'gà trống', 'thỏ trắng', 'cá vàng', 'vẹt', 'vịt bầu', 'lợn con'] },
+    hoang: { name: ['Thú hoang dã', 'Wild animals'], ask: ['con vật sống trong tự nhiên', 'animals living in the wild'], words: ['hổ', 'sư tử', 'gấu', 'chó sói', 'hươu cao cổ', 'khỉ', 'báo', 'tê giác'] },
+    gt: { name: ['Giao tiếp', 'Talking with others'], ask: ['cách nói, cách liên lạc', 'ways to talk and keep in touch'], words: ['lời chào', 'cảm ơn', 'xin lỗi', 'gọi điện thoại', 'thư điện tử', 'lắng nghe', 'trò chuyện', 'tin nhắn'] },
+    dn: { name: ['Đất nước', 'Our country'], ask: ['Tổ quốc, quê hương', 'homeland'], words: ['Tổ quốc', 'non sông', 'biển đảo', 'quê hương', 'lá cờ đỏ', 'tiếng Việt', 'thủ đô', 'dân tộc'] },
+    lh: { name: ['Lễ hội', 'Festivals'], ask: ['hoạt động trong ngày hội', 'festival games and shows'], words: ['rước đèn', 'múa lân', 'đua thuyền', 'kéo co', 'hát quan họ', 'thả đèn hoa đăng', 'ném còn', 'đấu vật'] },
+    td: { name: ['Bảo vệ Trái Đất', 'Caring for the Earth'], ask: ['việc làm giữ môi trường xanh, sạch', 'keeping the planet clean'], words: ['trồng cây', 'phân loại rác', 'tiết kiệm nước', 'tắt đèn', 'nhặt rác', 'túi vải', 'không khí sạch', 'tái chế'] },
+  } },
+};
+Object.assign(WORD_PIC, {
+  'cánh diều': '🪁', 'con còng': '🦀', 'ngọn hải đăng': '🗼', 'chiếc thuyền': '⛵', 'bác nông dân': '🧑‍🌾', 'cây phượng': '🌳', 'quyển nhật kí': '📔', 'chiếc khăn quàng': '🧣',
+  'con suối': '🏞️', 'người thợ mộc': '🪚', 'chiếc áo ấm': '🧥', 'thả diều': '🪁', 'tập bơi': '🏊', 'nấu ăn': '🍳', 'kể chuyện': '📖', 'gặt lúa': '🌾', 'đánh răng': '🪥',
+  'tưới rau': '🥬', 'leo núi': '🧗', 'quét lá': '🧹', 'chạy thi': '🏃', 'đạp xe': '🚲', 'gấp giấy': '📄', 'rực rỡ': '🌈', 'mát rượi': '🍃', 'xanh thẳm': '🌊', 'thơm ngát': '🌺',
+  'cần cù': '🐜', 'dũng cảm': '🦁', 'tròn xoe': '👀', 'lấp lánh': '✨', 'hiền hậu': '😊', 'ấm áp': '🔥', 'cao vút': '🌴',
+});
+
 function genVsort(def, r) {
   const g = def.gen;
   const set = g.set || 'kind2';
@@ -73,13 +134,21 @@ function genVsort(def, r) {
   let groups;
   if (set === 'pattern') groups = Object.entries(PATTERNS).map(([k, p]) => ({ k, name: p.name, ask: p.ask, list: p.sentences }));
   else if (set === 'topic') groups = Object.entries(TOPICS).map(([k, p]) => ({ k, name: p.name, ask: p.ask, list: p.words }));
+  else if (SORT3[set]) groups = Object.entries(SORT3[set].groups).map(([k, p]) => ({ k, name: p.name, ask: p.ask, list: p.words }));
   else groups = (set === 'kind3' ? ['vat', 'hd', 'dd'] : ['vat', 'hd']).map(k => ({ k, name: WORD_KINDS[k].name, ask: WORD_KINDS[k].ask, list: WORD_KINDS[k].words }));
+  if (g.only) groups = groups.filter(gr => g.only.includes(gr.k));
   const per = Math.floor(n / groups.length);
   let items = [];
   groups.forEach((gr, gi) => { for (const w of r.shuffle(gr.list).slice(0, per + (gi < n % groups.length ? 1 : 0))) items.push({ text: w, g: gr.k }); });
   items = r.shuffle(items).map((it, i) => ({ ...it, id: i }));
   const baskets = groups.map(gr => ({ k: gr.k, name: gr.name, ask: gr.ask }));
   const v = { list: baskets.map(b => b.name[0]).join(', '), listEn: baskets.map(b => b.name[1]).join(', ') };
+  const s3 = SORT3[set];
+  if (s3) return {
+    kind: 'vsort', set, items, baskets, long: !!s3.long,
+    say: s3.long ? pair('Kéo từng câu vào đúng giỏ: [list].', 'Drag each sentence into the right basket: [listEn].', v) : pair('Kéo từng thẻ vào đúng giỏ: [list].', 'Drag each card into the right basket: [listEn].', v),
+    hints: [pair(baskets.map(b => `${b.name[0]}: ${b.ask[0]}.`).join(' '), baskets.map(b => `${b.name[1]}: ${b.ask[1]}.`).join(' '), v), s3.hint],
+  };
   return {
     kind: 'vsort', set, items, baskets,
     say: set === 'pattern'
@@ -101,7 +170,7 @@ export function check(lv, id, bad) {
   const keys = lv.baskets.map(b => b.k);
   if (keys.some(k => !lv.items.some(i => i.g === k))) return bad(id, 'có giỏ không có thẻ nào');
   if (new Set(lv.items.map(i => i.text)).size !== lv.items.length) return bad(id, 'thẻ trùng');
-  const lists = lv.set === 'pattern' ? Object.entries(PATTERNS).map(([k, p]) => [k, p.sentences]) : lv.set === 'topic' ? Object.entries(TOPICS).map(([k, p]) => [k, p.words]) : Object.entries(WORD_KINDS).map(([k, p]) => [k, p.words]);
+  const lists = SORT3[lv.set] ? Object.entries(SORT3[lv.set].groups).map(([k, p]) => [k, p.words]) : lv.set === 'pattern' ? Object.entries(PATTERNS).map(([k, p]) => [k, p.sentences]) : lv.set === 'topic' ? Object.entries(TOPICS).map(([k, p]) => [k, p.words]) : Object.entries(WORD_KINDS).map(([k, p]) => [k, p.words]);
   for (const it of lv.items) { const owners = lists.filter(([, l]) => l.includes(it.text)).map(([k]) => k); if (owners.length !== 1 || owners[0] !== it.g) return bad(id, `"${it.text}" thuộc ${owners}`); }
   return `phân loại ${lv.set}: ${lv.items.map(i => `${i.text}→${i.g}`).join(', ')}`;
 }

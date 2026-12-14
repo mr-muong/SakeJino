@@ -1,0 +1,316 @@
+// Parents' Corner (#/ba-me and its sub-pages). Always drawn in the adult look ('cay' theme, see app.js applyLook).
+// Pages: #/ba-me (hub), #/ba-me/tien-do[/nang-khieu], #/ba-me/thi, #/ba-me/on-them, #/ba-me/cai-dat,
+// #/ba-me/gia-dinh[/tai-khoan|/ung-dung]. The kid's profile is #/be/<id> (app.js renderKidForm).
+import { ZONES, levelsOfZone } from './levels.js';
+import { state, save, totalStars, playToday, resetProgress } from './store.js';
+import { acct, changePassword, resetKidOnServer } from './account.js';
+import { t, tr, AGES, THEMES } from './i18n.js';
+import { characterById } from './characters.js';
+import { hasVoice, sfx } from './sound.js';
+import { UNITS } from './words.js';
+import * as art from './art.js';
+import { schoolProgressHtml } from './school/screens.js';
+import { examParentsHtml, bindExamParents, examPending } from './school/exam.js';
+import { gradeName } from './school/index.js';
+
+export const PARENT_TEXT = {
+  pBack: ['Về chỗ của bé', 'Back to the game'],
+  pLock: ['Khóa lại', 'Lock'],
+  pToday: ['Hôm nay của {name}', '{name} today'],
+  pPlayedOf: ['/ {m} phút đã chơi', '/ {m} min played'],
+  pPlayedNoLimit: ['phút đã chơi · không giới hạn', 'min played · no limit'],
+  pStarsAll: ['sao đã có', 'stars in all'],
+  pLessonsDone: ['bài học đã xong', 'lessons done'],
+  pTestsDone: ['bài thi đã làm', 'tests taken'],
+  pToMark: ['{n} câu tự luận chờ Ba Mẹ chấm', '{n} written answers to mark'],
+  pToMarkSub: ['Câu tự luận chưa chấm trong bài thi', 'Written test answers not marked yet'],
+  pMarkNow: ['Chấm', 'Mark'],
+  pAbout: ['Về {name}', 'About {name}'],
+  pProgress: ['Tiến độ học tập', 'Progress'],
+  pProgressSub: ['Học mà chơi · Năng khiếu', 'Learn & play · Talents'],
+  pTests: ['Bài thi & chấm bài', 'Tests & marking'],
+  pTestsSub: ['Điểm, 3 lần làm gần nhất, bài làm', 'Scores, last 3 attempts, the work'],
+  pMiss: ['Cần ôn thêm', 'Needs more practice'],
+  pMissSub: ['Từ, phép tính, chính tả hay sai', 'Words, sums and spelling often wrong'],
+  pSettings: ['Cài đặt cho bé', 'Settings for this child'],
+  pProfile: ['Hồ sơ của bé', 'Child\'s profile'],
+  pProfileSub: ['Tên, tuổi, lớp, nhân vật, mã hình', 'Name, age, grade, buddy, picture PIN'],
+  pFamilyHead: ['Cả nhà · {u}', 'Whole family · {u}'],
+  pKids: ['Các bé trong nhà', 'Children'],
+  pKidsSub: ['{n} bé · thêm, sửa, xóa hồ sơ', '{n} · add, edit, delete profiles'],
+  pAccount: ['Tài khoản & bảo mật', 'Account & security'],
+  pAccountSub: ['Đổi mật khẩu, đồng bộ, đăng xuất', 'Change password, sync, sign out'],
+  pApp: ['Ứng dụng', 'App'],
+  pAppSub: ['Chơi ngoại tuyến, cài lên máy, giới thiệu', 'Offline play, install, about'],
+  pTabLearn: ['Học mà chơi', 'Learn & play'],
+  pTabTalent: ['Năng khiếu', 'Talents'],
+  pCoding: ['Năng khiếu · Lập trình', 'Talents · Coding'],
+  pAllZones: ['Xem cả {n} vùng', 'Show all {n} zones'],
+  pFewerZones: ['Thu gọn', 'Show fewer'],
+  pNotPlayed: ['Chưa chơi', 'Not played'],
+  pPlayedToday: ['Hôm nay đã chơi <b>{m} phút</b>', 'Played today: <b>{m} min</b>'],
+  pChangeLimit: ['Đổi giới hạn', 'Change limit'],
+  pNoTests: ['Bé chưa làm bài thi nào.', 'No tests taken yet.'],
+  pOnlyFor: ['Chỉ áp dụng cho {name}', 'Only for {name}'],
+  pGTime: ['Thời gian chơi', 'Play time'],
+  pLimitOff: ['Tắt', 'Off'],
+  pLimitNote: ['Phút mỗi ngày. Hết giờ, bé thấy màn hình nghỉ; Ba Mẹ có thể cho thêm 15 phút.', 'Minutes a day. When time is up the child sees a rest screen; a parent can add 15 minutes.'],
+  pTodayMin: ['Hôm nay: {m} phút', 'Today: {m} min'],
+  pGStudy: ['Học tập', 'Learning'],
+  pExamStopSub: ['Tắt để bé làm tiếp sau khi hết giờ', 'Off: the child may go on after the time'],
+  pUnlockSub: ['Bé vào được vùng chưa tới lượt', 'The child can open zones not reached yet'],
+  pGSound: ['Âm thanh', 'Sound'],
+  pGShow: ['Hiển thị & chia sẻ', 'Display & sharing'],
+  pBoard: ['Đưa bé lên bảng đua chung', 'Show on the shared leaderboard'],
+  pBoardSub: ['Các gia đình cùng xem tên và điểm thi', 'Families see the name and test scores'],
+  pFamily: ['Gia đình', 'Family'],
+  pFamilySub: ['Tài khoản {u}', 'Account {u}'],
+  pAddKid: ['Thêm bé', 'Add a child'],
+  pKidsNote: ['Sửa tên, tuổi, lớp, nhân vật, mã hình hoặc xóa hồ sơ: chạm vào tên bé.', 'To edit or delete a profile, tap the child\'s name.'],
+  pHasPin: ['có mã hình', 'picture PIN'],
+  pUser: ['Tên đăng nhập', 'Username'],
+  pSync: ['Đồng bộ', 'Sync'],
+  pPwHint: ['Mật khẩu mới (ít nhất 8 ký tự)', 'New password (8 characters or more)'],
+  pSave: ['Lưu', 'Save'],
+  pOffline: ['Chơi ngoại tuyến', 'Offline play'],
+  pCareful: ['Cần cẩn thận', 'Careful'],
+  pResetNote: ['Xóa sao, bài đã học và lịch sử thi của {name}, trên máy này và máy chủ. Không hoàn tác được.', 'Erases {name}\'s stars, lessons and test history, on this device and the server. Cannot be undone.'],
+  pResetBtn: ['Xóa tiến độ của {name}…', 'Erase {name}\'s progress…'],
+  pDeleteKidNote: ['Xóa hồ sơ của {name} cùng toàn bộ sao và tiến độ. Không hoàn tác được.', 'Deletes {name}\'s profile with all stars and progress. Cannot be undone.'],
+  pDeleteKidBtn: ['Xóa hồ sơ của {name}…', 'Delete {name}\'s profile…'],
+  pSwitchFail: ['Chưa đổi được bé, thử lại nhé.', 'Could not switch child, try again.'],
+  // kid's quick menu (topbar) and the parent gate
+  kmOpen: ['Mở menu của {name}', 'Open {name}\'s menu'],
+  kmBoard: ['Bảng đua', 'Leaderboard'],
+  kmNeedPw: ['cần mật khẩu', 'password'],
+  gateAcct: ['Tài khoản {u}', 'Account {u}'],
+  gateShow: ['Hiện mật khẩu', 'Show password'],
+  gateHide: ['Ẩn mật khẩu', 'Hide password'],
+  gateAutoLock: ['Góc Ba Mẹ tự khóa lại khi rời trang.', 'The Parents\' Corner locks again when you leave it.'],
+};
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+
+// Small line icons (24×24, stroke = currentColor)
+const ICON = {
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  next: '<path d="M9 5l7 7-7 7"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+  chart: '<path d="M5 20V12M12 20V5M19 20v-9"/>',
+  test: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/>',
+  warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',
+  sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/>',
+  kids: '<circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.8"/><path d="M3 20c.5-4 3-6 6-6s5.5 2 6 6M15 14.5c3 0 5.5 2 6 5.5"/>',
+  key: '<circle cx="8" cy="14" r="4"/><path d="M11 11l8-8M16 6l3 3"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/>',
+  pen: '<path d="M4 20l4-1 11-11-3-3L5 16z"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
+  out: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M3 3l18 18M10.6 6.1A10 10 0 0112 6c6 0 10 6 10 6a17 17 0 01-3.2 3.8M6.6 6.6C3.8 8.4 2 12 2 12s4 7 10 7c1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 004.2 4.2"/>',
+  reload: '<path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/>',
+  trophy: '<path d="M7 4h10v5a5 5 0 01-10 0zM12 14v4M8 20h8M7 6H4v2a3 3 0 003 3M17 6h3v2a3 3 0 01-3 3"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+};
+export const icon = (name, size = 20) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">${ICON[name]}</svg>`;
+
+const kidName = () => esc(state.name || '');
+const ageLabel = id => AGES.find(a => a.id === id)?.label || '';
+const pct = (a, b) => (b ? Math.min(100, Math.round(a / b * 100)) : 0);
+
+// Header of every corner page: back arrow, title (+ subtitle), optional right part
+function head({ back, title, sub = '', right = '' }) {
+  return `<header class="pbar">
+    <a class="pbtn sq" href="${back}" aria-label="${back === '#/' ? t('pBack') : t('back')}">${icon('back')}</a>
+    <div class="pbar-t"><h1>${title}</h1>${sub ? `<small>${sub}</small>` : ''}</div>${right}
+  </header>`;
+}
+const row = ({ href, ico, tint, title, sub = '', badge = '' }) => `<a class="prow" href="${href}">
+  ${ico ? `<span class="prow-ico tint-${tint}">${icon(ico, 18)}</span>` : ''}
+  <span class="prow-t"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>
+  ${badge ? `<span class="pbadge">${badge}</span>` : ''}<span class="prow-go">${icon('next', 16)}</span></a>`;
+const group = (title, body, cls = '') => `<section class="pgroup ${cls}"><h2>${title}</h2><div class="plist">${body}</div></section>`;
+const sw = (id, on) => `<input type="checkbox" class="sw" id="${id}" ${on ? 'checked' : ''} role="switch">`;
+const swRow = (id, on, title, sub = '') => `<label class="pset"><span class="prow-t"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${sw(id, on)}</label>`;
+const sel = (id, opts, cur) => `<select id="${id}">${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+const syncLine = () => `<span class="pdot ${acct.pending ? 'wait' : 'ok'}"></span>${acct.pending ? t('syncPending') : t('syncOk')}`;
+const offlineText = () => (navigator.serviceWorker?.controller ? t('offlineReady') : ('serviceWorker' in navigator && isSecureContext ? t('offlinePrep') : t('offlineNot')));
+const limitText = () => (state.limit ? `${t('dailyLimit')} ${state.limit} ${t('minutes')}` : t('noLimit'));
+
+// H: helpers from app.js { app, toast, route, go, requireLogout, starRow, zoneStars, schoolH, lessonsDone, install, switchKid }
+export function renderParentPage(H, sub, arg) {
+  const pages = { 'tien-do': progressPage, thi: testsPage, 'on-them': missPage, 'cai-dat': settingsPage, 'gia-dinh': familyPage };
+  (pages[sub] || hubPage)(H, arg);
+  window.scrollTo(0, 0);
+  if (sub === 'gia-dinh' && arg) document.getElementById(`p-${arg}`)?.scrollIntoView();
+}
+
+// ───── A. main page ─────
+function hubPage(H) {
+  const played = Math.round(playToday().ms / 60000);
+  const lim = state.limit ? state.limit + playToday().bonus : 0;
+  const pending = examPending();
+  const tests = Object.values(state.exams || {}).filter(r => r && r.name).length;
+  const cur = acct.kidId;
+  H.app.innerHTML = `<div class="ppage">
+  ${head({ back: '#/', title: t('parents'), right: `<button class="pbtn lockb" data-act="plock">${icon('lock', 16)}${t('pLock')}</button>` })}
+  ${acct.kids.length > 1 ? `<div class="kid-chips" role="tablist">${acct.kids.map(k => `<button class="kid-chip ${k.id === cur ? 'on' : ''}" data-kid="${k.id}" role="tab" aria-selected="${k.id === cur}">
+    <span class="kc-av">${art.hero('mini', characterById(k.hero))}</span>${esc(k.name)}</button>`).join('')}</div>` : ''}
+  <section class="ptoday">
+    <div class="pt-top"><span>${t('pToday', { name: kidName() })}</span><small>${tr(gradeName(state.grade || 2))} · ${ageLabel(state.age)} ${t('years')}</small></div>
+    <div class="pt-big"><b>${played}</b><span>${lim ? t('pPlayedOf', { m: lim }) : t('pPlayedNoLimit')}</span></div>
+    ${lim ? `<div class="pt-bar"><i style="width:${pct(played, lim)}%"></i></div>` : ''}
+    <div class="pt-stats"><span><b>${totalStars()}</b><small>${t('pStarsAll')}</small></span>
+      <span><b>${H.lessonsDone()}</b><small>${t('pLessonsDone')}</small></span>
+      <span><b>${tests}</b><small>${t('pTestsDone')}</small></span></div>
+  </section>
+  ${pending ? `<a class="pnote" href="#/ba-me/thi"><span class="prow-ico tint-gold">${icon('pen', 18)}</span>
+    <span class="prow-t"><b>${t('pToMark', { n: pending })}</b><small>${t('pToMarkSub')}</small></span><span class="pnote-go">${t('pMarkNow')}</span></a>` : ''}
+  ${group(t('pAbout', { name: kidName() }), [
+    row({ href: '#/ba-me/tien-do', ico: 'chart', tint: 'blue', title: t('pProgress'), sub: t('pProgressSub') }),
+    row({ href: '#/ba-me/thi', ico: 'test', tint: 'orange', title: t('pTests'), sub: t('pTestsSub'), badge: pending || '' }),
+    row({ href: '#/ba-me/on-them', ico: 'warn', tint: 'red', title: t('pMiss'), sub: t('pMissSub') }),
+    row({ href: '#/ba-me/cai-dat', ico: 'sliders', tint: 'green', title: t('pSettings'), sub: `${limitText()} · ${state.lang === 'vi' ? 'Tiếng Việt' : 'English'}` }),
+    row({ href: `#/be/${cur}`, ico: 'user', tint: 'purple', title: t('pProfile'), sub: t('pProfileSub') }),
+  ].join(''))}
+  ${group(t('pFamilyHead', { u: esc(acct.user.username) }), [
+    row({ href: '#/ba-me/gia-dinh', ico: 'kids', tint: 'grey', title: t('pKids'), sub: t('pKidsSub', { n: acct.kids.length }) }),
+    row({ href: '#/ba-me/gia-dinh/tai-khoan', ico: 'key', tint: 'grey', title: t('pAccount'), sub: t('pAccountSub') }),
+    row({ href: '#/ba-me/gia-dinh/ung-dung', ico: 'phone', tint: 'grey', title: t('pApp'), sub: t('pAppSub') }),
+  ].join(''))}
+  <p class="pfoot">${syncLine()} · ${offlineText()}</p>
+  </div>`;
+  $('[data-act="plock"]').onclick = () => { sfx.tap(); H.go('#/'); };
+  $$('.kid-chip').forEach(b => b.onclick = () => { if (+b.dataset.kid !== cur) H.switchKid(+b.dataset.kid); });
+}
+
+// ───── B. progress ─────
+let allZones = false;
+function progressPage(H, tab) {
+  const talent = tab === 'nang-khieu';
+  const played = Math.round(playToday().ms / 60000);
+  const zones = ZONES.filter(z => z.ready);
+  // the first 4 zones, plus every zone the child has played in
+  const shown = allZones ? zones : zones.filter((z, i) => i < 4 || H.zoneStars(z.id) > 0);
+  const zoneRow = z => {
+    const ls = levelsOfZone(z.id), st = H.zoneStars(z.id), mx = ls.length * 3;
+    const any = ls.some(l => state.stars[l.id] || state.skipped?.[l.id] || state.stats[l.id]);
+    return `<details class="pzone"><summary><span class="prow-t"><b>${tr(z.skill)}</b><small>${tr(z.name)}</small></span>
+      ${any ? `<span class="pz-bar"><i style="width:${pct(st, mx)}%"></i></span><span class="pz-n">★ ${st}/${mx}</span>` : `<span class="pz-none">${t('pNotPlayed')}</span>`}</summary>
+      <table>${ls.map((l, i) => {
+        const s = state.stats[l.id];
+        return `<tr><td>${z.id}-${i + 1}</td><td>${tr(l.title)}</td><td>${!state.stars[l.id] && state.skipped?.[l.id] ? `⏩ ${t('skipped')}` : H.starRow(state.stars[l.id] || 0)}</td>
+          <td class="muted small">${s ? `${s.runs || 0} ${t('attempts')} · ${s.hints || 0} ${t('hintsUsed')}` : t('notStarted')}</td></tr>`;
+      }).join('')}</table></details>`;
+  };
+  const codeStars = zones.reduce((a, z) => a + H.zoneStars(z.id), 0);
+  const codeMax = zones.reduce((a, z) => a + levelsOfZone(z.id).length * 3, 0);
+  H.app.innerHTML = `<div class="ppage">
+  ${head({ back: '#/ba-me', title: t('pProgress'), sub: `${kidName()} · ${tr(gradeName(state.grade || 2)).toLowerCase()}` })}
+  <div class="ptabs" role="tablist"><a role="tab" aria-selected="${!talent}" class="${talent ? '' : 'on'}" href="#/ba-me/tien-do">${t('pTabLearn')}</a>
+    <a role="tab" aria-selected="${talent}" class="${talent ? 'on' : ''}" href="#/ba-me/tien-do/nang-khieu">${t('pTabTalent')}</a></div>
+  ${talent ? `<section class="pgroup"><h2 class="split">${t('pCoding')}<span>★ ${codeStars} / ${codeMax}</span></h2>
+    <div class="plist">${shown.map(zoneRow).join('')}
+    ${shown.length < zones.length || allZones ? `<button class="pmore" data-act="allzones">${allZones ? t('pFewerZones') : t('pAllZones', { n: zones.length })} ${icon('down', 14)}</button>` : ''}
+    ${ZONES.filter(z => !z.ready).map(z => `<div class="pzone soon"><span class="prow-t"><b>${tr(z.skill)}</b><small>${tr(z.name)} · ${t('comingSoon')}</small></span></div>`).join('')}</div></section>`
+    : `<section class="pgroup school-prog"><div class="plist">${schoolProgressHtml({ starRow: H.starRow }) || `<p class="pempty">${t('comingSoon')}</p>`}</div></section>`}
+  <div class="pcard pline">${icon('clock', 22)}<span>${t('pPlayedToday', { m: played })}${state.limit ? ` / ${state.limit + playToday().bonus}` : ''}</span>
+    <a href="#/ba-me/cai-dat">${t('pChangeLimit')}</a></div>
+  </div>`;
+  const more = $('[data-act="allzones"]');
+  if (more) more.onclick = () => { allZones = !allZones; sfx.tap(); progressPage(H, tab); };
+}
+
+// ───── tests and marking ─────
+function testsPage(H) {
+  const html = examParentsHtml();
+  H.app.innerHTML = `<div class="ppage">
+  ${head({ back: '#/ba-me', title: t('pTests'), sub: kidName() })}
+  <section class="pgroup ptests"><div class="plist">${html || `<p class="pempty">${t('pNoTests')}</p>`}</div></section></div>`;
+  bindExamParents({ ...H.schoolH(), route: H.route });
+}
+
+// ───── needs more practice ─────
+function missPage(H) {
+  H.app.innerHTML = `<div class="ppage">
+  ${head({ back: '#/ba-me', title: t('pMiss'), sub: kidName() })}
+  <section class="pgroup"><div class="plist pmiss">${H.mistakesHtml()}</div></section></div>`;
+}
+
+// ───── C. settings ─────
+function settingsPage(H) {
+  const played = Math.round(playToday().ms / 60000);
+  H.app.innerHTML = `<div class="ppage">
+  ${head({ back: '#/ba-me', title: t('pSettings'), sub: t('pOnlyFor', { name: kidName() }) })}
+  <section class="pgroup"><h2>${t('pGTime')}</h2><div class="plist pad">
+    <div class="pset-h"><b>${t('dailyLimit')}</b><small>${t('pTodayMin', { m: played })}</small></div>
+    <div class="plimit" role="radiogroup" aria-label="${t('dailyLimit')}">${[0, 15, 20, 30, 45, 60].map(m => `<button role="radio" aria-checked="${state.limit === m}" class="${state.limit === m ? 'on' : ''}" data-limit="${m}">${m ? m : t('pLimitOff')}</button>`).join('')}</div>
+    <small class="pnote-s">${t('pLimitNote')}</small></div></section>
+  ${group(t('pGStudy'), `<label class="pset col"><b>${t('enUnit')}</b>${sel('s-unit', [[0, t('allUnits')], ...UNITS.map(u => [u.n, `Unit ${u.n} · ${tr(u.topic)}`])], state.enUnit)}</label>
+    ${swRow('s-examstop', state.examStop !== false, t('examStopSet'), t('pExamStopSub'))}
+    ${swRow('s-unlock', state.unlockAll, t('unlockAll'), t('pUnlockSub'))}`)}
+  ${group(t('pGSound'), `${swRow('s-voice', state.voice, t('voiceOn'), hasVoice() ? '' : `<span class="warn-t">${t('noVoice')}</span>`)}${swRow('s-sound', state.sound, t('soundOn'))}`)}
+  ${group(t('pGShow'), `<label class="pset"><b class="grow">${t('language')}</b>${sel('s-lang', [['vi', 'Tiếng Việt'], ['en', 'English']], state.lang)}</label>
+    <label class="pset col"><b>${t('look')}</b>${sel('s-theme', [['auto', t('lookAuto')], ...THEMES.map(th => [th.id, tr(th.name)])], state.theme)}</label>
+    ${swRow('s-board', !state.boardOff, t('pBoard'), t('pBoardSub'))}`)}
+  </div>`;
+  // route() redraws through the router, so the language and look (page title, html lang) follow at once
+  const keepY = fn => { const y = window.scrollY; fn(); save(); H.route(); window.scrollTo(0, y); };
+  $$('[data-limit]').forEach(b => b.onclick = () => { sfx.tap(); keepY(() => { state.limit = +b.dataset.limit; }); });
+  const on = (id, fn) => { $('#' + id).onchange = e => keepY(() => fn(e.target)); };
+  on('s-unit', el => state.enUnit = +el.value);
+  on('s-examstop', el => state.examStop = el.checked);
+  on('s-unlock', el => state.unlockAll = el.checked);
+  on('s-voice', el => state.voice = el.checked);
+  on('s-sound', el => state.sound = el.checked);
+  on('s-lang', el => state.lang = el.value);
+  on('s-theme', el => state.theme = el.value);
+  on('s-board', el => state.boardOff = !el.checked);
+}
+
+// ───── D. family, account, app, careful ─────
+function familyPage(H) {
+  const u = esc(acct.user.username);
+  H.app.innerHTML = `<div class="ppage">
+  ${head({ back: '#/ba-me', title: t('pFamily'), sub: t('pFamilySub', { u }) })}
+  <section class="pgroup" id="p-be"><h2>${t('pKids')}</h2><div class="plist">
+    ${acct.kids.map(k => `<a class="prow kid" href="#/be/${k.id}"><span class="kid-av">${art.hero('mini', characterById(k.hero))}</span>
+      <span class="prow-t"><b>${esc(k.name)}</b><small>${ageLabel(k.age)} ${t('years')} · ${tr(gradeName(k.grade || 2)).toLowerCase()}${k.hasPin ? ` · 🔒 ${t('pHasPin')}` : ''}</small></span>
+      <span class="prow-go">${icon('next', 16)}</span></a>`).join('')}
+    <a class="prow add" href="#/be-moi"><span class="kid-av dash">${icon('plus', 18)}</span><b>${t('pAddKid')}</b></a></div>
+    <p class="pnote-s">${t('pKidsNote')}</p></section>
+  <section class="pgroup" id="p-tai-khoan"><h2>${t('pAccount')}</h2><div class="plist">
+    <div class="pset"><b class="grow">${t('pUser')}</b><span class="muted">${u}</span></div>
+    <div class="pset"><b class="grow">${t('pSync')}</b><span class="psync">${syncLine()}</span></div>
+    <form class="pset col pw-form2"><label for="newpw"><b>${t('changePassword')}</b></label>
+      <div class="pw-line"><input id="newpw" type="password" autocomplete="new-password" placeholder="${t('pPwHint')}">
+      <button class="pbtn primary">${t('pSave')}</button></div></form>
+    <button class="prow plain" data-act="logout">${icon('out', 18)}<b>${t('logout')}</b></button></div></section>
+  <section class="pgroup" id="p-ung-dung"><h2>${t('pApp')}</h2><div class="plist">
+    <div class="pset"><b class="grow">${t('pOffline')}</b><span class="muted small">${offlineText()}</span></div>
+    ${H.install() ? `<button class="prow plain accent" id="install"><b>📲 ${t('install')}</b></button>` : ''}
+    <details class="prow-d"><summary><b>${t('aboutTitle')}</b><span class="prow-go">${icon('down', 16)}</span></summary><p>${t('about')}</p></details></div></section>
+  <section class="pgroup danger"><h2>${t('pCareful')}</h2><div class="plist pad">
+    <small>${t('pResetNote', { name: kidName() })}</small>
+    <button class="pbtn danger" id="reset">${t('pResetBtn', { name: kidName() })}</button></div></section>
+  </div>`;
+  const ins = $('#install'); if (ins) ins.onclick = () => H.install(true);
+  $('#reset').onclick = async () => {
+    if (!confirm(t('resetConfirm', { name: state.name }))) return;
+    resetProgress();
+    try { await resetKidOnServer(); } catch (e) { H.toast(H.errText(e)); }
+    H.route();
+  };
+  $('.pw-form2').onsubmit = async e => {
+    e.preventDefault();
+    const pw = $('#newpw').value;
+    try { if (pw.length < 8) throw { code: 'bad_password' }; await changePassword(pw); $('#newpw').value = ''; H.toast(t('passwordChanged')); }
+    catch (err) { H.toast(H.errText(err)); }
+  };
+  $('[data-act="logout"]').onclick = () => H.requireLogout();
+}

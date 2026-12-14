@@ -37,10 +37,23 @@ export function mergeProgress(server, client) {
   out.exams = mergeMap(s.exams, c.exams, (x, y) => {
     const a = obj(x), b = obj(y), newer = num(b.at) > num(a.at) ? b : a;
     const top = num(b.best) > num(a.best) || (num(b.best) === num(a.best) && minNum(b.bestSec, a.bestSec) === num(b.bestSec)) ? b : a;
+    // The same attempt (same `at`) on both sides: the one a parent marked last wins (markedAt, set when written answers
+    // are marked later in the Parents' Corner; a time ahead of the server clock counts as 0, the same rule as settingsAt).
+    // Neither marked: the client's, as before.
+    const markAt = h => (num(h.markedAt) > late ? 0 : num(h.markedAt));
     const hist = new Map();
-    for (const h of [...(Array.isArray(a.hist) ? a.hist : []), ...(Array.isArray(b.hist) ? b.hist : [])]) if (h && Number.isFinite(h.at)) hist.set(h.at, h);
-    return { ...newer, best: maxNum(a.best, b.best), bestSec: top.bestSec ?? newer.bestSec, tries: maxNum(a.tries, b.tries),
-      hist: [...hist.values()].sort((p, q) => q.at - p.at).slice(0, 3) };
+    for (const h of [...(Array.isArray(a.hist) ? a.hist : []), ...(Array.isArray(b.hist) ? b.hist : [])]) {
+      if (!h || !Number.isFinite(h.at)) continue;
+      const old = hist.get(h.at);
+      const mine = h.markedAt != null && markAt(h) !== h.markedAt ? { ...h, markedAt: markAt(h) } : h;
+      if (!old || markAt(mine) >= markAt(old)) hist.set(h.at, mine);
+    }
+    const list = [...hist.values()].sort((p, q) => q.at - p.at).slice(0, 3);
+    // a later marking can raise a score: best is the highest of both records and of every kept attempt, never lower
+    const best = Math.max(maxNum(a.best, b.best), ...list.map(h => num(h.score)));
+    const bestH = list.find(h => num(h.score) === best && best > maxNum(a.best, b.best));
+    return { ...newer, best, bestSec: bestH ? bestH.sec : top.bestSec ?? newer.bestSec, tries: maxNum(a.tries, b.tries),
+      ...(list.length ? { last: num(list[0].score) } : {}), hist: list };
   });
   const sp = obj(s.play), cp = obj(c.play);
   out.play = sp.date === cp.date

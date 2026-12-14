@@ -124,11 +124,14 @@ export async function deleteKid(id) {
 }
 
 // Start playing as a kid. Online: the server checks the picture PIN and returns the newest progress.
-export async function enterKid(id, pin = '') {
+// asParent: the unlocked parent switches kids in the Parents' Corner: no PIN, and the corner stays open.
+export async function enterKid(id, pin = '', { asParent = false } = {}) {
   const kid = acct.kids.find(k => k.id === id);
   const local = localKid(id);
+  const keepParent = asParent && isParent() ? acct.parentUntil : 0;
+  if (currentKid() != null && currentKid() !== id) await flush(); // the kid who played until now: send their progress first
   try {
-    const r = await api('POST', `/kids/${id}/enter`, { pin });
+    const r = await api('POST', `/kids/${id}/enter`, keepParent ? { pin, asParent: true } : { pin });
     let data = r.data;
     if (local?.dirty) data = (await api('PUT', `/kids/${id}/data`, { data: local.data })).data;
     storeKid(id, data, false);
@@ -139,7 +142,7 @@ export async function enterKid(id, pin = '') {
     useKid(id, profiled(local.data, kid), kid?.name);   // offline: play from the copy on this device
     acct.pending = !!local.dirty;
   }
-  acct.kidId = id; acct.parentUntil = 0; keep();
+  acct.kidId = id; acct.parentUntil = keepParent; keep();
 }
 
 export function leaveKid() {

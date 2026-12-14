@@ -1,5 +1,6 @@
 // Mini-game 'vspell': fill a missing syllable; two or three spellings to choose from.
 //   sets: ngngh, ggh, ck (rule: ngh / gh / k before i, e, ê), chtr, sx, rdgi, ln, hoinga (tone hỏi / ngã), anang (ending an / ang)
+//   grade 3: chtr3, sx3, rdgi3, ln3, hoinga3, aanaang3 (new word lists), vhoa (capitals in place names), vhoann (foreign names)
 // One file per game: generator (gen, pure: same seed -> same puzzle), screen, check, own text and CSS. Registered in index.js.
 import { $, dragDrop, frame, starsFrom, esc, rounds, pair } from './kit.js';
 
@@ -126,7 +127,39 @@ Object.assign(SPELL, {
     ['~ vai', 'huých', '🫸', ['huýnh']], ['đêm ~', 'khuya', '🌙', ['khuia']]],
 });
 
+// Tiếng Việt 3: new word lists for the pairs the grade-3 book repeats (ch/tr, s/x, r/d/gi, l/n, hỏi/ngã, ăn/ăng/ân/âng),
+// and capital letters in place names and foreign names (our own word lists; wrong spellings given).
+Object.assign(SPELL, {
+  chtr3: [['~ chuyện', 'trò', '💬', ['chò']], ['bầu ~', 'trời', '🌤️', ['chời']], ['đèn ~ thu', 'trung', '🏮', ['chung']], ['~ nhà', 'chủ', '🏠', ['trủ']],
+    ['~ đợi', 'chờ', '⏳', ['trờ']], ['~ hàng', 'chở', '🚚', ['trở']], ['~ lời', 'trả', '🗨️', ['chả']], ['đi ~', 'chợ', '🛒', ['trợ']], ['lớp ~', 'trưởng', '🧑‍🎓', ['chưởng']], ['đánh ~', 'trống', '🥁', ['chống']]],
+  sx3: [['hòn ~', 'sỏi', '🪨', ['xỏi']], ['~ trường', 'sân', '🏫', ['xân']], ['~ quê', 'xóm', '🏘️', ['sóm']], ['~ chỉ', 'sợi', '🧵', ['xợi']], ['~ xắn', 'xinh', '🎀', ['sinh']],
+    ['tiếng ~', 'sáo', '🪈', ['xáo']], ['đi ~', 'xuống', '⬇️', ['suống']], ['cái ~', 'sọt', '🧺', ['xọt']], ['đĩa ~', 'xôi', '🍙', ['sôi']], ['~ mù', 'sương', '🌫️', ['xương']]],
+  rdgi3: [['~ đình', 'gia', '👨‍👩‍👧', ['da', 'ra']], ['con ~', 'dơi', '🦇', ['rơi', 'giơi']], ['~ tay', 'giơ', '🙋', ['dơ', 'rơ']], ['rực ~', 'rỡ', '✨', ['dỡ', 'giỡ']],
+    ['~ áo', 'giặt', '🧺', ['dặt', 'rặt']], ['dịu ~', 'dàng', '🤗', ['ràng', 'giàng']], ['cánh ~', 'rừng', '🌲', ['dừng', 'giừng']], ['~ chơi', 'dạo', '🚶', ['rạo', 'giạo']], ['~ ngủ', 'giấc', '😴', ['dấc', 'rấc']]],
+  ln3: [['~ nhà', 'nóc', '🏠', ['lóc']], ['~ lánh', 'lấp', '✨', ['nấp']], ['~ đùa', 'nô', '🤸', ['lô']], ['~ lực', 'nỗ', '💪', ['lỗ']], ['~ sóng', 'làn', '🌊', ['nàn']],
+    ['~ đường', 'lề', '🛣️', ['nề']], ['nắng ~', 'nóng', '🥵', ['lóng']], ['~ lớp', 'lên', '⬆️', ['nên']], ['thợ ~', 'lặn', '🤿', ['nặn']]],
+  hoinga3: [['cơn ~', 'bão', '🌀', ['bảo']], ['~ chim', 'tổ', '🪺', ['tỗ']], ['~ đàn', 'gảy', '🎸', ['gãy']], ['cành cây ~', 'gãy', '🌿', ['gảy']], ['~ nước', 'đổ', '🫗', ['đỗ']],
+    ['hạt ~', 'đỗ', '🫘', ['đổ']], ['~ chuối', 'nải', '🍌', ['nãi']], ['~ tối', 'buổi', '🌙', ['buỗi']], ['~ dàng', 'dễ', '👌', ['dể']]],
+  aanaang3: [['~ nắp', 'ngăn', '🗂️', ['ngăng']], ['siêng ~', 'năng', '💪', ['năn']], ['~ lời', 'vâng', '🙇', ['vân']], ['cái ~', 'cân', '⚖️', ['câng']],
+    ['~ trăng', 'vầng', '🌕', ['vần']], ['~ nót', 'nắn', '✍️', ['nắng']], ['bạn ~', 'thân', '🤝', ['thâng']], ['~ quà', 'tặng', '🎁', ['tặn']], ['cái ~', 'khăn', '🧣', ['khăng']]],
+  vhoa: [['sông ~', 'Hồng', '🏞️', ['hồng']], ['thành phố ~', 'Đà Nẵng', '🌉', ['đà nẵng', 'Đà nẵng']], ['vịnh ~', 'Hạ Long', '🏝️', ['hạ long', 'Hạ long']],
+    ['núi ~', 'Bà Đen', '⛰️', ['bà đen', 'Bà đen']], ['tỉnh ~', 'Lào Cai', '🏔️', ['lào cai', 'Lào cai']], ['chợ ~', 'Bến Thành', '🏪', ['bến thành', 'Bến thành']],
+    ['thủ đô ~', 'Hà Nội', '🏛️', ['hà nội', 'Hà nội']], ['cố đô ~', 'Huế', '🏯', ['huế']], ['đảo ~', 'Phú Quốc', '🏖️', ['phú quốc', 'Phú quốc']], ['hồ ~', 'Ba Bể', '🛶', ['ba bể', 'Ba bể']]],
+  vhoann: [['thủ đô ~', 'Pa-ri', '🗼', ['pa-ri', 'Pa ri']], ['nước ~', 'Nhật Bản', '🗾', ['nhật bản', 'Nhật bản']], ['nước ~', 'Ca-na-đa', '🍁', ['Ca-Na-Đa', 'ca-na-đa']],
+    ['nước ~', 'Ô-xtrây-li-a', '🦘', ['Ô xtrây li a', 'ô-xtrây-li-a']], ['sông ~', 'Nin', '🐊', ['nin']], ['nước ~', 'Ai Cập', '🏜️', ['ai cập', 'Ai cập']],
+    ['thành phố ~', 'Mát-xcơ-va', '🏙️', ['Mát xcơ va', 'Mát-Xcơ-Va']], ['nước ~', 'Ác-hen-ti-na', '⚽', ['Ác-Hen-Ti-Na', 'Ác hen ti na']], ['thủ đô ~', 'Luân Đôn', '💂', ['luân đôn', 'Luân đôn']],
+    ['bác sĩ ~', 'Y-éc-xanh', '🧑‍⚕️', ['Y-Éc-Xanh', 'Y éc xanh']]],
+});
+
 export const SPELL_SETS = {
+  chtr3: { name: ['ch hay tr', 'ch or tr'], rule: ['Không có luật: đọc cả cụm từ, nhớ mặt chữ của từ quen (trò chuyện, chờ đợi).', 'No rule here: read the whole phrase and remember how the word looks.'] },
+  sx3: { name: ['s hay x', 's or x'], rule: ['Không có luật: đọc cả cụm từ, nhớ mặt chữ của từ quen (sân trường, xóm quê).', 'No rule here: read the whole phrase and remember how the word looks.'] },
+  rdgi3: { name: ['r, d hay gi', 'r, d or gi'], rule: ['Đọc cả cụm từ và nghĩ xem từ đó em đã gặp trong sách viết thế nào (gia đình, rực rỡ, dịu dàng).', 'Read the whole phrase and think how the word looks in your books.'] },
+  ln3: { name: ['l hay n', 'l or n'], rule: ['Đọc thật rõ: l uốn đầu lưỡi lên, n đặt đầu lưỡi sau răng. Nhớ mặt chữ: nóc nhà, lấp lánh, nắng nóng.', 'Say it clearly: l curls the tongue up, n puts it behind the teeth.'] },
+  hoinga3: { name: ['dấu hỏi hay dấu ngã', 'hỏi or ngã tone'], rule: ['Dấu hỏi giống cái móc câu, dấu ngã giống làn sóng. Có cặp từ chỉ khác dấu mà khác nghĩa: gảy đàn – cành gãy, đổ nước – hạt đỗ.', 'The hỏi mark is a hook, the ngã mark a wave. Some words differ only in the mark: gảy (pluck) – gãy (broken).'] },
+  aanaang3: { name: ['ăn / ăng, ân / âng', 'ăn / ăng, ân / âng'], rule: ['Vần có n ở cuối kết thúc khi đầu lưỡi chạm răng (khăn, thân), vần có ng ở cuối kết thúc ở cuống họng (năng, vầng).', 'n endings use the tongue tip, ng endings the throat.'] },
+  vhoa: { name: ['viết hoa tên riêng địa lí', 'capitals in place names'], rule: ['Tên riêng địa lí Việt Nam: viết hoa chữ cái đầu của mỗi tiếng (Hà Nội, Đà Nẵng, Hạ Long).', 'Vietnamese place names: a capital letter at the start of every syllable (Hà Nội).'] },
+  vhoann: { name: ['viết hoa tên riêng nước ngoài', 'capitals in foreign names'], rule: ['Tên nước ngoài phiên âm: viết hoa chữ cái đầu, các tiếng nối bằng dấu gạch nối (Pa-ri, Ca-na-đa). Tên đọc theo âm Hán Việt viết như tên Việt Nam (Nhật Bản, Luân Đôn).', 'Spelled-out foreign names: capital first letter, syllables joined by hyphens (Pa-ri). Names read the Sino-Vietnamese way are written like Vietnamese ones (Nhật Bản).'] },
   oaioay: { name: ['oai, oay hay uây', 'oai, oay or uây'], rule: ['Vần khó: oai miệng mở rộng (khoai, xoài), oay ngắn và gọn (xoay, hoay), uây có â (khuấy). Đọc cả cụm từ để chọn.', 'Hard rhymes: "oai" is long and open (khoai), "oay" short (xoay), "uây" has â (khuấy).'] },
   oanoang: { name: ['oan / oăn hay oang / oăng', 'oan / oăn or oang / oăng'], rule: ['Vần có n ở cuối kết thúc khi đầu lưỡi chạm răng (ngoan, xoăn), vần có ng ở cuối kết thúc ở cuống họng (khoảng, loang).', 'n endings use the tongue tip (ngoan), ng endings the throat (khoảng).'] },
   uynhuych: { name: ['uynh, uych hay uya', 'uynh, uych or uya'], rule: ['Vần rất khó, nhớ mặt chữ: uynh (huynh, quỳnh, huỳnh), uych (huých), uya (khuya). Đọc to cả cụm từ.', 'Very hard rhymes, remember how they look: uynh (huynh), uych (huých), uya (khuya).'] },

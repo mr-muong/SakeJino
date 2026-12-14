@@ -11,10 +11,19 @@ export const VI_SENTENCES = [
   ['Mùa thu lá vàng rơi đầy sân', '🍂', []], ['Chú bộ đội canh giữ biển đảo', '🫡', []], ['Đàn chim bay về tổ', '🐦', []], ['Em vừa có chiếc cặp mới', '🎒', []],
 ];
 
+// Grade 3 sentences (gen.bank: 3), longer; no word twice in a sentence
+export const VI_SENTENCES3 = [
+  ['Chúng em đọc truyện trong thư viện', '📚', []], ['Ông dẫn hai chị em lên đồi thông', '🌲', []], ['Đàn cò trắng bay về phía cánh đồng', '🕊️', []],
+  ['Mẹ dạy em cách làm món trứng rán', '🍳', []], ['Bố cùng em tập đi xe đạp', '🚲', []], ['Các bạn nhỏ xây lâu đài cát trên bãi biển', '🏖️', []],
+  ['Chú công nhân sửa đèn cho phao tiêu', '🛟', []], ['Bà kể chuyện cổ tích cho cả nhà nghe', '👵', []], ['Cơn mưa rào làm mát cả khu vườn', '🌧️', []],
+  ['Học sinh lớp ba trồng cây ở sân trường', '🌳', []], ['Những chiếc ghe ngo lao vút trên sông', '🚣', []], ['Chúng mình cùng nhặt rác trên bãi biển', '♻️', []],
+  ['Đàn voi đi tắm ở con suối', '🐘', []], ['Em viết thư thăm ông bà ở quê', '✉️', []],
+];
+
 function genVorder(def, r) {
   const g = def.gen;
   const [lo, hi] = g.len || [4, 6];
-  const pool = VI_SENTENCES.filter(x => { const n = x[0].split(' ').length; return n >= lo && n <= hi; });
+  const pool = (g.bank === 3 ? VI_SENTENCES3 : VI_SENTENCES).filter(x => { const n = x[0].split(' ').length; return n >= lo && n <= hi; });
   const [text, emoji, alts] = r.pick(pool);
   const words = text.split(' ');
   const cards = words.map((w, i) => ({ id: i, big: w, vi: '', en: '' }));

@@ -27,9 +27,12 @@ $py = $null
 # onnxruntime (used by Piper) has no build for the newest Python yet: try 3.13 down to 3.10 first
 foreach ($c in @(@('py', '-3.13'), @('py', '-3.12'), @('py', '-3.11'), @('py', '-3.10'), @('python'))) {
   $cmd = Get-Command $c[0] -ErrorAction SilentlyContinue
-  if (-not $cmd) { continue }
+  # skip the Microsoft Store stub (WindowsApps\python.exe): it only prints "Python was not found"
+  if (-not $cmd -or $cmd.Source -like '*\WindowsApps\*') { continue }
   $args1 = @($c | Select-Object -Skip 1)
-  $v = & $cmd.Source @args1 -c 'import sys; print((3, 10) <= sys.version_info[:2] <= (3, 13))' 2>$null
+  $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'   # a missing version writes to stderr: not an error here
+  try { $v = & $cmd.Source @args1 -c 'import sys; print((3, 10) <= sys.version_info[:2] <= (3, 13))' 2>$null } catch { $v = $null }
+  finally { $ErrorActionPreference = $old }
   if ($v -eq 'True') { $py = @($cmd.Source) + $args1; break }
 }
 if (-not $py) {

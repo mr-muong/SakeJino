@@ -107,6 +107,18 @@ export function lockParent() {
 export async function getBoard(grade) { return api('GET', `/board?grade=${encodeURIComponent(grade)}`); }
 
 export async function changePassword(password) { await api('POST', '/password', { password }); }
+// the grown-up's own name and gender (greeting)
+export async function saveProfile(name, gender) {
+  const r = await api('PUT', '/profile', { name, gender });
+  Object.assign(acct.user, { name: r.name, gender: r.gender }); keep();
+}
+// 'cô Lan', 'thầy Nam', 'mẹ Hoa', 'ba Minh'; no name: 'thầy cô' / 'ba mẹ'
+export function grownTitle(lang = 'vi') {
+  const u = acct.user || {}, cls = u.role === 'class';
+  if (lang === 'en') return u.name || (cls ? 'teacher' : 'there');
+  const who = cls ? { f: 'cô', m: 'thầy' }[u.gender] || 'thầy cô' : { f: 'mẹ', m: 'ba' }[u.gender] || 'ba mẹ';
+  return u.name ? `${who} ${u.name}` : who;
+}
 
 // ── Kids ──
 export async function addKid({ name, age, grade, hero, pin, password, lang }) {

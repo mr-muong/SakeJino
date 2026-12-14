@@ -4,7 +4,7 @@
 // The kid's profile is #/be/<id> (app.js renderKidForm). A teacher's class account sees the same pages with class words.
 import { ZONES, levelsOfZone } from './levels.js';
 import { state, save, totalStars, playToday, resetProgress } from './store.js';
-import { acct, changePassword, resetKidOnServer, isAdmin, isClass, adminLib, assign, classes, linked } from './account.js';
+import { acct, changePassword, saveProfile, grownTitle, resetKidOnServer, isAdmin, isClass, adminLib, assign, classes, linked } from './account.js';
 import { libraryHtml, bindLibrary, assignedHtml, renderImport, OWN_AT } from './admin-import.js';
 import { t, tr, AGES, THEMES } from './i18n.js';
 import { characterById } from './characters.js';
@@ -58,6 +58,16 @@ export const PARENT_TEXT = {
   pKids: ['Các bé trong nhà', 'Children'],
   pKidsSub: ['{n} bé · thêm, sửa, xóa hồ sơ', '{n} · add, edit, delete profiles'],
   pAccount: ['Tài khoản & bảo mật', 'Account & security'],
+  pMeHead: ['Thông tin của bạn', 'About you'],
+  pMeName: ['Tên của bạn', 'Your name'],
+  pMeNamePh: ['Ví dụ: Lan', 'e.g. Lan'],
+  pMeGender: ['Xưng hô', 'How to call you'],
+  pMeF: ['Mẹ (nữ)', 'Mum (female)'], pMeM: ['Ba (nam)', 'Dad (male)'],
+  pMeF_c: ['Cô (nữ)', 'Female teacher'], pMeM_c: ['Thầy (nam)', 'Male teacher'],
+  pMeNone: ['Không ghi', 'Not said'],
+  pMeSaved: ['Đã lưu thông tin.', 'Saved.'],
+  pMeAdd: ['Thêm tên và xưng hô của bạn', 'Add your name'],
+  pMeAddSub: ['Để trang chào gọi đúng tên bạn', 'So the welcome page greets you by name'],
   pAccountSub: ['Đổi mật khẩu, đồng bộ, đăng xuất', 'Change password, sync, sign out'],
   pApp: ['Ứng dụng', 'App'],
   pAppSub: ['Chơi ngoại tuyến, cài lên máy, giới thiệu', 'Offline play, install, about'],
@@ -172,6 +182,26 @@ const sel = (id, opts, cur) => `<select id="${id}">${opts.map(([v, l]) => `<opti
 const syncLine = () => `<span class="pdot ${acct.pending ? 'wait' : 'ok'}"></span>${acct.pending ? t('syncPending') : t('syncOk')}`;
 const offlineText = () => (navigator.serviceWorker?.controller ? t('offlineReady') : ('serviceWorker' in navigator && isSecureContext ? t('offlinePrep') : t('offlineNot')));
 const limitText = () => (state.limit ? `${t('dailyLimit')} ${state.limit} ${t('minutes')}` : t('noLimit'));
+
+// The first page of a teacher's class account (instead of 'who is playing?'): the teacher's work, then the students
+// who learn on this device (rows with data-kid; app.js opens them as on the kid picker), add a student, sign out.
+export function teacherStartHtml(kids, online) {
+  const kidRow = k => `<button class="prow" data-kid="${k.id}"><span class="prow-ico tint-green">${icon('user', 18)}</span>
+    <span class="prow-t"><b>${esc(k.name)}</b><small>${k.lock === 'text' ? '🔑 ' : k.hasPin ? '🔒 ' : ''}${tr(gradeName(k.grade ?? 2))}</small></span><span class="prow-go">${icon('next', 16)}</span></button>`;
+  return `<div class="ppage">
+  <header class="pbar"><div class="pbar-t"><h1>${t('tWelcome', { who: esc(grownTitle(state.lang)) })}</h1><small>${t('signedInAs', { u: esc(acct.user.username) })}</small></div></header>
+  ${acct.user.name ? '' : group(t('pMeHead'), row({ href: '#/ba-me/gia-dinh/thong-tin', ico: 'user', tint: 'gold', title: t('pMeAdd'), sub: t('pMeAddSub') }))}
+  ${group(t('tWork'), row({ href: '#/ba-me/chuong-trinh', ico: 'pen', tint: 'blue', title: t('tCourses'), sub: t('tCoursesSub') })
+    + row({ href: '#/ba-me/de', ico: 'test', tint: 'orange', title: t('tTests'), sub: t('tTestsSub') })
+    + row({ href: '#/ba-me/gia-dinh', ico: 'kids', tint: 'purple', title: t('tClass'), sub: t('tClassSub') })
+    + row({ href: '#/ba-me', ico: 'chart', tint: 'grey', title: t('pTeacher'), sub: t('tCornerSub') }))}
+  ${group(t('tStudentsTitle'), (kids.length ? kids.map(kidRow).join('') : `<div class="pset"><span class="prow-t"><small>${t('tNoStudents')}</small></span></div>`)
+    + row({ href: '#/be-moi', ico: 'plus', tint: 'green', title: t('addKid') }))}
+  ${kids.length ? `<p class="pnote-s">${t('tStudentsHere')}</p>` : ''}
+  ${online ? '' : `<p class="pnote-s">📴 ${t('offlineMode')}</p>`}
+  ${group(t('pAccount'), `<button class="prow" data-act="logout"><span class="prow-ico tint-red">${icon('out', 18)}</span><span class="prow-t"><b>${t('logout')}</b></span></button>`)}
+  </div>`;
+}
 
 // H: helpers from app.js { app, toast, route, go, requireLogout, starRow, zoneStars, schoolH, lessonsDone, install, switchKid }
 export function renderParentPage(H, sub, arg) {
@@ -326,6 +356,13 @@ function familyPage(H) {
   <section class="pgroup" id="p-lop"><h2>${t(isClass() ? 'pLinkHead' : 'pJoinHead')}</h2><div class="plist pad plinks"><p class="pempty">…</p></div></section>
   ${group(isClass() ? t('pClassTests') : t('pOwnTests'), testsRow() + (isClass() || isAdmin() ? row({ href: '#/ba-me/chuong-trinh', ico: 'test', tint: 'blue', title: t('ceTitle'), sub: t('ceRowSub') }) : ''))}
   ${adminGroup()}
+  <section class="pgroup" id="p-thong-tin"><h2>${t('pMeHead')}</h2><div class="plist">
+    <form class="pset col me-form"><label for="me-name"><b>${t('pMeName')}</b></label>
+      <div class="pw-line"><input id="me-name" maxlength="40" autocomplete="name" value="${esc(acct.user.name || '')}" placeholder="${t('pMeNamePh')}"></div>
+      <b>${t('pMeGender')}</b>
+      <div class="me-g" role="radiogroup">${[['f', isClass() ? 'pMeF_c' : 'pMeF'], ['m', isClass() ? 'pMeM_c' : 'pMeM'], ['', 'pMeNone']].map(([v, k]) =>
+        `<label class="me-gi"><input type="radio" name="me-g" value="${v}" ${(acct.user.gender || '') === v ? 'checked' : ''}><span>${t(k)}</span></label>`).join('')}</div>
+      <div class="pw-line"><small class="muted grow me-prev"></small><button class="pbtn primary">${t('pSave')}</button></div></form></div></section>
   <section class="pgroup" id="p-tai-khoan"><h2>${t('pAccount')}</h2><div class="plist">
     <div class="pset"><b class="grow">${t('pUser')}</b><span class="muted">${u}</span></div>
     <div class="pset"><b class="grow">${t('pSync')}</b><span class="psync">${syncLine()}</span></div>
@@ -356,6 +393,16 @@ function familyPage(H) {
     catch (err) { H.toast(H.errText(err)); }
   };
   $('[data-act="logout"]').onclick = () => H.requireLogout();
+  // the grown-up's name and gender: a preview of the greeting while typing
+  const mf = $('.me-form');
+  const vals = () => [$('#me-name').value.trim(), mf.querySelector('[name="me-g"]:checked')?.value || ''];
+  const prev = () => { const [n, g] = vals(); const keep = { ...acct.user }; Object.assign(acct.user, { name: n, gender: g });
+    $('.me-prev').textContent = t('tWelcome', { who: grownTitle(state.lang) }); Object.assign(acct.user, keep); };
+  mf.oninput = prev; prev();
+  mf.onsubmit = async e => {
+    e.preventDefault();
+    try { await saveProfile(...vals()); H.toast(t('pMeSaved')); } catch (err) { H.toast(H.errText(err)); }
+  };
   linksBox(H);
 }
 

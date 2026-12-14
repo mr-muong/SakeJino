@@ -43,6 +43,8 @@ export function openDb(dataDir) {
   addCol('families', 'locked', 'INTEGER NOT NULL DEFAULT 0');
   addCol('families', 'seen', 'INTEGER NOT NULL DEFAULT 0');           // last request of any device
   addCol('families', 'invite_id', 'INTEGER');
+  addCol('families', 'display_name', "TEXT NOT NULL DEFAULT ''");  // the grown-up's own name (greeting: 'Chào cô Lan')
+  addCol('families', 'gender', "TEXT NOT NULL DEFAULT ''");        // 'f' | 'm' | '' (not said)
   addCol('sessions', 'kid_id', 'INTEGER');                            // the kid who entered on this device
   addCol('sessions', 'kid_view', 'INTEGER NOT NULL DEFAULT 0');      // 1 = a parent looks at a password kid from the corner
   addCol('sessions', 'seen', 'INTEGER NOT NULL DEFAULT 0');

@@ -56,8 +56,9 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     familyByName: db.prepare('SELECT * FROM families WHERE username = ?'),
     addFamily: db.prepare('INSERT INTO families (username, pass, created) VALUES (?, ?, ?)'),
     setPass: db.prepare('UPDATE families SET pass = ? WHERE id = ?'),
+    setProfile: db.prepare('UPDATE families SET display_name = ?, gender = ? WHERE id = ?'),
     addSession: db.prepare('INSERT INTO sessions (token, family_id, created, expires, parent_until) VALUES (?, ?, ?, ?, ?)'),
-    session: db.prepare('SELECT s.*, f.username, f.role, f.max_kids, f.scan_quota FROM sessions s JOIN families f ON f.id = s.family_id WHERE s.token = ? AND s.expires > ?'),
+    session: db.prepare('SELECT s.*, f.username, f.role, f.max_kids, f.scan_quota, f.display_name, f.gender FROM sessions s JOIN families f ON f.id = s.family_id WHERE s.token = ? AND s.expires > ?'),
     seen: db.prepare('UPDATE sessions SET seen = ? WHERE token = ?'),
     famSeen: db.prepare('UPDATE families SET seen = ? WHERE id = ?'),
     place: db.prepare('UPDATE sessions SET seen = ?, place = ? WHERE token = ?'),
@@ -159,7 +160,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   }
   const kidView = k => ({ id: k.id, name: k.name, hero: k.hero, age: k.age, grade: k.grade, hasPin: !!k.pin, lock: lockOf(k), updated: k.updated });
   // the admin (Dev) account is also a family of its own (test kids), with the admin page on top
-  const me = s => ({ user: { username: s.username, role: s.role, maxKids: maxKids(s), scanQuota: scanQuota(s) },
+  const me = s => ({ user: { username: s.username, role: s.role, maxKids: maxKids(s), scanQuota: scanQuota(s), name: s.display_name || '', gender: s.gender || '' },
     parentUntil: s.parent_until, kids: q.kids.all(s.family_id).map(kidView) });
 
   // ── validation ──
@@ -312,6 +313,15 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       q.setPass.run(hashPassword(password(b.password)), s.family_id);
       q.dropOtherSessions.run(s.family_id, s.tokenHash); // other devices must log in again
       return { ok: true };
+    },
+    // the grown-up's name and gender, for the greeting ('Chào cô Lan', 'Chào mẹ Hoa')
+    'PUT /api/profile': async req => {
+      const s = auth(req); parent(s);
+      const b = await body(req);
+      const name = String(b.name ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40);
+      const gender = ['f', 'm'].includes(b.gender) ? b.gender : '';
+      q.setProfile.run(name, gender, s.family_id);
+      return { ok: true, name, gender };
     },
     'POST /api/kids': async req => {
       const s = auth(req); parent(s);

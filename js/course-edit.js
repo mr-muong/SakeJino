@@ -309,6 +309,7 @@ function lessonPage(H, P, c, tp, l) {
         <label><b>${t('ceQs')}</b> ${status(a)}<small class="muted">${t('ceQsHelp')}</small><textarea data-a="qs" rows="9" placeholder="${esc(tr(t('ceQsPh') ? [t('ceQsPh'), t('ceQsPh')] : ['', '']))}">${esc(qsText(a.qs))}</textarea></label>`;
       case 'read': return `<div class="ce-two"><label><b>${t('ceReadTitle')}</b><input data-a="title" maxlength="120" value="${esc(a.title)}"></label>
           <label class="ce-emoji"><b>${t('ceIcon')}</b><input data-a="emoji" maxlength="8" value="${esc(a.emoji)}"></label></div>
+        <div><b>${t('ceLang')}</b><div class="ce-chips"><button class="chip ${a.lang !== 'en' ? 'on' : ''}" data-lang2="vi">Tiếng Việt</button><button class="chip ${a.lang === 'en' ? 'on' : ''}" data-lang2="en">English</button></div></div>
         <label><b>${t('ceReadText')}</b><textarea data-a="text" rows="6">${esc(a.text)}</textarea></label>
         <label><b>${t('ceQs')}</b> ${status(a)}<small class="muted">${t('ceQsHelp')}</small><textarea data-a="qs" rows="7">${esc(qsText(a.qs))}</textarea></label>`;
       case 'order': return `<div><b>${t('ceOrderMode')}</b><div class="ce-chips"><button class="chip ${a.mode !== 'steps' ? 'on' : ''}" data-mode="words">${t('ceOrderWords')}</button><button class="chip ${a.mode === 'steps' ? 'on' : ''}" data-mode="steps">${t('ceOrderSteps')}</button></div></div>

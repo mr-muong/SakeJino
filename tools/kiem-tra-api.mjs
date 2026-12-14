@@ -407,11 +407,16 @@ try {
     ok((await tc('PATCH', `/api/courses/mine/${cid}`, { hidden: true })).json.course.hidden && !(await p2('GET', '/api/courses')).json.courses.length, 'chương trình: ẩn môn thì học sinh không thấy nữa');
     ok((await tc('GET', '/api/courses/mine')).json.courses.length === 1, 'chương trình: môn ẩn vẫn còn trong danh sách của cô');
     await tc('PATCH', `/api/courses/mine/${cid}`, { hidden: false });
+    const prof = await tc('PUT', '/api/profile', { name: '  Lan <b>', gender: 'f' });
+    ok(prof.status === 200 && prof.json.name === 'Lan b' && prof.json.gender === 'f', 'thông tin: cô lưu tên và xưng hô (bỏ ký tự lạ)');
+    const meT = await tc('GET', '/api/me');
+    ok(meT.json.user.name === 'Lan b' && meT.json.user.gender === 'f', 'thông tin: /api/me trả tên và xưng hô');
+    ok((await tc('PUT', '/api/profile', { name: 'x', gender: 'zz' })).json.gender === '', 'thông tin: xưng hô lạ thành không ghi');
     const tpl = await tc('GET', '/api/courses/templates');
-    ok(tpl.status === 200 && tpl.json.templates.some(x => x.id === 'ta-a1-sv' && x.topics === 12), 'chương trình: lớp thấy khung mẫu Tiếng Anh A1');
+    ok(tpl.status === 200 && tpl.json.templates.some(x => x.id === 'ta-a1-sv' && x.topics === 18 && x.lessons === 99), 'chương trình: lớp thấy khung mẫu Tiếng Anh A1');
     ok((await p2('GET', '/api/courses/templates')).status === 403, 'chương trình: gia đình không thấy khung mẫu');
     const fromTpl = await tc('POST', '/api/courses/mine', { template: 'ta-a1-sv' });
-    ok(fromTpl.status === 200 && fromTpl.json.course.topics.length === 12 && fromTpl.json.course.grade === 13, 'chương trình: lớp tạo môn từ khung mẫu');
+    ok(fromTpl.status === 200 && fromTpl.json.course.topics.length === 18 && fromTpl.json.course.grade === 13, 'chương trình: lớp tạo môn từ khung mẫu');
     ok((await tc('POST', '/api/courses/mine', { template: 'khong-co' })).status === 404, 'chương trình: mẫu không có thì báo không thấy');
     await tc('PATCH', `/api/courses/mine/${fromTpl.json.course.id}`, { hidden: true });
     // the family ends the link

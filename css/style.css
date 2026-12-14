@@ -1904,3 +1904,10 @@ html[data-adult] .kid-form .pgroup.danger { margin-top: 24px; }
 .ce-trybar { position: sticky; bottom: .6rem; display: flex; justify-content: center; padding: .4rem; }
 .ce-save { font-weight: 600; }
 .ocard.stepcard { max-width: 13rem; } .ocard.stepcard b { font-size: 1rem; white-space: normal; line-height: 1.3; }
+
+/* the grown-up's name and gender (family page) */
+.me-form #me-name { flex: 1; }
+.me-g { display: flex; flex-wrap: wrap; gap: 8px; }
+.me-gi { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border: 1px solid var(--p-line2, #e6e9f2); border-radius: 10px; cursor: pointer; }
+.me-gi:has(input:checked) { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+.who-hello { margin: 0; font-weight: 700; color: var(--muted); }

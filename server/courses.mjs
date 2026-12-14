@@ -52,7 +52,7 @@ function act(a) {
   switch (a.t) {
     case 'game': if (!/^[a-z0-9]{2,12}$/.test(a.kind || '')) throw new Error('bad_act'); return { t: 'game', kind: a.kind, p: params(a.p) };
     case 'quiz': return { t: 'quiz', n: int(a.n, 1, 20, 5), qs: list(a.qs, 40).map(q => choiceQ(q)).filter(q => q.q && q.a.length >= 2) };
-    case 'read': return { t: 'read', title: str(a.title, 120), emoji: str(a.emoji, 16), text: str(a.text, 3000),
+    case 'read': return { t: 'read', title: str(a.title, 120), emoji: str(a.emoji, 16), text: str(a.text, 3000), lang: a.lang === 'en' ? 'en' : 'vi',
       qs: list(a.qs, 8).map(q => choiceQ(q, 200)).filter(q => q.q && q.a.length >= 2) };
     case 'order': return { t: 'order', mode: a.mode === 'steps' ? 'steps' : 'words', lang: a.lang === 'en' ? 'en' : 'vi', list: strs(a.list, 20, 200) };
     case 'pairs': return { t: 'pairs', title: str(a.title, 80), pairs: list(a.pairs, 24).map(p => strs(p, 2, 80)).filter(p => p.length === 2) };

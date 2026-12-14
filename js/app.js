@@ -5,7 +5,7 @@ import { MINI_KINDS, renderGame, GAME_ICONS, GAME_TEXT } from './games/index.js'
 import { UNITS } from './words.js';
 import { ZONES, LEVELS, ISLANDS, levelById, levelsOfZone, zoneById } from './levels.js';
 import { state, save, recordWin, skipLevel, bump, totalStars, setStarFilter, addPlay, minutesLeft, addBonus, playToday, resetProgress, logResult } from './store.js';
-import { acct, init, login, register, logout, isParent, unlockParent, changePassword, addKid, editKid, deleteKid, enterKid, leaveKid, resetKidOnServer, refresh, lockParent, isAdmin, changeKidPassword, setPlace } from './account.js';
+import { acct, init, login, register, logout, isParent, unlockParent, changePassword, addKid, editKid, deleteKid, enterKid, leaveKid, resetKidOnServer, refresh, lockParent, isAdmin, isClass, grownTitle, changeKidPassword, setPlace } from './account.js';
 import { renderAdmin, ADMIN_TEXT } from './admin.js';
 import { t, tr, fill, AGES, THEMES, addText, ageLook } from './i18n.js';
 import { CHARACTERS, characterById } from './characters.js';
@@ -15,7 +15,7 @@ import { renderTalent, renderGrades, renderSchool, renderSubject, renderLesson, 
 import { renderCastle, renderExam, renderBoard, examsOf } from './school/exam.js';
 import { renderCourse, renderCourseLesson, forgetCourses } from './school/course.js';
 import { gradeById, gradeName, UNI, PRE } from './school/index.js';
-import { PARENT_TEXT, renderParentPage, icon } from './parents.js';
+import { PARENT_TEXT, renderParentPage, icon, teacherStartHtml } from './parents.js';
 import { renderKidHome, renderRewards, tabbar, tabOf } from './home.js';
 
 addText(GAME_TEXT);
@@ -351,7 +351,11 @@ function renderAuth() {
         if (pass.length < 8) throw { code: 'bad_password' };
         if (pass !== $('#pass2').value) throw { code: 'pw_mismatch' };
         await register($('#invite').value.trim(), user, pass);
-      } else await login(user, pass);
+      } else {
+        await login(user, pass);
+        // a teacher just typed the class password: the Teacher's Corner opens without asking it again
+        if (isClass()) { await unlockParent(pass).catch(() => {}); teacherFresh = true; }
+      }
       sfx.win(); go('#/ai-choi');
     } catch (ex) { err.textContent = errText(ex); sfx.oops(); }
   };
@@ -414,12 +418,17 @@ function kidPwBox(title, done, { change = false } = {}) {
   };
 }
 
+let teacherFresh = false; // a teacher has just signed in: the first 'who is learning?' page keeps the corner open
 function renderWho() {
-  lockParent(); // back at 'who is playing?': the corner locks (a kid may be the next to tap it)
+  if (teacherFresh) teacherFresh = false;
+  else lockParent(); // back at 'who is playing?': the corner locks (a kid may be the next to tap it)
   const kids = acct.kids;
   const ageLabel = id => AGES.find(a => a.id === id)?.label || '';
-  app.innerHTML = `<main class="setup">
+  // a teacher's class account opens on the teacher's own work (corner look); students below tap their name
+  if (isClass()) { app.innerHTML = teacherStartHtml(kids, acct.online); document.documentElement.dataset.adult = ''; }
+  else app.innerHTML = `<main class="setup">
     <div class="setup-card who">
+      ${acct.user.name ? `<p class="who-hello">${t('tWelcome', { who: esc(grownTitle(state.lang)) })}</p>` : ''}
       <h1>${kids.length ? t('whoPlays') : t('welcomeFamily')}</h1>
       ${kids.length ? `<div class="hero-cards">${kids.map(k => `<button class="hero-card" data-kid="${k.id}">
           ${art.hero('idle', characterById(k.hero))}<b>${esc(k.name)}</b><small>${k.lock === 'text' ? '🔑 ' : k.hasPin ? '🔒 ' : ''}${ageLabel(k.age)} ${t('years')} · ${tr(gradeName(k.grade ?? 2)).toLowerCase()}</small></button>`).join('')}</div>`

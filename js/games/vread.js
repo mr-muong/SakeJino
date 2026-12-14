@@ -10,7 +10,7 @@ export function vread(def, lv, H) {
       ${(lv.scene || SCENES[lv.title2] || [lv.emoji]).map((e, i) => `<span class="vr-prop p${i}" style="--i:${i}">${e}</span>`).join('')}<i class="vr-ground"></i></div>
     <article class="vr-text"><h2>${lv.emoji} ${esc(lv.title2)} <button class="btn icon" data-act="readvi" aria-label="${H.t('listen')}">🔊</button></h2><p>${esc(lv.text)}</p></article>
     <div class="vr-q"></div>`);
-  $('[data-act="readvi"]', game).onclick = () => { if (!H.speakVi(`${lv.title2}. ${lv.text}`, { force: true })) H.toast(H.t('noVoice')); };
+  $('[data-act="readvi"]', game).onclick = () => { if (!(lv.en ? H.speakEn : H.speakVi)(`${lv.title2}. ${lv.text}`, { force: true })) H.toast(H.t('noVoice')); };
   const draw = () => {
     const it = lv.qs[q];
     $('.vr-q', game).innerHTML = `<p class="vr-ask"><span class="pill">${q + 1}/${lv.qs.length}</span> ${esc(it.q)}</p>
@@ -118,7 +118,7 @@ export const css = `
 @keyframes vr-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 .vr-text { background: color-mix(in srgb, var(--card) 92%, #fde68a); border-radius: 16px; padding: .8rem 1rem; border: 2px solid var(--line); }
 .vr-text h2 { display: flex; align-items: center; gap: .5rem; margin: 0 0 .4rem; }
-.vr-text p { font-size: clamp(1.05rem, 3.6vw, 1.25rem); line-height: 1.7; margin: 0; }
+.vr-text p { font-size: clamp(1.05rem, 3.6vw, 1.25rem); line-height: 1.7; margin: 0; white-space: pre-line; }
 .vr-ask { font-size: clamp(1.05rem, 3.8vw, 1.3rem); font-weight: 800; margin: 1rem 0 .5rem; }
 .vr-opts { display: grid; gap: .5rem; }
 .vr-opt { justify-content: flex-start; text-align: left; font-size: clamp(1rem, 3.6vw, 1.2rem); padding: .7em 1em; }

@@ -41,7 +41,17 @@ Bảng tiến độ cho cô, mở bài theo ngày, chép / chia sẻ chương tr
 ## Khung mẫu (đã làm)
 - Khung mẫu nằm ở `server/mau/<id>.json` (`{ id, name, note, course }`), chỉ tài khoản lớp và Dev thấy (GET `/api/courses/templates`); không tải thẳng được từ web.
 - Trang "Chương trình của lớp" có mục "Bắt đầu từ khung mẫu": bấm "Dùng mẫu này" thì lớp có một bản riêng để sửa (POST `/api/courses/mine` với `{ template }`).
-- Mẫu đầu tiên `ta-a1-sv`: Tiếng Anh A1 – Sinh viên (học phần Tiếng Anh căn bản 1), dựng từ sổ tay của cô (tài liệu riêng, không bản quyền, người dùng cho phép dùng):
-  12 unit, mỗi unit 6 bài: Từ vựng (1), (2) (nối từ, chọn nghĩa), Câu ví dụ (xếp từ thành câu), Mẫu câu và câu hỏi, Hội thoại (xếp lời thoại theo thứ tự), Luyện tập (15 câu trắc nghiệm của sổ tay, đáp án do mình xác định).
-  Đề giữa kỳ của cô chưa đưa vào (đoạn email trong đề có vẻ lấy từ giáo trình đã xuất bản).
+- Mẫu đầu tiên `ta-a1-sv`: Tiếng Anh A1 – Sinh viên, bám theo sổ tay học phần Tiếng Anh căn bản 1 của cô (tài liệu riêng, không bản quyền, người dùng cho phép dùng),
+  18 chủ đề theo kế hoạch học tập: Course Overview, Unit 1–3, Review 1, Unit 4–6, Review 2, Mid-term Test, Unit 7–9, Review 3, Unit 10–12, Revision (99 bài).
+  Mỗi unit 7 bài theo đúng các phần của sổ tay: 1. Vocabulary (2 bài: nối từ, chọn nghĩa, xếp câu ví dụ), 2. Grammar (bảng ngữ pháp của sổ tay để đọc,
+  câu hỏi ngữ pháp, xếp câu), 3. Dialogue (đọc cả hội thoại, câu hỏi của mình, xếp lời thoại), 4. Topic-related questions (xếp câu hỏi),
+  5. Paragraph writing (đề bài của sổ tay + đoạn văn mẫu của mình), 6. Practice test (15 câu của sổ tay, đáp án do mình xác định).
+  Mid-term: câu hỏi nói Part 1, 2 đề nói Part 2 của đề cương nói (câu trả lời mẫu của mình), và 3 phần luyện theo dạng đề giữa kỳ (câu của mình, không chép đề).
+  Dựng bằng script (parse + build) trong thư mục tạm của phiên; dữ liệu nằm hết trong `server/mau/ta-a1-sv.json`.
+- Bài đọc có ngôn ngữ (Tiếng Việt / English): English thì nút 🔊 đọc bằng giọng tiếng Anh; xuống dòng được giữ.
+- Tài khoản lớp: trang đầu sau khi đăng nhập là "Chào thầy cô!" với 3 nút (Chương trình, Đề, Lớp và học sinh), danh sách học sinh ở dưới;
+  ngay sau khi đăng nhập không hỏi lại mật khẩu Góc Giáo viên.
 - `tools/kiem-tra-chuong-trinh.mjs` chơi thử mọi bài của mọi khung mẫu.
+- Trang đầu của tài khoản lớp theo kiểu Góc Ba Mẹ: lời chào, "Công việc của giáo viên" (chương trình, đề, lớp và học sinh, Góc Giáo viên), "Học sinh học trên máy này", đăng xuất.
+- Thông tin người lớn (cột `families.display_name`, `families.gender`, PUT `/api/profile`): tên và xưng hô (cô / thầy cho lớp, mẹ / ba cho gia đình);
+  lời chào "Chào cô Lan!", "Chào mẹ Hoa!"; chưa có tên thì "Chào thầy cô!" / "Chào ba mẹ!". Sửa ở Góc Ba Mẹ → Gia đình / Lớp học → "Thông tin của bạn".

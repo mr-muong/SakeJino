@@ -125,9 +125,32 @@ function say(text, lang, rate, pitch = 1) {
   return true;
 }
 
+// Which language a text is in, for the voice: Vietnamese marks mean Vietnamese; no marks and English words mean English
+// (a teacher's English questions in a Vietnamese page, or Vietnamese words on an English page).
+const VI_MARKS = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+const EN_WORDS = /\b(the|is|are|am|a|an|you|your|what|what's|do|does|did|i|i'm|my|it|it's|this|that|these|of|to|and|in|on|at|can|how|where|which|who|have|has|was|were|he|she|they|we|please|yes|no)\b/i;
+export function textLang(text, fallback = state.lang) {
+  if ((String(text).match(/[A-Za-zÀ-ỹ]/g) || []).length < 2) return fallback;
+  if (VI_MARKS.test(text)) return 'vi';
+  if (EN_WORDS.test(text)) return 'en';
+  // a word Vietnamese spelling cannot make: f j w z, or two consonants together other than ch gh gi kh ng nh ph qu th tr
+  const words = String(text).toLowerCase().match(/[a-z]+/g) || [];
+  return words.some(w => { const v = w.replace(/ngh|ch|gh|kh|ng|nh|ph|th|tr|gi|qu/g, '1');
+    return /[fjwz]/.test(w) || /[bcdghklmnpqrstvx]{2,}/.test(v) || /[bdghklqrsvx]$/.test(v); }) ? 'en' : fallback;
+}
+// The main language of a long text (a whole lesson): more English words than words with Vietnamese marks = English
+export function mainLang(text) {
+  const ws = String(text).match(/[A-Za-zÀ-ỹ']+/g) || [];
+  const vi = ws.filter(w => VI_MARKS.test(w)).length, en = ws.filter(w => !VI_MARKS.test(w) && textLang(w, 'vi') === 'en').length;
+  return en > vi ? 'en' : 'vi';
+}
+// A lesson in English (a teacher's English course): words without Vietnamese marks are read in English
+let hint = null;
+export function setSpeechLang(lang) { hint = lang || null; }
 export function speak(text, { force = false } = {}) {
   if (!state.voice && !force) return false;
-  return say(text.replace(/[↑→↓←]/g, ''), state.lang, state.lang === 'vi' ? 0.95 : 0.9, 1.1);
+  const clean = text.replace(/[↑→↓←]/g, ''), lang = textLang(clean, hint || state.lang);
+  return say(clean, lang, lang === 'vi' ? 0.95 : 0.9, lang === 'vi' ? 1.1 : 1);
 }
 
 // Read an English word with an English voice, whatever the UI language.

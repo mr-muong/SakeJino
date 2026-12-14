@@ -7,7 +7,7 @@ import { t, tr, addText } from '../i18n.js';
 import { materialize } from '../gen.js';
 import { renderGame } from '../games/index.js';
 import * as art from '../art.js';
-import { sfx, speak } from '../sound.js';
+import { sfx, speak, mainLang, setSpeechLang } from '../sound.js';
 import { courseLesson, courseLessonId } from './course-kit.js';
 
 addText({
@@ -120,6 +120,12 @@ function coursePath(c, link = { lesson: l => `#/lop-bai/${c.id}/${l.id}`, test: 
   </main>`;
 }
 
+const langOf = new Map();   // course id + updated -> 'en' | 'vi'
+function courseLang(c) {
+  const k = `${c.id}:${c.updated || ''}`;
+  if (!langOf.has(k)) langOf.set(k, mainLang(JSON.stringify((c.topics || []).map(tp => tp.lessons.map(l => l.acts))).replace(/"[a-z]+":/g, ' ').replace(/[{}[\]",]/g, ' ')));
+  return langOf.get(k);
+}
 // ───── one lesson: its activities one after another; stars = the average ─────
 let run = null;
 // opts.preview: the teacher tries it in her corner (nothing saved, own back link)
@@ -152,7 +158,10 @@ export function playCourseLesson(H, c, lid, { back = `#/lop-co/${c?.id}`, previe
       $('[data-m="new"]').onclick = () => { H.closeModal(); H.route(); };
     }, 500);
   } };
-  H.setCleanup(renderGame(def, lv, helpers));
+  // the course's own language (an English course): its words without Vietnamese marks are read in English
+  setSpeechLang(courseLang(c) === 'en' ? 'en' : null);
+  const stop = renderGame(def, lv, helpers);
+  H.setCleanup(() => { setSpeechLang(null); if (typeof stop === 'function') stop(); });
 }
 export function renderCourseLesson(H, cid, lid) {
   const c = courseById(cid);

@@ -1,5 +1,5 @@
 // Admin (Dev) account, made on the server machine only (never through the web page):
-//   node quan-tri.mjs tao <name>        create the admin account (asks the password twice, shown as *; at least 12 characters)
+//   node quan-tri.mjs tao <name>        create the admin account (asks the password twice, shown as *; at least 8 characters)
 //   node quan-tri.mjs mat-khau <name>   set a new password for any account (admin or family)
 //   node quan-tri.mjs mo-khoa <name>    unlock a family account
 // Data folder: ../data next to this file (C:\DaoKhamPha\data on the mini PC, ./data in the repo), or --data <folder>.
@@ -68,12 +68,12 @@ const db = openDb(dataDir);
 const fam = db.prepare('SELECT * FROM families WHERE username = ?').get(name);
 if (cmd === 'tao') {
   if (fam) stop(`Tên "${name}" đã có. Chọn tên khác cho tài khoản quản trị.`);
-  const pw = await newPassword(12);
+  const pw = await newPassword(8);
   db.prepare("INSERT INTO families (username, pass, created, role) VALUES (?, ?, ?, 'admin')").run(name, hashPassword(pw), Date.now());
   console.log(`Đã tạo tài khoản quản trị "${name}" trong ${dataDir}. Đăng nhập trên trang như Ba Mẹ.`);
 } else if (cmd === 'mat-khau') {
   if (!fam) stop(`Không có tài khoản "${name}".`);
-  const pw = await newPassword(fam.role === 'admin' ? 12 : 8);
+  const pw = await newPassword(8);
   db.prepare('UPDATE families SET pass = ? WHERE id = ?').run(hashPassword(pw), fam.id);
   db.prepare('DELETE FROM sessions WHERE family_id = ?').run(fam.id);
   console.log(`Đã đổi mật khẩu của "${name}". Mọi máy của tài khoản này phải đăng nhập lại.`);

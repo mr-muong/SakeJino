@@ -107,7 +107,7 @@ Tài khoản quản trị chỉ tạo được ngay trên mini PC, không tạo 
 node C:\DaoKhamPha\server\quan-tri.mjs tao <tên-quản-trị>
 ```
 
-Gõ mật khẩu hai lần (không hiện chữ khi gõ; ít nhất 12 ký tự). Sau đó vào sakejino.com, đăng nhập bằng tên đó như Ba Mẹ:
+Gõ mật khẩu hai lần (mỗi ký tự hiện một dấu *; ít nhất 8 ký tự). Sau đó vào sakejino.com, đăng nhập bằng tên đó như Ba Mẹ:
 trang mở thẳng trang **Quản trị** (ai đang online, các gia đình, số bé tối đa, khóa tài khoản, đặt lại mật khẩu Ba Mẹ,
 mã mời, thư viện đề, tình trạng máy chủ). Trang hỏi lại mật khẩu sau 15 phút không dùng.
 

@@ -1,7 +1,13 @@
 // Grade books of a teacher's classes (THIET-KE-SO-DIEM.md): a frame (tree of weighted groups and columns) and the scores.
 // The maths lives in js/grade-calc.js (shared with the page and the checks).
 import { randomBytes } from 'node:crypto';
-import { walk, cols, findNode, MAX_ITEMS, MAX_DEPTH, FRAMES } from '../js/grade-calc.js';
+import { existsSync } from 'node:fs';
+
+// The grade maths is one file shared with the page (js/grade-calc.js). In the repo it sits next to this folder;
+// on the home mini PC the server runs from C:\DaoKhamPha\server and the site from C:\DaoKhamPha\site (deploy/cap-nhat.ps1).
+const calcUrl = ['../js/grade-calc.js', '../site/js/grade-calc.js'].map(p => new URL(p, import.meta.url)).find(u => existsSync(u));
+if (!calcUrl) throw new Error('grade-calc.js not found next to the server (../js or ../site/js)');
+const { walk, cols, findNode, MAX_ITEMS, MAX_DEPTH, FRAMES } = await import(calcUrl.href);
 
 const MAX_BOOKS = 30;   // per class
 

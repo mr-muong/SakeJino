@@ -65,6 +65,14 @@ try {
     };
     walk(join(site, 'js', 'app.js'));
     ok(seen.size > 20 && !lost.length, `${seen.size} module của trang đều có trong thư mục site${lost.length ? `; thiếu: ${lost.join(', ')}` : ''}`);
+    // 4b) syntax older iPads (Safari before 16.4) cannot parse: one such file stops the whole page on "Loading"
+    const OLD_SAFARI = [[/\(\?<[=!]/, 'look-behind (?<= / (?<! trong biểu thức chính quy'], [/\/[dgimsuy]*v[dgimsuy]*\s*[.,;)]/, 'cờ /v của biểu thức chính quy'],
+      [/\bstatic\s*\{/, 'khối static {} trong class'], [/\bimport\s[^;]*\swith\s*\{/, 'import ... with {}']];
+    const old = [];
+    for (const f of seen) if (existsSync(f)) {
+      readFileSync(f, 'utf8').split('\n').forEach((ln, i) => { for (const [re, what] of OLD_SAFARI) if (re.test(ln.replace(/\/\/ .*$/, ''))) old.push(`${f.slice(site.length + 1)}:${i + 1} (${what})`); });
+    }
+    ok(!old.length, `không có cú pháp mà iPad / Safari cũ không đọc được${old.length ? `:\n      ${old.slice(0, 10).join('\n      ')}` : ''}`);
   }
   // 5) the server finds the ready-made courses from where it runs
   const want = existsSync(mauSrc) ? readdirSync(mauSrc).filter(f => f.endsWith('.json')).length : 0;

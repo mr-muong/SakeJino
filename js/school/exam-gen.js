@@ -331,7 +331,8 @@ function math3Test(r, ctx) {
   for (const o of r.shuffle(ops.slice())) { const ok = r() < 0.5, v = +o.answer + (ok ? 0 : r.pick([10, -10, 1, 100])); ds.push({ label: `${o.label} ${v}`, answer: ok ? 'Đ' : 'S', choices: ['Đ', 'S'] }); }
   qs.push({ type: 'fields', prompt: 'Đúng ghi Đ, sai ghi S:', fields: ds.slice(0, 3), answer: ds.slice(0, 3).map(f => `${f.label}: ${f.answer}`).join('; '), points: 1, tag: 'Đúng / sai' });
   const wp = pickTemplates(r, WP3, { ...ctx, term: 0 }, 2);
-  const spaced = t => t.replace(/(?<![\d,.])\d{4,}(?!\d)/g, n => n.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0'));   // 59 243, as the book writes it
+  // no look-behind: Safari before iOS 16.4 cannot even parse it, and the whole page would stop loading
+  const spaced = t => t.replace(/(^|[^\d,.])(\d{4,})(?!\d)/g, (m, pre, n) => pre + n.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0'));   // 59 243, as the book writes it
   for (const w of wp) qs.push({ type: 'manual', points: 1, tag: 'Toán có lời văn', prompt: spaced(w.prompt), answer: spaced(w.answer) });
   return { questions: qs };
 }

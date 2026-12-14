@@ -4,17 +4,26 @@
 //   <course>.<lesson> one lesson: title and its activities (ready-made games or the teacher's own content)
 //   <course>.<lesson>.thu  try the lesson as a kid would (nothing saved)
 // Every change is saved by itself a moment later (PUT /api/courses/mine/<id>); the server cleans what it keeps.
-import { acct, isClass, courses as api, adminLib } from './account.js';
+import { acct, isClass, courses as api, adminLib, rooms } from './account.js';
 import { t, tr, addText } from './i18n.js';
 import { gradeName, PRE, UNI } from './school/index.js';
 import { CATALOG, catalogOf, gameValues } from './school/course-kit.js';
 import { playCourseLesson } from './school/course.js';
 
 addText({
-  ceTitle: ['Chương trình của lớp', 'Class courses'],
-  ceSub: ['Môn học, chủ đề, bài học và đề kiểm tra do cô soạn', 'Subjects, topics, lessons and tests you write'],
-  ceRowSub: ['Tự soạn môn học cho học sinh của lớp', 'Write your own subjects for the class'],
-  ceList: ['Các môn của lớp', 'The class\'s subjects'],
+  ceTitle: ['Nội dung môn học', 'Course content'],
+  ceSub: ['Kho môn học của cô: soạn một lần, lớp nào cũng dùng được', 'Your subjects: write once, use in any of your classes'],
+  ceRowSub: ['Soạn môn học, chọn lớp dùng ở trang lớp', 'Write subjects; pick them for a class on its page'],
+  ceList: ['Các môn của tôi', 'My subjects'],
+  ceCopy: ['Nhân bản', 'Copy'],
+  ceDel: ['Xoá môn', 'Delete the subject'],
+  ceDelNote: ['Môn biến khỏi kho của cô và khỏi mọi lớp đang dùng; học sinh không học môn này nữa. Không lấy lại được. Muốn tạm cất thì dùng "Ẩn môn".', 'The subject leaves your store and every class using it; students no longer see it. This cannot be undone. To put it away for now, hide it instead.'],
+  ceDelAsk: ['Xoá hẳn môn "{name}"? Không lấy lại được.', 'Delete "{name}" for good? This cannot be undone.'],
+  ceDelUsed: ['Môn này đang được dùng ở lớp: {list}. Xoá thì các lớp này mất môn. Vẫn xoá?', 'Classes using it: {list}. They will lose it. Delete anyway?'],
+  ceDeleted: ['Đã xoá môn.', 'Subject deleted.'],
+  ceCopyAsk: ['Tạo một bản riêng của môn này để sửa cho một lớp khác? Các lớp đang dùng môn này vẫn giữ bản cũ.', 'Make a separate copy of this subject to change for another class? Classes using it keep this one.'],
+  ceUsedBy: ['Lớp dùng môn này: {list}', 'Used by: {list}'],
+  ceUsedNone: ['Chưa lớp nào dùng. Chọn môn cho lớp ở trang của lớp.', 'No class uses it yet. Pick it on a class page.'],
   ceNone: ['Chưa có môn nào. Đặt tên môn rồi bấm Tạo.', 'No subjects yet. Type a name and press Create.'],
   ceNew: ['Môn mới', 'New subject'],
   ceNewPh: ['Ví dụ: Tiếng Anh giao tiếp', 'e.g. Spoken English'],
@@ -249,10 +258,17 @@ function coursePage(H, P, c) {
       </div>`).join('')}
       <button class="pbtn primary ce-addtp" data-addtp>＋ ${t('ceAddTopic')}</button>
     </section>
+    ${usedBy ? `<section class="pgroup"><div class="plist pad"><small>${usedBy.length ? t('ceUsedBy', { list: usedBy.map(r => esc(r.name)).join(', ') }) : t('ceUsedNone')}</small>
+      <button class="pbtn" data-copy>⧉ ${t('ceCopy')}</button></div></section>` : ''}
     <section class="pgroup"><div class="plist pad"><small>${t('ceHideNote')}</small>
       <button class="pbtn ${c.hidden ? 'primary' : 'danger'}" data-hide>${c.hidden ? t('ceShow') : t('ceHide')}</button></div></section>
+    <section class="pgroup danger"><h2>${t('ceDel')}</h2><div class="plist pad"><small>${t('ceDelNote')}</small>
+      <button class="pbtn danger" data-del>${t('ceDel')}</button></div></section>
     </div>`;
   };
+  // the teacher's classes that use this course (a class account; the admin has none)
+  let usedBy = null;
+  if (isClass()) rooms.list().then(r => { usedBy = r.rooms.filter(x => x.courses.includes(c.id)); if (location.hash === `#/ba-me/chuong-trinh/${c.id}`) draw(); }).catch(() => {});
   draw();
   if (!lib) adminLib.list(true).then(r => { lib = r; if (location.hash === `#/ba-me/chuong-trinh/${c.id}`) draw(); }).catch(() => { lib = { tests: [] }; });
   const root = H.app, tpOf = el => c.topics[+el.closest('[data-tp]').dataset.tp];
@@ -277,7 +293,20 @@ function coursePage(H, P, c) {
     else if (d.lsm) move(tpOf(b).lessons, +b.closest('[data-ls]').dataset.ls, +d.lsm);
     else if (d.lsdel != null) { const tp = tpOf(b), l = tp.lessons[+b.closest('[data-ls]').dataset.ls]; if (!confirm(t('ceDelLesson', { name: l.title }))) return; tp.lessons.splice(tp.lessons.indexOf(l), 1); }
     else if (d.untest) { const tp = tpOf(b); tp.tests = tp.tests.filter(x => x !== d.untest); }
-    else if (d.hide != null) {
+    else if (d.del != null) {
+      if (!confirm(t('ceDelAsk', { name: c.name }))) return;
+      if (usedBy?.length && !confirm(t('ceDelUsed', { list: usedBy.map(r => r.name).join(', ') }))) return;
+      try {
+        clearTimeout(timer); await api.remove(c.id);
+        mine.list = mine.list.filter(x => x.id !== c.id);
+        H.toast(t('ceDeleted')); H.go('#/ba-me/chuong-trinh');
+      } catch (err) { H.toast(H.errText(err)); }
+      return;
+    } else if (d.copy != null) {
+      if (!confirm(t('ceCopyAsk'))) return;
+      try { await flush(H, c); const r = await api.copy(c.id); mine.list.push(r.course); H.go(`#/ba-me/chuong-trinh/${r.course.id}`); } catch (err) { H.toast(H.errText(err)); }
+      return;
+    } else if (d.hide != null) {
       try { await flush(H, c); const r = await api.hide(c.id, !c.hidden); c.hidden = r.course.hidden; draw(); } catch (err) { H.toast(H.errText(err)); }
       return;
     } else return;

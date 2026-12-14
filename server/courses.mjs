@@ -1,7 +1,7 @@
 // Đợt A (THIET-KE-CHUONG-TRINH.md): a class account writes its own subjects -> topics -> lessons (each lesson 1-5
 // activities: a ready-made game with a few settings, or the teacher's own questions, reading, ordering, pairs, groups)
 // and pins tests of its library to a topic. The class's own kids and the kids linked to the class (đợt 3) play them.
-// A course is hidden, never deleted: the kids' stars point at its lessons.
+// A course is hidden or deleted (hidden = 2: gone from the teacher's store and every class), never erased: the kids' stars point at its lessons.
 import { randomBytes } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -82,32 +82,41 @@ export const courseTemplates = () => loadTemplates();
 export function createCourses({ db, now, auth, parent, fail, body, classes }) {
   const st = sql => db.prepare(sql);
   const q = {
-    mine: st('SELECT * FROM courses WHERE family_id = ? ORDER BY hidden, created'),
+    mine: st('SELECT * FROM courses WHERE family_id = ? AND hidden < 2 ORDER BY hidden, created'),
     ofClass: st('SELECT c.*, f.username AS cls FROM courses c JOIN families f ON f.id = c.family_id WHERE c.family_id = ? AND c.hidden = 0 ORDER BY c.created'),
     one: st('SELECT * FROM courses WHERE id = ?'),
     count: st('SELECT COUNT(*) AS n FROM courses WHERE family_id = ? AND hidden = 0'),
     add: st('INSERT INTO courses (id, family_id, grade, name, data, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?)'),
     save: st('UPDATE courses SET grade = ?, name = ?, data = ?, updated = ? WHERE id = ?'),
     hide: st('UPDATE courses SET hidden = ?, updated = ? WHERE id = ?'),
+    unroom: st('DELETE FROM room_courses WHERE course_id = ?'),
   };
   const writer = s => { if (s.role !== 'class' && s.role !== 'admin') fail(403, 'class_only'); parent(s); };
   const out = (r, extra = {}) => { let d = {}; try { d = JSON.parse(r.data); } catch { /* empty */ } return { ...d, id: r.id, hidden: !!r.hidden, updated: r.updated, ...extra }; };
   const clean = c => { try { return cleanCourse(c); } catch (e) { return fail(400, e.message === 'too_big' ? 'course_too_big' : 'bad_course'); } };
   function own(s, id) {
     const r = q.one.get(String(id));
-    if (!r || r.family_id !== s.family_id) fail(404, 'not_found');
+    if (!r || r.family_id !== s.family_id || r.hidden === 2) fail(404, 'not_found');
     return r;
   }
 
   async function handle(req, res, url) {
     const p = url.pathname, m = req.method;
-    // what the kids of this account play: the account's own courses (a class), and those of the classes its kids are in
+    // what the kids of this account play: the courses of the classes they are in (THIET-KE-GIAO-VIEN.md),
+    // one entry per course with the kids who have it; the admin's test kids play the admin's own courses
     if (p === '/api/courses' && m === 'GET') {
       const s = auth(req);
-      const list = q.ofClass.all(s.family_id).map(r => out(r, { cls: r.cls, kids: null }));
-      const byClass = new Map();
-      for (const { kid_id: kid, class_id: cls } of classes.kidsIn(s.family_id)) (byClass.get(cls) || byClass.set(cls, []).get(cls)).push(kid);
-      for (const [cls, kids] of byClass) for (const r of q.ofClass.all(cls)) list.push(out(r, { cls: r.cls, kids }));
+      const byCourse = new Map();   // course id -> { kids: Set, cls }
+      for (const { kid, room } of classes.kidRooms(s)) {
+        const cls = classes.roomName(room)?.name || '';
+        for (const id of classes.roomCourses(room)) {
+          const e = byCourse.get(id) || byCourse.set(id, { kids: new Set(), cls }).get(id);
+          e.kids.add(kid);
+        }
+      }
+      const list = [];
+      for (const [id, e] of byCourse) { const r = q.one.get(id); if (r && !r.hidden) list.push(out(r, { cls: e.cls, kids: [...e.kids] })); }
+      if (s.role === 'admin') for (const r of q.ofClass.all(s.family_id)) if (!byCourse.has(r.id)) list.push(out(r, { cls: r.cls, kids: null }));
       return { json: { courses: list } };
     }
     if (p === '/api/courses/mine' && m === 'GET') {
@@ -125,7 +134,10 @@ export function createCourses({ db, now, auth, parent, fail, body, classes }) {
       const b = await body(req);
       const tpl = b.template ? loadTemplates().find(t => t.id === String(b.template)) : null;
       if (b.template && !tpl) fail(404, 'not_found');
-      const c = tpl ? structuredClone(tpl.course) : clean(b.course);
+      // 'copy': a course of one's own, copied to change it for one class (the classes using the first one keep it)
+      const src = b.copy ? own(s, b.copy) : null;
+      const c = tpl ? structuredClone(tpl.course) : src ? { ...out(src), name: `${out(src).name} (bản sao)`.slice(0, 60) } : clean(b.course);
+      if (src) { delete c.id; delete c.hidden; delete c.updated; }
       const id = randomBytes(5).toString('hex'), t = now();
       q.add.run(id, s.family_id, c.grade, c.name, JSON.stringify(c), t, t);
       return { json: { course: out(q.one.get(id)) } };
@@ -145,6 +157,13 @@ export function createCourses({ db, now, auth, parent, fail, body, classes }) {
       if (!b.hidden && r.hidden && q.count.get(s.family_id).n >= MAX_COURSES) fail(400, 'too_many_courses');
       q.hide.run(b.hidden ? 1 : 0, now(), r.id);
       return { json: { course: out(q.one.get(r.id)) } };
+    }
+    if (mm && m === 'DELETE') {  // delete: out of the store and out of every class
+      const s = auth(req); writer(s);
+      const r = own(s, mm[1]);
+      q.hide.run(2, now(), r.id);
+      q.unroom.run(r.id);
+      return { json: { ok: true } };
     }
     return null;
   }

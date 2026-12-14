@@ -1,10 +1,13 @@
 // Đợt 3 (THIET-KE-TAI-KHOAN.md): a child of a family joins a teacher's class.
+// THIET-KE-GIAO-VIEN.md: a teacher account has several classes (classrooms), each with its own code and the courses
+// it uses from the teacher's store. class_links.class_id stays the teacher's account id; class_links.room_id is the class.
 // The teacher gives the class code; a parent types it in the Parents' Corner for one child (that is the parents' OK).
 // Then both sides see the child's test results: the teacher marks written answers and sees the photos, the class's own
 // tests and the tests the teacher gives reach the child at home. Either side can end the link.
 import { randomBytes } from 'node:crypto';
 
 const MAX_CLASSES = 3;   // classes one child may be in
+const MAX_ROOMS = 10;    // classes one teacher may have
 const MARKS = new Set(['1', '0.5', '0', 'skip']);
 
 export function createClasses({ db, now, auth, parent, fail, body, pause, maxKids, changed }) {
@@ -12,19 +15,47 @@ export function createClasses({ db, now, auth, parent, fail, body, pause, maxKid
   const q = {
     code: st('SELECT class_code FROM families WHERE id = ?'),
     setCode: st('UPDATE families SET class_code = ? WHERE id = ?'),
-    byCode: st("SELECT * FROM families WHERE class_code = ? AND role = 'class' AND locked = 0"),
-    // the students linked to a class (with their family's kid profile)
-    students: st(`SELECT l.id AS link, l.created AS since, k.id, k.name, k.grade, k.hero, k.age FROM class_links l
+    // a class by its code (the teacher's account not locked)
+    roomByCode: st(`SELECT r.*, f.max_kids, f.role, f.username AS teacher FROM classrooms r JOIN families f ON f.id = r.teacher_id
+      WHERE r.code = ? AND r.removed = 0 AND f.locked = 0 AND f.role = 'class'`),
+    // the students linked to a teacher's classes (with their family's kid profile)
+    students: st(`SELECT l.id AS link, l.created AS since, l.room_id AS room, k.id, k.name, k.grade, k.hero, k.age FROM class_links l
       JOIN kids k ON k.id = l.kid_id WHERE l.class_id = ? AND l.removed = 0 ORDER BY k.name`),
-    // a family's links: which kid is in which class
-    ofFamily: st(`SELECT l.id, l.kid_id AS kid, l.created AS since, f.username AS cls FROM class_links l
-      JOIN families f ON f.id = l.class_id WHERE l.family_id = ? AND l.removed = 0 ORDER BY l.id`),
+    // a family's links: which kid is in which class (class name, teacher)
+    ofFamily: st(`SELECT l.id, l.kid_id AS kid, l.created AS since, COALESCE(r.name, f.username) AS cls, f.username AS teacher,
+      f.display_name AS teacherName, f.gender AS teacherGender FROM class_links l
+      JOIN families f ON f.id = l.class_id LEFT JOIN classrooms r ON r.id = l.room_id WHERE l.family_id = ? AND l.removed = 0 ORDER BY l.id`),
+    rooms: st('SELECT * FROM classrooms WHERE teacher_id = ? AND removed = 0 ORDER BY id'),
+    room: st('SELECT * FROM classrooms WHERE id = ? AND teacher_id = ? AND removed = 0'),
+    roomCount: st('SELECT COUNT(*) AS n FROM classrooms WHERE teacher_id = ? AND removed = 0'),
+    addRoom: st('INSERT INTO classrooms (teacher_id, name, grade, code, signup, max_students, created) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    editRoom: st('UPDATE classrooms SET name = ?, grade = ?, signup = ?, max_students = ? WHERE id = ?'),
+    roomCode: st('UPDATE classrooms SET code = ? WHERE id = ?'),
+    dropRoom: st('UPDATE classrooms SET removed = ? WHERE id = ?'),
+    roomCourses: st(`SELECT rc.course_id AS id FROM room_courses rc JOIN courses c ON c.id = rc.course_id
+      WHERE rc.room_id = ? AND c.hidden = 0 ORDER BY rc.pos, c.name`),
+    clearCourses: st('DELETE FROM room_courses WHERE room_id = ?'),
+    addCourse: st('INSERT OR IGNORE INTO room_courses (room_id, course_id, pos) VALUES (?, ?, ?)'),
+    ownCourse: st('SELECT id FROM courses WHERE id = ? AND family_id = ?'),
+    roomLinks: st('SELECT COUNT(*) AS n FROM class_links WHERE room_id = ? AND removed = 0'),
+    roomOwn: st('SELECT COUNT(*) AS n FROM kids WHERE room_id = ?'),
+    ownStudents: st('SELECT id, name, grade, hero, age, room_id AS room FROM kids WHERE family_id = ? ORDER BY name'),
+    endRoom: st('UPDATE class_links SET removed = ? WHERE room_id = ? AND removed = 0'),
+    freeKids: st('UPDATE kids SET room_id = NULL WHERE room_id = ?'),
+    setKidRoom: st('UPDATE kids SET room_id = ? WHERE id = ?'),
+    codeTaken: st('SELECT 1 FROM classrooms WHERE code = ?'),
+    // which course ids the kids of an account play: a family's linked kids by their class, a teacher's own students by theirs
+    linkRooms: st('SELECT kid_id AS kid, room_id AS room FROM class_links WHERE family_id = ? AND removed = 0 AND room_id IS NOT NULL'),
+    ownRooms: st(`SELECT k.id AS kid, k.room_id AS room FROM kids k JOIN classrooms r ON r.id = k.room_id
+      WHERE k.family_id = ? AND r.removed = 0`),
+    roomName: st('SELECT r.name, f.username AS teacher FROM classrooms r JOIN families f ON f.id = r.teacher_id WHERE r.id = ?'),
     one: st('SELECT * FROM class_links WHERE id = ? AND removed = 0'),
     active: st('SELECT * FROM class_links WHERE class_id = ? AND kid_id = ? AND removed = 0'),
     ofKid: st('SELECT COUNT(*) AS n FROM class_links WHERE kid_id = ? AND removed = 0'),
     count: st('SELECT COUNT(*) AS n FROM class_links WHERE class_id = ? AND removed = 0'),
     own: st('SELECT COUNT(*) AS n FROM kids WHERE family_id = ?'),
-    add: st('INSERT INTO class_links (class_id, kid_id, family_id, created) VALUES (?, ?, ?, ?)'),
+    add: st('INSERT INTO class_links (class_id, kid_id, family_id, created, room_id) VALUES (?, ?, ?, ?, ?)'),
+    activeRoom: st('SELECT * FROM class_links WHERE room_id = ? AND kid_id = ? AND removed = 0'),
     end: st('UPDATE class_links SET removed = ? WHERE id = ?'),
     endKid: st('UPDATE class_links SET removed = ? WHERE kid_id = ? AND removed = 0'),
     kid: st('SELECT * FROM kids WHERE id = ?'),
@@ -34,11 +65,46 @@ export function createClasses({ db, now, auth, parent, fail, body, pause, maxKid
     kidsIn: st('SELECT kid_id, class_id FROM class_links WHERE family_id = ? AND removed = 0'),
   };
   const isClass = s => { if (s.role !== 'class') fail(403, 'class_only'); };
-  const newCode = () => { const a = randomBytes(4).toString('hex'); return `${a.slice(0, 4)}-${a.slice(4)}`; };
-  function codeOf(id) {
-    let c = q.code.get(id)?.class_code;
-    if (!c) { c = newCode(); q.setCode.run(c, id); }
-    return c;
+  const newCode = () => { for (;;) { const a = randomBytes(4).toString('hex'), c = `${a.slice(0, 4)}-${a.slice(4)}`; if (!q.codeTaken.get(c)) return c; } };
+
+  // Once, for the class accounts made before classes existed: one class named after the account, with its old code,
+  // its visible courses, its own students and its links (THIET-KE-GIAO-VIEN.md, "Chuyển dữ liệu cũ")
+  for (const f of st("SELECT id, username, class_code FROM families WHERE role = 'class'").all()) {
+    if (st('SELECT COUNT(*) AS n FROM classrooms WHERE teacher_id = ?').get(f.id).n) continue;
+    // only accounts used as a class before (a code, students or courses); a new teacher starts with no class
+    const used = f.class_code || st('SELECT 1 FROM kids WHERE family_id = ?').get(f.id) || st('SELECT 1 FROM courses WHERE family_id = ?').get(f.id)
+      || st('SELECT 1 FROM class_links WHERE class_id = ?').get(f.id);
+    if (!used) continue;
+    const g = st('SELECT grade, COUNT(*) AS n FROM kids WHERE family_id = ? GROUP BY grade ORDER BY n DESC').get(f.id)?.grade ?? 2;
+    const code = f.class_code && !q.codeTaken.get(f.class_code) ? f.class_code : newCode();
+    const r = q.addRoom.run(f.id, f.username, g, code, 1, 0, Date.now());
+    const room = Number(r.lastInsertRowid);
+    st('SELECT id FROM courses WHERE family_id = ? AND hidden = 0 ORDER BY created').all(f.id).forEach((c, i) => q.addCourse.run(room, c.id, i));
+    st('UPDATE kids SET room_id = ? WHERE family_id = ? AND room_id IS NULL').run(room, f.id);
+    st('UPDATE class_links SET room_id = ? WHERE class_id = ? AND room_id IS NULL').run(room, f.id);
+  }
+
+  // a teacher's class with what the pages show: own students, linked students, courses
+  function roomView(r, linkedAll, own) {
+    return { id: r.id, name: r.name, grade: r.grade, code: r.code, signup: !!r.signup, maxStudents: r.max_students,
+      courses: q.roomCourses.all(r.id).map(c => c.id),
+      own: own.filter(k => k.room === r.id).map(k => k.id),
+      linked: linkedAll.filter(l => l.room === r.id) };
+  }
+  function roomsOf(teacherId) {
+    const linkedAll = q.students.all(teacherId), own = q.ownStudents.all(teacherId);
+    return q.rooms.all(teacherId).map(r => roomView(r, linkedAll, own));
+  }
+  // a short list for /api/me (the teacher's start page)
+  const roomList = teacherId => roomsOf(teacherId).map(r => ({ id: r.id, name: r.name, grade: r.grade,
+    students: r.own.length + r.linked.length, courses: r.courses.length }));
+  const full = r => r.max_students > 0 && q.roomLinks.get(r.id).n + q.roomOwn.get(r.id).n >= r.max_students;
+  const roomText = v => { const n = String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40); if (!n) fail(400, 'bad_name'); return n; };
+  const gradeOf = v => Math.max(0, Math.min(13, Math.round(Number(v)) || 0));
+  function myRoom(s, id) { const r = q.room.get(+id, s.family_id); if (!r) fail(404, 'not_found'); return r; }
+  function setRoomCourses(s, room, ids) {
+    q.clearCourses.run(room);
+    (Array.isArray(ids) ? ids : []).slice(0, 40).forEach((id, i) => { if (q.ownCourse.get(String(id), s.family_id)) q.addCourse.run(room, String(id), i); });
   }
   const famLinks = id => q.ofFamily.all(id);
   // the teacher's linked student, or 404
@@ -49,16 +115,61 @@ export function createClasses({ db, now, auth, parent, fail, body, pause, maxKid
     return q.kid.get(l.kid_id);
   }
 
+  // a class from a typed code (a wrong code answers slowly); is there room for one more student?
+  async function roomByCode(v) {
+    const code = String(v || '').trim().toLowerCase();
+    const r = /^[a-z0-9-]{4,20}$/.test(code) ? q.roomByCode.get(code) : null;
+    if (!r) { await pause(); fail(404, 'bad_class_code'); }
+    return r;
+  }
+  function checkRoom(r) {
+    if (full(r) || q.own.get(r.teacher_id).n + q.count.get(r.teacher_id).n >= maxKids(q.family.get(r.teacher_id))) fail(400, 'class_full');
+  }
+
   async function handle(req, res, url) {
     const p = url.pathname, m = req.method;
+    // the teacher's classes (each: code, own students, linked students, courses)
+    if (p === '/api/rooms' && m === 'GET') {
+      const s = auth(req); isClass(s); parent(s);
+      return { json: { rooms: roomsOf(s.family_id) } };
+    }
+    if (p === '/api/rooms' && m === 'POST') {
+      const s = auth(req); isClass(s); parent(s);
+      if (q.roomCount.get(s.family_id).n >= MAX_ROOMS) fail(400, 'too_many_rooms');
+      const b = await body(req);
+      const r = q.addRoom.run(s.family_id, roomText(b.name), gradeOf(b.grade ?? 2), newCode(), 1, 0, now());
+      const id = Number(r.lastInsertRowid);
+      if (b.courses) setRoomCourses(s, id, b.courses);
+      changed();
+      return { json: { room: roomsOf(s.family_id).find(x => x.id === id), rooms: roomsOf(s.family_id) } };
+    }
+    let rm = /^\/api\/rooms\/(\d+)(\/code)?$/.exec(p);
+    if (rm && m === 'PUT' && !rm[2]) {
+      const s = auth(req); isClass(s); parent(s);
+      const r = myRoom(s, rm[1]), b = await body(req);
+      q.editRoom.run(b.name !== undefined ? roomText(b.name) : r.name, b.grade !== undefined ? gradeOf(b.grade) : r.grade,
+        b.signup !== undefined ? (b.signup ? 1 : 0) : r.signup, b.maxStudents !== undefined ? Math.max(0, Math.min(200, Math.round(Number(b.maxStudents)) || 0)) : r.max_students, r.id);
+      if (b.courses !== undefined) setRoomCourses(s, r.id, b.courses);
+      changed();
+      return { json: { room: roomsOf(s.family_id).find(x => x.id === r.id) } };
+    }
+    if (rm && m === 'POST' && rm[2]) {   // a new code: the old one stops working (students already in stay)
+      const s = auth(req); isClass(s); parent(s);
+      const r = myRoom(s, rm[1]);
+      q.roomCode.run(newCode(), r.id);
+      return { json: { room: roomsOf(s.family_id).find(x => x.id === r.id) } };
+    }
+    if (rm && m === 'DELETE' && !rm[2]) {   // the class ends: linked children leave it, own profiles stay in the account
+      const s = auth(req); isClass(s); parent(s);
+      const r = myRoom(s, rm[1]), t = now();
+      q.dropRoom.run(t, r.id); q.endRoom.run(t, r.id); q.freeKids.run(r.id); q.clearCourses.run(r.id);
+      changed();
+      return { json: { rooms: roomsOf(s.family_id) } };
+    }
+    // the old one-class page (before classes): the first class
     if (p === '/api/class' && m === 'GET') {
       const s = auth(req); isClass(s); parent(s);
-      return { json: { code: codeOf(s.family_id), students: q.students.all(s.family_id) } };
-    }
-    if (p === '/api/class/code' && m === 'POST') {   // a new code: the old one stops working (links made stay)
-      const s = auth(req); isClass(s); parent(s);
-      const c = newCode(); q.setCode.run(c, s.family_id);
-      return { json: { code: c, students: q.students.all(s.family_id) } };
+      return { json: { code: q.rooms.all(s.family_id)[0]?.code || '', students: q.students.all(s.family_id), rooms: roomsOf(s.family_id) } };
     }
     if (p === '/api/links' && m === 'GET') return { json: { links: famLinks(auth(req).family_id) } };
     if (p === '/api/links' && m === 'POST') {
@@ -67,13 +178,11 @@ export function createClasses({ db, now, auth, parent, fail, body, pause, maxKid
       const b = await body(req);
       const k = q.kid.get(Number(b.kid));
       if (!k || k.family_id !== s.family_id) fail(404, 'no_kid');
-      const code = String(b.code || '').trim().toLowerCase();
-      const c = /^[a-z0-9-]{4,20}$/.test(code) ? q.byCode.get(code) : null;
-      if (!c) { await pause(); fail(404, 'bad_class_code'); }
-      if (!q.active.get(c.id, k.id)) {
+      const r = await roomByCode(b.code);
+      if (!q.activeRoom.get(r.id, k.id)) {
         if (q.ofKid.get(k.id).n >= MAX_CLASSES) fail(400, 'too_many');
-        if (q.own.get(c.id).n + q.count.get(c.id).n >= maxKids(q.family.get(c.id))) fail(400, 'class_full');
-        q.add.run(c.id, k.id, s.family_id, now());
+        checkRoom(r);
+        q.add.run(r.teacher_id, k.id, s.family_id, now(), r.id);
         changed();
       }
       return { json: { links: famLinks(s.family_id) } };
@@ -121,5 +230,25 @@ export function createClasses({ db, now, auth, parent, fail, body, pause, maxKid
   // may this account see this child's photos (the child's class)?
   handle.teaches = (classId, kidId) => !!q.active.get(classId, kidId);
   handle.dropKid = kidId => q.endKid.run(now(), kidId);
+  handle.roomList = roomList;
+  // a teacher's own student profile: its class (must be one of the teacher's)
+  handle.setKidRoom = (s, kidId, room) => {
+    if (s.role !== 'class') return;
+    const r = room ? q.room.get(+room, s.family_id) : null;
+    if (room && !r) fail(404, 'not_found');
+    q.setKidRoom.run(r ? r.id : null, kidId);
+  };
+  // the classes of this account's kids: [{ kid, room }]
+  handle.kidRooms = s => (s.role === 'class' ? q.ownRooms.all(s.family_id) : q.linkRooms.all(s.family_id));
+  handle.roomCourses = room => q.roomCourses.all(room).map(c => c.id);
+  handle.roomName = room => q.roomName.get(room);
+  // a student signing up with a class code: the class (checked: code, sign-up on, room left)
+  handle.signupRoom = async code => {
+    const r = await roomByCode(code);
+    if (!r.signup) fail(403, 'signup_off');
+    checkRoom(r);
+    return r;
+  };
+  handle.join = (r, kidId, familyId) => { q.add.run(r.teacher_id, kidId, familyId, now(), r.id); changed(); };
   return handle;
 }

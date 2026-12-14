@@ -5,7 +5,7 @@ import { MINI_KINDS, renderGame, GAME_ICONS, GAME_TEXT } from './games/index.js'
 import { UNITS } from './words.js';
 import { ZONES, LEVELS, ISLANDS, levelById, levelsOfZone, zoneById } from './levels.js';
 import { state, save, recordWin, skipLevel, bump, totalStars, setStarFilter, addPlay, minutesLeft, addBonus, playToday, resetProgress, logResult } from './store.js';
-import { acct, init, login, register, logout, isParent, unlockParent, changePassword, addKid, editKid, deleteKid, enterKid, leaveKid, resetKidOnServer, refresh, lockParent, isAdmin, isClass, grownTitle, changeKidPassword, setPlace } from './account.js';
+import { acct, init, login, register, registerClass, logout, isParent, unlockParent, changePassword, addKid, editKid, deleteKid, enterKid, leaveKid, resetKidOnServer, refresh, lockParent, isAdmin, isClass, grownTitle, changeKidPassword, setPlace } from './account.js';
 import { renderAdmin, ADMIN_TEXT } from './admin.js';
 import { t, tr, fill, AGES, THEMES, addText, ageLook } from './i18n.js';
 import { CHARACTERS, characterById } from './characters.js';
@@ -237,6 +237,8 @@ function render() {
 }
 function renderPage() {
   if (cleanup) { cleanup(); cleanup = null; }
+  // pages that listen on #app itself (course editor, class page): their handlers end with the page
+  app.onclick = app.oninput = app.onchange = app.onsubmit = null;
   stopSpeaking(); closeModal();
   applyLook();
   const h = location.hash.replace(/^#\/?/, '');
@@ -256,7 +258,7 @@ function renderPage() {
   if (page === 'be-moi') return requireParent(() => renderKidForm(null));
   if (page === 'be' && arg) return requireParent(() => renderKidForm(+arg));
   // no kid on this device yet: the corner still opens (family page: kids, their profiles and passwords, account)
-  if (!state.setup && page === 'ba-me') return requireParent(() => renderParentPage(parentH(), ['de', 'lop', 'chuong-trinh'].includes(arg) ? arg : 'gia-dinh', parts[2]));
+  if (!state.setup && page === 'ba-me') return requireParent(() => renderParentPage(parentH(), ['de', 'lop', 'chuong-trinh', 'lop-hoc'].includes(arg) ? arg : 'gia-dinh', parts[2]));
   if (!state.setup) return renderWho();
   if (page !== 'ba-me') {
     lockParent(); // back in the game: the parent corner locks again
@@ -317,7 +319,7 @@ const langChips = () => `<div class="chips" data-group="lang">
 // ───────────────────────── Sign in / create a family account ─────────────────────────
 let authMode = 'login';
 function renderAuth() {
-  const reg = authMode === 'register';
+  const reg = authMode === 'register', byCode = authMode === 'code';
   app.innerHTML = `<main class="setup">
     <div class="setup-card auth">
       <div class="setup-bip">${art.hero('wave')}</div>
@@ -325,18 +327,21 @@ function renderAuth() {
       <p class="muted">${t('authLead')}</p>
       ${langChips()}
       <div class="chips tabs">
-        <button class="chip ${reg ? '' : 'on'}" data-mode="login">${t('login')}</button>
+        <button class="chip ${reg || byCode ? '' : 'on'}" data-mode="login">${t('login')}</button>
         <button class="chip ${reg ? 'on' : ''}" data-mode="register">${t('register')}</button>
+        <button class="chip ${byCode ? 'on' : ''}" data-mode="code">${t('regByCode')}</button>
       </div>
       <form id="auth-form" autocomplete="on">
         ${reg ? `<label class="field"><span>${t('invite')}</span><input id="invite" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>` : ''}
+        ${byCode ? `<label class="field"><span>${t('regCode')}</span><input id="ccode" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="abcd-1234" required></label>
+        <label class="field"><span>${t('regName')}</span><input id="cname" maxlength="24" autocomplete="name" required></label>` : ''}
         <label class="field"><span>${t('username')}</span><input id="user" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
-        <label class="field"><span>${t('password')}</span><input id="pass" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required></label>
-        ${reg ? `<label class="field"><span>${t('password2')}</span><input id="pass2" type="password" autocomplete="new-password" required></label>` : ''}
-        <button class="btn primary big">${reg ? t('register') : t('login')} →</button>
+        <label class="field"><span>${t('password')}</span><input id="pass" type="password" autocomplete="${reg || byCode ? 'new-password' : 'current-password'}" required></label>
+        ${reg || byCode ? `<label class="field"><span>${t('password2')}</span><input id="pass2" type="password" autocomplete="new-password" required></label>` : ''}
+        <button class="btn primary big">${reg || byCode ? t('register') : t('login')} →</button>
         <p class="auth-err feedback bad" aria-live="polite"></p>
       </form>
-      <p class="muted small">${reg ? t('inviteNote') : t('loginNote')}</p>
+      <p class="muted small">${byCode ? t('regCodeNote') : reg ? t('inviteNote') : t('loginNote')}</p>
     </div>
   </main>`;
   $$('[data-group="lang"] button').forEach(b => b.onclick = () => { state.lang = b.dataset.val; save(); sfx.tap(); route(); });
@@ -347,15 +352,19 @@ function renderAuth() {
     const user = $('#user').value.trim(), pass = $('#pass').value;
     err.textContent = '';
     try {
-      if (reg) {
+      if (reg || byCode) {
         if (pass.length < 8) throw { code: 'bad_password' };
         if (pass !== $('#pass2').value) throw { code: 'pw_mismatch' };
-        await register($('#invite').value.trim(), user, pass);
+        if (byCode) await registerClass($('#ccode').value.trim(), $('#cname').value.trim(), user, pass);
+        else await register($('#invite').value.trim(), user, pass);
       } else {
         await login(user, pass);
         // a teacher just typed the class password: the Teacher's Corner opens without asking it again
         if (isClass()) { await unlockParent(pass).catch(() => {}); teacherFresh = true; }
       }
+      // an account with one open profile (a student's own account): straight in, no 'who is playing?'
+      const only = acct.kids.length === 1 && !isClass() && !isAdmin() ? acct.kids[0] : null;
+      if (only && only.lock === 'none' && !only.hasPin) { await enterKid(only.id, '').catch(() => {}); sfx.win(); go('#/'); return; }
       sfx.win(); go('#/ai-choi');
     } catch (ex) { err.textContent = errText(ex); sfx.oops(); }
   };
@@ -476,14 +485,20 @@ function renderKidForm(id) {
       <div class="row"><a class="btn primary" href="${back}">${t('back')}</a></div></div></main>`;
     return;
   }
-  const f = { name: kid?.name || '', age: kid?.age || 'choi', grade: kid?.grade ?? 2, gradeText: null, hero: kid?.hero || 'bip', lang: state.lang, pin: null,
-    lock: kid?.lock || (kid?.hasPin ? 'pic' : 'none'), password: '' };
-  const back = kid ? (kid.id === acct.kidId ? '#/ba-me' : '#/ba-me/gia-dinh') : (state.setup ? '#/ba-me/gia-dinh' : '#/ai-choi');
+  // a teacher's student is in one of the teacher's classes (a new one: the class whose page sent here)
+  const rooms = isClass() ? acct.rooms || [] : [];
+  const fromRoom = !kid && rooms.find(r => r.id === acct.newRoom);
+  acct.newRoom = null;
+  const f = { name: kid?.name || '', age: kid?.age || 'choi', grade: kid?.grade ?? fromRoom?.grade ?? 2, gradeText: null, hero: kid?.hero || 'bip', lang: state.lang, pin: null,
+    lock: kid?.lock || (kid?.hasPin ? 'pic' : 'none'), password: '', room: kid ? kid.room ?? '' : fromRoom?.id ?? rooms[0]?.id ?? '' };
+  const back = fromRoom ? `#/ba-me/lop-hoc/${fromRoom.id}` : kid ? (kid.id === acct.kidId ? '#/ba-me' : '#/ba-me/gia-dinh') : (state.setup ? '#/ba-me/gia-dinh' : '#/ai-choi');
   const draw = () => {
     const hasPin = f.pin === null ? kid?.lock === 'pic' || (!!kid?.hasPin && !kid?.lock) : !!f.pin;
     app.innerHTML = `${topbar({ back, title: kid ? t('editKid') : t('addKid') })}
     <main class="setup"><div class="setup-card kid-form">
       <label class="field"><span>${t('kidName')}</span><input id="kname" maxlength="24" value="${esc(f.name)}" required></label>
+      ${rooms.length ? `<label class="field"><span>${t('kidRoom')}</span><select id="kroom">${rooms.map(r => `<option value="${r.id}" ${+f.room === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
+        <option value="" ${f.room === '' || f.room == null ? 'selected' : ''}>${t('kidNoRoom')}</option></select></label>` : ''}
       <h2>${t('chooseAge')}</h2>
       <label class="field"><select id="kage" aria-label="${esc(t('chooseAge'))}">${AGES.map(a => `<option value="${a.id}" ${f.age === a.id ? 'selected' : ''}>${a.label} ${t('years')}</option>`).join('')}</select></label>
       <label class="field grade-field"><span>${t('kidGrade')}</span>
@@ -507,7 +522,7 @@ function renderKidForm(id) {
         <small>${t('pDeleteKidNote', { name: esc(kid.name) })}</small>
         <button class="pbtn danger" data-act="delkid">${t('pDeleteKidBtn', { name: esc(kid.name) })}</button></div></section>` : ''}
     </div></main>`;
-    const keepName = () => { f.name = $('#kname').value; f.age = $('#kage').value; f.grade = +$('#kgrade').value; if ($('#kpw')) f.password = $('#kpw').value; };
+    const keepName = () => { f.name = $('#kname').value; f.age = $('#kage').value; f.grade = +$('#kgrade').value; if ($('#kpw')) f.password = $('#kpw').value; if ($('#kroom')) f.room = $('#kroom').value; };
     $$('[data-group="lock"] button').forEach(b => b.onclick = () => {
       keepName(); f.lock = b.dataset.val; sfx.tap();
       if (f.lock === 'pic' && !hasPin) { draw(); pinPad(t('pinChoose'), pin => { f.pin = pin; closeModal(); draw(); return true; }); return; }
@@ -535,11 +550,11 @@ function renderKidForm(id) {
         : keepText ? {} : { password: f.password };
       try {
         if (kid) {
-          await editKid(kid.id, { name, age: f.age, grade: f.grade, hero: f.hero, ...lock });
+          await editKid(kid.id, { name, age: f.age, grade: f.grade, hero: f.hero, ...lock, ...(rooms.length ? { room: f.room ? +f.room : null } : {}) });
           sfx.collect(); go(back);
         } else {
           // (back to the list it came from: a parent / teacher often adds several in a row; the child then picks a name)
-          await addKid({ name, age: f.age, grade: f.grade, hero: f.hero, ...lock, lang: f.lang });
+          await addKid({ name, age: f.age, grade: f.grade, hero: f.hero, ...lock, lang: f.lang, room: f.room ? +f.room : null });
           sfx.win(); toast(t('kidAdded', { name })); go(back);
         }
       } catch (e) { $('.kid-err').textContent = errText(e); sfx.oops(); }

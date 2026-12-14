@@ -9,7 +9,7 @@ export const acct = { user: null, kids: [], kidId: null, parentUntil: 0, online:
 
 const read = () => { try { return JSON.parse(localStorage.getItem(ACCT)) || {}; } catch { return {}; } };
 // a parent's look at a password kid is never kept: after a reload the device is back at 'who is playing?'
-const keep = () => { try { localStorage.setItem(ACCT, JSON.stringify({ user: acct.user, kids: acct.kids, kidId: acct.view ? null : acct.kidId })); } catch { /* ignore */ } };
+const keep = () => { try { localStorage.setItem(ACCT, JSON.stringify({ user: acct.user, kids: acct.kids, rooms: acct.rooms, kidId: acct.view ? null : acct.kidId })); } catch { /* ignore */ } };
 export const isAdmin = () => acct.user?.role === 'admin';
 // a teacher's class account (same pages as a family: its 'kids' are the students)
 export const isClass = () => acct.user?.role === 'class';
@@ -44,6 +44,7 @@ async function api(method, path, body) {
 function applyMe(me) {
   acct.user = me.user;
   acct.kids = me.kids;
+  acct.rooms = me.rooms || [];   // a teacher's classes (short list: name, grade, students, courses)
   acct.parentUntil = me.parentUntil || 0;
   if (!acct.kids.some(k => k.id === acct.kidId)) acct.kidId = null;
   keep();
@@ -80,6 +81,11 @@ export async function login(username, password) {
 }
 export async function register(invite, username, password) {
   await api('POST', '/register', { invite, username, password });
+  applyMe(await api('GET', '/me'));
+}
+// a student signs up with a class code (no invite): an account of their own, one profile, in that class
+export async function registerClass(code, name, username, password) {
+  await api('POST', '/register-class', { code, name, username, password });
   applyMe(await api('GET', '/me'));
 }
 export async function logout() {
@@ -121,11 +127,11 @@ export function grownTitle(lang = 'vi') {
 }
 
 // ── Kids ──
-export async function addKid({ name, age, grade, hero, pin, password, lang }) {
+export async function addKid({ name, age, grade, hero, pin, password, lang, room }) {
   const first = acct.kids.length === 0;
   const old = first ? legacyProgress() : null;     // progress from before accounts: give it to the first kid
   const data = { ...(old || {}), lang, age, grade, hero, name, settingsAt: Date.now() };
-  const kid = await api('POST', '/kids', { name, age, grade, hero, pin, password, data });
+  const kid = await api('POST', '/kids', { name, age, grade, hero, pin, password, data, room });
   if (old) clearLegacy();
   await refresh();
   return kid;
@@ -231,12 +237,24 @@ export const classes = {
 };
 // the teacher's linked students, kept from the last look (names in the assign box and in 'given tests')
 // Teachers' own courses (server/courses.mjs, THIET-KE-CHUONG-TRINH.md)
+// A teacher's classes (THIET-KE-GIAO-VIEN.md): each has its code, students and the courses it uses
+export const rooms = {
+  list: () => api('GET', '/rooms'),
+  add: (name, grade) => api('POST', '/rooms', { name, grade }),
+  save: (id, body) => api('PUT', `/rooms/${id}`, body),
+  newCode: id => api('POST', `/rooms/${id}/code`, {}),
+  remove: id => api('DELETE', `/rooms/${id}`),
+};
+export async function refreshMe() { applyMe(await api('GET', '/me')); }
+
 export const courses = {
   visible: () => api('GET', '/courses'),                // what this account's kids play
   mine: () => api('GET', '/courses/mine'),              // the teacher's own (needs the parent password)
   add: course => api('POST', '/courses/mine', { course }),
   templates: () => api('GET', '/courses/templates'),
   fromTemplate: template => api('POST', '/courses/mine', { template }),
+  copy: id => api('POST', '/courses/mine', { copy: id }),
+  remove: id => api('DELETE', `/courses/mine/${id}`),
   save: (id, course) => api('PUT', `/courses/mine/${id}`, { course }),
   hide: (id, hidden) => api('PATCH', `/courses/mine/${id}`, { hidden }),
 };

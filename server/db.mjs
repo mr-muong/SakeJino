@@ -97,6 +97,21 @@ export function openDb(dataDir) {
     );
     CREATE INDEX IF NOT EXISTS photos_kid ON photos(kid_id, exam_id);
   `);
+  // 2026-12 teacher – course – class – student (THIET-KE-GIAO-VIEN.md): a teacher account has several classes;
+  // a class uses courses from the teacher's store; class_links.class_id stays the teacher's account id
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS classrooms (
+      id INTEGER PRIMARY KEY, teacher_id INTEGER NOT NULL, name TEXT NOT NULL, grade INTEGER NOT NULL DEFAULT 2,
+      code TEXT NOT NULL UNIQUE, signup INTEGER NOT NULL DEFAULT 1, max_students INTEGER NOT NULL DEFAULT 0,
+      created INTEGER NOT NULL, removed INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS classrooms_teacher ON classrooms(teacher_id);
+    CREATE TABLE IF NOT EXISTS room_courses (
+      room_id INTEGER NOT NULL, course_id TEXT NOT NULL, pos INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (room_id, course_id)
+    );
+  `);
+  addCol('class_links', 'room_id', 'INTEGER');   // the class (classrooms.id) the child is in
+  addCol('kids', 'room_id', 'INTEGER');          // a teacher's own student profile: its class
   return db;
 }
 

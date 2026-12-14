@@ -14,11 +14,12 @@ import * as art from './art.js';
 import { schoolProgressHtml } from './school/screens.js';
 import { examParentsHtml, bindExamParents, examPending } from './school/exam.js';
 import { renderCoursePages } from './course-edit.js';
+import { renderRoomPages, roomRows } from './rooms.js';
 import { gradeName } from './school/index.js';
 
 export const PARENT_TEXT = {
   pJoinHead: ['Lớp học của các bé', 'The kids\' classes'],
-  pLinkHead: ['Mã lớp và học sinh học ở nhà', 'Class code and students at home'],
+  pLinkHead: ['Lớp của tôi (mã lớp, học sinh, môn học)', 'My classes (code, students, subjects)'],
   pJoin: ['Vào lớp của cô / thầy', 'Join a teacher\'s class'],
   pJoinSub: ['Nhập mã lớp cô giáo gửi. Cô sẽ xem được kết quả thi, ảnh bài làm và chấm câu tự luận của bé; bé thấy đề cô giao.', 'Type the class code from the teacher. The teacher then sees the child\'s test results and answer photos and marks written answers; the child gets the teacher\'s tests.'],
   pJoinBtn: ['Vào lớp', 'Join'],
@@ -191,9 +192,9 @@ export function teacherStartHtml(kids, online) {
   return `<div class="ppage">
   <header class="pbar"><div class="pbar-t"><h1>${t('tWelcome', { who: esc(grownTitle(state.lang)) })}</h1><small>${t('signedInAs', { u: esc(acct.user.username) })}</small></div></header>
   ${acct.user.name ? '' : group(t('pMeHead'), row({ href: '#/ba-me/gia-dinh/thong-tin', ico: 'user', tint: 'gold', title: t('pMeAdd'), sub: t('pMeAddSub') }))}
+  ${group(t('rmClasses'), roomRows({ row }))}
   ${group(t('tWork'), row({ href: '#/ba-me/chuong-trinh', ico: 'pen', tint: 'blue', title: t('tCourses'), sub: t('tCoursesSub') })
     + row({ href: '#/ba-me/de', ico: 'test', tint: 'orange', title: t('tTests'), sub: t('tTestsSub') })
-    + row({ href: '#/ba-me/gia-dinh', ico: 'kids', tint: 'purple', title: t('tClass'), sub: t('tClassSub') })
     + row({ href: '#/ba-me', ico: 'chart', tint: 'grey', title: t('pTeacher'), sub: t('tCornerSub') }))}
   ${group(t('tStudentsTitle'), (kids.length ? kids.map(kidRow).join('') : `<div class="pset"><span class="prow-t"><small>${t('tNoStudents')}</small></span></div>`)
     + row({ href: '#/be-moi', ico: 'plus', tint: 'green', title: t('addKid') }))}
@@ -205,7 +206,8 @@ export function teacherStartHtml(kids, online) {
 
 // H: helpers from app.js { app, toast, route, go, requireLogout, starRow, zoneStars, schoolH, lessonsDone, install, switchKid }
 export function renderParentPage(H, sub, arg) {
-  const pages = { 'tien-do': progressPage, thi: testsPage, 'on-them': missPage, 'cai-dat': settingsPage, 'gia-dinh': familyPage, de: ownTestsPage, lop: studentPage, 'chuong-trinh': (h, arg) => renderCoursePages(h, { head, row, group, icon }, arg) };
+  const pages = { 'tien-do': progressPage, thi: testsPage, 'on-them': missPage, 'cai-dat': settingsPage, 'gia-dinh': familyPage, de: ownTestsPage, lop: studentPage, 'chuong-trinh': (h, arg) => renderCoursePages(h, { head, row, group, icon }, arg),
+    'lop-hoc': (h, arg) => renderRoomPages(h, { head, row, group, icon }, arg) };
   (pages[sub] || hubPage)(H, arg);
   window.scrollTo(0, 0);
   if (sub === 'gia-dinh' && arg) document.getElementById(`p-${arg}`)?.scrollIntoView();
@@ -353,7 +355,7 @@ function familyPage(H) {
       <span class="prow-go">${icon('next', 16)}</span></a>`).join('')}
     <a class="prow add" href="#/be-moi"><span class="kid-av dash">${icon('plus', 18)}</span><b>${t('pAddKid')}</b></a></div>
     <p class="pnote-s">${t('pKidsNote')}</p></section>
-  <section class="pgroup" id="p-lop"><h2>${t(isClass() ? 'pLinkHead' : 'pJoinHead')}</h2><div class="plist pad plinks"><p class="pempty">…</p></div></section>
+  <section class="pgroup" id="p-lop"><h2>${t(isClass() ? 'pLinkHead' : 'pJoinHead')}</h2><div class="plist ${isClass() ? '' : 'pad '}plinks"><p class="pempty">…</p></div></section>
   ${group(isClass() ? t('pClassTests') : t('pOwnTests'), testsRow() + (isClass() || isAdmin() ? row({ href: '#/ba-me/chuong-trinh', ico: 'test', tint: 'blue', title: t('ceTitle'), sub: t('ceRowSub') }) : ''))}
   ${adminGroup()}
   <section class="pgroup" id="p-thong-tin"><h2>${t('pMeHead')}</h2><div class="plist">
@@ -418,17 +420,14 @@ async function linksBox(H) {
     if (!document.body.contains(box)) return;
     if (isClass()) {
       linked.list = d.students;
-      box.innerHTML = `<div class="pset"><span class="prow-t"><b>${t('pClassCode')}</b><small>${t('pClassCodeSub')}</small></span>
-          <code class="pcode">${esc(d.code)}</code><button class="pbtn" data-l="code">${t('pNewCode')}</button></div>
-        ${d.students.map(s => `<div class="prow"><a class="prow-t" href="#/ba-me/lop/${s.id}"><b>🏠 ${esc(s.name)}</b>
-          <small>${tr(gradeName(s.grade)).toLowerCase()} · ${t('pSince', { d: since(s.since) })}</small></a>
-          <a class="pbtn" href="#/ba-me/lop/${s.id}">${t('pTests')}</a><button class="pbtn" data-l-end="${s.link}" aria-label="${t('pUnlink')}">${icon('close', 14)}</button></div>`).join('')
-          || `<p class="pempty">${t('pNoLinked')}</p>`}`;
-      $('[data-l="code"]', box).onclick = async () => { if (!confirm(t('pNewCodeAsk'))) return; try { draw(await classes.newCode()); } catch (e) { fail(e); } };
-    } else {
+      box.innerHTML = roomRows({ row });
+      return;
+    }
+    // a family: its children's classes, and joining one with a class code
+    {
       const kidName = id => acct.kids.find(k => k.id === id)?.name || '?';
       box.innerHTML = `${d.links.map(l => `<div class="prow"><span class="prow-t"><b>${esc(kidName(l.kid))}</b>
-          <small>🏫 ${esc(l.cls)} · ${t('pSince', { d: since(l.since) })}</small></span>
+          <small>🏫 ${esc(l.cls)} · ${esc(l.teacherName ? `${{ f: 'cô', m: 'thầy' }[l.teacherGender] || ''} ${l.teacherName}`.trim() : l.teacher || '')} · ${t('pSince', { d: since(l.since) })}</small></span>
           <button class="pbtn" data-l-end="${l.id}">${t('pLeaveClass')}</button></div>`).join('')}
         <form class="pset col pjoin"><b>${t('pJoin')}</b><small>${t('pJoinSub')}</small>
           <div class="pw-line">${acct.kids.length > 1 ? sel('j-kid', acct.kids.map(k => [k.id, esc(k.name)]), acct.kidId ?? acct.kids[0]?.id) : ''}

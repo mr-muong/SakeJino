@@ -90,7 +90,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     dropSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
     dropOtherSessions: db.prepare('DELETE FROM sessions WHERE family_id = ? AND token <> ?'),
     cleanSessions: db.prepare('DELETE FROM sessions WHERE expires < ?'),
-    kids: db.prepare('SELECT id, name, hero, age, grade, pin, updated FROM kids WHERE family_id = ? ORDER BY id'),
+    kids: db.prepare('SELECT id, name, hero, age, grade, pin, updated, room_id FROM kids WHERE family_id = ? ORDER BY id'),
     kid: db.prepare('SELECT * FROM kids WHERE id = ? AND family_id = ?'),
     countKids: db.prepare('SELECT COUNT(*) AS n FROM kids WHERE family_id = ?'),
     addKid: db.prepare('INSERT INTO kids (family_id, name, hero, age, grade, data, updated, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
@@ -158,10 +158,10 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     if (!k) fail(404, 'no_kid');
     return k;
   }
-  const kidView = k => ({ id: k.id, name: k.name, hero: k.hero, age: k.age, grade: k.grade, hasPin: !!k.pin, lock: lockOf(k), updated: k.updated });
+  const kidView = k => ({ id: k.id, name: k.name, hero: k.hero, age: k.age, grade: k.grade, hasPin: !!k.pin, lock: lockOf(k), updated: k.updated, room: k.room_id ?? null });
   // the admin (Dev) account is also a family of its own (test kids), with the admin page on top
   const me = s => ({ user: { username: s.username, role: s.role, maxKids: maxKids(s), scanQuota: scanQuota(s), name: s.display_name || '', gender: s.gender || '' },
-    parentUntil: s.parent_until, kids: q.kids.all(s.family_id).map(kidView) });
+    parentUntil: s.parent_until, kids: q.kids.all(s.family_id).map(kidView), ...(s.role === 'class' ? { rooms: classes.roomList(s.family_id) } : {}) });
 
   // ── validation ──
   const username = v => { const u = String(v || '').trim().toLowerCase(); if (!/^[a-z0-9._-]{3,32}$/.test(u)) fail(400, 'bad_username'); return u; };
@@ -268,6 +268,21 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       startSession(res, req, Number(r.lastInsertRowid));
       return { ok: true };
     },
+    // a student signs up with a class code (no invite): an account of their own with one profile, in that class
+    'POST /api/register-class': async (req, res) => {
+      const b = await body(req);
+      const room = await classes.signupRoom(b.code);
+      const u = username(b.username), p = password(b.password), name = kidName(b.name);
+      if (q.familyByName.get(u)) fail(409, 'taken');
+      const t = now();
+      const fam = Number(q.addFamilyInv.run(u, hashPassword(p), t, null, 'family').lastInsertRowid);
+      // the age group that fits the class's grade (a student can change it later)
+      const g = grade(room.grade), a = g >= 13 ? 't19' : g >= 11 ? 't17' : g >= 9 ? 't15' : g >= 7 ? 'teen' : g >= 5 ? 'cay' : g >= 3 ? 'la' : g >= 1 ? 'choi' : 'mam';
+      const kid = Number(q.addKid.run(fam, name, hero(b.hero), age(b.age || a), g, JSON.stringify({ grade: g }), t, t).lastInsertRowid);
+      classes.join(room, kid, fam);
+      startSession(res, req, fam);
+      return { ok: true };
+    },
     'POST /api/login': async (req, res) => {
       const b = await body(req);
       const f = q.familyByName.get(String(b.username || '').trim().toLowerCase());
@@ -332,6 +347,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       const r = q.addKid.run(s.family_id, kidName(b.name), hero(b.hero), age(b.age), grade(b.grade), JSON.stringify({ ...data, grade: grade(b.grade) }), t, t);
       const id = Number(r.lastInsertRowid);
       q.setPin.run(lockFrom(id, b), id);
+      if (b.room) classes.setKidRoom(s, id, b.room);   // a teacher's student: its class
       return kidView(q.kid.get(id, s.family_id));
     },
   };
@@ -472,6 +488,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
         q.saveKid.run(JSON.stringify(d), e.hero, e.age, t, k.id);
       }
       if (b.pin !== undefined || b.password !== undefined) q.setPin.run(lockFrom(k.id, b), k.id);
+      if (b.room !== undefined) classes.setKidRoom(s, k.id, b.room);
       board = null; // the name or grade on the board may have changed
       return kidView(q.kid.get(k.id, s.family_id));
     }

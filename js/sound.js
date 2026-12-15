@@ -233,7 +233,7 @@ function sayDevice(text, lang, rate, pitch, done, fromServer = false) {
 // Everything read aloud goes through here: parts [{ text, lang, rate, pitch }] read one after another.
 // What the page reads by itself (force = false) waits for what is being read to end: an English word planned for
 // 2 s after the Vietnamese instruction no longer cuts it off when the voice started late (the server voice).
-// One reading waits at most (the newest); what the kid asks for (force: the 🔊 buttons) is read at once.
+// One reading waits at most (the newest); what the kid asks for with a tap (a 🔊 button) is read at once.
 let busy = 0, waiting = null, busyTimer = 0;
 function chain(parts) {
   const id = ++partsId;
@@ -257,8 +257,13 @@ function idle(id) {
   const w = waiting; waiting = null;
   if (w) setTimeout(() => { if (!busy) chain(w); else waiting = waiting || w; }, 300);
 }
+// The kid's own taps: only a reading asked for right after a tap / key (a 🔊 button) cuts in. Games also pass
+// force for words they read by themselves (to read them even with the voice setting off): those wait their turn.
+let tapAt = 0;
+if (typeof window !== 'undefined') for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => { tapAt = Date.now(); }, true);
 function read(parts, force) {
-  if (!force && busy) { waiting = parts; return hasVoice(parts[0].lang); }
+  const now = force && Date.now() - tapAt < 1200;
+  if (!now && busy) { waiting = parts; return hasVoice(parts[0].lang); }
   waiting = null;
   return chain(parts);
 }
@@ -372,5 +377,5 @@ export function warmSpeech(list) {
 export function stopSpeaking() { partsId++; busy = 0; waiting = null; clearTimeout(busyTimer); stopServer(); if (synth) synth.cancel(); }
 // A new page opens: stop reading, and drop what the old page planned to read a moment later (later())
 let pageNo = 0;
-export function leavePage() { pageNo++; stopSpeaking(); }
+export function leavePage() { pageNo++; tapAt = 0; stopSpeaking(); }   // the tap that opened the page asked for no reading
 export function later(fn, ms) { const p = pageNo; return setTimeout(() => { if (p === pageNo) fn(); }, ms); }

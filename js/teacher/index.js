@@ -9,7 +9,7 @@
 import { makeDemo } from './demo.js';
 import { acct, assign, shared, saveProfile, changePassword, grownTitle, refreshMe } from '../account.js';
 import { t, tr, addText } from '../i18n.js';
-import { icon, head, row, group, ownTestsPage, renderParentPage } from '../parents.js';
+import { icon, head, row, group, ownTestsPage, renderParentPage, viewGroup, bindView } from '../parents.js';
 import { renderRoomPages, renderStudentsPage } from '../rooms.js';
 import { renderCoursePages } from '../course-edit.js';
 import { renderFrames, renderBook } from '../gradebook.js';
@@ -163,8 +163,10 @@ function accountPage(H) {
       <form class="pset col co-pw"><label for="co-newpw"><b>${t('coPw')}</b></label>
       <div class="pw-line"><input id="co-newpw" type="password" autocomplete="new-password" placeholder="${t('coPwHint')}"><button class="pbtn primary">${t('coSave')}</button></div></form>
       <button class="prow plain" data-act="logout">${icon('out', 18)}<b>${t('coLogout')}</b></button>`)}
+    ${viewGroup()}
     ${group(t('coApp'), `<div class="pset"><b class="grow">${t('pOffline')}</b><span class="muted small">${navigator.serviceWorker?.controller ? t('offlineReady') : t('offlinePrep')}</span></div>
       ${H.install?.() ? `<button class="prow plain accent" id="co-install"><b>📲 ${t('install')}</b></button>` : ''}`)}</div>`;
+  bindView(H);
   $('.co-me').onsubmit = async e => {
     e.preventDefault();
     try { await saveProfile($('#co-name').value.trim(), $('.co-me [name="co-g"]:checked')?.value || ''); H.toast(t('coSaved')); } catch (er) { H.toast(H.errText(er)); }

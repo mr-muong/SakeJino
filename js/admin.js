@@ -6,7 +6,7 @@ import { acct, admin, adminLib, shared, startView, changePassword } from './acco
 import { IMPORT_TEXT, libraryHtml, bindLibrary, renderImport, asksHtml } from './admin-import.js';
 import { t, tr } from './i18n.js';
 import { gradeName } from './school/index.js';
-import { icon, head as pageHead } from './parents.js';
+import { icon, head as pageHead, viewGroup, bindView } from './parents.js';
 import { sharedAdminHtml, bindSharedAdmin, tplFilterHtml, tplLibHtml } from './shared-tpl.js';
 import { renderTplView, playTplLesson } from './admin-tpl.js';
 import { shell } from './adult/shell.js';
@@ -262,6 +262,7 @@ function meHtml() {
       <form class="pset col a-mepw"><label for="a-newpw"><b>${t('aMePw')}</b></label>
       <div class="pw-line"><input id="a-newpw" type="password" autocomplete="new-password" placeholder="${t('aMePwHint')}"><button class="pbtn primary">${t('aMeSave')}</button></div></form>
       <button class="prow plain" data-a="logout">${icon('out', 18)}<b>${t('aMeLogout')}</b></button>`)
+    + viewGroup()
     + group(t('aMeApp'), `<div class="pset"><b class="grow">${t('aMeVersion')}</b><span class="muted">${esc(sys?.version || '—')}</span></div>`);
 }
 const tabsHtml = (base, tabs, cur) => `<div class="ptabs co-tabs a-tabs" role="tablist" style="--n:${tabs.length}">${tabs.map(([k, l]) =>
@@ -659,6 +660,7 @@ function bindAll(H, load, sub, arg) {
   // the admin's own account page: password and sign out
   const lo = $('[data-a="logout"]');
   if (lo) lo.onclick = () => H.requireLogout();
+  bindView(H);
   const pf = $('.a-mepw');
   if (pf) pf.onsubmit = async e => {
     e.preventDefault();

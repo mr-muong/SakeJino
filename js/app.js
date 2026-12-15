@@ -19,7 +19,7 @@ import { renderTalent, renderGrades, renderSchool, renderSubject, renderLesson, 
 import { renderCastle, renderExam, renderBoard, examsOf, examRunning } from './school/exam.js';
 import { renderCourse, renderCourseLesson, forgetCourses } from './school/course.js';
 import { gradeById, gradeName, UNI, PRE } from './school/index.js';
-import { PARENT_TEXT, renderParentPage, icon, teacherStartHtml } from './parents.js';
+import { PARENT_TEXT, renderParentPage, icon, teacherStartHtml, adultMode } from './parents.js';
 import { renderKidHome, renderRewards, tabbar, tabOf } from './home.js';
 
 addText(GAME_TEXT);
@@ -93,13 +93,14 @@ setStarFilter(id => SCHOOL_IDS.has(id) || !!levelById(id) || isArtLevel(id));
 // ───────────────────────── Giao diện theo tuổi & ngôn ngữ ─────────────────────────
 // Parent-only pages (corner, kid profile) always use the adult look, whatever the kid's theme.
 const adultPage = () => /^#\/(ba-me|co|be|be-moi|quan-tri)(\/|$)/.test(location.hash);
-// Night colours over any kid look: the kid's setting, or the device's when it is 'auto' (parent pages stay light)
+// Night colours over any kid look: the kid's setting, or the device's when it is 'auto'; grown-up pages have their own (adultMode)
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 const isDark = () => state.mode === 'dark' || (state.mode === 'auto' && darkQuery.matches);
+const adultDark = () => { const m = adultMode(); return m === 'dark' || (m === 'auto' && darkQuery.matches); };
 darkQuery.addEventListener?.('change', () => applyLook());
 function applyLook() {
   const theme = adultPage() ? 'cay' : state.theme === 'auto' ? ageLook(state.age) : state.theme;
-  if (state.setup && !adultPage() && isDark()) document.documentElement.dataset.mode = 'dark'; else delete document.documentElement.dataset.mode;
+  if (adultPage() ? adultDark() : state.setup && isDark()) document.documentElement.dataset.mode = 'dark'; else delete document.documentElement.dataset.mode;
   if (adultPage()) document.documentElement.dataset.adult = ''; else delete document.documentElement.dataset.adult;
   document.documentElement.dataset.theme = theme;
   document.documentElement.lang = state.lang;

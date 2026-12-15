@@ -107,7 +107,8 @@ export const PARENT_TEXT = {
   pVoiceTryEn: ['Hello! My name is Lan. What is your name?', 'Hello! My name is Lan. What is your name?'],
   pVoiceNote: ['Giọng lưu riêng cho máy này. Trên iPad / iPhone: tải thêm giọng hay hơn ở Cài đặt → Trợ năng → Nội dung được đọc → Giọng nói (chọn giọng "Nâng cao"). Trên Windows nên dùng Edge: có giọng "Online (Natural)".',
     'Saved for this device only. On iPad / iPhone you can download better voices in Settings → Accessibility → Spoken Content → Voices (pick an "Enhanced" one). On Windows, Edge has the "Online (Natural)" voices.'],
-  pGShow: ['Hiển thị & chia sẻ', 'Display & sharing'],
+  pGShow: ['Giao diện của bé & chia sẻ', "Kid's look & sharing"],
+  pGView: ['Hiển thị', 'Display'], pGViewSub: ['Cho các trang người lớn trên máy này', 'For the grown-up pages on this device'],
   pBoard: ['Đưa bé lên bảng đua chung', 'Show on the shared leaderboard'],
   pBoardSub: ['Các gia đình cùng xem tên và điểm thi', 'Families see the name and test scores'],
   pFamily: ['Gia đình', 'Family'],
@@ -199,6 +200,22 @@ export const row = ({ href, ico, tint, title, sub = '', badge = '' }) => `<a cla
 export const group = (title, body, cls = '') => `<section class="pgroup ${cls}">${title ? `<h2>${title}</h2>` : ''}<div class="plist">${body}</div></section>`;
 const sw = (id, on) => `<input type="checkbox" class="sw" id="${id}" ${on ? 'checked' : ''} role="switch">`;
 const swRow = (id, on, title, sub = '') => `<label class="pset"><span class="prow-t"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${sw(id, on)}</label>`;
+// Grown-up pages (Parents' Corner, teacher, admin): language and light / dark. Light / dark is kept on this device,
+// apart from the kid's own look (state.mode); app.js applyLook reads it. One group, the same in the three areas.
+const AMODE = 'dkp-adult-mode';
+export const adultMode = () => { try { return localStorage.getItem(AMODE) || 'light'; } catch { return 'light'; } };
+export function viewGroup() {
+  return group(t('pGView'), `<label class="pset"><b class="grow">${t('language')}</b>${sel('ad-lang', [['vi', 'Tiếng Việt'], ['en', 'English']], state.lang)}</label>
+    <label class="pset"><b class="grow">${t('modeLabel')}</b>${sel('ad-mode', [['light', t('modeLight')], ['dark', t('modeDark')], ['auto', t('modeAuto')]], adultMode())}</label>
+    <small class="pnote-s">${t('pGViewSub')}</small>`);
+}
+// H.route() redraws, so the language and the colours follow at once
+export function bindView(H) {
+  const keepY = fn => { const y = window.scrollY; fn(); H.route(); window.scrollTo(0, y); };
+  const l = document.getElementById('ad-lang'), m = document.getElementById('ad-mode');
+  if (l) l.onchange = () => keepY(() => { state.lang = l.value; save(); });
+  if (m) m.onchange = () => keepY(() => { try { localStorage.setItem(AMODE, m.value); } catch (e) { /* private mode */ } });
+}
 const sel = (id, opts, cur) => `<select id="${id}">${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 const syncLine = () => `<span class="pdot ${acct.pending ? 'wait' : 'ok'}"></span>${acct.pending ? t('syncPending') : t('syncOk')}`;
 const offlineText = () => (navigator.serviceWorker?.controller ? t('offlineReady') : ('serviceWorker' in navigator && isSecureContext ? t('offlinePrep') : t('offlineNot')));
@@ -354,6 +371,7 @@ function settingsPage(H) {
   const played = Math.round(playToday().ms / 60000);
   H.app.innerHTML = `<div class="ppage">
   ${head({ back: '#/ba-me', title: t('pSettings'), sub: t('pOnlyFor', { name: kidName() }) })}
+  ${viewGroup()}
   <section class="pgroup"><h2>${t('pGTime')}</h2><div class="plist pad">
     <div class="pset-h"><b>${t('dailyLimit')}</b><small>${t('pTodayMin', { m: played })}</small></div>
     <div class="plimit" role="radiogroup" aria-label="${t('dailyLimit')}">${[0, 15, 20, 30, 45, 60].map(m => `<button role="radio" aria-checked="${state.limit === m}" class="${state.limit === m ? 'on' : ''}" data-limit="${m}">${m ? m : t('pLimitOff')}</button>`).join('')}</div>
@@ -363,8 +381,7 @@ function settingsPage(H) {
     ${swRow('s-unlock', state.unlockAll, t('unlockAll'), t('pUnlockSub'))}`)}
   ${group(t('pGSound'), `${swRow('s-voice', state.voice, t('voiceOn'), hasVoice() ? '' : `<span class="warn-t">${t('noVoice')}</span>`)}${swRow('s-sound', state.sound, t('soundOn'))}
     ${['vi', 'en'].map(voiceBox).join('')}<small class="pnote-s">${t('pVoiceNote')}</small>`)}
-  ${group(t('pGShow'), `<label class="pset"><b class="grow">${t('language')}</b>${sel('s-lang', [['vi', 'Tiếng Việt'], ['en', 'English']], state.lang)}</label>
-    <label class="pset col"><b>${t('look')}</b>${sel('s-theme', [['auto', t('lookAuto')], ...THEMES.map(th => [th.id, tr(th.name)])], state.theme)}</label>
+  ${group(t('pGShow'), `<label class="pset col"><b>${t('look')}</b>${sel('s-theme', [['auto', t('lookAuto')], ...THEMES.map(th => [th.id, tr(th.name)])], state.theme)}</label>
     <label class="pset col"><b>${t('modeLabel')}</b>${sel('s-mode', [['light', t('modeLight')], ['dark', t('modeDark')], ['auto', t('modeAuto')]], state.mode || 'light')}</label>
     ${swRow('s-board', !state.boardOff, t('pBoard'), t('pBoardSub'))}`)}
   </div>`;
@@ -377,10 +394,10 @@ function settingsPage(H) {
   on('s-unlock', el => state.unlockAll = el.checked);
   on('s-voice', el => state.voice = el.checked);
   on('s-sound', el => state.sound = el.checked);
-  on('s-lang', el => state.lang = el.value);
   on('s-theme', el => state.theme = el.value);
   on('s-mode', el => state.mode = el.value);
   on('s-board', el => state.boardOff = !el.checked);
+  bindView(H);
   bindVoices(H);
 }
 

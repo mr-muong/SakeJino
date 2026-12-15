@@ -125,6 +125,14 @@ export function openDb(dataDir) {
     db.exec(`UPDATE families SET student = 1 WHERE role = 'family' AND (created_by IS NOT NULL
       OR (invite_id IS NULL AND id IN (SELECT family_id FROM class_links)))`);
   }
+  // 2026-12-15 fix: families that signed up with the old shared invite (no invite id) and later linked a kid to a class were
+  // marked as students. A student who signed up with a class code has one kid, linked within seconds of the sign-up.
+  if (!db.prepare("SELECT 1 FROM settings WHERE key = 'studentFix1'").get()) {
+    db.exec(`UPDATE families SET student = 0 WHERE student = 1 AND created_by IS NULL AND (
+      (SELECT COUNT(*) FROM kids k WHERE k.family_id = families.id) <> 1
+      OR NOT EXISTS (SELECT 1 FROM class_links l WHERE l.family_id = families.id AND l.created - families.created BETWEEN 0 AND 10000))`);
+    db.exec("INSERT INTO settings (key, value) VALUES ('studentFix1', '1')");
+  }
   return db;
 }
 

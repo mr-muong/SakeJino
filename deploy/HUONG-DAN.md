@@ -206,3 +206,26 @@ Nếu để kho Private, mini PC cần quyền đọc:
 2. Lúc cài, dùng địa chỉ `-RepoUrl https://TOKEN@github.com/TEN-BAN/dao-kham-pha.git`.
 
 Token này được lưu trong `C:\DaoKhamPha\repo\.git\config` trên mini PC. Nó chỉ đọc được đúng một kho này.
+
+## Trạm LAN: cập nhật và chăm máy chủ từ máy tính trong mạng nhà
+
+Trạm LAN (`deploy\tram-lan.mjs`) chạy trên mini PC và chỉ làm vài việc cố định: xem trạng thái, đọc nhật ký, cập nhật
+ngay từ GitHub, khởi động lại máy chủ web, bật / tắt việc tạo sẵn giọng. Nó không chạy lệnh tuỳ ý, chỉ nhận máy trong
+mạng nhà (cổng 8790, tường lửa chỉ mở cho LocalSubnet) và phải có mã khoá.
+
+**Cài một lần** trên mini PC, PowerShell "Run as Administrator":
+`powershell -ExecutionPolicy Bypass -File C:\DaoKhamPha\repo\deploy\cai-tram-lan.ps1`. Script in ra một dòng
+`{"url":...,"key":...}`: dán dòng đó vào `data\tram-lan.json` của dự án trên máy tính của bạn (thư mục `data` không lên
+GitHub). Đổi mã khoá: chạy lại với `-NewKey`. Trạm chạy bằng tác vụ `DaoKhamPha-Tram`, nhật ký `logs\tram-lan.log`;
+bản trạm mới trên GitHub được `cap-nhat.ps1` chép sang `C:\DaoKhamPha\tram` và tự chạy lại trong vài phút.
+
+**Dùng** (trên máy tính của bạn, trong thư mục dự án):
+
+| Lệnh | Việc |
+|---|---|
+| `node tools/may-chu.mjs` | trạng thái: bản đang chạy, tác vụ web / cập nhật, việc tạo giọng, ổ đĩa |
+| `node tools/may-chu.mjs cap-nhat` | cập nhật ngay (thêm `--force` để chạy lại cả khi không có bản mới) |
+| `node tools/may-chu.mjs nhat-ky tao-giong 20` | 20 dòng cuối nhật ký (`cap-nhat`, `tao-giong`, `tao-giong-loi`, `tram-lan`) |
+| `node tools/may-chu.mjs khoi-dong-lai` | khởi động lại máy chủ web |
+| `node tools/may-chu.mjs tao-giong` / `dung-tao-giong` | bật / tắt việc tạo sẵn giọng đọc |
+

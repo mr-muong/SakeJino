@@ -115,6 +115,17 @@ try {
     if ($LASTEXITCODE -eq 0) { Write-Log 'Đã cài gói edge-tts (giọng HoaiMy / Jenny).'; $changed = $true }
     else { Write-Log 'Chưa cài được gói edge-tts (sẽ thử lại lần cập nhật sau); máy chủ vẫn đọc bằng Piper.' }
   }
+  # ... and the LAN station (deploy\tram-lan.mjs, installed by cai-tram-lan.ps1): copy a new one; the station stops by
+  # itself when it is idle and its task starts the new one within 5 minutes
+  $tramDir = Join-Path $Root 'tram'
+  $tramNew = Join-Path $repo 'deploy\tram-lan.mjs'
+  if ((Test-Path $tramDir) -and (Test-Path $tramNew)) {
+    $tramCur = Join-Path $tramDir 'tram-lan.mjs'
+    if (-not (Test-Path $tramCur) -or ((Get-FileHash $tramNew).Hash -ne (Get-FileHash $tramCur).Hash)) {
+      Copy-Item $tramNew $tramCur -Force
+      Write-Log 'Đã chép bản Trạm LAN mới (trạm tự chạy lại trong vài phút).'
+    }
+  }
   if ($changed) {
     if (Get-ScheduledTask -TaskName $WebTask -ErrorAction SilentlyContinue) {
       Stop-ScheduledTask -TaskName $WebTask -ErrorAction SilentlyContinue

@@ -5,7 +5,7 @@ import { MINI_KINDS, renderGame, GAME_ICONS, GAME_TEXT } from './games/index.js'
 import { UNITS } from './words.js';
 import { ZONES, LEVELS, ISLANDS, levelById, levelsOfZone, zoneById } from './levels.js';
 import { state, save, recordWin, skipLevel, bump, totalStars, setStarFilter, addPlay, minutesLeft, addBonus, playToday, resetProgress, logResult } from './store.js';
-import { acct, init, login, register, registerClass, logout, isParent, unlockParent, changePassword, addKid, editKid, deleteKid, enterKid, leaveKid, resetKidOnServer, refresh, lockParent, isAdmin, isClass, grownTitle, changeKidPassword, setPlace } from './account.js';
+import { acct, init, login, register, registerClass, logout, isParent, unlockParent, changePassword, addKid, editKid, deleteKid, enterKid, leaveKid, resetKidOnServer, refresh, lockParent, isAdmin, isClass, grownTitle, changeKidPassword, setPlace, viewing, endView } from './account.js';
 import { renderAdmin, ADMIN_TEXT } from './admin.js';
 import { t, tr, fill, AGES, THEMES, addText, ageLook } from './i18n.js';
 import { CHARACTERS, characterById } from './characters.js';
@@ -135,7 +135,7 @@ function topbar({ back = null, title = '', extra = '' } = {}) {
   // Kid's own pages (home, map): only the kid-name button (opens the quick menu), extras and the stars
   if (!back && state.setup) return `<header class="topbar kidbar">
     <button class="kid-btn" data-act="kidmenu" aria-label="${t('kmOpen', { name: esc(state.name) })}" aria-haspopup="dialog"><span class="kb-av">${art.hero('mini')}</span>
-      <span class="kb-txt"><b>${esc(state.name)}</b><small>${tr(gradeName(+(state.grade ?? 2)))} · ${t('hmSwitch')} <span class="kb-caret">▾</span></small></span></button>
+      <span class="kb-txt"><b>${esc(state.name)}</b><small>${tr(gradeName(+(state.grade ?? 2)))}${acct.user?.student ? '' : ` · ${t('hmSwitch')}`} <span class="kb-caret">▾</span></small></span></button>
     <span class="top-title"></span>
     <div class="top-right">${extra}<span class="pill star-pill" title="${t('stars')}">★ ${totalStars()}</span></div>
   </header>`;
@@ -186,6 +186,8 @@ const errText = e => t(`err.${e?.code}`) === `err.${e?.code}` ? t('err.server') 
 
 // Parent check: the family password, verified by the server (valid 15 minutes).
 function parentGate(onOk, onCancel) {
+  // the admin's 'view as a kid': the grown-up parts of the kid's account stay closed (their password is theirs)
+  if (viewing) { toast(t('viewNoGrown')); onCancel?.(); return; }
   const w = modal(`<form class="pgate">
     <div class="pg-head"><span class="pg-ico">${icon('lock', 22)}</span><div><h2>${isAdmin() ? t('aTitle') : t('gateTitle')}</h2><small>${t('gateAcct', { u: esc(acct.user?.username || '') })}</small></div></div>
     <label for="gate-in">${isAdmin() ? t('gatePwAdmin') : t('gatePw')}</label>
@@ -269,7 +271,8 @@ function renderPage() {
   if (acct.user.mustChange) return renderFirstPassword();
   // the admin (Dev) account is a family too (its own test kids); its admin page is #/quan-tri
   if (page === 'quan-tri') return isAdmin() ? requireParent(() => renderAdmin(adminH(), arg, parts[2])) : go('#/');
-  if (page === 'ai-choi') { if (state.setup) leaveKid(); return renderWho(); }
+  if (page === 'ai-choi') { if (state.setup && !viewing) leaveKid(); return renderWho(); }
+  if (isAdmin() && !viewing && !state.setup && !page) { location.replace('#/quan-tri'); return; }
   if (page === 'be-moi') return requireParent(() => renderKidForm(null));
   if (page === 'be' && arg) return requireParent(() => renderKidForm(+arg));
   // no kid on this device yet: the corner still opens (family page: kids, their profiles and passwords, account)
@@ -416,7 +419,7 @@ function renderAuth() {
       // an account with one open profile (a student's own account): straight in, no 'who is playing?'
       const only = acct.kids.length === 1 && !isClass() && !isAdmin() ? acct.kids[0] : null;
       if (only && only.lock === 'none' && !only.hasPin) { await enterKid(only.id, '').catch(() => {}); sfx.win(); go('#/'); return; }
-      sfx.win(); go('#/ai-choi');
+      sfx.win(); go(isAdmin() ? '#/quan-tri' : '#/ai-choi');
     } catch (ex) { err.textContent = errText(ex); sfx.oops(); }
   };
 }
@@ -493,7 +496,7 @@ function renderWho() {
       ${kids.length ? `<div class="hero-cards">${kids.map(k => `<button class="hero-card" data-kid="${k.id}">
           ${art.hero('idle', characterById(k.hero))}<b>${esc(k.name)}</b><small>${k.lock === 'text' ? '🔑 ' : k.hasPin ? '🔒 ' : ''}${ageLabel(k.age)} ${t('years')} · ${tr(gradeName(k.grade ?? 2)).toLowerCase()}</small></button>`).join('')}</div>`
         : `<p class="muted">${t('noKids')}</p>`}
-      <a class="btn ${kids.length ? 'ghost' : 'primary big'}" href="#/be-moi">＋ ${t('addKid')}</a>
+      ${acct.user?.student && kids.length ? '' : `<a class="btn ${kids.length ? 'ghost' : 'primary big'}" href="#/be-moi">＋ ${t('addKid')}</a>`}
       ${acct.online ? '' : `<p class="muted small">📴 ${t('offlineMode')}</p>`}
       <p class="muted small who-foot">${t('signedInAs', { u: esc(acct.user.username) })} · <a class="linkish" href="#/ba-me">${t('parents')}</a>${isAdmin() ? ` · <a class="linkish" href="#/quan-tri">${t('aTitle')}</a>` : ''} · <button class="linkish" data-act="logout">${t('logout')}</button></p>
     </div>
@@ -521,6 +524,7 @@ function renderWho() {
 }
 
 function requireLogout() {
+  if (viewing) { endView(); return; }   // 'view as a kid': back to the admin page
   const out = async () => { await logout(); sfx.tap(); go('#/'); };
   if (isParent()) { if (confirm(t('logoutConfirm'))) out(); }
   else parentGate(() => { if (confirm(t('logoutConfirm'))) out(); }, () => route());
@@ -681,7 +685,7 @@ function kidMenu() {
     <div class="km-head"><span class="km-av">${art.hero('idle')}</span><div><b>${esc(state.name)}</b><small>${tr(gradeName(state.grade ?? 2))} · ★ ${totalStars()} ${t('stars')}</small></div>
       <button class="km-x" data-km="close" aria-label="${t('close')}">${icon('close', 18)}</button></div>
     <div class="km-grid">
-      <a class="km-tile t1" href="#/ai-choi">${icon('kids', 28)}<b>${t('switchKid')}</b></a>
+      ${acct.user?.student ? '' : `<a class="km-tile t1" href="#/ai-choi">${icon('kids', 28)}<b>${t('switchKid')}</b></a>`}
       ${board ? `<a class="km-tile t2" href="#/thi/bang">${icon('trophy', 28)}<b>${t('kmBoard')}</b></a>` : ''}
     </div>
     <div class="km-lang"><b>${t('language')}</b><div class="km-seg" role="radiogroup" aria-label="${t('language')}">
@@ -1935,4 +1939,15 @@ window.addEventListener('dkp:synced', () => {
   const page = location.hash.replace(/^#\/?/, '').split('/')[0];
   if (state.setup && (page === '' || page === 'vung') && !document.querySelector('.modal')) route();
 });
-init().finally(route);
+init().finally(() => {
+  // 'view as a kid': a bar over every page says whose eyes these are, and the way back
+  if (viewing) {
+    const bar = document.createElement('div');
+    bar.className = 'view-bar';
+    bar.innerHTML = `<span>👁 ${t('viewBar', { name: esc(viewing.name), u: esc(viewing.family) })}</span><button type="button">${t('viewEnd')}</button>`;
+    bar.querySelector('button').onclick = () => endView();
+    document.body.prepend(bar);
+    document.documentElement.classList.add('viewing');
+  }
+  route();
+});

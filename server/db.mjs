@@ -49,6 +49,9 @@ export function openDb(dataDir) {
   addCol('sessions', 'kid_view', 'INTEGER NOT NULL DEFAULT 0');      // 1 = a parent looks at a password kid from the corner
   addCol('sessions', 'seen', 'INTEGER NOT NULL DEFAULT 0');
   addCol('sessions', 'place', "TEXT NOT NULL DEFAULT ''");           // what the device shows now (for 'who is online')
+  // 2026-12-15: 'view as a kid' (admin page): a read-only session of the kid's family, tied to the admin's own session
+  addCol('sessions', 'view_by', 'INTEGER');                           // the admin family that looks (null = a normal session)
+  addCol('sessions', 'view_of', 'TEXT');                              // the admin session it belongs to (ends with it)
   db.exec(`
     CREATE TABLE IF NOT EXISTS invites (
       id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE, kind TEXT NOT NULL DEFAULT 'family',

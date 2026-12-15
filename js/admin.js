@@ -1,15 +1,24 @@
 // Admin (Dev) page: the only page of the admin account (made on the server: server/quan-tri.mjs).
 // Who is online, families (kid limit, lock, new password), invite codes, defaults, server state, test library.
 // Drawn in the adult look of the Parents' Corner (same classes: .ppage .pgroup .plist .prow .pset .pbtn).
-import { acct, admin, adminLib } from './account.js';
+import { acct, admin, adminLib, startView } from './account.js';
 import { IMPORT_TEXT, libraryHtml, bindLibrary, renderImport, asksHtml } from './admin-import.js';
-import { t } from './i18n.js';
+import { t, tr } from './i18n.js';
+import { gradeName } from './school/index.js';
 import { state } from './store.js';
 import { icon } from './parents.js';
 
 export const ADMIN_TEXT = {
   ...IMPORT_TEXT,
   aTitle: ['Quản trị', 'Admin'],
+  aViewAs: ['Xem như bé', 'View as kid'],
+  aViewTitle: ['Xem như {name}', 'View as {name}'],
+  aViewNote: ['Nhập lại mật khẩu quản trị. Bạn thấy đúng như bé thấy (menu, môn học, đề được giao); không gì được lưu vào hồ sơ của bé.',
+    'Type the admin password again. You see exactly what the kid sees (menus, subjects, given tests); nothing is saved to the kid.'],
+  aViewGo: ['Xem', 'View'],
+  aMyKids: ['Bé thử của tôi', 'My test kids'],
+  aMyKidsSub: ['Chơi thật, có lưu: để thử làm bài, xem điểm', 'Real play, saved: to try tests and marks'],
+  aTestKid: ['Tạo bé thử', 'Add a test kid'],
   aSub: ['Tài khoản {u}', 'Account {u}'],
   aOnline: ['Đang online', 'Online now'],
   aOnlineNone: ['Chưa có ai trong 2 phút qua.', 'Nobody in the last 2 minutes.'],
@@ -135,8 +144,8 @@ function page() {
       <span class="prow-t"><b>${esc(f.username)}${f.locked ? ` · <span class="a-bad">${t('aLocked')}</span>` : ''}</b>
         <small>${isAdm ? t('aAdminRow') : isCls ? `${t('aClassRow')} · ${t('aStudentsOf', { n: f.kids.length, max: f.maxKids })}` : t('aKidsOf', { n: f.kids.length, max: f.maxKids })} · ${f.seen ? t('aLastSeen', { d: when(f.seen) }) : t('aNever')}</small></span>
       <span class="prow-go">${icon('down', 16)}</span></summary>
-      ${isAdm ? '' : `<div class="plist pad afam-body">
-        ${kids ? `<small>${kids}</small>` : ''}
+      ${isAdm ? `<div class="plist pad afam-body">${kidRows(f)}</div>` : `<div class="plist pad afam-body">
+        ${kidRows(f)}
         <label class="pset"><span class="prow-t"><b>${t(isCls ? 'aMaxClass' : 'aMax')}</b></span>
           <select data-a="max">${[['', t('aMaxDefault', { n: isCls ? d.settings.defaultMaxClass : d.settings.defaultMaxKids })], ...[1, 2, 3, 4, 5, 6, 8, 10, 12, 20, 30, 40, 50, 60].map(n => [n, n])]
             .map(([v, l]) => `<option value="${v}" ${String(f.ownMax ?? '') === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -158,6 +167,9 @@ function page() {
 
   const s = d.server || {};
   return `<div class="ppage admin-page admin-main">${head()}
+  <section class="pgroup"><h2>${t('aMyKids')}</h2><div class="plist">
+    <a class="prow" href="#/ai-choi"><span class="prow-ico tint-blue">${icon('kids', 18)}</span><span class="prow-t"><b>${t('aMyKids')} (${acct.kids.length})</b><small>${t('aMyKidsSub')}</small></span><span class="prow-go">${icon('next', 16)}</span></a>
+    <a class="prow" href="#/be-moi"><span class="prow-ico tint-green">${icon('plus', 18)}</span><span class="prow-t"><b>${t('aTestKid')}</b></span><span class="prow-go">${icon('next', 16)}</span></a></div></section>
   <section class="pgroup"><h2 class="split">${t('aOnline')}<span>${d.online.length}</span></h2><div class="plist">${online}</div></section>
   <section class="pgroup"><h2 class="split">${t('aFamilies')}<span>${d.families.filter(f => f.role !== 'admin').length}</span></h2><div class="plist">${fams}</div></section>
   <section class="pgroup"><h2>${t('aInvites')}</h2>
@@ -193,7 +205,27 @@ function page() {
   </div></section></div>`;
 }
 
+// the kids of a family, each with 'view as kid'
+function kidRows(f) {
+  return f.kids.map(k => `<div class="pset akid"><span class="prow-t"><b>${LOCK[k.lock] ? LOCK[k.lock] + ' ' : ''}${esc(k.name)}</b><small>${tr(gradeName(+k.grade))}</small></span>
+    <button class="pbtn" data-a="view" data-kid="${k.id}" data-name="${esc(k.name)}">${icon('eye', 16)} ${t('aViewAs')}</button></div>`).join('');
+}
+function viewAsk(H, id, name) {
+  const w = H.modal(`<form class="pgate"><div class="pg-head"><span class="pg-ico">${icon('eye', 22)}</span><div><h2>${t('aViewTitle', { name: esc(name) })}</h2></div></div>
+    <small class="pg-note">${t('aViewNote')}</small>
+    <div class="pg-in"><input id="view-pw" type="password" autocomplete="current-password"></div><p class="gate-err" aria-live="polite"></p>
+    <div class="pg-btns"><button type="button" class="pbtn" data-m="no">${t('back')}</button><button class="pbtn primary">${t('aViewGo')}</button></div></form>`, { cls: 'adult-modal' });
+  const inp = $('#view-pw', w); setTimeout(() => inp.focus(), 50);
+  $('[data-m="no"]', w).onclick = () => H.closeModal();
+  $('form', w).onsubmit = async e => {
+    e.preventDefault();
+    try { await startView(id, inp.value); }
+    catch (err) { $('.gate-err', w).textContent = err.code === 'bad_password' ? t('gateWrong') : H.errText(err); inp.value = ''; }
+  };
+}
+
 function bind(H, load) {
+  $$('[data-a="view"]').forEach(b => b.onclick = e => { e.preventDefault(); viewAsk(H, +b.dataset.kid, b.dataset.name); });
   const fail = e => (e.code === 'parent' ? H.route() : H.toast(H.errText(e)));   // 15 minutes over: the password box
   const act = async (fn, msg) => { try { const r = await fn(); if (r && r.families) data = r; if (msg) H.toast(msg); await load(); } catch (e) { fail(e); } };
   $('[data-a="refresh"]').onclick = () => load();

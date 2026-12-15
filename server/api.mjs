@@ -15,6 +15,10 @@ import { createGrades } from './grades.mjs';
 const DAY = 86400000;
 const SESSION_MS = 180 * DAY;
 const PARENT_MS = 15 * 60000;
+// the admin (Dev) account: no second password inside, so its sign-in is short (12 h, or 1 h without use)
+const ADMIN_SESSION_MS = 12 * 3600000;
+const ADMIN_IDLE_MS = 3600000;
+const VIEW_MS = 2 * 3600000;   // one 'view as a kid' at most
 const MAX_BODY = 256 * 1024;
 const HEROES = new Set(['bip', 'rex', 'shark']);
 const AGES = new Set(['mam', 'choi', 'la', 'cay', 'teen', 't15', 't17', 't19', 't21']);
@@ -81,7 +85,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     famKids: db.prepare('SELECT id, family_id, name, grade, pin, updated FROM kids ORDER BY id'),
     online: db.prepare(`SELECT s.family_id, s.kid_id, s.kid_view, s.seen, s.place, f.username, f.role, k.name AS kid
       FROM sessions s JOIN families f ON f.id = s.family_id LEFT JOIN kids k ON k.id = s.kid_id AND k.family_id = s.family_id
-      WHERE s.seen > ? AND f.role <> 'admin' ORDER BY s.seen DESC`),
+      WHERE s.seen > ? AND f.role <> 'admin' AND s.view_by IS NULL ORDER BY s.seen DESC`),
     setMax: db.prepare('UPDATE families SET max_kids = ? WHERE id = ?'),
     setLocked: db.prepare('UPDATE families SET locked = ? WHERE id = ?'),
     dropFamilySessions: db.prepare('DELETE FROM sessions WHERE family_id = ?'),
@@ -100,6 +104,9 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     setSetting: db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'),
     unlock: db.prepare('UPDATE sessions SET parent_until = ? WHERE token = ?'),
     dropSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
+    addView: db.prepare('INSERT INTO sessions (token, family_id, created, expires, parent_until, kid_id, view_by, view_of, seen) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)'),
+    dropViews: db.prepare('DELETE FROM sessions WHERE view_of = ?'),
+    kidAny: db.prepare('SELECT k.id, k.name, k.family_id, f.username FROM kids k JOIN families f ON f.id = k.family_id WHERE k.id = ?'),
     dropOtherSessions: db.prepare('DELETE FROM sessions WHERE family_id = ? AND token <> ?'),
     cleanSessions: db.prepare('DELETE FROM sessions WHERE expires < ?'),
     kids: db.prepare('SELECT id, name, full_name, hero, age, grade, pin, updated, room_id FROM kids WHERE family_id = ? ORDER BY id'),
@@ -135,17 +142,30 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   function startSession(res, req, familyId) {
     const token = randomBytes(32).toString('base64url');
     const t = now();
-    q.addSession.run(sha(token), familyId, t, t + SESSION_MS, t + PARENT_MS);
-    setCookie(res, req, token, SESSION_MS);
+    const ms = q.familyById.get(familyId)?.role === 'admin' ? ADMIN_SESSION_MS : SESSION_MS;
+    q.addSession.run(sha(token), familyId, t, t + ms, t + PARENT_MS);
+    q.seen.run(t, sha(token));
+    setCookie(res, req, token, ms);
   }
-  function auth(req) {
+  // the signed-in session (cookie); with the X-Dkp-View header: the admin's read-only look at a kid (see 'view' below)
+  function own(req) {
     const token = cookies(req).dkp_s;
     if (!token) fail(401, 'login');
     const s = q.session.get(sha(token), now());
-    if (!s) fail(401, 'login');
+    if (!s || s.view_by) fail(401, 'login');
     const t = now();
-    if (t - s.seen > 30000) { q.seen.run(t, sha(token)); q.famSeen.run(t, s.family_id); }  // for 'who is online'
+    // the admin account opens everything without a second password: a short sign-in, closed after an hour without use
+    if (s.role === 'admin' && t - Math.max(s.seen, s.created) > ADMIN_IDLE_MS) { q.dropViews.run(sha(token)); q.dropSession.run(sha(token)); fail(401, 'login'); }
+    if (t - s.seen > 30000) { q.seen.run(t, sha(token)); if (s.role !== 'admin') q.famSeen.run(t, s.family_id); }  // for 'who is online'
     return { ...s, tokenHash: sha(token) };
+  }
+  function auth(req) {
+    const s = own(req);
+    const vt = req.headers['x-dkp-view'];
+    if (!vt) return s;
+    const v = q.session.get(sha(String(vt)), now());
+    if (!v || s.role !== 'admin' || v.view_of !== s.tokenHash) fail(401, 'view_over');
+    return { ...v, tokenHash: sha(String(vt)), viewOnly: true };
   }
   // A kid's way in: '' none, 'pic' picture PIN (3 pictures), 'text' own password (bigger kids, kept from brothers and sisters)
   const lockOf = k => (!k.pin ? 'none' : String(k.pin).startsWith('scrypt$') ? 'text' : 'pic');
@@ -165,7 +185,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     r.n++; r.until = now() + KID_PW_WAIT_MS; kidTries.set(id, r);
   }
   // the grown-up's password again for the parents' corner; a teacher's account is the teacher's own (THIET-KE-TO-CHUC.md)
-  const parent = s => { if (s.role !== 'class' && !s.student && s.parent_until < now()) fail(403, 'parent'); };
+  const parent = s => { if (s.viewOnly ? s.role !== 'class' && !s.student : s.role !== 'class' && s.role !== 'admin' && !s.student && s.parent_until < now()) fail(403, 'parent'); };
   function kidOf(s, id) {
     const k = q.kid.get(+id, s.family_id);
     if (!k) fail(404, 'no_kid');
@@ -173,7 +193,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   }
   const kidView = k => ({ id: k.id, name: k.name, fullName: k.full_name || '', hero: k.hero, age: k.age, grade: k.grade, hasPin: !!k.pin, lock: lockOf(k), updated: k.updated, room: k.room_id ?? null });
   // the admin (Dev) account is also a family of its own (test kids), with the admin page on top
-  const me = s => ({ user: { username: s.username, role: s.role, maxKids: maxKids(s), scanQuota: scanQuota(s), name: s.display_name || '', gender: s.gender || '', mustChange: !!s.must_change, student: !!s.student },
+  const me = s => ({ user: { username: s.username, role: s.role, maxKids: maxKids(s), scanQuota: scanQuota(s), name: s.display_name || '', gender: s.gender || '', mustChange: !!s.must_change, student: !!s.student, ...(s.viewOnly ? { view: true } : {}) },
     parentUntil: s.parent_until, kids: q.kids.all(s.family_id).map(kidView), ...(s.role === 'class' ? { rooms: classes.roomList(s.family_id) } : {}) });
 
   // ── validation ──
@@ -324,11 +344,25 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     },
     'POST /api/logout': async (req, res) => {
       const token = cookies(req).dkp_s;
-      if (token) q.dropSession.run(sha(token));
+      if (token) { q.dropViews.run(sha(token)); q.dropSession.run(sha(token)); }
       setCookie(res, req, '', 0);
       return { ok: true };
     },
     'GET /api/me': async req => me(auth(req)),
+    // The admin looks at any kid exactly as the kid sees it (menus, subjects, tests), read-only.
+    // The admin password again each time; the view is a session of the kid's family that only reads, tied to this admin session.
+    'POST /api/admin/view': async req => {
+      const s = own(req); if (s.role !== 'admin') fail(403, 'admin');
+      const b = await body(req);
+      if (!checkPassword(String(b.password || ''), q.familyById.get(s.family_id).pass)) { await pause(); fail(401, 'bad_password'); }
+      const k = q.kidAny.get(Number(b.kid));
+      if (!k) fail(404, 'no_kid');
+      q.dropViews.run(s.tokenHash);   // one view at a time
+      const token = randomBytes(32).toString('base64url'), t = now();
+      q.addView.run(sha(token), k.family_id, t, Math.min(t + VIEW_MS, s.expires), k.id, s.family_id, s.tokenHash, t);
+      return { token, kid: k.id, name: k.name, family: k.username };
+    },
+    'POST /api/admin/view/end': async req => { const s = own(req); q.dropViews.run(s.tokenHash); return { ok: true }; },
     'POST /api/parent': async req => {
       const s = auth(req);
       const b = await body(req);
@@ -504,7 +538,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     const text = lockOf(k) === 'text';
     // a kid with a text password: only the device where that kid entered (or the unlocked parent) reads and writes the progress
     const mine = () => s.kid_id === k.id && (!s.kid_view || s.parent_until >= now());
-    if (text && action === 'data' && !mine() && s.parent_until < now()) fail(403, 'kid_locked');
+    if (text && action === 'data' && !mine() && s.parent_until < now() && !(s.viewOnly && s.kid_id === k.id)) fail(403, 'kid_locked');
     if (!action && m === 'PATCH') {
       parent(s);
       const b = await body(req);
@@ -529,6 +563,10 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       // A parent who unlocked the corner (checked here, never trusted from the client) switches kids there:
       // no picture PIN, and the unlock stays as it is (not extended). Otherwise exactly as for a child.
       const asParent = b.asParent === true && s.parent_until >= now();
+      if (s.viewOnly) {
+        if (s.kid_id !== k.id) fail(403, 'view_only');
+        return { kid: kidView(k), data: fromProfile(JSON.parse(k.data), k), updated: k.updated, view: false };
+      }
       if (text && !asParent) {
         kidWait(k.id);
         if (!checkPassword(String(b.password || ''), k.pin)) { kidWrong(k.id); await pause(); fail(401, 'bad_kidpw'); }
@@ -679,6 +717,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
         const origin = req.headers.origin;
         if (origin && new URL(origin).host !== req.headers.host) fail(403, 'origin');
       }
+      if (req.headers['x-dkp-view'] && req.method !== 'GET' && !/^\/api\/(kids\/\d+\/enter|admin\/view\/end)$/.test(url.pathname)) fail(403, 'view_only');
       for (const mod of [library, photos, classes, courses, studentAccounts, grades]) {
         const r = await mod(req, res, url);
         if (r) { if (!r.sent) send(200, r.json); return true; }

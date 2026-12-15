@@ -66,6 +66,7 @@ async function upload(it) {
 // Keep a new photo and send it (now, or when the network is back). Returns the server's 'no' reason if any.
 export async function addPhoto({ id, kid, exam, att, q, blob }) {
   urls.set(id, URL.createObjectURL(blob));
+  if (sessionStorage.getItem('dkp.view')) return '';   // the admin's 'view as a kid': shown here, never sent
   const it = { id, kid, exam, att, q, blob, at: Date.now() };
   try { await putQ(it); } catch { /* private mode: just try now */ }
   let res = 'later';

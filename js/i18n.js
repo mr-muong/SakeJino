@@ -296,6 +296,9 @@ const S = {
   },
   gateOk: ['Vào', 'Enter'],
   gateWrong: ['Chưa đúng, thử lại nhé.', 'Not quite, try again.'],
+  viewBar: ['Đang xem như {name} ({u}) · chỉ xem, không lưu', 'Viewing as {name} ({u}) · read-only, nothing saved'],
+  viewEnd: ['Thoát', 'Exit'],
+  viewNoGrown: ['Đang xem như bé: phần của người lớn không mở.', 'Viewing as a kid: the grown-up part stays closed.'],
 
   progress: ['Tiến độ theo kỹ năng', 'Progress by skill'],
   today: ['Hôm nay đã chơi', 'Played today'],
@@ -372,6 +375,34 @@ const isIos = typeof navigator !== 'undefined' &&
 // A teacher's class account reads class words where a text has one (CLASS_WORDS); account.js says which account it is.
 let isClassAcct = () => false;
 export const setClassCheck = fn => { isClassAcct = fn; };
+// A student's own account: the student is its only user (no parents, no other children)
+let isStudentAcct = () => false;
+export const setStudentCheck = fn => { isStudentAcct = fn; };
+const STUDENT_WORDS = {
+  whoPlays: ['Chọn hồ sơ', 'Pick your profile'],
+  signedInAs: ['Tài khoản: {u}', 'Account: {u}'],
+  parents: ['Cài đặt của tôi', 'My settings'],
+  tabParents: ['Cài đặt', 'Settings'],
+  pSettings: ['Cài đặt học tập', 'Learning settings'],
+  pProfile: ['Hồ sơ của tôi', 'My profile'],
+  pFamilyHead: ['Tài khoản · {u}', 'Account · {u}'],
+  pFamily: ['Tài khoản', 'Account'],
+  pFamilySub: ['Tài khoản {u}', 'Account {u}'],
+  pOwnTests: ['Đề của tôi', 'My tests'],
+  editKid: ['Sửa hồ sơ', 'Edit profile'],
+  pKids: ['Hồ sơ', 'Profile'],
+  pKidsNote: ['Sửa tên, tuổi, lớp, nhân vật: chạm vào tên của bạn.', 'To edit your profile, tap your name.'],
+  pJoinHead: ['Lớp học của tôi', 'My classes'],
+  pJoinSub: ['Nhập mã lớp cô / thầy gửi. Cô / thầy sẽ xem được kết quả thi, ảnh bài làm và chấm câu tự luận của bạn; bạn thấy đề được giao.',
+    'Type the class code from your teacher. The teacher sees your test results and photos and marks your written answers; you see the tests they give.'],
+  gbMine: ['📒 Điểm của tôi', '📒 My marks'],
+  pMeF: ['Nữ', 'Female'], pMeM: ['Nam', 'Male'],
+};
+// The other texts of a student's account: the grown-up words speak to the student
+const STUDENT = [[/Góc Ba Mẹ/g, 'Cài đặt của tôi'], [/Ba Mẹ|Ba mẹ|Bố mẹ/g, 'Bạn'], [/ba mẹ|bố mẹ/g, 'bạn'],
+  [/ (cho|của|với) bé(?![a-zà-ỹ])/g, ' $1 bạn'], [/Parents' Corner/g, 'My settings'], [/\bYour parents\b/g, 'You'],
+  [/\byour parents\b/g, 'you'], [/\bthis child\b/g, 'you']];
+const studentWords = s => STUDENT.reduce((x, [re, to]) => x.replace(re, to), s);
 const CLASS_WORDS = {
   gateTitle: ['Dành cho giáo viên', 'For the teacher'],
   gatePw: ['Nhập mật khẩu của tài khoản lớp.', 'Enter the class account password.'],
@@ -398,8 +429,9 @@ const CLASS_WORDS = {
 
 export function t(keyPath, vars = {}) {
   if (keyPath === 'noVoice' && isIos) keyPath = 'noVoiceIos'; // tell parents where iOS keeps its voices
-  if (CLASS_WORDS[keyPath] && isClassAcct()) {
-    let s = CLASS_WORDS[keyPath][idx()] ?? CLASS_WORDS[keyPath][0];
+  const own = isClassAcct() ? CLASS_WORDS[keyPath] : isStudentAcct() ? STUDENT_WORDS[keyPath] : null;
+  if (own) {
+    let s = own[idx()] ?? own[0];
     for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, v);
     return s;
   }
@@ -407,7 +439,7 @@ export function t(keyPath, vars = {}) {
   if (!(Array.isArray(val) && typeof val[0] === 'string')) return keyPath;
   let s = val[idx()] ?? val[0];
   for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, v);
-  return fill(isClassAcct() ? teacherWords(s) : s);
+  return fill(isClassAcct() ? teacherWords(s) : isStudentAcct() ? studentWords(s) : s);
 }
 // The other texts of a class account: the grown-up is the teacher, not the parents
 const TEACHER = [[/Góc Ba Mẹ/g, 'Góc Giáo viên'], [/Ba Mẹ|Ba mẹ|Bố mẹ/g, 'Giáo viên'], [/ba mẹ|bố mẹ/g, 'giáo viên'],

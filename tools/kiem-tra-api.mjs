@@ -249,6 +249,23 @@ try {
     ok((await p2('POST', '/api/login', { username: 'nha-bong', password: np.json.password })).status === 200, 'đặt lại mật khẩu Ba Mẹ: đăng nhập bằng mật khẩu tạm');
     const ov2 = (await d('GET', '/api/admin')).json;
     ok(!ov2.families.some(f => f.role === 'admin') && !ov2.online.some(o => o.family === 'dev-admin'), 'quản trị: tài khoản Dev không nằm trong danh sách gia đình hay online');
+    // the admin account: no second password inside; 'view as a kid' (read-only, admin password again)
+    ok((await d('POST', '/api/parent/lock', {})).status === 200 && (await d('GET', '/api/admin')).status === 200, 'quản trị: không hỏi mật khẩu lần hai');
+    ok((await d('POST', '/api/admin/view', { kid: bid, password: 'sai-mat-khau' })).status === 401, 'xem như bé: sai mật khẩu quản trị thì không xem');
+    ok((await a('POST', '/api/admin/view', { kid: bid, password: 'matkhau123' })).status === 403, 'xem như bé: gia đình không dùng được');
+    const vw = await d('POST', '/api/admin/view', { kid: bid, password: 'mat-khau-dev-2026' });
+    ok(vw.status === 200 && vw.json.token && vw.json.kid === bid, 'xem như bé: Dev mở xem một bé của gia đình khác');
+    const V = { 'X-Dkp-View': vw.json.token };
+    const vme = await d('GET', '/api/me', null, V);
+    ok(vme.json.user.view && vme.json.kids.some(k => k.id === bid) && !vme.json.kids.some(k => k.name === 'Bé Thử Dev'), 'xem như bé: thấy tài khoản của bé như bé thấy');
+    const ven = await d('POST', `/api/kids/${bid}/enter`, {}, V);
+    ok(ven.status === 200 && ven.json.data, 'xem như bé: vào bé có mật khẩu chữ mà không cần mật khẩu của bé');
+    ok((await d('GET', `/api/kids/${bid}/data`, null, V)).status === 200, 'xem như bé: đọc được tiến độ của bé');
+    ok((await d('PUT', `/api/kids/${bid}/data`, { data: { stars: { '1-1': 3 } } }, V)).json?.error === 'view_only', 'xem như bé: không ghi được tiến độ');
+    ok((await d('POST', '/api/ping', { place: 'x' }, V)).json?.error === 'view_only', 'xem như bé: không hiện là đang online');
+    ok((await d('GET', '/api/admin', null, V)).status === 403, 'xem như bé: không dùng quyền quản trị trong lúc xem');
+    ok((await a('GET', '/api/me', null, V)).status === 401, 'xem như bé: mã xem chỉ dùng được cùng phiên quản trị đã mở');
+    ok((await d('POST', '/api/admin/view/end', {}, V)).status === 200 && (await d('GET', '/api/me', null, V)).status === 401, 'xem như bé: thoát thì mã xem hết dùng được');
     const selfId = (await d('GET', '/api/me')).json && db2Id();
     ok((await d('PATCH', `/api/admin/families/${selfId}`, { locked: true })).status === 400, 'quản trị: Dev không tự khóa mình');
     ok((await d('GET', '/api/admin')).json.server && 'tts' in (await d('GET', '/api/admin')).json.server, 'quản trị: có tình trạng máy chủ');

@@ -45,6 +45,9 @@ let lastSettings = '';
 const settingsOf = () => JSON.stringify(SETTINGS.map(k => state[k]));
 
 export function setSaver(fn) { saver = fn; }
+// 'view as a kid' (admin): play as the kid, nothing is kept on this device or sent
+let dry = false;
+export const setDry = v => { dry = !!v; };
 export const currentKid = () => current;
 
 // Switch to a kid. `data` is that kid's progress (from the server or the local copy).
@@ -99,7 +102,7 @@ export function forgetKids() {
 
 export function save() {
   write(DEVICE, { lang: state.lang });
-  if (current == null) return;
+  if (current == null || dry) return;
   const now = settingsOf();
   if (now !== lastSettings) { state.settingsAt = Date.now(); lastSettings = now; }
   storeKid(current, kidData(), true);

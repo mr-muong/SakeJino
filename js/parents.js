@@ -280,7 +280,7 @@ function hubPage(H) {
     row({ href: `#/be/${cur}`, ico: 'user', tint: 'purple', title: t('pProfile'), sub: t('pProfileSub') }),
   ].join(''))}
   ${group(t(isClass() ? 'pClassHead' : 'pFamilyHead', { u: esc(acct.user.username) }), [
-    row({ href: '#/ba-me/gia-dinh', ico: 'kids', tint: 'grey', title: t(isClass() ? 'pStudents' : 'pKids'), sub: t(isClass() ? 'pStudentsSub' : 'pKidsSub', { n: acct.kids.length }) }),
+    ...(acct.user?.student ? [] : [row({ href: '#/ba-me/gia-dinh', ico: 'kids', tint: 'grey', title: t(isClass() ? 'pStudents' : 'pKids'), sub: t(isClass() ? 'pStudentsSub' : 'pKidsSub', { n: acct.kids.length }) })]),
     testsRow(),
     row({ href: '#/ba-me/gia-dinh/tai-khoan', ico: 'key', tint: 'grey', title: t('pAccount'), sub: t('pAccountSub') }),
     row({ href: '#/ba-me/gia-dinh/ung-dung', ico: 'phone', tint: 'grey', title: t('pApp'), sub: t('pAppSub') }),
@@ -430,7 +430,7 @@ function familyPage(H) {
     ${acct.kids.map(k => `<a class="prow kid" href="#/be/${k.id}"><span class="kid-av">${art.hero('mini', characterById(k.hero))}</span>
       <span class="prow-t"><b>${esc(k.name)}</b><small>${ageLabel(k.age)} ${t('years')} · ${tr(gradeName(k.grade ?? 2)).toLowerCase()}${k.lock === 'text' ? ` · 🔑 ${t('pHasPw')}` : k.hasPin ? ` · 🔒 ${t('pHasPin')}` : ''}</small></span>
       <span class="prow-go">${icon('next', 16)}</span></a>`).join('')}
-    <a class="prow add" href="#/be-moi"><span class="kid-av dash">${icon('plus', 18)}</span><b>${t('pAddKid')}</b></a></div>
+    ${acct.user?.student && acct.kids.length ? '' : `<a class="prow add" href="#/be-moi"><span class="kid-av dash">${icon('plus', 18)}</span><b>${t('pAddKid')}</b></a>`}</div>
     <p class="pnote-s">${t('pKidsNote')}</p></section>
   <section class="pgroup" id="p-lop"><h2>${t(isClass() ? 'pLinkHead' : 'pJoinHead')}</h2><div class="plist ${isClass() ? '' : 'pad '}plinks"><p class="pempty">…</p></div></section>
   ${group(isClass() ? t('pClassTests') : t('pOwnTests'), testsRow() + (isClass() || isAdmin() ? row({ href: '#/ba-me/chuong-trinh', ico: 'test', tint: 'blue', title: t('ceTitle'), sub: t('ceRowSub') }) : ''))}

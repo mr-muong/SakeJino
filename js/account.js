@@ -1,19 +1,25 @@
 // Family account on the server (sakejino.com/api) + the kid who plays now.
 // Works offline: progress is saved on the device first and sent to the server when the network is back.
-import { setClassCheck } from './i18n.js';
-import { state, useKid, noKid, kidData, adopt, localKid, storeKid, forgetKids, setSaver, currentKid, legacyProgress, clearLegacy } from './store.js';
+import { setClassCheck, setStudentCheck } from './i18n.js';
+import { state, useKid, noKid, kidData, adopt, localKid, storeKid, forgetKids, setSaver, currentKid, legacyProgress, clearLegacy, setDry } from './store.js';
 
 const ACCT = 'dkp.acct';   // cached { user, kids, kidId } so the game opens without network
 // view: the parent looks at a kid with a text password from the Parents' Corner (ends when the corner locks)
 export const acct = { user: null, kids: [], kidId: null, parentUntil: 0, online: false, syncedAt: 0, pending: false, view: false };
 
+// 'View as a kid' (admin page): the admin looks at any kid exactly as the kid sees it, read-only.
+// { token, kid, name, family } in sessionStorage (this tab only); every request carries the view token.
+const VIEW = 'dkp.view';
+export const viewing = (() => { try { return JSON.parse(sessionStorage.getItem(VIEW)) || null; } catch { return null; } })();
+
 const read = () => { try { return JSON.parse(localStorage.getItem(ACCT)) || {}; } catch { return {}; } };
 // a parent's look at a password kid is never kept: after a reload the device is back at 'who is playing?'
-const keep = () => { try { localStorage.setItem(ACCT, JSON.stringify({ user: acct.user, kids: acct.kids, rooms: acct.rooms, kidId: acct.view ? null : acct.kidId })); } catch { /* ignore */ } };
+const keep = () => { if (viewing) return; try { localStorage.setItem(ACCT, JSON.stringify({ user: acct.user, kids: acct.kids, rooms: acct.rooms, kidId: acct.view ? null : acct.kidId })); } catch { /* ignore */ } };
 export const isAdmin = () => acct.user?.role === 'admin';
 // a teacher's class account (same pages as a family: its 'kids' are the students)
 export const isClass = () => acct.user?.role === 'class';
 setClassCheck(isClass);
+setStudentCheck(() => !!acct.user?.student);
 
 export class ApiError extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
 
@@ -24,7 +30,7 @@ async function api(method, path, body) {
   try {
     r = await fetch(`/api${path}`, {
       method, credentials: 'same-origin', signal: ctrl.signal,
-      headers: body ? { 'Content-Type': 'application/json' } : {},
+      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(viewing ? { 'X-Dkp-View': viewing.token } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
@@ -61,6 +67,7 @@ const profiled = (data, kid) => ({ ...data, age: kid?.age || data?.age, grade: k
 
 export async function init() {
   Object.assign(acct, read());
+  if (viewing) return initView();
   try {
     applyMe(await api('GET', '/me'));
   } catch (e) {
@@ -73,6 +80,33 @@ export async function init() {
     if (local && kid) { useKid(kid.id, profiled(local.data, kid), kid.name); sync(); }
     else acct.kidId = null;
   }
+}
+
+// The view: the kid's family as the server shows it to this tab, and that kid, with nothing saved anywhere
+async function initView() {
+  setDry(true);
+  try {
+    acct.user = null;
+    applyMe(await api('GET', '/me'));
+    const r = await api('POST', `/kids/${viewing.kid}/enter`, {});
+    useKid(viewing.kid, profiled(r.data, r.kid), r.kid.name);
+    acct.kidId = viewing.kid;
+  } catch (e) {
+    if (e.status === 0) return;   // offline: the page says so
+    sessionStorage.removeItem(VIEW);   // the view is over (admin signed out, 2 hours passed): back to the admin page
+    location.replace('#/quan-tri'); location.reload();
+  }
+}
+export async function startView(kid, password) {
+  const r = await api('POST', '/admin/view', { kid, password });
+  if (currentKid() != null) await flush();   // the admin's own test kid: progress sent first
+  sessionStorage.setItem(VIEW, JSON.stringify({ token: r.token, kid: r.kid, name: r.name, family: r.family }));
+  location.replace('#/'); location.reload();
+}
+export async function endView() {
+  try { await api('POST', '/admin/view/end', {}); } catch { /* the server ends it with the admin session anyway */ }
+  sessionStorage.removeItem(VIEW);
+  location.replace('#/quan-tri'); location.reload();
 }
 
 export async function login(username, password) {
@@ -98,7 +132,9 @@ export async function refresh() { applyMe(await api('GET', '/me')); }
 // ── Parent unlock (password checked by the server, valid 15 minutes) ──
 // a teacher's account is the teacher's own (students have their own accounts): no second password inside it
 // a student's own account too: the student is its only user
-export const isParent = () => acct.user?.role === 'class' || !!acct.user?.student || acct.parentUntil > Date.now() + 5000;
+// the admin account too (only for testing, no kid plays in it; its sign-in is short). In a view: what the kid's account allows.
+export const isParent = () => (viewing ? acct.user?.role === 'class' || !!acct.user?.student
+  : acct.user?.role === 'class' || acct.user?.role === 'admin' || !!acct.user?.student || acct.parentUntil > Date.now() + 5000);
 export async function unlockParent(password) {
   const r = await api('POST', '/parent', { password });
   acct.parentUntil = r.parentUntil;
@@ -293,7 +329,7 @@ export function setPlace(text) {
   if (Date.now() - pinged > 20000) ping();
 }
 function ping() {
-  if (!acct.user || document.hidden) return;
+  if (!acct.user || document.hidden || viewing) return;
   pinged = Date.now();
   api('POST', '/ping', { place }).catch(() => { /* offline */ });
 }
@@ -308,10 +344,10 @@ export async function resetKidOnServer() {
 
 // ── Sync: a few seconds after each save, and when the network comes back ──
 let timer = null, busy = false, again = false;
-function schedule() { acct.pending = true; clearTimeout(timer); timer = setTimeout(sync, 3000); }
+function schedule() { if (viewing) return; acct.pending = true; clearTimeout(timer); timer = setTimeout(sync, 3000); }
 export async function sync() {
   const id = currentKid();
-  if (id == null || !acct.user) return;
+  if (id == null || !acct.user || viewing) return;
   const local = localKid(id);
   if (busy) { again = true; return; }
   busy = true;

@@ -492,7 +492,7 @@ function question(H) {
       <h2 class="co-prompt">${br(promptOf(q))} ${say}</h2>
       ${pic}${body}
     </section>
-    <div class="row co-nav">
+    <div class="row exam-nav">
       <button class="btn" data-act="prev" ${run.i ? '' : 'disabled'}>← ${t('examPrev')}</button>
       ${run.i < n - 1 ? `<button class="btn primary" data-act="next">${t('examNext')} →</button>` : `<button class="btn primary" data-act="submit">📝 ${t('examSubmit')}</button>`}
     </div>
@@ -626,7 +626,7 @@ function markScreen(H) {
     H.app.innerHTML = `${H.topbar({ back: `#/thi/k${e.term}`, title: `👪 ${t('examMark')}` })}
     <main class="menu-page co-test" style="--sc:${s.color}">
       <section class="card"><h2>👪 ${t('examMark')}</h2><p>🔒 ${t('examMarkGate')}</p></section>
-      <div class="row co-nav"><button class="btn" data-act="auto">${t('examMarkLater')}</button>
+      <div class="row exam-nav"><button class="btn" data-act="auto">${t('examMarkLater')}</button>
         <button class="btn primary" data-act="open">${t('examMarkOpen')} →</button></div></main>`;
     $('[data-act="open"]').onclick = () => H.askParent(() => markScreen(H));
     $('[data-act="auto"]').onclick = () => { test.questions.forEach((q, k) => { if (q.type === 'manual' || (q.type === 'solve' && run.marks[k] == null)) run.marks[k] = 'skip'; }); result(H); };
@@ -644,7 +644,7 @@ function markScreen(H) {
       <p class="co-keytext">✅ ${br(q.answer)}</p>
       <div class="co-pick">${opts.map(([v, lab]) => `<button class="co-opt sm ${run.marks[k] === v ? 'on' : ''}" data-m="${v}">${t(lab)}</button>`).join('')}</div>`}
     </section>`).join('')}
-    <div class="row co-nav"><button class="btn" data-act="auto">${t('examMarkLater')}</button>
+    <div class="row exam-nav"><button class="btn" data-act="auto">${t('examMarkLater')}</button>
       <button class="btn primary" data-act="done">${t('examMarkDone')} →</button></div>
   </main>`;
   const main = $('main');

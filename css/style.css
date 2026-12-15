@@ -1317,7 +1317,7 @@ html[data-mode="dark"] .co-pyr .co-gc.given { background: color-mix(in srgb, #f5
 .co-viewpage .co-dg, .co-viewpage .co-inl { color: #166534; font-weight: 800; }
 @media print { .co-viewpage .row, .topbar { display: none !important; } .co-viewpage .card { break-inside: avoid; box-shadow: none; } }
 .co-keytext { color: #166534; }
-.co-nav { justify-content: center; gap: .6rem; margin: .4rem 0 1.2rem; }
+.exam-nav { justify-content: center; gap: .6rem; margin: .4rem 0 1.2rem; }
 .co-review { padding-left: 1.4rem; display: grid; gap: .6rem; }
 .co-review b.ok { color: #16a34a; } .co-review b.bad { color: #dc2626; }
 .co-mark { margin-right: .2rem; }

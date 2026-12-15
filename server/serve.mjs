@@ -5,6 +5,7 @@
 // Invite code for new family accounts: <data>/config.json (made on first start).
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { extname, join, normalize, resolve, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -41,7 +42,10 @@ export function start({ port = 5173, root, dataDir, host = '127.0.0.1', quiet = 
   const db = openDb(dataDir);
   const config = loadConfig(dataDir);
   const tts = createTts({ dataDir, config, quiet });
-  const api = createApi({ db, config, dataDir, status: () => ({ tts: tts.ok }) });
+  // the site's version (sw.js VERSION, 'dkp-<commit>' on the mini PC) and when this server started, for the admin's System page
+  const started = Date.now();
+  const version = () => { try { return (/VERSION = '([^']+)'/.exec(readFileSync(join(root, 'sw.js'), 'utf8')) || [])[1] || ''; } catch { return ''; } };
+  const api = createApi({ db, config, dataDir, tts, status: () => ({ tts: tts.ok, version: version(), started }) });
   const backup = () => {
     try { backupDaily(db, dataDir); } catch (e) { console.error('Backup failed:', e.message); }
     try { api.cleanup(); } catch (e) { console.error('Photo clean-up failed:', e.message); }   // old answer photos

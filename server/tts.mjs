@@ -222,5 +222,15 @@ export function createTts({ dataDir, config = {}, quiet = false, noPiper = false
 
   // what GET /api/tts tells the pages: which voices the server reads with
   const info = () => ({ ok, online: engine ? { vi: NAMES[online.vi] || online.vi, en: NAMES[online.en] || online.en } : null, piper });
-  return { ok, info, audio, warm, warmLater, has, engine, lastError: () => lastError, stop: () => Object.values(workers).forEach(w => w.proc.kill()) };
+  // for the admin's System page: how the voice is doing, and the cache of made texts
+  function details() {
+    let files = 0, bytes = 0, mp3 = 0;
+    try { for (const f of readdirSync(cache)) { if (!/\.(wav|mp3)$/.test(f)) continue; files++; if (f.endsWith('.mp3')) mp3++; try { bytes += statSync(join(cache, f)).size; } catch { /* gone */ } } } catch { /* no cache */ }
+    return { ok, engine: engine || '', voices: { vi: NAMES[online.vi] || online.vi, en: NAMES[online.en] || online.en }, piper,
+      restUntil: restUntil > Date.now() ? restUntil : 0, fails, lastError, made, waiting: warmQueue.length, busy: making.size,
+      cache: { files, mp3, bytes, max: MAX_FILES } };
+  }
+  // the admin asks the online voice again now, instead of after its rest
+  const retry = () => { restUntil = 0; fails = 0; };
+  return { ok, info, details, retry, audio, warm, warmLater, has, engine, lastError: () => lastError, stop: () => Object.values(workers).forEach(w => w.proc.kill()) };
 }

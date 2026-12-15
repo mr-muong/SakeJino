@@ -18,6 +18,8 @@ export function createShared({ db, now, auth, fail, body, builtins }) {
       status TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (kind, id)
     );
   `);
+  // the admin's answer to a proposal (why not, or a note with the approval): shown to the teacher (THIET-KE-QUAN-TRI.md)
+  if (!db.prepare('PRAGMA table_info(shared_tpls)').all().some(c => c.name === 'reply')) db.exec("ALTER TABLE shared_tpls ADD COLUMN reply TEXT NOT NULL DEFAULT ''");
   // status: 'ok' shared, 'off' hidden by the admin (a built-in id: hides the built-in), 'ask' waiting,
   // 'no' rejected, 'done' approved as a replacement (its content went into another template), 'gone' deleted
   // prepared on first use: grade_frames is made by the grades module, created after this one
@@ -36,6 +38,9 @@ export function createShared({ db, now, auth, fail, body, builtins }) {
       source = excluded.source, status = 'ok', updated = excluded.updated`),
     status: st('UPDATE shared_tpls SET status = ?, updated = ? WHERE kind = ? AND id = ?'),
     rename: st('UPDATE shared_tpls SET name = ?, note = ?, updated = ? WHERE kind = ? AND id = ?'),
+    reply: st('UPDATE shared_tpls SET reply = ? WHERE kind = ? AND id = ?'),
+    frameAny: st('SELECT g.id, g.name, g.data, g.updated, f.username AS who FROM grade_frames g JOIN families f ON f.id = g.teacher_id WHERE g.id = ? AND g.removed = 0'),
+    courseAny: st("SELECT c.id, c.name, c.data, c.updated, f.username AS who FROM courses c JOIN families f ON f.id = c.family_id WHERE c.id = ? AND c.hidden < 2 AND f.role = 'class'"),
     frame: st('SELECT id, name, data, teacher_id AS owner FROM grade_frames WHERE id = ? AND removed = 0'),
     course: st('SELECT id, name, data, family_id AS owner FROM courses WHERE id = ? AND hidden < 2'),
     frames: st('SELECT g.id, g.name, g.data, g.updated, f.username AS who FROM grade_frames g JOIN families f ON f.id = g.teacher_id WHERE g.removed = 0 ORDER BY g.updated DESC LIMIT 300'),
@@ -52,7 +57,7 @@ export function createShared({ db, now, auth, fail, body, builtins }) {
     if (kind === 'frame') { let n = 0; const w = a => (a || []).forEach(x => (x.kind === 'group' ? w(x.items) : n++)); w(d.items); return { cols: n }; }
     return { icon: d.icon || '📘', grade: d.grade, topics: (d.topics || []).length, lessons: (d.topics || []).reduce((a, tp) => a + (tp.lessons || []).length, 0) };
   }
-  const view = (kind, r, d, extra = {}) => ({ kind, id: r.id, name: r.name, note: r.note || '', author: author(r.author_id), ...size(kind, d), ...extra });
+  const view = (kind, r, d, extra = {}) => ({ kind, id: r.id, name: r.name, note: r.note || '', author: author(r.author_id), updated: r.updated || 0, ...size(kind, d), ...extra });
 
   // the shared templates a teacher can use: built-ins (unless hidden or replaced) then the approved ones
   function usable(kind) {
@@ -95,7 +100,7 @@ export function createShared({ db, now, auth, fail, body, builtins }) {
     // a teacher's proposals and what came of them
     if (p === '/api/shared/mine' && m === 'GET') {
       teacher(s);
-      return { json: { list: q.mine.all(s.family_id).map(r => ({ ...view(r.kind, r, parse(r.data)), status: r.status, source: r.source, replaces: r.replaces, updated: r.updated })) } };
+      return { json: { list: q.mine.all(s.family_id).map(r => ({ ...view(r.kind, r, parse(r.data)), status: r.status, source: r.source, replaces: r.replaces, updated: r.updated, reply: r.reply || '' })) } };
     }
     if (p === '/api/shared/propose' && m === 'POST') {
       teacher(s);
@@ -125,6 +130,26 @@ export function createShared({ db, now, auth, fail, body, builtins }) {
       const theirs = kind => q[kind === 'frame' ? 'frames' : 'courses'].all().map(r => ({ kind, id: r.id, name: r.name, who: r.who, updated: r.updated, ...size(kind, parse(r.data)) }));
       return { json: { asks: rows.filter(r => r.status === 'ask'), shared, teachers: [...theirs('frame'), ...theirs('course')] } };
     }
+    // one template with its whole content, for the admin to look through before deciding:
+    // ?src=own a teacher's own frame / course; otherwise a proposal, a shared or hidden one, or a built-in
+    const one = p.match(/^\/api\/shared\/admin\/(frame|course)\/([\w-]{1,40})$/);
+    if (one && m === 'GET') {
+      isAdmin(s);
+      const [, kind, id] = one;
+      if (url.searchParams.get('src') === 'own') {
+        const r = q[kind === 'frame' ? 'frameAny' : 'courseAny'].get(id);
+        if (!r) fail(404, 'not_found');
+        return { json: { kind, id: r.id, name: r.name, note: '', status: 'own', who: r.who, updated: r.updated, data: parse(r.data), ...size(kind, parse(r.data)) } };
+      }
+      const r = q.one.get(kind, id), b = builtins[kind]().find(x => x.id === id);
+      if (!r && !b) fail(404, 'not_found');
+      const used = usable(kind).find(x => x.id === id);
+      const d = r ? parse(r.data) : b.data;
+      const out = { ...view(kind, r || { id, name: bName(b.name), note: b.note }, d, b ? { builtin: true } : {}), status: r ? (b && r.status === 'ok' ? 'ok' : r.status) : 'ok',
+        data: used && r?.status !== 'ask' ? used.data : d, replaces: r?.replaces || '', reply: r?.reply || '', updated: r?.updated || 0, created: r?.created || 0 };
+      if (out.replaces) { const old = usable(kind).find(x => x.id === out.replaces); out.replacesName = old ? old.name : out.replaces; }
+      return { json: out };
+    }
     const am = p.match(/^\/api\/shared\/admin\/(frame|course)\/([\w-]{1,40})$/);
     if (am && m === 'POST') {
       isAdmin(s);
@@ -133,6 +158,7 @@ export function createShared({ db, now, auth, fail, body, builtins }) {
       switch (b.action) {
         case 'ok': {        // approve a proposal: a new shared template, or its content replaces another one
           if (!r || r.status !== 'ask') fail(404, 'not_found');
+          q.reply.run(text(b.reply, 300), kind, id);
           if (r.replaces && usable(kind).some(x => x.id === r.replaces)) {
             const old = get(kind, r.replaces);
             q.put.run(kind, r.replaces, text(b.name, 60) || old.name, r.note || old.note || '', r.data, r.author_id, r.source, t, t);
@@ -140,7 +166,7 @@ export function createShared({ db, now, auth, fail, body, builtins }) {
           } else q.status.run('ok', t, kind, id);
           break;
         }
-        case 'no': if (!r || r.status !== 'ask') fail(404, 'not_found'); q.status.run('no', t, kind, id); break;
+        case 'no': if (!r || r.status !== 'ask') fail(404, 'not_found'); q.status.run('no', t, kind, id); q.reply.run(text(b.reply, 300), kind, id); break;
         case 'off':         // hide a shared template (a built-in one too)
           if (r) q.status.run('off', t, kind, id);
           else if (builtin) q.add.run(kind, id, bName(builtin.name), builtin.note || '', JSON.stringify(builtin.data), 0, '', '', 'off', t, t);

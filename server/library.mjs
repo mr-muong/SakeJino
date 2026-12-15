@@ -34,6 +34,8 @@ export function createLibrary({ db, dataDir, config, now, auth, admin, parent, f
     drop: db.prepare('UPDATE test_frames SET removed = 1, updated = ? WHERE id = ?'),
   };
   const MAX_TFRAMES = 50;
+  // the admin's answer to a share ask (THIET-KE-QUAN-TRI.md): why it was declined, or a note with the approval
+  if (!db.prepare('PRAGMA table_info(library)').all().some(c => c.name === 'share_note')) db.exec("ALTER TABLE library ADD COLUMN share_note TEXT NOT NULL DEFAULT ''");
   const WITH_OWNER = 'SELECT l.*, f.username AS owner, f.role AS owner_role FROM library l LEFT JOIN families f ON f.id = l.family_id';
   const q = {
     all: db.prepare(`${WITH_OWNER} ORDER BY l.grade, l.subject, l.term, l.created`),
@@ -49,6 +51,7 @@ export function createLibrary({ db, dataDir, config, now, auth, admin, parent, f
     save: db.prepare('UPDATE library SET grade = ?, subject = ?, term = ?, name = ?, data = ?, updated = ? WHERE id = ?'),
     hide: db.prepare('UPDATE library SET hidden = ?, updated = ? WHERE id = ?'),
     share: db.prepare('UPDATE library SET share = ?, share_at = ?, updated = ? WHERE id = ?'),
+    shareNote: db.prepare('UPDATE library SET share_note = ? WHERE id = ?'),
     job: db.prepare('SELECT * FROM scan_jobs WHERE id = ? AND family_id = ?'),
     addJob: db.prepare('INSERT OR IGNORE INTO scan_jobs (id, family_id, created) VALUES (?, ?, ?)'),
     endJob: db.prepare('UPDATE scan_jobs SET done = 1, pages = ? WHERE id = ? AND family_id = ? AND done = 0'),
@@ -180,7 +183,7 @@ export function createLibrary({ db, dataDir, config, now, auth, admin, parent, f
     }
   }
   const row = r => ({ id: r.id, ...JSON.parse(r.data), hidden: !!r.hidden, created: r.created, updated: r.updated,
-    owner: r.owner || '', ownerRole: r.owner_role || '', share: r.owner_role === 'admin' ? 'all' : r.share || '' });
+    owner: r.owner || '', ownerRole: r.owner_role || '', share: r.owner_role === 'admin' ? 'all' : r.share || '', shareNote: r.share_note || '' });
   const mayEdit = (s, r) => isAdmin(s) || r.family_id === s.family_id;
 
   async function readRaw(req) {
@@ -309,11 +312,12 @@ export function createLibrary({ db, dataDir, config, now, auth, admin, parent, f
         if (b.share !== undefined) {
           const own = r.family_id === s.family_id && r.owner_role !== 'admin';
           // the owner asks (saying it has the right to share the test) or takes it back; the admin approves or declines
-          if (b.share === 'ask' && own) { if (b.rights !== true) fail(400, 'rights'); q.share.run('asked', now(), now(), r.id); }
+          if (b.share === 'ask' && own) { if (b.rights !== true) fail(400, 'rights'); q.share.run('asked', now(), now(), r.id); q.shareNote.run('', r.id); }
           else if (b.share === 'withdraw' && own) q.share.run('', 0, now(), r.id);
           // the admin approves only a test that waits (a declined one needs a new ask), and may take an approval back
           else if (isAdmin(s) && ((b.share === 'ok' && r.share === 'asked') || (b.share === 'no' && ['asked', 'ok'].includes(r.share)))) {
             q.share.run(b.share === 'no' && r.share === 'ok' ? 'off' : b.share, r.share_at, now(), r.id);
+            q.shareNote.run(String(b.note ?? '').replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, 300), r.id);
           }
           else fail(400, 'bad_share');
         }
@@ -332,6 +336,14 @@ export function createLibrary({ db, dataDir, config, now, auth, admin, parent, f
     }
     fail(404, 'not_found');
   }
+  // the admin's System page: is the paper-test reader set up, and does it answer?
+  handle.scanStatus = async () => {
+    const c = config.docScan || {}, url = process.env.DKP_DOCSCAN_URL || c.url || '';
+    try { docScan(); } catch { return { configured: false, url: '' }; }
+    const t0 = now();
+    try { const r = await scanCall('/health'); return { configured: true, up: r.ok, ms: now() - t0, url: url.replace(/\/\/[^/@]*@/, '//') }; }
+    catch { return { configured: true, up: false, url }; }
+  };
   // the shared board: may this account see a test (and its results)? Private library tests stay with their account.
   handle.seenBy = (examId, familyId) => {
     if (!/lib-/.test(examId)) return true;

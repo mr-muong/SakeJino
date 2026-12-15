@@ -270,11 +270,19 @@ function renderPage() {
   if (place) document.documentElement.dataset.place = place; else delete document.documentElement.dataset.place;
   if (!acct.user) return renderAuth();
   // an account the teacher made: the temporary password is changed before anything else
-  if (acct.user.mustChange) return renderFirstPassword();
+  if (acct.user.mustChange && !viewing) return renderFirstPassword();   // the admin's 'view as a kid' looks past it
   // the teacher's own area #/co (THIET-KE-3-KHU.md); her old corner links move there
   setPaths(isClass());
-  // a teacher or the admin looks through a library test with its answers (the View button of the tests list)
-  if ((isClass() || isAdmin()) && !viewing && !state.setup && page === 'thi' && arg && parts[2] === 'xem') return renderExam(schoolH(), arg, true);
+  // the admin account has no kids (THIET-KE-QUAN-TRI.md): it stays in #/quan-tri, apart from looking through a library test;
+  // the kids' side is seen only through 'view as a kid'
+  if (isAdmin() && !viewing) {
+    if (state.setup || acct.kidId) leaveKid();   // a test kid picked on this device before the admin had none
+    if (page === 'thi' && arg && parts[2] === 'xem') return renderExam(schoolH(), arg, true);
+    if (page !== 'quan-tri') { location.replace('#/quan-tri'); return; }
+    return renderAdmin(adminH(), arg, parts[2]);
+  }
+  // a teacher looks through a library test with its answers (the View button of the tests list)
+  if (isClass() && !viewing && !state.setup && page === 'thi' && arg && parts[2] === 'xem') return renderExam(schoolH(), arg, true);
   if (isClass() && !viewing) {
     if (page === 'co') return renderTeacher(parentH(), parts.slice(1));
     if (page === 'ba-me') { location.replace(teacherHash(location.hash) || '#/co'); return; }
@@ -747,7 +755,7 @@ async function switchKidAsParent(id) {
     });
   }
 }
-const adminH = () => ({ app, toast, route, go, errText, requireLogout, modal, closeModal });
+const adminH = () => ({ app, toast, route, go, errText, requireLogout, modal, closeModal, schoolH });
 const parentH = () => ({
   app, toast, route, go, requireLogout, starRow, zoneStars, mistakesHtml, errText, modal, closeModal,
   schoolH, switchKid: switchKidAsParent,

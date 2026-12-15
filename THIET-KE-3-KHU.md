@@ -8,7 +8,7 @@ Trước đây tài khoản cô giáo dùng chung Góc Ba Mẹ (`#/ba-me/...`), 
 |---|---|---|---|
 | Gia đình | `#/ba-me/...` | `js/parents.js` | Tổng quan bé, tiến độ, bài thi, ôn thêm, cài đặt, gia đình (các bé, lớp của bé, đề tự nhập, tài khoản) |
 | Cô giáo | `#/co/...` | `js/teacher/` | Tổng quan · Lớp học · Học sinh · Kho của tôi · Tài khoản |
-| Quản trị | `#/quan-tri/...` | `js/admin.js` | Tổng quan · Tài khoản · Nội dung · Cài đặt |
+| Quản trị | `#/quan-tri/...` | `js/admin.js` | Tổng quan · Chờ duyệt · Tài khoản · Thư viện · Hệ thống (THIET-KE-QUAN-TRI.md) |
 
 ## Khu cô giáo (`#/co`)
 
@@ -32,10 +32,9 @@ Trước đây tài khoản cô giáo dùng chung Góc Ba Mẹ (`#/ba-me/...`), 
 - Gia đình mở `#/co` thì về `#/`.
 
 ## Quản trị (`#/quan-tri`)
-- `#/quan-tri`: **Tổng quan**. Ai đang online, việc chờ duyệt (đề chia sẻ, khung chung), số gia đình / lớp / học sinh, tình trạng máy chủ.
-- `#/quan-tri/tai-khoan`: gia đình và lớp, mã mời.
-- `#/quan-tri/noi-dung`: thư viện đề, yêu cầu chia sẻ đề, khung chung.
-- `#/quan-tri/cai-dat`: mặc định, máy chủ, bé thử.
+Dựng lại ngày 2026-12-15, xem `THIET-KE-QUAN-TRI.md`.
+- Menu: Tổng quan · Chờ duyệt · Tài khoản (tab, bảng, trang chi tiết) · Thư viện (Đề có bộ lọc, Khung giáo trình, Khung sổ điểm) · Hệ thống.
+- Tài khoản admin không có bé. Admin không vào được phần chơi, chỉ xem qua "Xem như bé".
 
 ## Mã dùng chung
 `js/adult/paths.js` giữ đường dẫn theo vai trò. Các trang dùng chung (môn học, sổ điểm, lớp, đề) lấy đường dẫn ở đây, không ghi cứng `#/ba-me`.

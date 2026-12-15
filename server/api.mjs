@@ -13,6 +13,7 @@ import { createCourses, courseTemplates } from './courses.mjs';
 import { createGrades, builtinFrames } from './grades.mjs';
 import { createShared } from './shared.mjs';
 import { makeDemo } from './demo.mjs';
+import { createSystem } from './system.mjs';
 
 const DAY = 86400000;
 const SESSION_MS = 180 * DAY;
@@ -51,13 +52,12 @@ class HttpError extends Error { constructor(status, code) { super(code); this.st
 const fail = (status, code) => { throw new HttpError(status, code); };
 
 const ONLINE_MS = 2 * 60000;   // seen in the last 2 minutes = online
-const ADMIN_MAX_KIDS = 30;
 const DEFAULT_MAX_KIDS = 4;
 const DEFAULT_MAX_CLASS = 40;                     // students in a teacher's class
 const SCAN_FAMILY = 10, SCAN_CLASS = 60;          // pages read from paper per day (the admin: no limit)
 const KID_PW_TRIES = 5, KID_PW_WAIT_MS = 60000;   // a kid's text password: 5 wrong tries, then wait a minute
 
-export function createApi({ db, config, dataDir = null, status = () => ({}), now = () => Date.now() }) {
+export function createApi({ db, config, dataDir = null, status = () => ({}), now = () => Date.now(), tts = null }) {
 
   const q = {
     familyByName: db.prepare('SELECT * FROM families WHERE username = ?'),
@@ -86,6 +86,10 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     families: db.prepare(`SELECT f.id, f.username, f.role, f.max_kids, f.scan_quota, f.locked, f.created, f.seen, f.invite_id, f.student, f.created_by,
       (SELECT COUNT(*) FROM kids k WHERE k.family_id = f.id) AS kids FROM families f ORDER BY f.id`),
     famKids: db.prepare('SELECT id, family_id, name, grade, pin, updated FROM kids ORDER BY id'),
+    // the admin's account lists: each teacher's classes, and the class a student's own account is in
+    adminRooms: db.prepare('SELECT id, teacher_id, name, grade FROM classrooms WHERE removed = 0 ORDER BY teacher_id, grade, name'),
+    adminStudentRooms: db.prepare(`SELECT l.family_id, r.id, r.name, r.grade FROM class_links l JOIN classrooms r ON r.id = l.room_id
+      WHERE l.removed = 0 AND r.removed = 0 ORDER BY l.id`),
     online: db.prepare(`SELECT s.family_id, s.kid_id, s.kid_view, s.seen, s.place, f.username, f.role, k.name AS kid
       FROM sessions s JOIN families f ON f.id = s.family_id LEFT JOIN kids k ON k.id = s.kid_id AND k.family_id = s.family_id
       WHERE s.seen > ? AND f.role <> 'admin' AND s.view_by IS NULL ORDER BY s.seen DESC`),
@@ -174,8 +178,8 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   const lockOf = k => (!k.pin ? 'none' : String(k.pin).startsWith('scrypt$') ? 'text' : 'pic');
   const admin = s => { if (s.role !== 'admin') fail(403, 'admin'); parent(s); };
   const setting = (key, fallback) => { const r = q.getSetting.get(key); return r ? r.value : fallback; };
-  // the admin (Dev) account keeps its own room for test kids; it is not one of the families it manages
-  const maxKids = f => (f.role === 'admin' ? ADMIN_MAX_KIDS : Number(f.max_kids)
+  // the admin (Dev) account has no kids (THIET-KE-QUAN-TRI.md): it tries the kids' side with 'view as a kid'
+  const maxKids = f => (f.role === 'admin' ? 0 : Number(f.max_kids)
     || (f.role === 'class' ? Number(setting('defaultMaxClass', DEFAULT_MAX_CLASS)) || DEFAULT_MAX_CLASS
       : Number(setting('defaultMaxKids', DEFAULT_MAX_KIDS)) || DEFAULT_MAX_KIDS));
   // pages a day from paper tests: null = no limit (the admin), 0 = none
@@ -195,7 +199,6 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     return k;
   }
   const kidView = k => ({ id: k.id, name: k.name, fullName: k.full_name || '', hero: k.hero, age: k.age, grade: k.grade, hasPin: !!k.pin, lock: lockOf(k), updated: k.updated, room: k.room_id ?? null });
-  // the admin (Dev) account is also a family of its own (test kids), with the admin page on top
   const me = s => ({ user: { username: s.username, role: s.role, maxKids: maxKids(s), scanQuota: scanQuota(s), name: s.display_name || '', gender: s.gender || '', mustChange: !!s.must_change, student: !!s.student, ...(s.viewOnly ? { view: true } : {}) },
     parentUntil: s.parent_until, kids: q.kids.all(s.family_id).map(kidView), ...(s.role === 'class' ? { rooms: classes.roomList(s.family_id) } : {}) });
 
@@ -356,8 +359,8 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     // The admin password again each time; the view is a session of the kid's family that only reads, tied to this admin session.
     'POST /api/admin/view': async req => {
       const s = own(req); if (s.role !== 'admin') fail(403, 'admin');
+      // no password again: the admin account has no kids, so nobody but the admin is on it (THIET-KE-QUAN-TRI.md)
       const b = await body(req);
-      if (!checkPassword(String(b.password || ''), q.familyById.get(s.family_id).pass)) { await pause(); fail(401, 'bad_password'); }
       const k = q.kidAny.get(Number(b.kid));
       if (!k) fail(404, 'no_kid');
       q.dropViews.run(s.tokenHash);   // one view at a time
@@ -407,6 +410,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     },
     'POST /api/kids': async req => {
       const s = auth(req); parent(s);
+      if (s.role === 'admin') fail(403, 'admin_no_kids');
       const b = await body(req);
       if (q.countKids.get(s.family_id).n >= maxKids(s)) fail(400, 'too_many');
       const data = b.data ? progress(b.data) : {};
@@ -467,11 +471,19 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     const teacherOf = f => (f.student ? f.created_by || linkTo.get(f.id) || null : null);
     const all = q.families.all().filter(f => f.role !== 'admin');
     const classIds = new Set(all.filter(f => f.role === 'class').map(f => f.id));
+    const roomsBy = new Map();
+    for (const r of q.adminRooms.all()) {
+      if (!roomsBy.has(r.teacher_id)) roomsBy.set(r.teacher_id, []);
+      roomsBy.get(r.teacher_id).push({ id: r.id, name: r.name, grade: r.grade });
+    }
+    const roomOf = new Map();
+    for (const r of q.adminStudentRooms.all()) if (!roomOf.has(r.family_id)) roomOf.set(r.family_id, { id: r.id, name: r.name, grade: r.grade });
     const families = all.map(f => ({
       id: f.id, username: f.username, role: f.role, created: f.created, seen: f.seen, locked: !!f.locked,
       maxKids: f.role === 'admin' ? 0 : maxKids(f), ownMax: f.max_kids || null, kids: kidsBy.get(f.id) || [], invite: f.invite_id,
       scanQuota: scanQuota(f), ownScan: f.scan_quota ?? null, photoBytes: photoUse.get(f.id) || 0,
       devices: online.filter(o => o.family_id === f.id).length, teacher: teacherOf(f),
+      ...(f.role === 'class' ? { rooms: roomsBy.get(f.id) || [] } : {}), ...(f.student ? { room: roomOf.get(f.id) || null } : {}),
     }));
     for (const f of families) if (f.role === 'class') f.students = families.filter(x => x.teacher === f.id && classIds.has(x.teacher));
     const top = families.filter(f => !(f.teacher && classIds.has(f.teacher)));
@@ -736,9 +748,18 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     canSee: (s, p) => p.family_id === s.family_id || (s.role === 'class' && classes.teaches(s.family_id, p.kid_id)) })
     : Object.assign(async () => null, { cleanup() {}, dropKid() {}, usage: () => ({ n: 0, bytes: 0, quota: PHOTO_MB * 1048576, byFamily: new Map() }) });
 
+  // the admin account had test kids before THIET-KE-QUAN-TRI.md: they go (with their photos and class links)
+  for (const k of db.prepare("SELECT k.id, k.family_id FROM kids k JOIN families f ON f.id = k.family_id WHERE f.role = 'admin'").all()) {
+    q.dropKid.run(k.id, k.family_id); photos.dropKid(k.id); classes.dropKid(k.id);
+  }
+
   const courses = createCourses({ db, now, auth, parent, fail, body, classes, shared });
   const library = dataDir ? createLibrary({ db, dataDir, config, now, auth, admin, parent, fail, body, scanQuota })
     : Object.assign(async () => null, { seenBy: () => true, requests: () => [], canAssign: id => !/lib-/.test(id) });
+
+  // the admin's System page: voice, paper-test reader, backups, logs (server/system.mjs)
+  const system = dataDir ? createSystem({ db, dataDir, now, auth, admin, fail, body, tts, status, scanStatus: () => library.scanStatus(), photoUsage: () => photos.usage() })
+    : async () => null;
 
   // Returns true when the request was an /api/ request (handled here).
   const handle = async function handle(req, res) {
@@ -756,7 +777,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
         if (origin && new URL(origin).host !== req.headers.host) fail(403, 'origin');
       }
       if (req.headers['x-dkp-view'] && req.method !== 'GET' && !/^\/api\/(kids\/\d+\/enter|admin\/view\/end)$/.test(url.pathname)) fail(403, 'view_only');
-      for (const mod of [library, photos, classes, courses, studentAccounts, grades, shared, demoRoute]) {
+      for (const mod of [library, photos, classes, courses, studentAccounts, grades, shared, demoRoute, system]) {
         const r = await mod(req, res, url);
         if (r) { if (!r.sent) send(200, r.json); return true; }
       }

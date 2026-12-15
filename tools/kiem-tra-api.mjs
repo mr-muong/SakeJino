@@ -181,13 +181,16 @@ try {
     const dme = await d('GET', '/api/me');
     ok(dme.json.user.role === 'admin' && dme.json.kids.length === 0, 'quản trị: /api/me cho biết vai trò admin');
     const dk = await d('POST', '/api/kids', { name: 'Bé Thử Dev', age: '7-8' });
-    ok(dk.status === 200 && (await d('GET', '/api/me')).json.kids.length === 1, 'quản trị: tài khoản Dev có bé thử như một gia đình');
-    ok((await d('GET', '/api/me')).json.user.maxKids === 30, 'quản trị: Dev có chỗ cho 30 bé thử, không theo mức mặc định của gia đình');
-    await d('PUT', `/api/kids/${dk.json.id}/data`, { data: { grade: 2, exams: { 'h2-toan-k1-gk': ex(10, 50, 'Toán · Thi giữa kì 1') } } });
-    const devB = (await d('GET', '/api/board?grade=2')).json, famB = (await a('GET', '/api/board?grade=2')).json;
-    ok(devB.kids.some(k => k.name === 'Bé Thử Dev' && k.mine), 'bảng thi đua: Dev thấy bé thử của mình');
-    ok(!famB.kids.some(k => k.name === 'Bé Thử Dev') && !JSON.stringify(famB.exams).includes('Bé Thử Dev'), 'bảng thi đua: gia đình khác không thấy bé thử của Dev');
+    ok(dk.status === 403 && dk.json.error === 'admin_no_kids' && (await d('GET', '/api/me')).json.kids.length === 0, 'quản trị: tài khoản admin không có bé (thử phần chơi bằng Xem như bé)');
+    ok((await d('GET', '/api/me')).json.user.maxKids === 0, 'quản trị: admin không có chỗ cho bé');
     ok((await a('GET', '/api/admin')).status === 403, 'quản trị: tài khoản gia đình không mở được trang quản trị');
+    // the System page (THIET-KE-QUAN-TRI.md): voice, paper-test reader, backups, logs
+    ok((await a('GET', '/api/admin/system')).status === 403 && (await a('POST', '/api/admin/system/backup', {})).status === 403, 'hệ thống: gia đình không mở được');
+    const sy = await d('GET', '/api/admin/system');
+    ok(sy.status === 200 && sy.json.voice && sy.json.voice.job && sy.json.scan && Array.isArray(sy.json.data.backups) && Array.isArray(sy.json.update.lines), 'hệ thống: quản trị thấy giọng đọc, đọc đề, sao lưu, nhật ký');
+    const bk = await d('POST', '/api/admin/system/backup', {});
+    ok(bk.status === 200 && bk.json.data.backups.some(b => b.manual && b.bytes > 0), 'hệ thống: sao lưu ngay tạo một bản "tạo tay"');
+    ok((await d('POST', '/api/admin/system/voice', { action: 'xoa-het' })).status === 400, 'hệ thống: việc lạ với giọng đọc bị từ chối');
     const ov = await d('GET', '/api/admin');
     ok(ov.status === 200 && ov.json.families.some(f => f.username === 'nha-an' && f.kids.length >= 1) && ov.json.settings.legacyInvite === true, 'quản trị: thấy danh sách gia đình, số bé, mã mời cũ đang bật');
     ok(!JSON.stringify(ov.json).includes('scrypt') && !JSON.stringify(ov.json).includes('"pin"'), 'quản trị: không lộ mật khẩu hay mã hình');
@@ -251,9 +254,8 @@ try {
     ok(!ov2.families.some(f => f.role === 'admin') && !ov2.online.some(o => o.family === 'dev-admin'), 'quản trị: tài khoản Dev không nằm trong danh sách gia đình hay online');
     // the admin account: no second password inside; 'view as a kid' (read-only, admin password again)
     ok((await d('POST', '/api/parent/lock', {})).status === 200 && (await d('GET', '/api/admin')).status === 200, 'quản trị: không hỏi mật khẩu lần hai');
-    ok((await d('POST', '/api/admin/view', { kid: bid, password: 'sai-mat-khau' })).status === 401, 'xem như bé: sai mật khẩu quản trị thì không xem');
-    ok((await a('POST', '/api/admin/view', { kid: bid, password: 'matkhau123' })).status === 403, 'xem như bé: gia đình không dùng được');
-    const vw = await d('POST', '/api/admin/view', { kid: bid, password: 'mat-khau-dev-2026' });
+    ok((await a('POST', '/api/admin/view', { kid: bid })).status === 403, 'xem như bé: gia đình không dùng được');
+    const vw = await d('POST', '/api/admin/view', { kid: bid });   // no password again (the admin account has no kids)
     ok(vw.status === 200 && vw.json.token && vw.json.kid === bid, 'xem như bé: Dev mở xem một bé của gia đình khác');
     const V = { 'X-Dkp-View': vw.json.token };
     const vme = await d('GET', '/api/me', null, V);
@@ -379,8 +381,12 @@ try {
     ok((await tc('POST', '/api/assign', { examId: 'h3-toan-k1-gk', title: 'Giữa kì 1', grade: 3 })).status === 200, 'giao đề: giao được đề giữa kì có sẵn');
     ok((await d('PATCH', `/api/admin/library/${priv.json.id}`, { share: 'ok' })).status === 400, 'chia sẻ: Dev không duyệt đề chưa có đề nghị');
     await p2('PATCH', `/api/lib/mine/${priv.json.id}`, { share: 'ask', rights: true });
-    await d('PATCH', `/api/admin/library/${priv.json.id}`, { share: 'no' });
+    await d('PATCH', `/api/admin/library/${priv.json.id}`, { share: 'no', note: 'Đề có ảnh chụp sách, chưa dùng chung được' });
     ok((await d('PATCH', `/api/admin/library/${priv.json.id}`, { share: 'ok' })).status === 400, 'chia sẻ: đề đã từ chối cần người nhập đề nghị lại');
+    ok((await p2('GET', '/api/lib/mine')).json.tests.find(x => x.id === priv.json.id)?.shareNote === 'Đề có ảnh chụp sách, chưa dùng chung được', 'chia sẻ: người nhập thấy lý do quản trị không nhận');
+    await p2('PATCH', `/api/lib/mine/${priv.json.id}`, { share: 'ask', rights: true });
+    ok((await p2('GET', '/api/lib/mine')).json.tests.find(x => x.id === priv.json.id)?.shareNote === '', 'chia sẻ: đề nghị lại thì lý do cũ được xoá');
+    await p2('PATCH', `/api/lib/mine/${priv.json.id}`, { share: 'withdraw' });
     const devOwn = (await d('GET', '/api/lib/mine?own=1')).json.tests;
     ok(devOwn.length && devOwn.every(x => x.owner === 'dev-admin'), 'Dev: trang Đề của nhà chỉ có đề của Dev');
     ok((await a('GET', '/api/assign')).json.assigned.length === 0, 'giao đề: gia đình khác không thấy bài giao của lớp');
@@ -704,7 +710,17 @@ try {
       const fr = await tc('POST', '/api/frames', { name: 'Khung 40-60', from: 'chung' });
       ok(fr.status === 200 && gc.cols(fr.json.frame).length === 12, 'khung chung: cô tạo khung riêng từ khung chung');
       const p1 = await tc('POST', '/api/shared/propose', { kind: 'frame', source: fr.json.frame.id });
-      await ad('POST', `/api/shared/admin/frame/${p1.json.id}`, { action: 'no' });
+      // the admin looks at the whole proposal before deciding (THIET-KE-QUAN-TRI.md)
+      const one = await ad('GET', `/api/shared/admin/frame/${p1.json.id}`);
+      ok(one.status === 200 && one.json.status === 'ask' && gc.cols(one.json.data).length === 12 && one.json.author, 'duyệt khung: quản trị xem đủ nội dung đề xuất (cột, người đề xuất)');
+      ok((await tc('GET', `/api/shared/admin/frame/${p1.json.id}`)).status === 403, 'duyệt khung: cô không mở được trang xem của quản trị');
+      const bi = await ad('GET', '/api/shared/admin/frame/chung');
+      ok(bi.status === 200 && bi.json.builtin && gc.cols(bi.json.data).length > 0, 'duyệt khung: quản trị xem được khung có sẵn');
+      const own = await ad('GET', `/api/shared/admin/frame/${fr.json.frame.id}?src=own`);
+      ok(own.status === 200 && own.json.status === 'own' && !!own.json.who, 'duyệt khung: quản trị xem được khung riêng của cô');
+      ok((await ad('GET', '/api/shared/admin/frame/khong-co')).status === 404, 'duyệt khung: khung không có thì báo không thấy');
+      await ad('POST', `/api/shared/admin/frame/${p1.json.id}`, { action: 'no', reply: 'Trọng số chưa đủ 100%' });
+      ok((await tc('GET', '/api/shared/mine')).json.list.find(x => x.id === p1.json.id)?.reply === 'Trọng số chưa đủ 100%', 'duyệt khung: cô thấy lý do không nhận');
       ok(!(await tc('GET', '/api/shared?kind=frame')).json.list.some(x => x.id === p1.json.id), 'khung chung: đề xuất bị từ chối không thành khung chung');
       await ad('POST', `/api/shared/admin/frame/${fr.json.frame.id}`, { action: 'promote', name: 'Khung 40-60 của cô Lan' });
       const sf = (await tc('GET', '/api/shared?kind=frame')).json.list.find(x => x.name === 'Khung 40-60 của cô Lan');

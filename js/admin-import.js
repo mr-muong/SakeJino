@@ -9,6 +9,7 @@ import { adminLib, assign, acct, refresh, isAdmin, isClass, classes, linked, boo
 import { t } from './i18n.js';
 import { R } from './adult/paths.js';
 import { icon } from './parents.js';
+import { noteModal } from './shared-tpl.js';
 
 export const IMPORT_TEXT = {
   iLib: ['Thư viện đề', 'Test library'],
@@ -127,7 +128,7 @@ const tt = pair => (document.documentElement.lang === 'en' ? pair[1] : pair[0]);
 let draft = null;   // { id?, job?, pics: [], grade, subject, term, title, level, passageTitle, passage, questions: [...] }
 let poll = null;
 // where the list and the import page are: the admin page, or the parents' / teacher's corner
-const ADMIN_AT = { list: '#/quan-tri/noi-dung', add: '#/quan-tri/nhap', edit: id => `#/quan-tri/de/${id}`, admin: true };
+const ADMIN_AT = { list: '#/quan-tri/thu-vien', add: '#/quan-tri/nhap', edit: id => `#/quan-tri/de/${id}`, admin: true };
 export const OWN_AT = { get list() { return R.tests; }, get add() { return `${R.tests}/nhap`; }, edit: id => `${R.tests}/${id}`, admin: false };
 let at = ADMIN_AT;
 let lastRoom = null;   // the class picked last in the assign box
@@ -148,14 +149,14 @@ function testRow(x, where) {
     `<button class="pbtn" data-lib-hide="${esc(x.id)}" data-hidden="${x.hidden ? 1 : 0}">${x.hidden ? t('iShow') : t('iHide')}</button>`,
     bank ? `<button class="pbtn" data-to-frame="${esc(x.id)}">📐 ${t('iToFrame')}</button>` : '',
     bank && !x.hidden ? `<button class="pbtn primary" data-to-exam="${esc(x.id)}">🎯 ${t('iToExam')}</button>` : '',
-    !bank && !x.hidden && (x.owner === me || x.share === 'all' || x.share === 'ok') ? `<button class="pbtn" data-lib-assign="${esc(x.id)}">${t('iAssign')}</button>` : '',
+    !where.admin && !bank && !x.hidden && (x.owner === me || x.share === 'all' || x.share === 'ok') ? `<button class="pbtn" data-lib-assign="${esc(x.id)}">${t('iAssign')}</button>` : '',
     mine && x.share !== 'all' && (!x.share || x.share === 'no' || x.share === 'off') ? `<button class="pbtn" data-lib-share="${esc(x.id)}">${t('iShare')}</button>` : '',
     mine && x.share !== 'all' && (x.share === 'asked' || x.share === 'ok') ? `<button class="pbtn" data-lib-unshare="${esc(x.id)}">${t('iUnshare')}</button>` : '',
     !mine && where.admin && x.share === 'ok' ? `<button class="pbtn" data-lib-no="${esc(x.id)}">${t('iTakeShare')}</button>` : '',
   ].join('');
   return `<div class="prow alib ${x.hidden ? 'off' : ''}">
     <span class="prow-t"><b>${esc(x.title)}${x.level ? ` · ${esc(x.level)}` : ''}</b>
-      <small>${t('iGrade')} ${x.grade} · ${tt(SUBJ[x.subject])} · ${t('iTerm')} ${x.term} · ${t('iQs', { n: x.questions.length ?? x.questions })}${bank && where.frameName?.(x) ? ` · 📐 ${esc(where.frameName(x))}` : ''}${x.mix ? ` · 🔀 ${t('iMixed', { n: (x.mix.from || []).length || 1 })}` : ''}${x.hidden ? ` · ${t('iHidden')}` : ''}${by}${share}</small></span>
+      <small>${t('iGrade')} ${x.grade} · ${tt(SUBJ[x.subject])} · ${t('iTerm')} ${x.term} · ${t('iQs', { n: x.questions.length ?? x.questions })}${bank && where.frameName?.(x) ? ` · 📐 ${esc(where.frameName(x))}` : ''}${x.mix ? ` · 🔀 ${t('iMixed', { n: (x.mix.from || []).length || 1 })}` : ''}${x.hidden ? ` · ${t('iHidden')}` : ''}${by}${share}${x.shareNote && ['no', 'off'].includes(x.share) ? ` · “${esc(x.shareNote)}”` : ''}</small></span>
     <span class="a-btns">${btns}</span></div>`;
 }
 // an exam (bài thi): made from one test or a mix; it is what the teacher gives
@@ -182,7 +183,7 @@ export function asksHtml(asks) {
   return `<section class="pgroup"><h2 class="split">${t('iAsks')}<span>${asks.length}</span></h2><div class="plist">${asks.map(x => `<div class="prow alib">
     <span class="prow-t"><b>${esc(x.title)}${x.level ? ` · ${esc(x.level)}` : ''}</b>
       <small>${t('iBy', { u: esc(x.owner) })} · ${t('iGrade')} ${x.grade} · ${tt(SUBJ[x.subject])} · ${t('iTerm')} ${x.term} · ${t('iQs', { n: x.questions })}</small></span>
-    <span class="a-btns"><a class="pbtn" href="${ADMIN_AT.edit(esc(x.id))}">${t('iEdit')}</a>
+    <span class="a-btns"><a class="pbtn" href="#/thi/${esc(x.id)}/xem">${t('iView')}</a><a class="pbtn" href="${ADMIN_AT.edit(esc(x.id))}">${t('iEdit')}</a>
       <button class="pbtn primary" data-lib-ok="${esc(x.id)}">${t('iApprove')}</button>
       <button class="pbtn" data-lib-no="${esc(x.id)}">${t('iDecline')}</button></span></div>`).join('')}</div></section>`;
 }
@@ -200,7 +201,10 @@ export function bindLibrary(H, reload, tests = []) {
   $$('[data-lib-hide]').forEach(b => b.onclick = () => run(() => adminLib.hide(b.dataset.libHide, b.dataset.hidden !== '1')));
   $$('[data-lib-unshare]').forEach(b => b.onclick = () => run(() => adminLib.share(b.dataset.libUnshare, 'withdraw')));
   $$('[data-lib-ok]').forEach(b => b.onclick = () => run(() => adminLib.share(b.dataset.libOk, 'ok')));
-  $$('[data-lib-no]').forEach(b => b.onclick = () => run(() => adminLib.share(b.dataset.libNo, 'no')));
+  $$('[data-lib-no]').forEach(b => b.onclick = async () => {
+    const note = await noteModal(H, { title: b.textContent.trim(), label: t('shWhyNo'), ok: b.textContent.trim(), need: true });
+    if (note !== null) run(() => adminLib.share(b.dataset.libNo, 'no', undefined, note));
+  });
   $$('[data-assign-drop]').forEach(b => b.onclick = () => run(() => assign.drop(+b.dataset.assignDrop)));
   $$('[data-lib-share]').forEach(b => b.onclick = () => {
     const w = H.modal(`<form class="pgate"><div class="pg-head"><span class="pg-ico">${icon('kids', 22)}</span><div><h2>${t('iShareTitle')}</h2></div></div>

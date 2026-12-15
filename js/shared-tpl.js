@@ -1,5 +1,5 @@
 // Shared templates (khung chung) on the page: a teacher proposes her own frame / course, sees what came of it;
-// the admin approves, rejects, hides, renames or makes a teacher's one shared (#/quan-tri/khung). Server: server/shared.mjs.
+// the admin approves, rejects, hides, renames or makes a teacher's one shared (#/quan-tri/duyet, #/quan-tri/thu-vien). Server: server/shared.mjs.
 import { shared } from './account.js';
 import { t, tr, addText } from './i18n.js';
 import { icon } from './parents.js';
@@ -38,6 +38,13 @@ addText({
   shOff: ['Ẩn', 'Hide'],
   shOn: ['Hiện lại', 'Show'],
   shHidden: ['đang ẩn', 'hidden'],
+  // the admin's template library filters
+  shSrcBuiltin: ['Có sẵn', 'Built in'], shSrcShared: ['Của cô, đã duyệt', 'Approved'], shSrcOwn: ['Khung riêng của cô', 'Teachers\' own'], shSrcOff: ['Đang ẩn', 'Hidden'],
+  shAll: ['Tất cả', 'All'], shSearch: ['Tìm', 'Search'], shSearchPh: ['Tên, ghi chú, giáo viên', 'Name, note, teacher'],
+  shFSrc: ['Nguồn', 'Source'], shFGrade: ['Khối', 'Grade'], shFWho: ['Giáo viên', 'Teacher'], shFGroup: ['Gom theo', 'Group by'], shGNone: ['Không gom', 'No groups'],
+  shFSort: ['Xếp theo', 'Sort by'], shSortName: ['Tên', 'Name'], shSortNew: ['Mới sửa', 'Recently changed'], shSortSize: ['Nhiều nội dung nhất', 'Largest'],
+  shUni: ['Sinh viên', 'University'], shPre: ['Mầm non', 'Preschool'], shGradeN: ['Lớp {g}', 'Grade {g}'], shNoGrade: ['Chưa ghi khối', 'No grade'], shNoWho: ['Có sẵn (không có tác giả)', 'Built in (no author)'],
+  shShown: ['Đang hiện {n} / {m}.', 'Showing {n} of {m}.'], shClear: ['Bỏ lọc', 'Clear filters'], shNoMatch: ['Không có khung nào khớp bộ lọc.', 'No template matches.'],
   shRename: ['Đổi tên', 'Rename'],
   shDel: ['Xoá', 'Delete'],
   shDelAsk: ['Xoá khung chung "{n}"? Các sổ và môn đã tạo từ khung này không đổi.', 'Delete the shared template "{n}"? Books and courses made from it stay.'],
@@ -47,6 +54,12 @@ addText({
   shPromoted: ['Đã thêm vào khung chung.', 'Added to the shared templates.'],
   shDetail: ['Xem', 'View'],
   shCols: ['{n} cột điểm', '{n} columns'],
+  shView: ['Xem', 'View'],
+  shReview: ['Xem để duyệt', 'Review'],
+  shReply: ['Trả lời của quản trị', 'The admin\'s answer'],
+  shWhyNo: ['Lý do không nhận (cô sẽ thấy)', 'Why it is not taken (the teacher sees it)'],
+  shOkNote: ['Ghi chú cho cô (không bắt buộc)', 'A note for the teacher (optional)'],
+  shNeedWhy: ['Hãy ghi lý do để cô biết cần sửa gì.', 'Write why, so the teacher knows what to change.'],
   shTopics: ['{t} chủ đề, {l} bài', '{t} topics, {l} lessons'],
 });
 
@@ -86,57 +99,110 @@ export function mineHtml(list, kind) {
   if (!mine.length) return '';
   const tint = { ask: 'orange', ok: 'green', done: 'green', no: 'grey' };
   return `<section class="pgroup"><h2>${t('shMine')}</h2><div class="plist">${mine.map(x => `<div class="prow"><span class="prow-ico tint-${tint[x.status]}">${icon('kids', 18)}</span>
-    <span class="prow-t"><b>${esc(x.name)}</b><small>${t(`shSt_${x.status}`)} · ${shSize(x)}</small></span></div>`).join('')}</div></section>`;
+    <span class="prow-t"><b>${esc(x.name)}</b><small>${t(`shSt_${x.status}`)} · ${shSize(x)}${x.reply ? `<br>${t('shReply')}: “${esc(x.reply)}”` : ''}</small></span></div>`).join('')}</div></section>`;
 }
 
-// ── admin: #/quan-tri/khung ──
-export async function renderSharedAdmin(H) {
-  const draw = d => {
-    const kindT = k => t(k === 'frame' ? 'shKFrame' : 'shKCourse');
-    const sum = x => `${kindT(x.kind)} · ${shSize(x)}${shWho(x) ? ` · ${shWho(x)}` : ''}`;
-    // what a proposal holds: the groups / columns of a frame, the topics of a course
-    const detail = x => {
-      if (!x.data) return '';
-      if (x.kind === 'frame') {
-        const lines = []; const go = (a, dd) => (a || []).forEach(n => { lines.push(`${'— '.repeat(dd)}${esc(n.name)} (${n.w}%${n.kind === 'col' ? `, /${n.max}` : ''})`); if (n.kind === 'group') go(n.items, dd + 1); });
-        go(x.data.items, 0); return `<details><summary>${t('shDetail')}</summary><small class="sh-detail">${lines.join('<br>')}</small></details>`;
-      }
-      return `<details><summary>${t('shDetail')}</summary><small class="sh-detail">${(x.data.topics || []).map(tp => `${esc(tp.icon)} ${esc(tp.name)} (${(tp.lessons || []).length})`).join('<br>')}</small></details>`;
+// ── admin (THIET-KE-QUAN-TRI.md): proposals on #/quan-tri/duyet, shared lists on #/quan-tri/thu-vien/khung-mon | khung-so ──
+const kindT = k => t(k === 'frame' ? 'shKFrame' : 'shKCourse');
+const shSum = x => `${kindT(x.kind)} · ${shSize(x)}${shWho(x) ? ` · ${shWho(x)}` : ''}`;
+// the admin's page of one template (js/admin-tpl.js); own: a teacher's own frame / course (not a shared one)
+// mark: 'own' a teacher's own frame / course (not a shared one), 'ask' a proposal (the menu shows 'To approve')
+export const tplHash = (kind, id, mark = '') => `#/quan-tri/mau/${kind}~${encodeURIComponent(id)}${mark === true ? '~own' : mark ? `~${mark}` : ''}`;
+// A short text from the admin (why a proposal or a test is not taken, or a note with an approval). Resolves the text, or
+// null when cancelled. need: the text cannot be empty.
+export function noteModal(H, { title, label, ok, need = false }) {
+  return new Promise(done => {
+    const w = H.modal(`<form class="pgate sh-form"><div class="pg-head"><span class="pg-ico">${icon('pen', 22)}</span><div><h2>${title}</h2></div></div>
+      <label><small>${label}</small><textarea data-m="note" rows="3" maxlength="300"></textarea></label>
+      <p class="feedback bad" data-m="err"></p>
+      <div class="pg-btns"><button type="button" class="pbtn" data-m="no">${t('shCancel')}</button><button class="pbtn primary">${ok}</button></div></form>`, { cls: 'adult-modal' });
+    const box = $('[data-m="note"]', w); setTimeout(() => box.focus(), 50);
+    $('[data-m="no"]', w).onclick = () => { H.closeModal(); done(null); };
+    $('form', w).onsubmit = e => {
+      e.preventDefault();
+      const v = box.value.trim();
+      if (need && !v) { $('[data-m="err"]', w).textContent = t('shNeedWhy'); return; }
+      H.closeModal(); done(v);
     };
+  });
+}
+// d: GET /api/shared/admin; what: 'asks' (proposals waiting) or a kind ('frame' | 'course': the shared list and the teachers' own)
+export function sharedAdminHtml(d, what) {
+  if (what === 'asks') {
     const target = x => (x.replaces ? ` · ${t('shReplaceX', { n: esc(shName(d.shared.find(s => s.kind === x.kind && s.id === x.replaces) || { name: x.replaces })) })}` : ` · ${t('shNew')}`);
-    H.app.innerHTML = `<div class="ppage admin-page">
-      <header class="pbar"><a class="pbtn sq" href="#/quan-tri/noi-dung" aria-label="${t('back')}">${icon('back')}</a><div class="pbar-t"><h1>${t('shAdmin')}</h1><small>${t('shAdminSub')}</small></div></header>
-      <section class="pgroup"><h2 class="split">${t('shAsks')}<span>${d.asks.length}</span></h2><div class="plist">
-        ${d.asks.length ? d.asks.map(x => `<div class="prow sh-row"><span class="prow-t"><b>${esc(x.name)}</b>
-          <small>${sum(x)}${target(x)}${x.note ? `<br>“${esc(x.note)}”` : ''}</small>${detail(x)}</span>
-          <button class="pbtn primary" data-sh="ok" data-k="${x.kind}" data-id="${esc(x.id)}">${t('shOk')}</button>
-          <button class="pbtn" data-sh="no" data-k="${x.kind}" data-id="${esc(x.id)}">${t('shNo')}</button></div>`).join('') : `<p class="pempty">${t('shAsksNone')}</p>`}</div></section>
-      ${['frame', 'course'].map(k => `<section class="pgroup"><h2>${t('shShared')} · ${kindT(k)}</h2><div class="plist">
-        ${d.shared.filter(x => x.kind === k).map(x => `<div class="prow sh-row ${x.status === 'off' ? 'sh-off' : ''}"><span class="prow-t"><b>${esc(shName(x))}${x.status === 'off' ? ` · ${t('shHidden')}` : ''}</b>
-          <small>${sum(x)}${x.note ? ` · ${esc(x.note)}` : ''}</small></span>
-          <button class="pbtn" data-sh="rename" data-k="${k}" data-id="${esc(x.id)}" data-name="${esc(shName(x))}" data-note="${esc(x.note)}">${t('shRename')}</button>
-          <button class="pbtn" data-sh="${x.status === 'off' ? 'on' : 'off'}" data-k="${k}" data-id="${esc(x.id)}">${t(x.status === 'off' ? 'shOn' : 'shOff')}</button>
-          ${x.builtin ? '' : `<button class="pbtn" data-sh="delete" data-k="${k}" data-id="${esc(x.id)}" data-name="${esc(x.name)}">${t('shDel')}</button>`}</div>`).join('')}</div></section>`).join('')}
-      <section class="pgroup"><h2>${t('shTheirs')}</h2><p class="pnote-s">${t('shTheirsSub')}</p><div class="plist">
-        ${d.teachers.map(x => `<div class="prow sh-row"><span class="prow-t"><b>${esc(x.name)}</b><small>${kindT(x.kind)} · ${shSize(x)} · ${esc(x.who)}</small></span>
-          <button class="pbtn" data-sh="promote" data-k="${x.kind}" data-id="${esc(x.id)}" data-name="${esc(x.name)}">${t('shPromote')}</button></div>`).join('') || `<p class="pempty">—</p>`}</div></section></div>`;
-    $$('[data-sh]').forEach(b => b.onclick = async () => {
-      const { sh: action, k, id } = b.dataset, extra = {};
-      if (action === 'delete' && !confirm(t('shDelAsk', { n: b.dataset.name }))) return;
-      if (action === 'rename' || action === 'promote') {
-        const name = prompt(t('shName'), b.dataset.name || ''); if (name == null) return;
-        extra.name = name.trim();
-        if (action === 'rename') { const note = prompt(t('shNote'), b.dataset.note || ''); if (note == null) return; extra.note = note.trim(); }
-      }
-      b.disabled = true;
-      try { await shared.act(k, id, action, extra); if (action === 'promote') H.toast(t('shPromoted')); load(); }
-      catch (e) { b.disabled = false; e.code === 'parent' ? H.route() : H.toast(H.errText(e)); }
-    });
+    return `<section class="pgroup"><h2 class="split">${t('shAsks')}<span>${d.asks.length}</span></h2><div class="plist">
+      ${d.asks.length ? d.asks.map(x => `<a class="prow tpl-row" href="${tplHash(x.kind, x.id, 'ask')}"><span class="prow-t"><b>${esc(x.name)}</b>
+        <small>${shSum(x)}${target(x)}${x.note ? `<br>“${esc(x.note)}”` : ''}</small></span>
+        <span class="pbtn primary">${t('shReview')}</span></a>`).join('') : `<p class="pempty">${t('shAsksNone')}</p>`}</div></section>`;
+  }
+  return tplLibHtml(d, what, { group: 'src' });
+}
+
+// ── the admin's template library: every shared and every teacher's own frame / course, with filters and groups ──
+// src: builtin (ships with the app) · shared (a teacher's, approved) · off (hidden) · own (a teacher's own, not shared)
+const tplSrc = x => (x.src ? x.src : x.status === 'off' ? 'off' : x.builtin ? 'builtin' : 'shared');
+export function tplItems(d, kind) {
+  return [...d.shared.filter(x => x.kind === kind).map(x => ({ ...x, src: tplSrc(x), who: x.author || '' })),
+    ...d.teachers.filter(x => x.kind === kind).map(x => ({ ...x, src: 'own' }))];
+}
+const SRC = [['builtin', 'shSrcBuiltin'], ['shared', 'shSrcShared'], ['own', 'shSrcOwn'], ['off', 'shSrcOff']];
+const gradeT = g => (g === 13 ? t('shUni') : g === 0 ? t('shPre') : t('shGradeN', { g }));
+// f: { q, src, grade, who, group, sort }
+export function tplFilterHtml(d, kind, f) {
+  const all = tplItems(d, kind);
+  const uniq = a => [...new Set(a.filter(v => v !== '' && v != null))].sort((x, y) => (x > y ? 1 : x < y ? -1 : 0));
+  const sel = (k, label, vals, any = t('shAll')) => `<label><small>${label}</small><select data-tf="${k}">${any === null ? '' : `<option value="">${any}</option>`}${vals.map(([v, l]) =>
+    `<option value="${esc(v)}" ${String(f[k] ?? '') === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+  const n = s => all.filter(x => x.src === s).length;
+  return `<div class="a-filters a-accf">
+    <label class="a-fq"><small>${t('shSearch')}</small><input type="search" data-tf="q" value="${esc(f.q || '')}" placeholder="${t('shSearchPh')}"></label>
+    ${sel('src', t('shFSrc'), SRC.map(([v, k]) => [v, `${t(k)} (${n(v)})`]))}
+    ${kind === 'course' ? sel('grade', t('shFGrade'), uniq(all.map(x => x.grade)).map(g => [g, gradeT(g)])) : ''}
+    ${sel('who', t('shFWho'), uniq(all.map(x => x.who)).map(w => [w, w]))}
+    ${sel('group', t('shFGroup'), [['src', t('shFSrc')], ...(kind === 'course' ? [['grade', t('shFGrade')]] : []), ['who', t('shFWho')], ['', t('shGNone')]], null)}
+    ${sel('sort', t('shFSort'), [['name', t('shSortName')], ['updated', t('shSortNew')], ['size', t('shSortSize')]], null)}</div>`;
+}
+export function tplLibHtml(d, kind, f) {
+  const all = tplItems(d, kind), q = (f.q || '').trim().toLowerCase();
+  const list = all.filter(x => (!f.src || x.src === f.src) && (!f.grade || String(x.grade) === String(f.grade)) && (!f.who || x.who === f.who)
+    && (!q || `${shName(x)} ${x.note || ''} ${x.who || ''}`.toLowerCase().includes(q)));
+  const big = x => (kind === 'frame' ? x.cols || 0 : x.lessons || 0);
+  list.sort({ name: (a, b) => shName(a).localeCompare(shName(b), 'vi'), updated: (a, b) => (b.updated || 0) - (a.updated || 0), size: (a, b) => big(b) - big(a) }[f.sort || 'name']);
+  const row = x => {
+    const own = x.src === 'own', href = tplHash(kind, x.id, own);
+    const tags = [x.src === 'off' ? t('shHidden') : '', own ? '' : shWho(x)].filter(Boolean).join(' · ');
+    const acts = own
+      ? `<button class="pbtn" data-sh="promote" data-k="${kind}" data-id="${esc(x.id)}" data-name="${esc(x.name)}">${t('shPromote')}</button>`
+      : `<button class="pbtn" data-sh="rename" data-k="${kind}" data-id="${esc(x.id)}" data-name="${esc(shName(x))}" data-note="${esc(x.note)}">${t('shRename')}</button>
+        <button class="pbtn" data-sh="${x.src === 'off' ? 'on' : 'off'}" data-k="${kind}" data-id="${esc(x.id)}">${t(x.src === 'off' ? 'shOn' : 'shOff')}</button>
+        ${x.builtin ? '' : `<button class="pbtn" data-sh="delete" data-k="${kind}" data-id="${esc(x.id)}" data-name="${esc(x.name)}">${t('shDel')}</button>`}`;
+    return `<div class="prow tpl-row ${x.src === 'off' ? 'sh-off' : ''}"><span class="prow-t"><b><a href="${href}">${x.icon && kind === 'course' ? `${esc(x.icon)} ` : ''}${esc(shName(x))}</a></b>
+      <small>${shSize(x)}${kind === 'course' && x.grade != null ? ` · ${gradeT(x.grade)}` : ''}${own ? ` · ${esc(x.who)}` : tags ? ` · ${tags}` : ''}${x.note ? ` · ${esc(x.note)}` : ''}</small></span>
+      <a class="pbtn" href="${href}">${t('shView')}</a>${acts}</div>`;
   };
-  const load = async () => {
-    try { const d = await shared.admin(); if (location.hash === '#/quan-tri/khung') draw(d); }
-    catch (e) { e.code === 'parent' ? H.route() : H.toast(H.errText(e)); }
-  };
-  H.app.innerHTML = `<div class="ppage admin-page"><p class="pempty">…</p></div>`;
-  load();
+  const shown = list.length < all.length ? `<p class="pnote-s">${t('shShown', { n: list.length, m: all.length })} <button class="pbtn a-mini" data-tf-clear>${t('shClear')}</button></p>` : '';
+  if (!list.length) return `${shown}<div class="plist"><p class="pempty">${all.length ? t('shNoMatch') : '—'}</p></div>`;
+  if (!f.group) return `${shown}<section class="pgroup"><div class="plist">${list.map(row).join('')}</div></section>`;
+  const keyOf = x => (f.group === 'src' ? x.src : f.group === 'grade' ? (x.grade ?? '') : (x.who || ''));
+  const label = k => (f.group === 'src' ? t(SRC.find(([v]) => v === k)[1]) : f.group === 'grade' ? (k === '' ? t('shNoGrade') : gradeT(k)) : (k || t('shNoWho')));
+  const groups = new Map();
+  for (const x of list) { const k = keyOf(x); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); }
+  const order = f.group === 'src' ? SRC.map(([v]) => v).filter(v => groups.has(v)) : [...groups.keys()].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a > b ? 1 : a < b ? -1 : 0));
+  return shown + order.map(k => `<section class="pgroup"><h2 class="split">${esc(label(k))}<span>${groups.get(k).length}</span></h2>
+    ${f.group === 'src' && k === 'own' ? `<p class="pnote-s">${t('shTheirsSub')}</p>` : ''}<div class="plist">${groups.get(k).map(row).join('')}</div></section>`).join('');
+}
+// H: { toast, errText, route }; reload: fetch and draw again after a change
+export function bindSharedAdmin(H, reload) {
+  $$('[data-sh]').forEach(b => b.onclick = async () => {
+    const { sh: action, k, id } = b.dataset, extra = {};
+    if (action === 'delete' && !confirm(t('shDelAsk', { n: b.dataset.name }))) return;
+    if (action === 'rename' || action === 'promote') {
+      const name = prompt(t('shName'), b.dataset.name || ''); if (name == null) return;
+      extra.name = name.trim();
+      if (action === 'rename') { const note = prompt(t('shNote'), b.dataset.note || ''); if (note == null) return; extra.note = note.trim(); }
+    }
+    b.disabled = true;
+    try { await shared.act(k, id, action, extra); if (action === 'promote') H.toast(t('shPromoted')); reload(); }
+    catch (e) { b.disabled = false; e.code === 'parent' ? H.route() : H.toast(H.errText(e)); }
+  });
 }

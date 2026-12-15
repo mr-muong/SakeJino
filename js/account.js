@@ -97,9 +97,8 @@ async function initView() {
     location.replace('#/quan-tri'); location.reload();
   }
 }
-export async function startView(kid, password) {
-  const r = await api('POST', '/admin/view', { kid, password });
-  if (currentKid() != null) await flush();   // the admin's own test kid: progress sent first
+export async function startView(kid) {
+  const r = await api('POST', '/admin/view', { kid });
   sessionStorage.setItem(VIEW, JSON.stringify({ token: r.token, kid: r.kid, name: r.name, family: r.family }));
   location.replace('#/'); location.reload();
 }
@@ -238,6 +237,9 @@ export const admin = {
   invite: body => api('POST', '/admin/invites', body),
   revoke: id => api('DELETE', `/admin/invites/${id}`),
   demo: id => api('POST', `/admin/families/${id}/demo`, {}),   // sample content for a teacher account
+  system: () => api('GET', '/admin/system'),                     // voice, paper-test reader, backups, logs
+  voice: action => api('POST', '/admin/system/voice', { action }),
+  backup: () => api('POST', '/admin/system/backup', {}),
 };
 export const demo = () => api('POST', '/demo', {});
 
@@ -256,7 +258,7 @@ export const adminLib = {
   },
   hide: (id, hidden) => api('PATCH', `/lib/mine/${encodeURIComponent(id)}`, { hidden }),
   // 'ask' (rights: true), 'withdraw'; the admin: 'ok' / 'no'
-  share: (id, share, rights) => api('PATCH', `/lib/mine/${encodeURIComponent(id)}`, { share, rights }),
+  share: (id, share, rights, note) => api('PATCH', `/lib/mine/${encodeURIComponent(id)}`, { share, rights, note }),
   scanOk: () => api('GET', '/lib/scan'),
   job: id => api('GET', `/lib/scan/${id}`),
   // the file goes as it is (not JSON); the server sends it on to doc-scan
@@ -327,6 +329,7 @@ export const shared = {
   propose: b => api('POST', '/shared/propose', b),
   admin: () => api('GET', '/shared/admin'),
   act: (kind, id, action, extra = {}) => api('POST', `/shared/admin/${kind}/${encodeURIComponent(id)}`, { action, ...extra }),
+  one: (kind, id, own) => api('GET', `/shared/admin/${kind}/${encodeURIComponent(id)}${own ? '?src=own' : ''}`),
 };
 export async function refreshMe() { applyMe(await api('GET', '/me')); }
 

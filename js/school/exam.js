@@ -66,6 +66,7 @@ addText({
   examMedal1: ['1 huy chương', '1 medal'],
   examQuit: ['Dừng thi? Bài đang làm sẽ không được tính.', 'Stop the test? This attempt will not count.'],
   examView: ['Ba Mẹ xem đề', 'Parents: view the test'],
+  examViewAdult: ['Xem đề', 'View the test'],
   examViewMix: ['Bài thi trộn: mỗi lần làm, mỗi câu được lấy từ một trong các đề gốc. Đây là một đề mẫu.', 'A mixed test: each attempt takes every question from one of the tests it mixes. This is one sample.'],
   examViewTitle: ['Ba Mẹ xem đề và đáp án', 'The test and its answers'],
   examViewNote: ['Chỉ để xem: không tính giờ, không chấm điểm, thoát ra lúc nào cũng được.', 'Viewing only: no clock, no score, leave at any time.'],
@@ -330,8 +331,8 @@ function viewTest(H, id) {
         <h2 class="co-prompt">${br(inlineBoxes(q) ? q.prompt.split('\n').filter(ln => !/[☐□]/.test(ln)).join('\n') : promptOf(q))}</h2>${pic}${body}${key}</section>`;
     };
     // a teacher or the admin opens it from the tests list: back to that list
-    const back = isClass() ? (e.src?.kind === 'exam' || e.src?.mix ? R.exams : R.tests) : isAdmin() ? '#/quan-tri/noi-dung' : `#/thi/${id}`;
-    H.app.innerHTML = `${H.topbar({ back, title: `👪 ${t('examView')}<span class="t-name"> · ${esc(e.title)}</span>` })}
+    const back = isClass() ? (e.src?.kind === 'exam' || e.src?.mix ? R.exams : R.tests) : isAdmin() ? '#/quan-tri/thu-vien' : `#/thi/${id}`;
+    H.app.innerHTML = `${H.topbar({ back, title: `${isClass() || isAdmin() ? `👁 ${t('examViewAdult')}` : `👪 ${t('examView')}`}<span class="t-name"> · ${esc(e.title)}</span>` })}
     <main class="menu-page co-test co-viewpage" style="--sc:${s.color}">
       <section class="card"><h2>${s.icon} ${esc(fullName(e))}</h2>
         <p class="muted small">${t('examViewNote')}</p>${rnd ? `<p class="muted small">🎲 ${t(e.made ? 'examViewMade' : 'examViewMix')}</p>` : ''}

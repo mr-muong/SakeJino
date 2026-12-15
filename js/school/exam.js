@@ -626,7 +626,14 @@ function handIn(H) {
   padOff?.(); padOff = null;
   run.sec = Math.round((Date.now() - run.start) / 1000);
   run.done = true;
-  if (run.test.questions.some(q => q.type === 'manual')) markScreen(H); else result(H);
+  if (run.test.questions.some(q => q.type === 'manual')) {
+    // kept at once with the written answers waiting for a parent ('skip'): leaving the marking page (wrong password,
+    // back) loses nothing, they are marked later in the Parents' Corner; marking now updates this same attempt
+    const pend = { ...run.marks };
+    run.test.questions.forEach((q, k) => { if (q.type === 'manual' && pend[k] == null) pend[k] = 'skip'; });
+    record(pend);
+    markScreen(H);
+  } else result(H);
 }
 
 // Parents mark the written answers
@@ -706,17 +713,32 @@ function reviewHtml(test, ans, per, ph = {}) {
 const HIST = 3;   // attempts kept per test (answers only; a generated test is rebuilt from its seed)
 const packAns = ans => ans.map(a => (Array.isArray(a) ? a.map(x => String(x ?? '').slice(0, 24)) : a === true ? 1 : a ?? null));
 
-function result(H) {
+// Keep the attempt in the progress (once per attempt: a second call, after the parent marks, updates the same one)
+function record(marks) {
   const { e, test } = run;
-  const { per, got, total, score } = scoreOf(test, run.ans, run.marks);
+  const sc = scoreOf(test, run.ans, marks), { per, score } = sc;
   const miss = test.questions.filter((q, k) => per[k] != null && per[k] < pts(q)).map(q => q.number);
   const old = examRec(e.id) || { best: 0, tries: 0 };
+  const prev = run.savedAt != null ? (old.hist || []).find(h => h.at === run.savedAt) : null;
+  if (prev) {   // the marks of the written answers came: same attempt, new score (markedAt: sync keeps the newest marking)
+    Object.assign(prev, { marks: { ...marks }, score, markedAt: Date.now() });
+    if (old.hist[0] === prev) { old.last = score; old.miss = [...new Set(miss)].slice(0, 20); }
+    if (score > (old.best || 0)) { old.best = score; old.bestSec = run.sec; }
+    save(); return sc;
+  }
   const better = old.tries ? (score > (old.best || 0) || (score === old.best && run.sec < (old.bestSec || 1e9))) : true;
-  const attempt = { at: Date.now(), score, sec: run.sec, ...(test.seed != null ? { seed: test.seed } : {}), ans: packAns(run.ans), marks: run.marks, late: run.over ? 1 : 0, ...(Object.keys(run.ph).length ? { ph: run.ph } : {}) };
+  const attempt = { at: Date.now(), score, sec: run.sec, ...(test.seed != null ? { seed: test.seed } : {}), ans: packAns(run.ans), marks: { ...marks }, late: run.over ? 1 : 0, ...(Object.keys(run.ph).length ? { ph: run.ph } : {}) };
+  run.savedAt = attempt.at;
   (state.exams || (state.exams = {}))[e.id] = { best: better ? score : old.best, bestSec: better ? run.sec : old.bestSec, last: score, sec: run.sec,
     tries: (old.tries || 0) + 1, at: attempt.at, late: attempt.late, name: fullName(e), subject: e.subject, term: e.term,
     miss: [...new Set(miss)].slice(0, 20), hist: [attempt, ...(old.hist || [])].slice(0, HIST) };
   save();
+  return sc;
+}
+
+function result(H) {
+  const { e, test } = run;
+  const { per, got, total, score } = record(run.marks);
   const medal = medalOf(score), s = subjOf(e);
   medal ? sfx.win() : sfx.oops();
   speak(`${t('examDone')} ${t('examScore', { s: num(score) })}`);

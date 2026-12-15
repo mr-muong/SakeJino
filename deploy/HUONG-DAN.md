@@ -95,9 +95,27 @@ C:\DaoKhamPha\repo\deploy\cai-giong-doc.ps1
 
 Script tự cài Python 3.13 nếu thiếu, cài gói `piper-tts` vào `C:\DaoKhamPha\tts\.venv`, tải 2 giọng
 (tiếng Việt `vi_VN-vais1000-medium`, tiếng Anh `en_US-lessac-medium`, khoảng 130 MB) rồi khởi động lại máy chủ web.
-Câu nào đã đọc một lần được lưu ở `C:\DaoKhamPha\data\tts-cache` (tối đa khoảng 6000 câu, tự xóa câu cũ).
+Câu nào đã đọc một lần được lưu ở `C:\DaoKhamPha\data\tts-cache` (tối đa khoảng 8000 câu, tự xóa câu cũ).
 Chưa cài bước này thì trang vẫn chạy như cũ, chỉ là máy không có giọng sẽ im lặng.
 Trên Windows, trang còn gợi ý một lần mở bằng Microsoft Edge (Edge có sẵn giọng tiếng Việt).
+
+### Giọng tự nhiên HoaiMy / Jenny (cần Internet)
+
+Khi có mạng, máy chủ đọc bằng giọng tự nhiên của Microsoft: **HoaiMy** (tiếng Việt) và **Jenny** (tiếng Anh).
+Gọi được thì dùng giọng này, không được thì Piper đọc thay. Thiết bị mất mạng thì trang báo và đọc bằng giọng của
+máy; có mạng lại thì tự quay về HoaiMy. Ba Mẹ đổi giọng / tốc độ trong Góc Ba Mẹ → Cài đặt → Âm thanh.
+
+- Đang thử: giọng lấy qua gói Python `edge-tts`. Script cập nhật tự cài gói này một lần vào `C:\DaoKhamPha\tts\.venv`
+  (xem `C:\DaoKhamPha\logs\cap-nhat.log`: "Đã cài gói edge-tts"). Đây là cách không chính thức, có thể ngừng chạy bất cứ lúc nào.
+- Về lâu dài: Azure Speech (tài khoản Azure, tài nguyên Speech, gói **Free F0**). Ghi khoá vào một tệp riêng trên mini PC,
+  không đưa vào repo, rồi thêm vào `C:\DaoKhamPha\data\config.json`:
+
+```json
+"voice": { "engine": "azure", "azure": { "region": "southeastasia", "keyFile": "C:\\DaoKhamPha\\azure-speech-key.txt" } }
+```
+
+  Khởi động lại máy chủ web. Không có khoá hay khoá sai thì máy chủ dùng Piper. `"engine": "piper"` tắt hẳn giọng online.
+  Đổi giọng: thêm `"vi": "vi-VN-NamMinhNeural"` hoặc `"en": "en-US-AnaNeural"` vào `"voice"`.
 
 ## Bước 5. Tài khoản quản trị (Dev), một lần
 

@@ -19,7 +19,7 @@ import { gradeById, subjectOf, topicsOf } from './index.js';
 import { state, save } from '../store.js';
 import { t, tr, addText } from '../i18n.js';
 import * as art from '../art.js';
-import { sfx, speak, speakEn, speakVi } from '../sound.js';
+import { sfx, speak, speakEn, speakVi, warmSpeech } from '../sound.js';
 import { makeTest, topicTestable } from './exam-gen.js';
 import { acct, getBoard } from '../account.js';
 import { dragDrop } from '../games/kit.js';
@@ -291,6 +291,7 @@ export function renderExam(H, id, view) {
       </section>
     </main>`;
     $('[data-act="start"]').onclick = () => {
+      warmSpeech([...test.questions.filter(q => q.speak).map(q => [q.speak, 'en', null]), ...(test.passage ? [[test.passage, 'vi', null]] : [])]);
       run = { id, e, test, i: 0, ans: [], marks: {}, ph: {}, start: Date.now(), min, over: false, done: false };
       sfx.tap(); question(H);
     };

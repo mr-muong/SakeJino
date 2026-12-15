@@ -68,7 +68,7 @@ function guess(def, lv, H) {
   $('[data-act="sayword"]', game).onclick = () => { if (!H.speakEn(w, { force: true })) H.toast(H.t('noVoice')); };
   const done = () => {
     H.logResult('w', w, mistakes === 0);
-    setTimeout(() => H.speakEn(w, { force: true }), 900);
+    H.later(() => H.speakEn(w, { force: true }), 900);
     H.win(def, starsFrom(mistakes), mistakes, `<p class="equation">${info.emoji} ${w.toUpperCase()}</p><p class="muted">${w} = ${info.vi}</p>`, `${w}`);
   };
   const stop = dragDrop(game, (el, tgt) => {
@@ -100,7 +100,7 @@ function guess(def, lv, H) {
       H.sfx.oops(); say(H.t('lettersWrong', { n: bad.length }));
     }
   });
-  setTimeout(() => H.speakEn(w), 2600);
+  H.later(() => H.speakEn(w), 2600);
   return stop;
 }
 

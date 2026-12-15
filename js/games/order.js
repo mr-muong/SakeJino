@@ -203,7 +203,7 @@ function order(def, lv, H) {
     if (fix && swaps > minSwaps(lv.start) + 1) stars = Math.min(stars, 2);
     if (lv.words) { // read the finished sentence aloud in English
       H.logResult(lv.vi ? 'v' : 'w', lv.sentence, true);
-      setTimeout(() => (lv.vi ? H.speakVi(built, { force: true }) : H.speakEn(lv.sentence, { force: true })), 1500);
+      H.later(() => (lv.vi ? H.speakVi(built, { force: true }) : H.speakEn(lv.sentence, { force: true })), 1500);
       H.win(def, stars, wrongChecks, `<p class="equation">${built}.</p><p>${H.tr(lv.title2)}</p>`, H.t('orderRight'));
       return;
     }

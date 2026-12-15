@@ -56,12 +56,12 @@ if (synth) {
   if (synth.addEventListener) synth.addEventListener('voiceschanged', loadVoices); else synth.onvoiceschanged = loadVoices;
   // Safari on iPad / iPhone keeps speech silent until the first speak() runs inside a touch.
   // Speak an empty line on the first touch so the later automatic readings (after a page opens) are heard.
+  let spoke = false;
   const unlock = () => {
     loadVoices();
-    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } catch { /* ignore */ }
+    if (!spoke) { spoke = true; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } catch { /* ignore */ } }
     unlockAudio();
-    window.removeEventListener('pointerdown', unlock, true);
-    window.removeEventListener('touchend', unlock, true);
+    if (!audioEl || audioOpen) { window.removeEventListener('pointerdown', unlock, true); window.removeEventListener('touchend', unlock, true); }
   };
   window.addEventListener('pointerdown', unlock, true);
   window.addEventListener('touchend', unlock, true);
@@ -189,7 +189,8 @@ function say(text, lang, rate, pitch = 1, done) {
   const serverFirst = () => server !== false && !netDown && (want === 'server' || (want === '' && (server === null || !!online)));
   if (serverFirst()) {
     if (synth && !done) synth.cancel();
-    const go = () => (serverFirst() ? sayServer(text, lang, rate, done, () => sayDevice(text, lang, rate, pitch, done, true)) : sayDevice(text, lang, rate, pitch, done));
+    const mine = partsId;
+    const go = () => (mine !== partsId ? undefined : serverFirst() ? sayServer(text, lang, rate, done, () => sayDevice(text, lang, rate, pitch, done, true)) : sayDevice(text, lang, rate, pitch, done));
     if (server === null) serverCheck.then(go); else go();
     return true;
   }
@@ -315,4 +316,37 @@ export function speakVi(text, { force = false } = {}) {
   return say(text, 'vi', 0.9, 1.05);
 }
 
+// What the page sends to the server for a text read by speak() ('auto'), speakEn() ('en') or speakVi() ('vi'), at the
+// usual speed: [{ text, lang, speed }]. Used by tools/tao-giong.mjs to make the voice of every lesson ahead of time.
+export function speechJobs(text, kind = 'auto', lang = null, ui = 'vi') {
+  text = String(text || '');
+  if (kind === 'en') return [{ text, lang: 'en', speed: 0.8 }];
+  if (kind === 'vi') return [{ text, lang: 'vi', speed: 0.9 }];
+  const was = hint; hint = lang;
+  try {
+    const clean = text.replace(/[↑→↓←]/g, ''), l = textLang(clean, hint || ui);
+    const parts = (l === 'vi' && splitQuoted(clean)) || [{ text: clean, lang: l }];
+    return parts.map(p => ({ text: p.text, lang: p.lang, speed: p.lang === 'vi' ? 0.95 : 0.9 }));
+  } finally { hint = was; }
+}
+
+// list: [text, kind, lang] (js/speech-texts.js). Only when the natural online voice is the one in use.
+const warmSent = new Set();
+export function warmSpeech(list) {
+  if (!state.voice || server !== true || !online || netDown || !Array.isArray(list)) return;
+  const items = [];
+  for (const [text, kind, lang] of list) for (const j of speechJobs(text, kind, lang, state.lang)) {
+    if ((pref[j.lang]?.voice || '') !== '') continue;   // parents chose another voice for this language
+    const speed = Math.round(j.speed * Math.min(1.4, Math.max(0.6, +pref[j.lang]?.rate || 1)) * 20) / 20;
+    const k = `${j.lang}|${speed}|${j.text}`;
+    if (warmSent.has(k) || items.length >= 60) continue;
+    warmSent.add(k); items.push({ lang: j.lang, text: j.text, speed });
+  }
+  if (items.length) fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ warm: items }) }).catch(() => {});
+}
+
 export function stopSpeaking() { partsId++; stopServer(); if (synth) synth.cancel(); }
+// A new page opens: stop reading, and drop what the old page planned to read a moment later (later())
+let pageNo = 0;
+export function leavePage() { pageNo++; stopSpeaking(); }
+export function later(fn, ms) { const p = pageNo; return setTimeout(() => { if (p === pageNo) fn(); }, ms); }

@@ -9,7 +9,8 @@ import { acct, init, login, register, registerClass, logout, isParent, unlockPar
 import { renderAdmin, ADMIN_TEXT } from './admin.js';
 import { t, tr, fill, AGES, THEMES, addText, ageLook } from './i18n.js';
 import { CHARACTERS, characterById } from './characters.js';
-import { sfx, speak, speakEn, speakVi, stopSpeaking, hasVoice, onMissingVoice, onVoiceNotice } from './sound.js';
+import { levelTexts } from './speech-texts.js';
+import { sfx, speak, speakEn, speakVi, stopSpeaking, leavePage, later, warmSpeech, hasVoice, onMissingVoice, onVoiceNotice } from './sound.js';
 import * as art from './art.js';
 import { renderArt, isArtLevel } from './talent/art.js';
 import { renderTalent, renderGrades, renderSchool, renderSubject, renderLesson, renderReview, renderTeachPage, schoolProgressHtml, curTerm, schoolStars } from './school/screens.js';
@@ -251,7 +252,7 @@ function renderPage() {
   if (cleanup) { cleanup(); cleanup = null; }
   // pages that listen on #app itself (course editor, class page): their handlers end with the page
   app.onclick = app.oninput = app.onchange = app.onsubmit = null;
-  stopSpeaking(); closeModal();
+  leavePage(); closeModal();
   applyLook();
   const h = location.hash.replace(/^#\/?/, '');
   const parts = h.split('/');
@@ -1096,7 +1097,7 @@ const newBlock = cmd => (cmd === 'jump' ? { t: 'jump', x: null, y: null } : cmd 
 
 // Shared helpers handed to the mini-game screens (js/games/*.js)
 const gameHelpers = () => ({
-  app, topbar, t, tr, sfx, speak, speakEn, speakVi, hasVoice, toast, modal, closeModal, logResult, bump, newPuzzle, zoneById, levelsOfZone,
+  app, topbar, t, tr, sfx, speak, speakEn, speakVi, later, hasVoice, toast, modal, closeModal, logResult, bump, newPuzzle, zoneById, levelsOfZone,
   shuffle: arr => { const b = [...arr]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; },
   speedMs: () => SPEED[state.speed] + 150,
   win: (def, stars, n, html, sayText) => winDialog(def, stars, n, html, sayText, () => {}),
@@ -1106,6 +1107,7 @@ const gameHelpers = () => ({
 function renderLevel(def) {
   if (!def.custom && !levelOpen(def)) { location.hash = `#/vung/${def.zone}`; return; }
   const lv = materialize(def, seedFor(def.id), { unit: state.enUnit });
+  warmSpeech(levelTexts(lv, { ui: state.lang }));   // the server makes this level's voice while the kid starts
   if (lv.kind === 'predict') return renderPredict(def, lv);
   if (lv.kind === 'findbug') return renderFindBug(def, lv);
   if (MINI_KINDS.has(lv.kind)) { cleanup = renderGame(def, lv, gameHelpers()); return; }
@@ -1577,13 +1579,13 @@ function renderLevel(def) {
       const w = lv.wordInfo;
       top = `<p class="equation">${w.emoji} ${w.en.toUpperCase()}</p><p class="muted">${w.en} = ${w.vi}</p>`;
       if (!fixing) msg = `${t('spelled', { n: sim.blocks })} ${rate}`;
-      setTimeout(() => speakEn(w.en, { force: true }), 1600);
+      later(() => speakEn(w.en, { force: true }), 1600);
     } else if (lv.pickWord) {
       logResult('w', lv.pickWord, true);
       const w = lv.wordInfo;
       top = `<p class="equation">${w.emoji} ${w.en.toUpperCase()}</p><p class="muted">${w.en} = ${w.vi}</p>`;
       if (!fixing) msg = `${t('pickedAll', { W: w.en.toUpperCase() })} ${rate}`;
-      setTimeout(() => speakEn(w.en, { force: true }), 1600);
+      later(() => speakEn(w.en, { force: true }), 1600);
     } else if (lv.price) {
       const paid = sim.steps.filter(s => s.event === 'coin').map(s => lv.tokens[lv.grid[s.y][s.x]].coin);
       top = `<p class="equation">${lv.buy.emoji} ${paid.join(' + ')} = ${lv.price}</p>`;
@@ -1664,7 +1666,7 @@ function renderLevel(def) {
 
   drawProgram(); showMoney(0); showPicked(0);
   const intro = `${lv.sayFix ? tr(lv.sayFix) + ' ' : ''}${tr(lv.say)}`;
-  setTimeout(() => (lv.word ? (speak(intro) || speakEn(lv.word)) : speak(intro)), 400);
+  later(() => (lv.word ? (speak(intro) || speakEn(lv.word)) : speak(intro)), 400);
 }
 
 // ───────────────────────── Predict levels: read the program, tap where the hero stops ─────────────────────────
@@ -1769,7 +1771,7 @@ function renderPredict(def, lv) {
     const more = $('[data-m="more"]'); if (more) more.onclick = () => { closeModal(); $('[data-act="hint"]').click(); };
   };
   cleanup = () => clearTimeout(timer);
-  setTimeout(() => speak(tr(lv.say)), 400);
+  later(() => speak(tr(lv.say)), 400);
 }
 
 // ───────────────────────── Find the bug: watch the program, tap the wrong block ─────────────────────────
@@ -1863,7 +1865,7 @@ function renderFindBug(def, lv) {
     const more = $('[data-m="more"]'); if (more) more.onclick = () => { closeModal(); $('[data-act="hint"]').click(); };
   };
   cleanup = () => clearTimeout(timer);
-  setTimeout(() => speak(tr(lv.say)), 400);
+  later(() => speak(tr(lv.say)), 400);
 }
 
 // ───────────────────────── Góc Ba Mẹ ─────────────────────────

@@ -3,7 +3,7 @@
 import { TEACH } from './teach-lop2.js';
 import { t, tr, addText } from '../i18n.js';
 import { state, bump } from '../store.js';
-import { sfx, speak, speakEn, speakVi } from '../sound.js';
+import { sfx, speak, speakEn, speakVi, warmSpeech } from '../sound.js';
 import * as art from '../art.js';
 
 addText({
@@ -24,6 +24,7 @@ const $ = (s, el = document) => el.querySelector(s);
 // Show the teaching of lesson `l`; `onDone` starts the lesson.
 export function renderTeach(H, l, back, onDone) {
   const steps = TEACH[l.id];
+  warmSpeech(steps.flatMap(st => [[tr(st.say), 'auto', null], ...(st.en ? [[st.en, 'en', null]] : [])]));
   let i = 0, enTimer = 0;
   H.app.innerHTML = `${H.topbar({ back, title: `🎬 ${t('teachTitle')}<span class="t-name"> · ${tr(l.title)}</span>` })}
   <main class="teach-page">

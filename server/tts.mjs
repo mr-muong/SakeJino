@@ -29,7 +29,7 @@ const QUICK_MS = 2000;           // a new text: wait this long for the online vo
 const NAMES = { 'vi-VN-HoaiMyNeural': 'HoaiMy', 'vi-VN-NamMinhNeural': 'NamMinh', 'en-US-JennyNeural': 'Jenny', 'en-US-AnaNeural': 'Ana',
   'en-US-AvaNeural': 'Ava', 'en-US-AriaNeural': 'Aria', 'en-US-GuyNeural': 'Guy', 'en-US-AndrewNeural': 'Andrew', 'en-GB-SoniaNeural': 'Sonia' };
 
-export function createTts({ dataDir, config = {}, quiet = false }) {
+export function createTts({ dataDir, config = {}, quiet = false, noPiper = false }) {
   const base = resolve(process.env.DKP_TTS || join(dataDir, '..', 'tts'));
   const py = [join(base, '.venv', 'Scripts', 'python.exe'), join(base, '.venv', 'bin', 'python')].find(existsSync);
   const voices = join(base, 'voices');
@@ -171,11 +171,48 @@ export function createTts({ dataDir, config = {}, quiet = false }) {
     return job;
   }
 
+  // Texts a page will read soon (POST /api/tts { warm: [...] }): made in the background, two at a time, so what a kid
+  // asks for right now still goes first. Returns how many were new.
+  const warmQueue = [];
+  let warmRunning = 0;
+  function warmLater(items, who = '') {
+    if (!engine || Date.now() < restUntil) return 0;
+    let n = 0;
+    for (const it of (Array.isArray(items) ? items : []).slice(0, 60)) {
+      const lang = it?.lang, text = String(it?.text || '').replace(/\s+/g, ' ').trim();
+      if (!['vi', 'en'].includes(lang) || !text || text.length > MAX_TEXT) continue;
+      const speed = Math.round(Math.max(0.5, Math.min(1.5, +it.speed || 1)) * 20) / 20;
+      const file = fileOf(`${online[lang]}|${speed}|${text}`, 'mp3');
+      if (existsSync(file) || making.has(file) || warmQueue.some(q => q.file === file)) continue;
+      if (!allow(`w${who}`) || warmQueue.length >= 400) break;   // its own count: a kid's own requests are not held back
+      warmQueue.push({ lang, text, speed, file }); n++;
+    }
+    const pump = () => {
+      while (warmRunning < 2 && warmQueue.length && Date.now() >= restUntil) {
+        const q = warmQueue.shift(); warmRunning++;
+        makeOnline(q.lang, q.text, q.speed, q.file).finally(() => { warmRunning--; pump(); });
+      }
+    };
+    pump();
+    return n;
+  }
+
+  // Made ahead by tools/tao-giong.mjs: the online voice of one text, unless it is there already. Resolves 'had' / 'made' / 'failed'.
+  async function warm({ lang, text, speed = 1 }) {
+    if (!engine) return 'failed';
+    text = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!['vi', 'en'].includes(lang) || !text || text.length > MAX_TEXT) return 'failed';
+    speed = Math.round(Math.max(0.5, Math.min(1.5, +speed || 1)) * 20) / 20;
+    const file = fileOf(`${online[lang]}|${speed}|${text}`, 'mp3');
+    if (existsSync(file)) return 'had';
+    return (await makeOnline(lang, text, speed, file)) ? 'made' : 'failed';
+  }
+
   // start both workers with the server, so the first texts of the day do not wait for Python to load
-  if (piper) start('piper');
+  if (piper && !noPiper) start('piper');
   if (engine === 'edge') start('edge');
 
   // what GET /api/tts tells the pages: which voices the server reads with
   const info = () => ({ ok, online: engine ? { vi: NAMES[online.vi] || online.vi, en: NAMES[online.en] || online.en } : null, piper });
-  return { ok, info, audio, stop: () => Object.values(workers).forEach(w => w.proc.kill()) };
+  return { ok, info, audio, warm, warmLater, engine, stop: () => Object.values(workers).forEach(w => w.proc.kill()) };
 }

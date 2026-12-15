@@ -8,7 +8,8 @@ import { t, tr, addText } from '../i18n.js';
 import { materialize } from '../gen.js';
 import { renderGame } from '../games/index.js';
 import * as art from '../art.js';
-import { sfx, speak } from '../sound.js';
+import { sfx, speak, warmSpeech } from '../sound.js';
+import { levelTexts } from '../speech-texts.js';
 import { renderTeach, hasTeach, teachSeen } from './teach.js';
 import { COVERS, tray, it } from './pics.js';
 import { allMedals } from './exam.js';
@@ -178,6 +179,7 @@ let lessonRun = null;
 
 function play(H, def, onWin) {
   const lv = materialize(def, H.seedFor(def.id), { unit: def.unit ?? state.enUnit });
+  warmSpeech(levelTexts(lv, { ui: state.lang }));
   const helpers = { ...H.gameHelpers(), win: (d, st, n, html, sayText) => onWin(st, html, sayText) };
   H.setCleanup(renderGame(def, lv, helpers));
 }

@@ -28,7 +28,8 @@ const SECURITY = {
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'",
 };
 
-// /api/tts: GET -> { ok, online: { vi, en } | null, piper }; POST { lang, text, speed } -> audio (mp3 online voice, wav Piper).
+// /api/tts: GET -> { ok, online: { vi, en } | null, piper }; POST { lang, text, speed } -> audio (mp3 online voice, wav Piper);
+// POST { warm: [{ lang, text, speed }] } -> 202 { queued }: texts the page will read soon, made in the background.
 async function readJson(req, max = 8192) {
   let body = '';
   for await (const c of req) { body += c; if (body.length > max) throw Object.assign(new Error('big'), { status: 413 }); }
@@ -58,7 +59,9 @@ export function start({ port = 5173, root, dataDir, host = '127.0.0.1', quiet = 
     const fam = api.family(req);
     if (!fam) return json(401, { error: 'login' });
     try {
-      const a = await tts.audio(await readJson(req), `f${fam}`);
+      const body = await readJson(req, 32768);
+      if (Array.isArray(body.warm)) return json(202, { queued: tts.warmLater(body.warm, `f${fam}`) });   // read soon: make ahead
+      const a = await tts.audio(body, `f${fam}`);
       res.writeHead(200, { 'Content-Type': a.type, 'Content-Length': a.bytes.length, 'X-Voice': a.voice, 'Cache-Control': 'private, max-age=86400' });
       res.end(a.bytes); return 200;
     } catch (e) { return json(e.status || 500, { error: e.status ? e.message : 'server' }); }

@@ -126,6 +126,18 @@ try {
 
   Set-Content -Path $deployedFile -Value $remote -Encoding ASCII
   Write-Log "ĐÃ CẬP NHẬT lên $short"
+
+  # 5) Giọng đọc làm sẵn: máy chủ tạo trước giọng HoaiMy / Jenny cho mọi câu của các bài (chỉ câu còn thiếu), chạy nền,
+  #    nhật ký ở logs\tao-giong.log. Không chạy hai lần cùng lúc.
+  $tool = Join-Path $repo 'tools\tao-giong.mjs'
+  if ((Test-Path $tool) -and (Test-Path (Join-Path $Root 'tts\.venv\Lib\site-packages\edge_tts'))) {
+    $running = Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*tao-giong.mjs*' }
+    if (-not $running) {
+      $out = Join-Path $logs 'tao-giong.log'
+      Start-Process -FilePath $node -ArgumentList @("`"$tool`"", '--data', "`"$(Join-Path $Root 'data')`"") -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError (Join-Path $logs 'tao-giong-loi.log')
+      Write-Log 'Đang tạo sẵn giọng đọc cho các bài (chạy nền, xem logs\tao-giong.log).'
+    }
+  }
 }
 catch {
   Write-Log "LỖI: $($_.Exception.Message)"

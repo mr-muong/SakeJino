@@ -97,7 +97,7 @@ export function frame(def, lv, H, body, { hintCount = 2, dragHelp = true } = {})
     $('[data-m="close"]', w).onclick = H.closeModal;
     const more = $('[data-m="more"]', w); if (more) more.onclick = () => { H.closeModal(); $('[data-act="hint"]').click(); };
   };
-  setTimeout(() => H.speak(H.tr(lv.say)), 400);
+  H.later(() => H.speak(H.tr(lv.say)), 400);
   const game = $('.game');
   const say = (text, cls = 'bad', voice = true) => { fb.className = `feedback ${cls}`; fb.innerHTML = text; if (voice) H.speak(fb.textContent); };
   const nope = el => { H.sfx.oops(); el?.classList.remove('nope'); void el?.offsetWidth; el?.classList.add('nope'); };

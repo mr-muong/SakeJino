@@ -484,6 +484,9 @@ try {
     ok(anIn.status === 200 && anMe.user.mustChange && anMe.kids.length === 1 && anMe.kids[0].fullName === 'Nguyễn Văn An', 'cấp tài khoản: em đăng nhập được, phải đổi mật khẩu, có họ tên');
     ok((await an('GET', '/api/courses')).json.courses.some(c => c.id === cid), 'cấp tài khoản: em thấy môn của lớp');
     ok(anMe.user.student === true && !(await p2('GET', '/api/me')).json.user.student, 'cấp tài khoản: tài khoản của em là tài khoản sinh viên, gia đình thì không');
+    const adOv = (await d('GET', '/api/admin')).json.families;
+    ok(!adOv.some(f => f.username === 'annv' || f.username === 'sv-minh') && adOv.some(f => f.role === 'class' && f.students?.some(x => x.username === 'annv'))
+      && adOv.some(f => f.role === 'class' && f.students?.some(x => x.username === 'sv-minh')), 'quản trị: tài khoản sinh viên nằm trong lớp của cô, không ở ngoài như một gia đình');
     const stu = (await tc('GET', '/api/rooms')).json.rooms.find(r => r.id === rid).linked.find(l => l.username === 'annv');
     ok(stu && stu.managed && stu.fresh && stu.fullName === 'Nguyễn Văn An', 'cấp tài khoản: cô thấy họ tên, tên đăng nhập, chưa đổi mật khẩu');
     await an('POST', '/api/parent', { password: sa.password });

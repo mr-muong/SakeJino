@@ -1376,6 +1376,7 @@ html[data-adult] body { background: #eef1f8; }
 .view-bar button { border: 1px solid #fff; background: transparent; color: #fff; border-radius: 8px; padding: 3px 12px; font: inherit; cursor: pointer; }
 html.viewing body { padding-top: 36px; }
 .akid { gap: 8px; }
+.afam-body .a-sub { display: block; margin: 10px 0 2px; font-size: 13px; color: var(--muted); }
 .ppage { max-width: 640px; margin: 0 auto; padding: 0 0 2rem; display: flex; flex-direction: column; gap: 14px; }
 .ppage *, .pgate * { box-sizing: border-box; }
 /* wide screens (computer): grown-up pages with several groups use two columns; the bar and summary cards span both.

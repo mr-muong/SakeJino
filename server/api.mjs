@@ -80,7 +80,8 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     enterKid: db.prepare('UPDATE sessions SET kid_id = ?, kid_view = ?, seen = ? WHERE token = ?'),
     leaveView: db.prepare('UPDATE sessions SET kid_id = NULL, kid_view = 0 WHERE token = ? AND kid_view = 1'),
     familyById: db.prepare('SELECT * FROM families WHERE id = ?'),
-    families: db.prepare(`SELECT f.id, f.username, f.role, f.max_kids, f.scan_quota, f.locked, f.created, f.seen, f.invite_id,
+    studentLinks: db.prepare('SELECT DISTINCT family_id, class_id FROM class_links WHERE removed = 0'),
+    families: db.prepare(`SELECT f.id, f.username, f.role, f.max_kids, f.scan_quota, f.locked, f.created, f.seen, f.invite_id, f.student, f.created_by,
       (SELECT COUNT(*) FROM kids k WHERE k.family_id = f.id) AS kids FROM families f ORDER BY f.id`),
     famKids: db.prepare('SELECT id, family_id, name, grade, pin, updated FROM kids ORDER BY id'),
     online: db.prepare(`SELECT s.family_id, s.kid_id, s.kid_view, s.seen, s.place, f.username, f.role, k.name AS kid
@@ -459,14 +460,21 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     const online = q.online.all(t - ONLINE_MS);
     const photoUse = photos.usage().byFamily;
     // the admin account itself is not listed (it has no kids and is not a family)
-    const families = q.families.all().filter(f => f.role !== 'admin').map(f => ({
+    // a student's own account sits under the class of its teacher (the teacher made it, or the student signed up with its code)
+    const linkTo = new Map(q.studentLinks.all().map(l => [l.family_id, l.class_id]));
+    const teacherOf = f => (f.student ? f.created_by || linkTo.get(f.id) || null : null);
+    const all = q.families.all().filter(f => f.role !== 'admin');
+    const classIds = new Set(all.filter(f => f.role === 'class').map(f => f.id));
+    const families = all.map(f => ({
       id: f.id, username: f.username, role: f.role, created: f.created, seen: f.seen, locked: !!f.locked,
       maxKids: f.role === 'admin' ? 0 : maxKids(f), ownMax: f.max_kids || null, kids: kidsBy.get(f.id) || [], invite: f.invite_id,
       scanQuota: scanQuota(f), ownScan: f.scan_quota ?? null, photoBytes: photoUse.get(f.id) || 0,
-      devices: online.filter(o => o.family_id === f.id).length,
+      devices: online.filter(o => o.family_id === f.id).length, teacher: teacherOf(f),
     }));
+    for (const f of families) if (f.role === 'class') f.students = families.filter(x => x.teacher === f.id && classIds.has(x.teacher));
+    const top = families.filter(f => !(f.teacher && classIds.has(f.teacher)));
     return {
-      now: t, families,
+      now: t, families: top,
       // one line per device seen in the last 2 minutes: who (kid or parent) and what it shows
       online: online.map(o => ({ family: o.username, role: o.role, kid: o.kid && !o.kid_view ? o.kid : null, parentView: !!o.kid_view, place: o.place, seen: o.seen })),
       invites: q.invites.all().map(inviteView),

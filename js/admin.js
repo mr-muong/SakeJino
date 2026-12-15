@@ -16,7 +16,12 @@ export const ADMIN_TEXT = {
   aViewNote: ['Nhập lại mật khẩu quản trị. Bạn thấy đúng như bé thấy (menu, môn học, đề được giao); không gì được lưu vào hồ sơ của bé.',
     'Type the admin password again. You see exactly what the kid sees (menus, subjects, given tests); nothing is saved to the kid.'],
   aViewGo: ['Xem', 'View'],
+  aViewPw: ['Mật khẩu quản trị (không phải của bé)', 'Admin password (not the kid\'s)'],
+  aViewWrong: ['Chưa đúng mật khẩu quản trị. Đây là mật khẩu bạn đăng nhập tài khoản quản trị, không phải mật khẩu của bé.',
+    'Wrong admin password. It is the password of your admin account, not the kid\'s.'],
   aMyKids: ['Bé thử của tôi', 'My test kids'],
+  aOwnAccts: ['Sinh viên có tài khoản riêng ({n})', 'Students with their own account ({n})'],
+  aOwnN: ['{n} tài khoản sinh viên', '{n} student accounts'],
   aMyKidsSub: ['Chơi thật, có lưu: để thử làm bài, xem điểm', 'Real play, saved: to try tests and marks'],
   aTestKid: ['Tạo bé thử', 'Add a test kid'],
   aSub: ['Tài khoản {u}', 'Account {u}'],
@@ -142,10 +147,11 @@ function page() {
     return `<details class="prow-d afam" data-fam="${f.id}"><summary>
       <span class="prow-ico tint-${f.locked ? 'red' : f.devices ? 'green' : 'grey'}">${icon(isAdm ? 'key' : 'kids', 18)}</span>
       <span class="prow-t"><b>${esc(f.username)}${f.locked ? ` · <span class="a-bad">${t('aLocked')}</span>` : ''}</b>
-        <small>${isAdm ? t('aAdminRow') : isCls ? `${t('aClassRow')} · ${t('aStudentsOf', { n: f.kids.length, max: f.maxKids })}` : t('aKidsOf', { n: f.kids.length, max: f.maxKids })} · ${f.seen ? t('aLastSeen', { d: when(f.seen) }) : t('aNever')}</small></span>
+        <small>${isAdm ? t('aAdminRow') : isCls ? `${t('aClassRow')} · ${t('aStudentsOf', { n: f.kids.length, max: f.maxKids })}${f.students?.length ? ` · ${t('aOwnN', { n: f.students.length })}` : ''}` : t('aKidsOf', { n: f.kids.length, max: f.maxKids })} · ${f.seen ? t('aLastSeen', { d: when(f.seen) }) : t('aNever')}</small></span>
       <span class="prow-go">${icon('down', 16)}</span></summary>
       ${isAdm ? `<div class="plist pad afam-body">${kidRows(f)}</div>` : `<div class="plist pad afam-body">
         ${kidRows(f)}
+        ${f.students?.length ? `<b class="a-sub">${t('aOwnAccts', { n: f.students.length })}</b>${f.students.map(st => st.kids.map(k => kidRow(k, st.username)).join('')).join('')}` : ''}
         <label class="pset"><span class="prow-t"><b>${t(isCls ? 'aMaxClass' : 'aMax')}</b></span>
           <select data-a="max">${[['', t('aMaxDefault', { n: isCls ? d.settings.defaultMaxClass : d.settings.defaultMaxKids })], ...[1, 2, 3, 4, 5, 6, 8, 10, 12, 20, 30, 40, 50, 60].map(n => [n, n])]
             .map(([v, l]) => `<option value="${v}" ${String(f.ownMax ?? '') === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -206,21 +212,22 @@ function page() {
 }
 
 // the kids of a family, each with 'view as kid'
-function kidRows(f) {
-  return f.kids.map(k => `<div class="pset akid"><span class="prow-t"><b>${LOCK[k.lock] ? LOCK[k.lock] + ' ' : ''}${esc(k.name)}</b><small>${tr(gradeName(+k.grade))}</small></span>
-    <button class="pbtn" data-a="view" data-kid="${k.id}" data-name="${esc(k.name)}">${icon('eye', 16)} ${t('aViewAs')}</button></div>`).join('');
+function kidRows(f) { return f.kids.map(k => kidRow(k)).join(''); }
+function kidRow(k, user) {
+  return `<div class="pset akid"><span class="prow-t"><b>${LOCK[k.lock] ? LOCK[k.lock] + ' ' : ''}${esc(k.name)}</b><small>${tr(gradeName(+k.grade))}${user ? ` · ${esc(user)}` : ''}</small></span>
+    <button class="pbtn" data-a="view" data-kid="${k.id}" data-name="${esc(k.name)}">${icon('eye', 16)} ${t('aViewAs')}</button></div>`;
 }
 function viewAsk(H, id, name) {
   const w = H.modal(`<form class="pgate"><div class="pg-head"><span class="pg-ico">${icon('eye', 22)}</span><div><h2>${t('aViewTitle', { name: esc(name) })}</h2></div></div>
     <small class="pg-note">${t('aViewNote')}</small>
-    <div class="pg-in"><input id="view-pw" type="password" autocomplete="current-password"></div><p class="gate-err" aria-live="polite"></p>
+    <div class="pg-in"><input id="view-pw" type="password" autocomplete="current-password" placeholder="${t('aViewPw')}" aria-label="${t('aViewPw')}"></div><p class="gate-err" aria-live="polite"></p>
     <div class="pg-btns"><button type="button" class="pbtn" data-m="no">${t('back')}</button><button class="pbtn primary">${t('aViewGo')}</button></div></form>`, { cls: 'adult-modal' });
   const inp = $('#view-pw', w); setTimeout(() => inp.focus(), 50);
   $('[data-m="no"]', w).onclick = () => H.closeModal();
   $('form', w).onsubmit = async e => {
     e.preventDefault();
     try { await startView(id, inp.value); }
-    catch (err) { $('.gate-err', w).textContent = err.code === 'bad_password' ? t('gateWrong') : H.errText(err); inp.value = ''; }
+    catch (err) { $('.gate-err', w).textContent = err.code === 'bad_password' ? t('aViewWrong') : H.errText(err); inp.value = ''; }
   };
 }
 

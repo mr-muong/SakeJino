@@ -1,6 +1,11 @@
 // Âm thanh hiệu ứng tổng hợp bằng Web Audio (không cần file) + giọng đọc của máy.
 import { state } from './store.js';
 
+// iPhone / iPad: a page that makes sound with Web Audio counts as 'ambient' sound, which the silent switch mutes
+// (sound effects, and with them the reading). This is a learning page the kid listens to, like a video: ask Safari
+// (16.4+) to treat it as 'playback', which the silent switch leaves on. Older Safari ignores it.
+try { if (typeof navigator !== 'undefined' && navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* not supported */ }
+
 let ctx = null;
 function audio() {
   if (!ctx) {

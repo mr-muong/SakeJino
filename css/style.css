@@ -1870,6 +1870,17 @@ html[data-adult] .kid-form .pgroup.danger { margin-top: 24px; }
 
 /* Answer photos (js/school/photos.js): small pictures, a tap opens the big one */
 .co-photos { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .6rem 0 .2rem; }
+/* the writing board of a written question (js/school/pad.js): pens reuse the drawing talent's round buttons */
+.pad { margin: .6rem 0 .4rem; }
+.pad-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .6rem 0; }
+.pad-bar .art-pen { width: 42px; height: 42px; font-size: 1.2rem; }
+.pad-bar .btn { width: auto; flex: 0 0 auto; margin: 0; padding: .45rem .8rem; }
+.pad-box { position: relative; width: 100%; border: 2px solid #d7dce6; border-radius: 12px; overflow: hidden; background: #fff; }
+.pad-box::before { content: ""; display: block; padding-top: calc(var(--ph) * 100%); }   /* height = a part of the width (older iPads: no aspect-ratio) */
+.pad-box canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pad-ink { touch-action: none; cursor: crosshair; }
+.pad-more { margin-top: .5rem; }
+.co-or { margin: 1rem 0 0; }
 .co-ph { position: relative; display: inline-block; }
 .co-ph img { display: block; width: 104px; height: 104px; object-fit: cover; border-radius: 12px; border: 2px solid var(--line); background: var(--card); }
 .co-phx { position: absolute; top: -.5rem; right: -.5rem; width: 1.9rem; height: 1.9rem; border-radius: 50%; border: 2px solid var(--line); background: var(--card); font-weight: 800; cursor: pointer; }

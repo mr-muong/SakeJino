@@ -26,6 +26,7 @@ import { acct, getBoard, isClass, isAdmin } from '../account.js';
 import { R } from '../adult/paths.js';
 import { dragDrop } from '../games/kit.js';
 import { shrink, addPhoto, removePhoto, newPhotoId, thumbsHtml } from './photos.js';
+import { newPad, padHtml, bindPad, padBlob } from './pad.js';
 
 addText({
   examTitle: ['Lâu đài thi', 'Test castle'],
@@ -41,7 +42,7 @@ addText({
   examAgain: ['Thi lại', 'Try again'],
   examTopic: ['Kiểm tra {name}', 'Test: {name}'],
   examIntro: ['{n} câu · {p} điểm · {m} phút', '{n} questions · {p} points · {m} minutes'],
-  examManualN: ['{n} câu tự luận: con làm ra giấy (hoặc nói), nộp bài xong Ba Mẹ chấm theo đáp án.', '{n} written questions: answer on paper (or aloud); a parent marks them at the end.'],
+  examManualN: ['{n} câu tự luận: con viết vào bảng làm bài trên máy (hoặc làm ra giấy), nộp bài xong Ba Mẹ chấm theo đáp án.', '{n} written questions: write on the answer board (or on paper); a parent marks them at the end.'],
   examCovers: ['Bài thi gồm các chủ đề:', 'The test covers:'],
   examAdvice: ['Nên học xong các chủ đề này trước khi thi: {list}.', 'Better finish these topics first: {list}.'],
   examStopOn: ['Hết giờ thì nộp bài.', 'When time is up, the test is handed in.'],
@@ -296,7 +297,7 @@ export function renderExam(H, id, view) {
     </main>`;
     $('[data-act="start"]').onclick = () => {
       warmSpeech([...test.questions.filter(q => q.speak).map(q => [q.speak, 'en', null]), ...(test.passage ? [[test.passage, 'vi', null]] : [])]);
-      run = { id, e, test, i: 0, ans: [], marks: {}, ph: {}, start: Date.now(), min, over: false, done: false };
+      run = { id, e, test, i: 0, ans: [], marks: {}, ph: {}, pad: {}, padId: {}, start: Date.now(), min, over: false, done: false };
       sfx.tap(); question(H);
     };
   });
@@ -439,7 +440,7 @@ function bindMatch(box, q, getA, onChange) {
   draw();
   return () => { off(); ro.disconnect(); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); };
 }
-let matchOff = null;
+let matchOff = null, padOff = null;
 
 // A fill-in prompt often lists its boxes line by line; the boxes show them, so drop those lines
 const promptOf = q => q.type !== 'fields' ? q.prompt
@@ -468,9 +469,10 @@ function question(H) {
     }).join('')}</div>`;
   } else {
     // photos only for a kid on a signed-in account (they go to the server)
-    const snap = acct.user && acct.kidId != null, n = run.ph[run.i]?.length || 0;
-    body = `<p class="co-paper">✍️ ${t('examPaper')}</p>
-      ${snap ? `<div class="co-photos">${thumbsHtml(run.ph[run.i], { edit: true })}
+    // (and then a writing board first: it becomes a picture of the answer when the child leaves the question, pad.js)
+    const snap = acct.user && acct.kidId != null, own = (run.ph[run.i] || []).filter(x => x !== run.padId[run.i]), n = own.length;
+    body = `${snap ? padHtml(run.pad[run.i] || (run.pad[run.i] = newPad())) : `<p class="co-paper">✍️ ${t('examPaper')}</p>`}
+      ${snap ? `<p class="muted small co-or">${t('padOr')}</p><div class="co-photos">${thumbsHtml(own, { edit: true })}
         ${n < maxPhotos(q) ? `<label class="btn co-snap">📷 ${t('examSnap')}<input type="file" accept="image/*" capture="environment" data-snap hidden></label>` : ''}</div>
         <p class="muted small">${t('examSnapNote')}</p>` : ''}
       ${q.answer ? `<button class="btn co-keybtn" data-act="key">🔒 👪 ${t('examParentKey')}</button><p class="co-keytext" hidden>${br(q.answer)}</p>` : ''}`;
@@ -500,6 +502,9 @@ function question(H) {
 
   const main = $('main');
   matchOff?.(); matchOff = null;
+  padOff?.(); padOff = null;
+  const pbox = $('[data-pad]', main);
+  if (pbox) padOff = bindPad(pbox, run.pad[run.i]);
   const mbox = $('.co-match', main);
   if (mbox) {   // the answer is rebuilt on each join, then the cards and lines show it
     matchOff = bindMatch(mbox, q, () => run?.ans[run.i], (k, v) => {
@@ -583,8 +588,30 @@ function tick(H) {
   }
 }
 
+// The writing board of question k becomes a picture of the answer (sent like a photo; an older one is replaced)
+function savePad(k) {
+  const p = run?.pad?.[k];
+  if (!p || !p.dirty) return;
+  p.dirty = false;
+  const old = run.padId[k], blob = padBlob(p);
+  let ids = (run.ph[k] || []).filter(x => x !== old);
+  delete run.padId[k];
+  if (blob) {
+    const id = newPhotoId(), ex = run;
+    ids = [id, ...ids]; run.padId[k] = id; run.ans[k] = true;
+    addPhoto({ id, kid: acct.kidId, exam: ex.id, att: ex.start, q: k, blob, replace: old }).then(no => {
+      if (!no) return;
+      ex.ph[k] = (ex.ph[k] || []).filter(x => x !== id); if (ex.padId[k] === id) delete ex.padId[k];
+      toastFn?.(t(`err.${no}`) === `err.${no}` ? no : t(`err.${no}`));
+    }).catch(() => {});
+  } else if (old) removePhoto(old);
+  if (ids.length) run.ph[k] = ids; else delete run.ph[k];
+}
+let toastFn = null;
+
 function go(H, i) {
   if (!run || i < 0 || i >= run.test.questions.length) return;
+  toastFn = H.toast; savePad(run.i);
   run.i = i; sfx.tap(); question(H); window.scrollTo(0, 0);
 }
 
@@ -595,6 +622,8 @@ function submit(H) {
 }
 function handIn(H) {
   stopTicker();
+  toastFn = H.toast; savePad(run.i);
+  padOff?.(); padOff = null;
   run.sec = Math.round((Date.now() - run.start) / 1000);
   run.done = true;
   if (run.test.questions.some(q => q.type === 'manual')) markScreen(H); else result(H);

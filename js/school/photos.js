@@ -64,9 +64,11 @@ async function upload(it) {
 }
 
 // Keep a new photo and send it (now, or when the network is back). Returns the server's 'no' reason if any.
-export async function addPhoto({ id, kid, exam, att, q, blob }) {
+// (replace: the id of an older picture of the same answer board, taken away first so it does not count twice)
+export async function addPhoto({ id, kid, exam, att, q, blob, replace }) {
   urls.set(id, URL.createObjectURL(blob));
   if (sessionStorage.getItem('dkp.view')) return '';   // the admin's 'view as a kid': shown here, never sent
+  if (replace) await removePhoto(replace);
   const it = { id, kid, exam, att, q, blob, at: Date.now() };
   try { await putQ(it); } catch { /* private mode: just try now */ }
   let res = 'later';
@@ -78,7 +80,7 @@ export async function removePhoto(id) {
   const u = urls.get(id); if (u) URL.revokeObjectURL(u);
   urls.delete(id);
   await dropQ(id).catch(() => {});
-  fetch(`/api/photos/${id}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => {});
+  await fetch(`/api/photos/${id}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => {});
 }
 // send what is still waiting (page start, network back)
 let busy = false;

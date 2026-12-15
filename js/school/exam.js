@@ -20,7 +20,7 @@ import { state, save } from '../store.js';
 import { t, tr, addText } from '../i18n.js';
 import * as art from '../art.js';
 import { sfx, speak, speakEn, speakVi } from '../sound.js';
-import { makeTest } from './exam-gen.js';
+import { makeTest, topicTestable } from './exam-gen.js';
 import { acct, getBoard } from '../account.js';
 import { dragDrop } from '../games/kit.js';
 import { shrink, addPhoto, removePhoto, newPhotoId, thumbsHtml } from './photos.js';
@@ -37,6 +37,7 @@ addText({
   examNone: ['Chưa thi', 'Not taken yet'],
   examGo: ['Vào thi', 'Start the test'],
   examAgain: ['Thi lại', 'Try again'],
+  examTopic: ['Kiểm tra {name}', 'Test: {name}'],
   examIntro: ['{n} câu · {p} điểm · {m} phút', '{n} questions · {p} points · {m} minutes'],
   examManualN: ['{n} câu tự luận: con làm ra giấy (hoặc nói), nộp bài xong Ba Mẹ chấm theo đáp án.', '{n} written questions: answer on paper (or aloud); a parent marks them at the end.'],
   examCovers: ['Bài thi gồm các chủ đề:', 'The test covers:'],
@@ -164,6 +165,9 @@ export function examsOf(gid, sid, term) {
   const last = g.mid?.[sid]?.[term - 1] ?? tps[Math.ceil(tps.length / 2) - 1].n;
   const made = [false, true].map(end => ({ id: `h${gid}-${sid}-k${term}-${end ? 'ck' : 'gk'}`, grade: gid, subject: sid, term, end, made: true,
     title: t(end ? 'examEnd' : 'examMid', { n: term }), level: t('examNew'), topics: end ? tps : tps.filter(tp => tp.n <= last) }));
+  // one short test per topic (English, grade-2 maths), new questions each time
+  made.push(...tps.filter(tp => topicTestable(gid, sid, tp)).map(tp => ({ id: `h${gid}-${sid}-k${term}-c${tp.n}`, grade: gid, subject: sid, term, end: false, topic: tp.n, made: true,
+    title: t('examTopic', { name: tr(tp.name) }), level: t('examNew'), topics: [tp] })));
   const cls = gid === 2 && term === 1 && classData ? classData.exams.filter(e => CLASS_SUBJ[e.subject] === sid).map(e => ({
     id: `2c6-${e.id}`, grade: gid, subject: sid, term, src: e, title: e.title + (e.subtitle && !/cập nhật/.test(e.subtitle) ? ` · ${e.subtitle}` : ''), level: e.level })) : [];
   const lib = library.filter(e => e.grade === gid && e.subject === sid && e.term === term).map(e => ({
@@ -265,7 +269,7 @@ export function renderExam(H, id, view) {
     const e = examById(gid, id);
     if (!e) { H.app.innerHTML = `${H.topbar({ back: '#/thi', title: `🏰 ${t('examTitle')}` })}<main class="menu-page"><p class="center">${t('examLoad')}</p></main>`; return; }
     const s = subjOf(e), rec = examRec(id), min = MINUTES[e.subject] || 40;
-    const test = e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end }) : e.src;
+    const test = e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }) : e.src;
     const total = test.questions.reduce((a, q) => a + pts(q), 0), manual = test.questions.filter(q => q.type === 'manual').length;
     const todo = e.made ? e.topics.filter(tp => tp.lessons.some(l => !state.stars[l.id])) : [];
     H.app.innerHTML = `${H.topbar({ back: `#/thi/k${e.term}`, title: `${s.icon} ${tr(s.name)}<span class="t-name"> · ${esc(e.title)}</span>` })}
@@ -302,7 +306,7 @@ function viewTest(H, id) {
     const e = examById(+(state.grade ?? 2), id);
     if (!e) { location.replace('#/thi'); return; }
     const s = subjOf(e);
-    const test = e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end }) : e.src;
+    const test = e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }) : e.src;
     const ro = html => html.replace(/<input /g, '<input readonly tabindex="-1" ');
     const qHtml = (q, k) => {
       const pic = noPic(q) ? '' : q.img ? `<img class="co-img" src="${imgSrc(q.img)}" alt="${esc(q.pictureAlt || '')}" loading="lazy">` : q.pic ? `<div class="co-pic" aria-hidden="true">${q.pic}</div>` : '';
@@ -390,7 +394,7 @@ function matchRight(q) {
 function matchHtml(q, a, ro = false) {
   const right = matchRight(q), has = k => a?.[k] != null && a[k] !== '';
   const dd = (side, k) => (ro ? '' : `data-drag="${side}${k}" data-drop="${side}${k}"`);
-  return `<div class="co-match ${ro ? 'ro' : ''}">
+  return `<div class="co-match ${ro ? 'ro' : ''} ${q.big ? 'big' : ''}">
     <svg class="co-mlines" aria-hidden="true"></svg>
     <div class="co-mcol">${q.fields.map((f, k) => `<div class="co-mrow">${ro ? '' : `<button class="co-mx" data-unl="${k}" aria-label="✕" ${has(k) ? '' : 'hidden'}>✕</button>`}
       <div class="co-mi l ${has(k) ? 'on' : ''}" ${dd('l', k)}><span>${esc(f.label)}</span><i class="co-mdot"></i></div></div>`).join('')}</div>
@@ -443,15 +447,15 @@ function question(H) {
     : q.pic ? `<div class="co-pic" aria-hidden="true">${q.pic}</div>` : '';
   let body = '';
   if (q.type === 'choice') {
-    body = `<div class="co-opts">${q.options.map((o, k) => `<button class="co-opt ${a === k ? 'on' : ''}" data-k="${k}"><b>${'ABCDEF'[k]}</b> ${esc(o)}</button>`).join('')}</div>`;
+    body = `<div class="co-opts ${q.big ? 'big' : ''}">${q.options.map((o, k) => `<button class="co-opt ${a === k ? 'on' : ''}" data-k="${k}"><b>${'ABCDEF'[k]}</b> ${esc(o)}</button>`).join('')}</div>`;
   } else if (q.type === 'fields') {
-    body = q.match ? matchHtml(q, a) : q.grid ? gridHtml(q, a) : inlineBoxes(q) ? inlineHtml(q, a) : `<div class="co-fields ${q.column ? 'cols' : ''}">${q.fields.map((f, k) => {
+    body = q.match ? matchHtml(q, a) : q.grid ? gridHtml(q, a) : inlineBoxes(q) ? inlineHtml(q, a) : `<div class="co-fields ${q.column ? 'cols' : ''} ${q.big ? 'big' : ''}">${q.fields.map((f, k) => {
       const v = a?.[k] ?? '';
       const col = q.column && columnHtml(f, k, v);
       if (col) return col;
       const ctl = f.choices?.length
         ? `<span class="co-pick">${f.choices.map(c => `<button class="co-opt sm ${v === c ? 'on' : ''}" data-f="${k}" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</span>`
-        : `<input class="co-in" data-f="${k}" value="${esc(v)}" autocomplete="off" ${/^[\d\s.,:/-]+$/.test(f.answer) ? 'inputmode="numeric"' : ''} aria-label="${esc(f.label)}">`;
+        : `<input class="co-in" data-f="${k}" value="${esc(v)}" autocomplete="off" ${q.big && f.answer.length === 1 ? 'maxlength="1" autocapitalize="off" autocorrect="off" spellcheck="false"' : ''} ${/^[\d\s.,:/-]+$/.test(f.answer) ? 'inputmode="numeric"' : ''} aria-label="${esc(f.label)}">`;
       return `<label class="co-field"><span>${esc(f.label)}</span>${ctl}</label>`;
     }).join('')}</div>`;
   } else {
@@ -656,7 +660,7 @@ function reviewHtml(test, ans, per, ph = {}) {
     let mine = '';
     if (q.type === 'choice') mine = ans?.[k] != null ? `${'ABCDEF'[ans[k]]}. ${esc(q.options[ans[k]])}` : '—';
     else if (q.type === 'fields') mine = q.fields.map((f, i) => `${esc(f.label)}${q.match ? ' →' : q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b class="${fieldOk(f, ans?.[k]?.[i]) ? 'ok' : 'bad'}">${esc(ans?.[k]?.[i] || '—')}</b>`).join(' · ');
-    const keyTxt = q.type === 'choice' ? `${'ABCDEF'[q.correct]}. ${esc(q.options[q.correct])}` : q.type === 'fields' ? q.fields.map(f => `${esc(f.label)}${q.match ? ' →' : q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b>${esc(f.answer)}</b>`).join(' · ') : br(q.answer);
+    const keyTxt = q.type === 'choice' ? `${'ABCDEF'[q.correct]}. ${esc(q.options[q.correct])}${q.big && q.speak ? ` (🔊 ${esc(q.speak)})` : ''}` : q.type === 'fields' ? q.fields.map(f => `${esc(f.label)}${q.match ? ' →' : q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b>${esc(f.answer)}</b>`).join(' · ') : br(q.answer);
     return `<li value="${q.number}" class="${full ? 'ok' : ''}"><span class="co-mark">${mark}</span> ${br(inlineBoxes(q) ? q.prompt : promptOf(q))}${q.pic ? ` <span class="co-rpic">${q.pic}</span>` : ''}${q.img && !noPic(q) ? `<br><img class="co-rimg" src="${imgSrc(q.img)}" alt="" loading="lazy">` : ''}
       ${q.type !== 'manual' ? `<div class="small">${t('examYour')}: ${mine}</div>` : `<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>${ph?.[k]?.length ? `<div class="co-photos">${thumbsHtml(ph[k])}</div>` : ''}`}
       ${!full ? `<div class="small co-keytext">${t('examKey')}: ${keyTxt}</div>` : ''}</li>`;
@@ -735,7 +739,7 @@ export function bindExamParents(H, root = document, who = {}) {
     if (!h) return;
     await loadClassTests().catch(() => null);
     const e = examById(grade, id);
-    const test = !e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end }, h.seed) : e.src;
+    const test = !e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }, h.seed) : e.src;
     if (!test) { H.toast(t('examLoad')); return; }
     const { per, got, total } = scoreOf(test, h.ans, h.marks);
     H.modal(`<div class="exam-work"><h2>${esc(r.name)}</h2>
@@ -752,7 +756,7 @@ export function bindExamParents(H, root = document, who = {}) {
     if (!h) return;
     await loadClassTests().catch(() => null);
     const e = examById(grade, id);
-    const test = !e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end }, h.seed) : e.src;
+    const test = !e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }, h.seed) : e.src;
     if (!test) { H.toast(t('examLoad')); return; }
     const marks = { ...(h.marks || {}) };
     const man = test.questions.map((q, k) => ({ q, k })).filter(x => x.q.type === 'manual' && marks[x.k] === 'skip');

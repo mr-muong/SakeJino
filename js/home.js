@@ -9,6 +9,7 @@ import { levelById, levelsOfZone, ZONES } from './levels.js';
 import { allMedals, examsOf } from './school/exam.js';
 import * as art from './art.js';
 import { courseTiles, loadCourses } from './school/course.js';
+import { artStars } from './talent/art.js';
 
 addText({
   modeLabel: ['Sáng / tối', 'Light / dark'],
@@ -92,7 +93,7 @@ const chest = open => `<svg class="hm-chest ${open ? 'open' : ''}" width="78" he
 // Which tab a page belongs to; pages not listed (lessons, levels, tests being taken) have no tab bar
 export function tabOf(page, arg) {
   if (page === '' || page === 'hoc' || page === 'lop-co' || (page === 'thi' && (!arg || /^k[12]$/.test(arg)))) return 'learn';
-  if (['nang-khieu', 'lap-trinh', 'dao', 'vung'].includes(page)) return 'talent';
+  if (['nang-khieu', 'lap-trinh', 'dao', 'vung'].includes(page) || (page === 've' && !arg)) return 'talent';
   if (page === 'thuong' || (page === 'thi' && arg === 'bang')) return 'rewards';
   return '';
 }
@@ -184,7 +185,7 @@ export function renderKidHome(H) {
 // ───────── rewards ─────────
 export function renderRewards(H) {
   const g = myGrade();
-  const all = totalStars(), learn = all - codeStars(), code = codeStars();
+  const all = totalStars(), code = codeStars() + artStars(), learn = all - code;   // talents: coding and drawing
   const stage = art.homeStage(all), nextAt = art.HOME_STEPS[stage + 1];
   const medals = allMedals(g.soon ? 0 : g.id);
   const hasTests = !g.soon && g.subjects.some(s => [1, 2].some(tm => examsOf(g.id, s.id, tm).length));

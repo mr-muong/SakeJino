@@ -1,5 +1,6 @@
 // The talent menu (door 2) and door 1 "Học mà chơi":
 // grade picker -> school (terms, subjects) -> subject path (topics, lessons, review chest) -> lesson / review.
+import { artStars } from '../talent/art.js';
 import { GRADES, gradeById, subjectOf, topicsOf, topicById, lessonById, reviewPart, partOf, reviewLessons } from './index.js';
 import { state, recordWin } from '../store.js';
 import { levelById } from '../levels.js';
@@ -72,21 +73,22 @@ export const schoolStars = () => GRADES.flatMap(g => g.subjects.flatMap(s => s.t
 const bar = (a, b) => `<div class="bar"><i style="width:${pct(a, b)}%"></i></div>`;
 
 // ───────── Door 2: talents ─────────
+const codeStarsOf = () => Object.entries(state.stars).filter(([id]) => !id.startsWith('h') && levelById(id)).reduce((a, [, v]) => a + v, 0);
 const TALENTS = [
-  { id: 'code', icon: '💻', name: 'tCoding', sub: 'tCodingSub', href: '#/lap-trinh' },
+  { id: 'code', icon: '💻', name: 'tCoding', sub: 'tCodingSub', href: '#/lap-trinh', stars: () => codeStarsOf() },
   { id: 'music', icon: '🎵', name: 'tMusic', sub: 'tMusicSub' },
-  { id: 'art', icon: '🎨', name: 'tArt', sub: 'tArtSub' },
+  { id: 'art', icon: '🎨', name: 'tArt', sub: 'tArtSub', href: '#/ve', stars: () => artStars() },
   { id: 'chess', icon: '♟️', name: 'tChess', sub: 'tChessSub' },
   { id: 'science', icon: '🔬', name: 'tScience', sub: 'tScienceSub' },
 ];
 export function renderTalent(H) {
-  const codeSt = Object.entries(state.stars).filter(([id]) => !id.startsWith('h') && levelById(id)).reduce((a, [, v]) => a + v, 0);
+
   H.app.innerHTML = `${H.topbar({ back: '#/', title: `🚀 ${t('talentTitle')}` })}
   <main class="menu-page talent-page">
     <p class="menu-ask">${t('talentAsk')}</p>
     <div class="talents">${TALENTS.map(x => {
       const inner = `<span class="tal-ico">${x.icon}</span><b>${t(x.name)}</b><small>${t(x.sub)}</small>
-        <span class="pill">${x.href ? `★ ${codeSt}` : `🔒 ${t('comingSoon')}`}</span>`;
+        <span class="pill">${x.href ? `★ ${x.stars()}` : `🔒 ${t('comingSoon')}`}</span>`;
       return x.href ? `<a class="talent open tal-${x.id}" href="${x.href}">${inner}</a>` : `<button class="talent soon tal-${x.id}">${inner}</button>`;
     }).join('')}</div>
   </main>`;

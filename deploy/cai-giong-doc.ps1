@@ -61,8 +61,8 @@ Ok 'Có Visual C++ Redistributable.'
 Step 'Gói piper-tts'
 $venvPy = Join-Path $tts '.venv\Scripts\python.exe'
 if (-not (Test-Path $venvPy)) { & $py[0] @($py | Select-Object -Skip 1) -m venv (Join-Path $tts '.venv') }
-& $venvPy -m pip install --quiet --upgrade piper-tts
-if ($LASTEXITCODE -ne 0) { throw 'Cài piper-tts không được.' }
+& $venvPy -m pip install --quiet --upgrade piper-tts edge-tts
+if ($LASTEXITCODE -ne 0) { throw 'Cài piper-tts / edge-tts không được.' }
 Ok (& $venvPy -m pip show piper-tts | Select-String '^Version').ToString()
 
 # 3) Hai giọng đọc (từ kho giọng chính thức của Piper)

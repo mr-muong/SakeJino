@@ -54,6 +54,7 @@ if (synth) {
   const unlock = () => {
     loadVoices();
     try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } catch { /* ignore */ }
+    unlockAudio();
     window.removeEventListener('pointerdown', unlock, true);
     window.removeEventListener('touchend', unlock, true);
   };
@@ -63,9 +64,29 @@ if (synth) {
 
 // Safari often gives an empty voice list at first (and sometimes no voiceschanged event): ask again.
 const LOCALE = { vi: 'vi-VN', en: 'en-US' };
-function voiceFor(lang) {
+// Parents' choice on this device (voices differ from device to device): { vi: { voice, rate }, en: { voice, rate } }
+// voice '' = the server's natural voice when online (else the device's best), 'device' = the device's best voice,
+// 'server' = the server always, else a device voice name; rate 0.6–1.4 times our usual speed
+const SKEY = 'dkp-speech';
+let pref = { vi: { voice: '', rate: 1 }, en: { voice: '', rate: 1 } };
+try { const p = JSON.parse(localStorage.getItem(SKEY) || '{}'); for (const l of ['vi', 'en']) pref[l] = { ...pref[l], ...(p[l] || {}) }; } catch { /* keep the defaults */ }
+export const speechPref = lang => pref[lang];
+export function setSpeechPref(lang, patch) {
+  pref[lang] = { ...pref[lang], ...patch };
+  try { localStorage.setItem(SKEY, JSON.stringify(pref)); } catch { /* private mode */ }
+}
+const langOk = (v, lang) => v.lang.toLowerCase().replace('_', '-').startsWith(lang);
+// better voices first: the natural / neural / enhanced ones, then Google's, then American English for English
+const quality = (v, lang) => (/natural|neural|online|premium|enhanced|siri/i.test(v.name) ? 4 : 0) + (/google/i.test(v.name) ? 2 : 0)
+  + (lang === 'en' && /en[-_]us/i.test(v.lang) ? 1 : 0) - (/compact|eloquence|novelty|whisper|bad news|bells|boing|bubbles|cellos|zarvox|trinoids|organ|jester|superstar|wobble|albert|bahh/i.test(v.name) ? 5 : 0);
+export function voiceList(lang) {
   if (!voices.length) loadVoices();
-  return voices.find(v => v.lang.toLowerCase().replace('_', '-').startsWith(lang)) || null;
+  return voices.filter(v => langOk(v, lang)).sort((a, b) => quality(b, lang) - quality(a, lang));
+}
+export const serverVoice = () => server === true;
+function voiceFor(lang) {
+  const list = voiceList(lang), want = pref[lang]?.voice;
+  return (want && !['server', 'device'].includes(want) && list.find(v => v.name === want)) || list[0] || null;
 }
 
 // Safari on iPad / iPhone leaves voices the user downloaded (e.g. Vietnamese "Linh") out of getVoices(),
@@ -74,27 +95,75 @@ const IOS = typeof navigator !== 'undefined' &&
   (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
 // ── Server voice ──
-// A browser with no voice for the language (e.g. Chrome on a Windows PC without a Vietnamese voice) asks our own
-// server to read it (Piper on the home mini PC, see server/tts.mjs). Each text is made once there and kept.
+// Our server reads with Microsoft's natural voices (HoaiMy, Jenny: needs the internet) and keeps Piper (offline) for
+// when those cannot be reached (server/tts.mjs). Each text is made once there and kept.
+// While the device is online the natural voice is the default; offline the device's own voice reads, and the page
+// says so once; when the connection comes back the natural voice comes back too.
 let server = null;   // null = not asked yet, then true / false
-const serverCheck = typeof fetch !== 'undefined' && typeof location !== 'undefined' && /^https?:/.test(location.protocol)
-  ? fetch('/api/tts', { cache: 'no-store' }).then(r => r.json()).then(j => { server = !!j.ok; }).catch(() => { server = false; })
-  : Promise.resolve();
+let online = null;   // { vi: 'HoaiMy', en: 'Jenny' } when the server has natural voices
+let netDown = false; // the last call to the server failed for want of a connection
+const canFetch = typeof fetch !== 'undefined' && typeof location !== 'undefined' && /^https?:/.test(location.protocol);
+const ask = () => fetch('/api/tts', { cache: 'no-store' }).then(r => r.json()).then(j => { server = !!j.ok; online = j.online || null; return true; });
+const serverCheck = canFetch ? ask().catch(() => { server = false; }) : Promise.resolve();
+export const onlineVoice = lang => (online && !netDown ? online[lang] : null);
+export const serverReady = serverCheck;
+
+// notices for the page (app.js shows them): 'offline', 'back', 'none' (offline and no voice on the device)
+let notice = null;
+export function onVoiceNotice(cb) { notice = cb; }
+let probe = null;
+function lostNet() {
+  if (netDown) return;
+  netDown = true;
+  notice?.('offline');
+  // try again when the browser says it is online, and every 30 s
+  const again = () => ask().then(() => {
+    netDown = false; clearInterval(probe); probe = null;
+    window.removeEventListener('online', again);
+    notice?.('back');
+  }).catch(() => {});
+  window.addEventListener('online', again);
+  probe = setInterval(again, 30000);
+}
+
 let player = null, playId = 0;
+// iPhone / iPad play sound only from an audio element first played inside a touch: keep one and reuse it
+const audioEl = typeof Audio !== 'undefined' ? new Audio() : null;
+let audioOpen = false;
+function unlockAudio() {
+  if (!audioEl || audioOpen) return;
+  // a few silent samples (a WAV file made here: the page's rules allow blob: sounds, not data:)
+  const b = new Uint8Array(46), v = new DataView(b.buffer), str = (o, t) => [...t].forEach((c, i) => { b[o + i] = c.charCodeAt(0); });
+  str(0, 'RIFF'); v.setUint32(4, 38, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, 2, true);
+  const url = URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+  audioEl.src = url;
+  audioEl.play().then(() => { audioOpen = true; }).catch(() => {}).finally(() => setTimeout(() => URL.revokeObjectURL(url), 1000));
+}
 function stopServer() { playId++; if (player) { player.pause(); URL.revokeObjectURL(player.src); player = null; } }
-async function sayServer(text, lang, rate) {
+// fail(): the server could not read it (no connection, refused): the caller lets the device read instead
+async function sayServer(text, lang, rate, done, fail = done) {
   stopServer();
   const id = playId;
+  let r;
   try {
-    const r = await fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang, text, speed: rate }) });
+    r = await fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang, text, speed: rate }), signal: AbortSignal.timeout?.(20000) });
+  } catch {
+    if (id !== playId) return;
+    lostNet();
+    return fail?.();
+  }
+  try {
     if (r.status === 401 || r.status === 503) server = false;   // not signed in / no voice on the server
-    if (!r.ok || id !== playId) return;
+    if (id !== playId) return;
+    if (!r.ok) return fail?.();
     const url = URL.createObjectURL(await r.blob());
     if (id !== playId) { URL.revokeObjectURL(url); return; }
-    player = new Audio(url);
-    player.onended = () => { if (player?.src === url) { URL.revokeObjectURL(url); player = null; } };
+    player = audioEl || new Audio();
+    player.src = url;
+    player.onended = () => { if (player?.src === url) { URL.revokeObjectURL(url); player = null; } done?.(); };
     await player.play();
-  } catch { /* offline or blocked: stay silent */ }
+  } catch { if (id === playId) fail?.(); }
 }
 
 // Tell the page (once) that this browser had no voice of its own for a language: app.js may suggest another browser.
@@ -105,24 +174,98 @@ export function hasVoice(lang = state.lang) {
   return !!voiceFor(lang) || IOS || server === true;
 }
 
-function say(text, lang, rate, pitch = 1) {
-  const v = voiceFor(lang);
-  // No voice in the list (yet, or hidden by iOS): still try with the language tag; the system picks its voice.
-  if (!synth || (!v && voices.length && !IOS)) {
-    if (missing) { const cb = missing; missing = null; cb(lang); }
-    if (server === false) return false;
-    if (synth) synth.cancel();
-    if (server === null) serverCheck.then(() => { if (server) sayServer(text, lang, rate); });
-    else sayServer(text, lang, rate);
+// done: called when this piece has been read (a sentence read in parts); without it, whatever was playing stops first
+let partsId = 0;
+function say(text, lang, rate, pitch = 1, done) {
+  if (!done) partsId++;
+  rate *= Math.min(1.4, Math.max(0.6, +pref[lang]?.rate || 1));
+  const want = pref[lang]?.voice || '';
+  // the natural voice by default ('' = best), or the server when the parents chose it
+  const serverFirst = () => server !== false && !netDown && (want === 'server' || (want === '' && (server === null || !!online)));
+  if (serverFirst()) {
+    if (synth && !done) synth.cancel();
+    const go = () => (serverFirst() ? sayServer(text, lang, rate, done, () => sayDevice(text, lang, rate, pitch, done, true)) : sayDevice(text, lang, rate, pitch, done));
+    if (server === null) serverCheck.then(go); else go();
     return true;
   }
-  stopServer();
-  synth.cancel();
+  return sayDevice(text, lang, rate, pitch, done);
+}
+// fromServer: the server just failed for this text, do not send it back there
+function sayDevice(text, lang, rate, pitch, done, fromServer = false) {
+  const v = voiceFor(lang);
+  const viaServer = () => {
+    if (synth && !done) synth.cancel();
+    if (server === null) serverCheck.then(() => (server ? sayServer(text, lang, rate, done) : done?.())); else sayServer(text, lang, rate, done);
+  };
+  // No voice of this language on the device: our server reads it. An empty list (Android, Linux, or Chrome before the
+  // list has loaded) with no server: still try with the language tag, the system may have a voice. iOS hides voices.
+  if (!synth || (!v && !IOS)) {
+    if (missing && voices.length && !online) { const cb = missing; missing = null; cb(lang); }
+    if (server !== false && !netDown && !fromServer) { viaServer(); return true; }
+    if (netDown) notice?.('none');
+    if (!synth || voices.length) { done?.(); return false; }
+  }
+  if (!done) { stopServer(); synth.cancel(); }
   const u = new SpeechSynthesisUtterance(text);
   if (v) u.voice = v;
   u.lang = v ? v.lang : LOCALE[lang]; u.rate = rate; u.pitch = pitch;
+  let begun = false;
+  u.onstart = () => { begun = true; };
+  if (done) { let once = false; const end = () => { if (!once) { once = true; done(); } }; u.onend = end; u.onerror = () => { if (begun) end(); }; setTimeout(() => { if (begun) end(); }, 2500 + text.length * 160); }
+  const mine = partsId;
+  setTimeout(() => {
+    if (begun || mine !== partsId) return;
+    if (server === false || netDown || fromServer) return void done?.();
+    if (synth.speaking && !IOS) return;   // a desktop voice that is slow to start
+    synth.cancel();
+    if (server === null) serverCheck.then(() => (server ? sayServer(text, lang, rate, done) : done?.())); else sayServer(text, lang, rate, done);
+  }, 2000);
   synth.speak(u);
   return true;
+}
+// A Vietnamese sentence with English words in quotes ("pasta" nghĩa là mì Ý): each part in its own voice, one after another
+function sayParts(parts) {
+  const id = ++partsId;
+  stopServer(); if (synth) synth.cancel();
+  let ok = true;
+  const next = i => { if (i < parts.length && id === partsId) ok = say(parts[i].text, parts[i].lang, parts[i].lang === 'vi' ? 0.95 : 0.9, parts[i].lang === 'vi' ? 1.1 : 1, () => next(i + 1)) && ok; };
+  next(0);
+  return ok;
+}
+// Could these unmarked words be Vietnamese syllables (typed without marks)? "cake", "tree", "nine" cannot;
+// "cat", "ten", "map" can, so for those the sentence must say it is English ("nghĩa là", "tiếng Anh").
+const VI_SYL = /^(ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdghklmnrstvx])?(uye|uoi|ieu|yeu|oai|oay|uou|ai|ao|au|ay|eo|eu|ia|iu|oa|oe|oi|ua|ue|ui|uy|uo|ie|ye|a|e|i|o|u|y)(ch|nh|ng|[cmnpt])?$/;
+// a vowel ending in i / y / o / u takes no final consonant (no "rain"); ie, uo, ye need one (no "bye")
+const viSyllables = text => (String(text).toLowerCase().match(/[a-z]+/g) || []).every(w => {
+  const m = w.match(VI_SYL);
+  return !!m && !(m[3] && /^(ai|ao|au|ay|eo|eu|iu|oi|ui|oai|oay|uoi|ieu|yeu|uou)$/.test(m[2])) && !(!m[3] && /^(ie|uo|ye|uye)$/.test(m[2]));
+});
+// Letters and sounds of Vietnamese spelling ("ng" hay "ngh", "c" hay "k", chữ "s"): read in the page's voice,
+// in English only inside an English lesson
+const VI_SOUND = /^(ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[a-zđ])$/;
+// Strong English words (not "a", "an", "no", "i", "my": these are also Vietnamese)
+const EN_STRONG = /\b(the|is|are|you|your|what|what's|does|it's|this|that|these|those|of|and|can|how|where|which|who|have|has|was|were|she|they|please|yes|i'm|hello|good|thank|thanks)\b/i;
+function quotedEn(inner, before, after, enTalk) {
+  const ws = inner.toLowerCase().match(/[a-zđ]+/g) || [];
+  if (!ws.length) return false;
+  if (ws.every(w => VI_SOUND.test(w))) return hint === 'en';
+  if (/nghĩa là\s*$/i.test(before)) return false;                 // the meaning after "nghĩa là" is Vietnamese
+  if (!viSyllables(inner) || EN_STRONG.test(inner) || hint === 'en') return true;
+  return /^\s*(có\s+)?nghĩa là/i.test(after) || (enTalk && !/nghĩa là/i.test(before.slice(-30)));
+}
+function splitQuoted(text) {
+  if (!VI_MARKS.test(text)) return null;
+  const parts = [];
+  let last = 0;
+  const push = (t, lang) => { t = t.trim(); if (!/[A-Za-zÀ-ỹ0-9]/.test(t)) return; const p = parts[parts.length - 1]; if (p && p.lang === lang) p.text += ` ${t}`; else parts.push({ text: t, lang }); };
+  const enTalk = /tiếng anh|english/i.test(text);
+  text.replace(/["“]([^"”]{1,60})["”]/g, (m, inner, at) => {
+    if (!VI_MARKS.test(inner) && quotedEn(inner, text.slice(0, at), text.slice(at + m.length), enTalk)) { push(text.slice(last, at), 'vi'); push(inner, 'en'); last = at + m.length; }
+    return m;
+  });
+  if (!last) return null;
+  push(text.slice(last), 'vi');
+  return parts.length > 1 ? parts : null;
 }
 
 // Which language a text is in, for the voice: Vietnamese marks mean Vietnamese; no marks and English words mean English
@@ -150,6 +293,8 @@ export function setSpeechLang(lang) { hint = lang || null; }
 export function speak(text, { force = false } = {}) {
   if (!state.voice && !force) return false;
   const clean = text.replace(/[↑→↓←]/g, ''), lang = textLang(clean, hint || state.lang);
+  const parts = lang === 'vi' && splitQuoted(clean);
+  if (parts) return sayParts(parts);
   return say(clean, lang, lang === 'vi' ? 0.95 : 0.9, lang === 'vi' ? 1.1 : 1);
 }
 
@@ -165,4 +310,4 @@ export function speakVi(text, { force = false } = {}) {
   return say(text, 'vi', 0.9, 1.05);
 }
 
-export function stopSpeaking() { stopServer(); if (synth) synth.cancel(); }
+export function stopSpeaking() { partsId++; stopServer(); if (synth) synth.cancel(); }

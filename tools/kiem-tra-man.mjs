@@ -7,7 +7,7 @@ import { MINI_KINDS, CHECKS } from '../js/games/index.js';
 import { CHARACTERS } from '../js/characters.js';
 import { allLessons, reviewPart, partOf, allTopics, reviewLessons } from '../js/school/index.js';
 import { autoPoints } from '../js/school/exam.js';
-import { makeTest } from '../js/school/exam-gen.js';
+import { makeTest, topicTestable } from '../js/school/exam-gen.js';
 import { readFileSync, existsSync } from 'node:fs';
 import { GRADES } from '../js/school/index.js';
 
@@ -282,6 +282,19 @@ function checkQ(at, q) {
     }
   }
   console.log(`  ✓ ${made} đề tự sinh (3 môn × 2 học kì × giữa / cuối kì × 300): ${qs} câu đúng khuôn đề`);
+  // topic tests (English, grade-2 maths): 10 questions
+  let topicMade = 0;
+  for (const g of GRADES.filter(g => !g.soon)) for (const sj of g.subjects) for (const tp of sj.topics.filter(tp => topicTestable(g.id, sj.id, tp))) {
+    for (let seed = 1; seed <= 100; seed++) {
+      const tst = makeTest({ grade: g.id, subject: sj.id, term: tp.term, end: false, topic: tp.n }, seed), name = `${sj.id} lớp ${g.id} chủ đề ${tp.n} seed ${seed}`;
+      if (tst.questions.length !== 10) { bad(name, `${tst.questions.length} câu`); break; }
+      const texts = tst.questions.map(q => q.prompt + (q.options || []).join() + JSON.stringify(q.fields || ''));
+      if (new Set(texts).size !== texts.length) { bad(name, 'hai câu giống hệt nhau'); break; }
+      if (!tst.questions.every((q, k) => checkQ(`${name} câu ${k + 1}`, q))) break;
+      topicMade++;
+    }
+  }
+  console.log(`  ✓ ${topicMade} đề theo chủ đề đúng khuôn`);
 }
 // Every {token} in level and zone texts must exist in every character's vocabulary, in both languages.
 const texts = [];

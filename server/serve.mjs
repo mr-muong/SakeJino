@@ -28,7 +28,7 @@ const SECURITY = {
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'",
 };
 
-// /api/tts: GET -> { ok } (is the server voice there?); POST { lang, text, speed } -> audio/wav.
+// /api/tts: GET -> { ok, online: { vi, en } | null, piper }; POST { lang, text, speed } -> audio (mp3 online voice, wav Piper).
 async function readJson(req, max = 8192) {
   let body = '';
   for await (const c of req) { body += c; if (body.length > max) throw Object.assign(new Error('big'), { status: 413 }); }
@@ -39,7 +39,7 @@ export function start({ port = 5173, root, dataDir, host = '127.0.0.1', quiet = 
   root = resolve(root);
   const db = openDb(dataDir);
   const config = loadConfig(dataDir);
-  const tts = createTts({ dataDir, quiet });
+  const tts = createTts({ dataDir, config, quiet });
   const api = createApi({ db, config, dataDir, status: () => ({ tts: tts.ok }) });
   const backup = () => {
     try { backupDaily(db, dataDir); } catch (e) { console.error('Backup failed:', e.message); }
@@ -50,7 +50,7 @@ export function start({ port = 5173, root, dataDir, host = '127.0.0.1', quiet = 
 
   async function speak(req, res) {
     const json = (st, o) => { res.writeHead(st, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); return st; };
-    if (req.method === 'GET') return json(200, { ok: tts.ok });
+    if (req.method === 'GET') return json(200, tts.info());
     if (req.method !== 'POST') return json(405, { error: 'method' });
     const origin = req.headers.origin;
     if (origin && new URL(origin).host !== req.headers.host) return json(403, { error: 'origin' });
@@ -58,9 +58,9 @@ export function start({ port = 5173, root, dataDir, host = '127.0.0.1', quiet = 
     const fam = api.family(req);
     if (!fam) return json(401, { error: 'login' });
     try {
-      const wav = await tts.wav(await readJson(req), `f${fam}`);
-      res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length, 'Cache-Control': 'private, max-age=86400' });
-      res.end(wav); return 200;
+      const a = await tts.audio(await readJson(req), `f${fam}`);
+      res.writeHead(200, { 'Content-Type': a.type, 'Content-Length': a.bytes.length, 'X-Voice': a.voice, 'Cache-Control': 'private, max-age=86400' });
+      res.end(a.bytes); return 200;
     } catch (e) { return json(e.status || 500, { error: e.status ? e.message : 'server' }); }
   }
 

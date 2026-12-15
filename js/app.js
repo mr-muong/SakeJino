@@ -9,8 +9,9 @@ import { acct, init, login, register, registerClass, logout, isParent, unlockPar
 import { renderAdmin, ADMIN_TEXT } from './admin.js';
 import { t, tr, fill, AGES, THEMES, addText, ageLook } from './i18n.js';
 import { CHARACTERS, characterById } from './characters.js';
-import { sfx, speak, speakEn, speakVi, stopSpeaking, hasVoice, onMissingVoice } from './sound.js';
+import { sfx, speak, speakEn, speakVi, stopSpeaking, hasVoice, onMissingVoice, onVoiceNotice } from './sound.js';
 import * as art from './art.js';
+import { renderArt, isArtLevel } from './talent/art.js';
 import { renderTalent, renderGrades, renderSchool, renderSubject, renderLesson, renderReview, renderTeachPage, schoolProgressHtml, curTerm, schoolStars } from './school/screens.js';
 import { renderCastle, renderExam, renderBoard, examsOf, examRunning } from './school/exam.js';
 import { renderCourse, renderCourseLesson, forgetCourses } from './school/course.js';
@@ -50,7 +51,18 @@ addText({
   edgeNo: ['Để sau', 'Not now'],
   langVi: ['tiếng Việt', 'Vietnamese'],
   langEn: ['tiếng Anh', 'English'],
+  voiceOffline: ['📴 Mất mạng: tạm đọc bằng giọng của máy. Có mạng lại sẽ tự dùng giọng HoaiMy.', '📴 No internet: reading with this device\'s voice for now. The natural voice comes back with the internet.'],
+  voiceBack: ['📶 Đã có mạng lại: dùng giọng HoaiMy.', '📶 Back online: the natural voice is back.'],
+  voiceNone: ['📴 Mất mạng và máy này chưa có giọng đọc, nên bài chưa đọc to được.', '📴 No internet and no voice on this device, so nothing can be read aloud for now.'],
 });
+
+// The natural voice needs the internet: say when the device's own voice takes over and when the natural one is back
+{ let saidNone = false;
+  onVoiceNotice(kind => {
+    if (kind === 'none') { if (saidNone) return; saidNone = true; }
+    if (kind === 'back') saidNone = false;
+    toast(t(kind === 'offline' ? 'voiceOffline' : kind === 'back' ? 'voiceBack' : 'voiceNone'));
+  }); }
 
 // A Windows browser without a voice for the language (often Chrome without Vietnamese): suggest Microsoft Edge once
 // per device; "yes" opens the same page in Edge (microsoft-edge: link, built into Windows 10 / 11).
@@ -73,7 +85,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 // Stars of door 1 lessons ('h…') and of levels that still exist count; levels moved out in đợt 3 no longer do
 const SCHOOL_IDS = new Set(schoolStars());
-setStarFilter(id => SCHOOL_IDS.has(id) || !!levelById(id));
+setStarFilter(id => SCHOOL_IDS.has(id) || !!levelById(id) || isArtLevel(id));
 
 // ───────────────────────── Giao diện theo tuổi & ngôn ngữ ─────────────────────────
 // Parent-only pages (corner, kid profile) always use the adult look, whatever the kid's theme.
@@ -276,6 +288,7 @@ function renderPage() {
   if (page === 'dao' && ISLANDS.some(i => i.id === arg && i.ready) && isleOpen(arg)) return renderMap(arg);
   // Door 2: talents (coding = the island map); door 1: school
   if (page === 'nang-khieu') return renderTalent(schoolH());
+  if (page === 've') return renderArt(schoolH(), arg);
   if (page === 'lap-trinh') return renderMap();
   if (page === 'hoc' && parts[2]) return renderSubject(schoolH(), +arg, parts[2]);
   if (page === 'hoc' && arg) return renderSchool(schoolH(), +arg);

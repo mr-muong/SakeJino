@@ -108,6 +108,13 @@ try {
     if ($LASTEXITCODE -ge 8) { Write-Log "LỖI chép khung mẫu (robocopy mã $LASTEXITCODE)" }
     elseif ($LASTEXITCODE -ge 1) { $changed = $true }   # templates are read once: restart to pick up new ones
   }
+  # ... the online voice (HoaiMy, Jenny) needs the Python package edge-tts next to Piper: install it once
+  $venvPy = Join-Path $Root 'tts\.venv\Scripts\python.exe'
+  if ((Test-Path $venvPy) -and -not (Test-Path (Join-Path $Root 'tts\.venv\Lib\site-packages\edge_tts'))) {
+    $null = & $venvPy -m pip install --quiet edge-tts 2>&1
+    if ($LASTEXITCODE -eq 0) { Write-Log 'Đã cài gói edge-tts (giọng HoaiMy / Jenny).'; $changed = $true }
+    else { Write-Log 'Chưa cài được gói edge-tts (sẽ thử lại lần cập nhật sau); máy chủ vẫn đọc bằng Piper.' }
+  }
   if ($changed) {
     if (Get-ScheduledTask -TaskName $WebTask -ErrorAction SilentlyContinue) {
       Stop-ScheduledTask -TaskName $WebTask -ErrorAction SilentlyContinue

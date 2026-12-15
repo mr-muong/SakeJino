@@ -2040,3 +2040,49 @@ html[data-mode="dark"] .gb-mine tr.grp td { background: #1d2a55; } html[data-mod
 .askid-bar .btn { padding: .3em .9em; }
 .ce-askid { display: flex; align-items: center; justify-content: center; min-height: 46px; height: auto; margin: 0 0 1rem; text-decoration: none; }
 .lesson.chest[aria-disabled="true"] { opacity: .6; cursor: default; }
+.co-opts.big { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); } .co-opts.big .co-opt { font-size: 2.6rem; justify-content: center; padding: .5rem; }
+.co-fields.big .co-field > span { font-size: 1.5rem; min-width: 7.5em; } .co-fields.big .co-in { max-width: 4.5em; font-size: 1.4rem; text-align: center; }
+/* ───── Door 2 · drawing talent (js/talent/art.js) ───── */
+.art-page .art-kind { margin: 0 auto 1.4rem; max-width: 900px; }
+.art-kind h2 { font-size: 1.15rem; margin: .4rem .2rem .6rem; }
+.art-kind h2 small { font-weight: 500; opacity: .65; font-size: .85rem; margin-left: .3rem; }
+.art-levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .7rem; }
+.art-card { display: flex; flex-direction: column; align-items: center; gap: .35rem; padding: .8rem .5rem; border-radius: 18px; background: #fff;
+  border: 2px solid #e3e8f2; color: inherit; text-decoration: none; min-height: 140px; justify-content: center; }
+.art-card.done { border-color: #ffd54f; background: #fffbe9; }
+.art-card.free { max-width: 180px; }
+.art-free-ico { font-size: 2.6rem; }
+.art-mini { display: grid; grid-template-columns: repeat(var(--w), var(--c)); gap: 1px; background: #d7dce6; border: 1px solid #d7dce6; border-radius: 4px; overflow: hidden; }
+.art-mini i { width: var(--c); height: var(--c); display: block; }
+.art-play { max-width: 900px; margin: 0 auto; }
+.art-say { text-align: center; font-weight: 600; margin: .3rem 0 .8rem; }
+.art-stage { display: flex; gap: 1rem; justify-content: center; align-items: flex-start; flex-wrap: wrap; }
+.art-model { display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: .6rem; background: #fff; border-radius: 14px; border: 2px dashed #b0bccf; }
+.art-board { --cell: min(46px, calc((100vw - 2.5rem) / var(--w))); display: grid; grid-template-columns: repeat(var(--w), var(--cell)); gap: 2px;
+  padding: 2px; background: #b9c3d3; border-radius: 8px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.art-cell { width: var(--cell); height: var(--cell); border: 0; border-radius: 3px; padding: 0; font: 700 calc(var(--cell) * .42) system-ui, sans-serif; color: #607089; cursor: pointer; }
+.art-cell.lock { cursor: default; filter: saturate(.85); }
+.art-cell.edge { box-shadow: 3px 0 0 #e53935; }
+.art-pal { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; margin: 1rem auto .4rem; }
+.art-pen { width: 52px; height: 52px; border-radius: 50%; border: 3px solid #fff; background: var(--pc, #fff); box-shadow: 0 0 0 2px #c5cede;
+  font: 800 1.2rem system-ui, sans-serif; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); cursor: pointer; }
+.art-pen.erase { background: #f3f5f9; font-size: 1.5rem; text-shadow: none; }
+.art-pen.on { box-shadow: 0 0 0 4px #1e66d0; transform: scale(1.08); }
+.art-info { text-align: center; font-size: .9rem; }
+.art-canvas { display: block; width: 100%; height: min(62vh, 560px); background: #fff; border-radius: 16px; border: 2px solid #d7dce6; touch-action: none; }
+.art-tools { display: flex; gap: 1rem; justify-content: center; align-items: center; flex-wrap: wrap; }
+.win .art-mini { margin: .4rem auto .8rem; }
+/* parents' voice settings */
+.pvoice select { width: 100%; margin-top: .35rem; }
+.pvoice-rate { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; margin-top: .5rem; }
+.pvoice-rate input[type=range] { flex: 1 1 120px; }
+.pvoice-rate b { min-width: 3em; text-align: right; }
+/* drawing: white cards keep dark text in the dark mode; the board centred on a phone; free board fits a phone */
+.art-card, .art-model, .art-card b, .art-model small { color: #1f2a44; }
+.art-board { margin: 0 auto; --cell: min(46px, calc((100vw - 3.2rem) / var(--w))); }
+.art-play.free .art-pal { margin: .2rem auto .5rem; }
+.art-play.free .art-pen { width: 40px; height: 40px; }
+.art-play.free .art-tools { margin-bottom: .6rem; }
+.art-canvas { height: min(58vh, 560px); }
+.co-match.big .co-mi.l span { font-size: 2rem; line-height: 1.1; }
+.pvoice-step { min-width: 44px; font-size: 1.3rem; font-weight: 700; }

@@ -1,33 +1,51 @@
-// Server voice: reads text aloud with Piper (offline, free) for devices whose browser has no voice for the language
-// (for example Chrome on a Windows PC without a Vietnamese voice). Optional: when the Piper folder is missing,
-// /api/tts answers { ok: false } and the pages simply stay silent as before.
-//   <tts>/.venv/Scripts/python.exe (Windows) or <tts>/.venv/bin/python, with the pip package piper-tts
-//   <tts>/voices/vi_VN-vais1000-medium.onnx (+ .json), en_US-lessac-medium.onnx (+ .json)
-// <tts> = env DKP_TTS, else the folder 'tts' next to the data folder (C:\DaoKhamPha\tts on the mini PC, ./tts here).
-// Each text is made once and kept as a .wav in <data>/tts-cache; later requests send the file straight away.
+// Server voice: reads text aloud for the pages. Two kinds of voice:
+//  - online (natural) voices: Microsoft's HoaiMy (Vietnamese) and Jenny (English). While the site is being tried they
+//    come through the Python package edge-tts; later through Azure Speech (the user's own key). Needs the internet.
+//  - Piper (offline, free) with one Vietnamese and one English voice: used when the online voice cannot be reached.
+// Settings, all optional, in <data>/config.json:
+//   "voice": { "engine": "edge" | "azure" | "piper",          (default: edge when the package is there, else piper)
+//              "vi": "vi-VN-HoaiMyNeural", "en": "en-US-JennyNeural",
+//              "azure": { "region": "southeastasia", "keyFile": "C:\\DaoKhamPha\\azure-speech-key.txt" } }
+// Files: <tts>/.venv (python with piper-tts and edge-tts), <tts>/voices/*.onnx (Piper). <tts> = env DKP_TTS, else the
+// folder 'tts' next to the data folder (C:\DaoKhamPha\tts on the mini PC, ./tts here).
+// Each text is made once and kept in <data>/tts-cache (.mp3 online voice, .wav Piper); later requests send the file.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs';
+import { readFile, writeFile, rename } from 'node:fs/promises';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MAX_TEXT = 600;            // characters; longer texts are refused (a passage is read in parts by the page)
-const MAX_FILES = 6000;          // cache size: the oldest files go when there are more
+const MAX_FILES = 8000;          // cache size: the oldest files go when there are more
 const PER_MIN = 60;              // new texts per minute per visitor (cached ones are free)
 const TIMEOUT_MS = 30000;
+const ONLINE_TIMEOUT_MS = 15000;
+const ONLINE_REST_MS = 60000;    // after a failure of the online voice, Piper alone for a minute
+const NAMES = { 'vi-VN-HoaiMyNeural': 'HoaiMy', 'vi-VN-NamMinhNeural': 'NamMinh', 'en-US-JennyNeural': 'Jenny', 'en-US-AnaNeural': 'Ana',
+  'en-US-AvaNeural': 'Ava', 'en-US-AriaNeural': 'Aria', 'en-US-GuyNeural': 'Guy', 'en-US-AndrewNeural': 'Andrew', 'en-GB-SoniaNeural': 'Sonia' };
 
-export function createTts({ dataDir, quiet = false }) {
+export function createTts({ dataDir, config = {}, quiet = false }) {
   const base = resolve(process.env.DKP_TTS || join(dataDir, '..', 'tts'));
   const py = [join(base, '.venv', 'Scripts', 'python.exe'), join(base, '.venv', 'bin', 'python')].find(existsSync);
   const voices = join(base, 'voices');
-  const ok = !!py && existsSync(join(voices, 'vi_VN-vais1000-medium.onnx')) && existsSync(join(voices, 'en_US-lessac-medium.onnx'));
+  const piper = !!py && existsSync(join(voices, 'vi_VN-vais1000-medium.onnx')) && existsSync(join(voices, 'en_US-lessac-medium.onnx'));
+  const lib = join(base, '.venv', 'lib');
+  const site = py ? [join(base, '.venv', 'Lib', 'site-packages'), ...(existsSync(lib) ? readdirSync(lib).map(d => join(lib, d, 'site-packages')) : [])] : [];
+  const edgeThere = site.some(d => existsSync(join(d, 'edge_tts')));
+  const vc = config.voice || {};
+  const azureKey = () => { try { return vc.azure?.keyFile ? readFileSync(vc.azure.keyFile, 'utf8').trim() : (vc.azure?.key || ''); } catch { return ''; } };
+  const engine = vc.engine === 'azure' ? (vc.azure?.region && azureKey() ? 'azure' : null)
+    : vc.engine === 'piper' ? null
+    : edgeThere ? 'edge' : null;
+  const online = { vi: vc.vi || 'vi-VN-HoaiMyNeural', en: vc.en || 'en-US-JennyNeural' };
+  const ok = piper || !!engine;
   const cache = join(dataDir, 'tts-cache');
   if (ok) mkdirSync(cache, { recursive: true });
-  if (!quiet) console.log(ok ? `Server voice: Piper in ${base}` : `Server voice: off (no Piper in ${base})`);
+  if (!quiet) console.log(ok ? `Server voice: ${engine ? `${engine} (${online.vi}, ${online.en})` : 'online off'}${piper ? ' + Piper' : ''} in ${base}` : `Server voice: off (no Piper or edge-tts in ${base})`);
 
-  let worker = null, ready = null, seq = 0, made = 0;
+  let worker = null, ready = null, seq = 0, made = 0, restUntil = 0;
   const waiting = new Map();
   function start() {
     worker = spawn(py, [join(HERE, 'tts-worker.py'), voices], { env: { ...process.env, PYTHONUTF8: '1' }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
@@ -52,9 +70,33 @@ export function createTts({ dataDir, quiet = false }) {
     worker.stderr.on('data', d => { if (!quiet && !/Deprecation/.test(d)) process.stderr.write(`[tts] ${d}`); });
     ready.catch(() => {});
   }
+  async function ask(job, ms) {
+    if (!worker) start();
+    await ready;
+    const id = ++seq;
+    return new Promise(done => {
+      waiting.set(id, done);
+      setTimeout(() => { if (waiting.delete(id)) done({ ok: false, error: 'timeout' }); }, ms);
+      worker.stdin.write(JSON.stringify({ id, ...job }) + '\n');
+    });
+  }
+
+  // Azure Speech: one HTTPS request per text (SSML), mp3 back
+  async function azure(lang, text, speed, out) {
+    const voice = online[lang], esc = s => s.replace(/[<>&'"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
+    const ssml = `<speak version="1.0" xml:lang="${voice.slice(0, 5)}"><voice name="${voice}"><prosody rate="${Math.round((speed - 1) * 100)}%">${esc(text)}</prosody></voice></speak>`;
+    const r = await fetch(`https://${vc.azure.region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+      method: 'POST', signal: AbortSignal.timeout(ONLINE_TIMEOUT_MS),
+      headers: { 'Ocp-Apim-Subscription-Key': azureKey(), 'Content-Type': 'application/ssml+xml', 'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3', 'User-Agent': 'dkp' },
+      body: ssml,
+    });
+    if (!r.ok) throw new Error(`azure ${r.status}`);
+    await writeFile(out + '.part', Buffer.from(await r.arrayBuffer()));
+    await rename(out + '.part', out);
+  }
 
   function trim() {
-    const files = readdirSync(cache).filter(f => f.endsWith('.wav')).map(f => ({ f, t: statSync(join(cache, f)).mtimeMs }));
+    const files = readdirSync(cache).filter(f => /\.(wav|mp3)$/.test(f)).map(f => ({ f, t: statSync(join(cache, f)).mtimeMs }));
     if (files.length <= MAX_FILES) return;
     files.sort((a, b) => a.t - b.t).slice(0, files.length - MAX_FILES + 500).forEach(x => { try { unlinkSync(join(cache, x.f)); } catch { /* in use */ } });
   }
@@ -65,28 +107,45 @@ export function createTts({ dataDir, quiet = false }) {
     if (!h || h[0] !== m) { hits.set(who, [m, 1]); if (hits.size > 5000) hits.clear(); return true; }
     return ++h[1] <= PER_MIN;
   }
+  const fileOf = (key, ext) => join(cache, `${createHash('sha256').update(key).digest('hex').slice(0, 32)}.${ext}`);
 
-  // Returns the wav bytes for { lang, text, speed }, making it first when needed. Throws { status } on bad input.
-  async function wav({ lang, text, speed = 1 }, who = '') {
+  // Returns { bytes, type, voice } for { lang, text, speed }, making it first when needed. Throws { status } on bad input.
+  // The online voice first; Piper when it fails (no internet, the service refused) or when it is off.
+  async function audio({ lang, text, speed = 1 }, who = '') {
     if (!ok) throw Object.assign(new Error('off'), { status: 503 });
     text = String(text || '').replace(/\s+/g, ' ').trim();
     if (!['vi', 'en'].includes(lang) || !text || text.length > MAX_TEXT) throw Object.assign(new Error('bad'), { status: 400 });
     speed = Math.round(Math.max(0.5, Math.min(1.5, +speed || 1)) * 20) / 20;
-    const file = join(cache, `${createHash('sha256').update(`${lang}|${speed}|${text}`).digest('hex').slice(0, 32)}.wav`);
-    if (existsSync(file)) return readFile(file);
+    const onlineFile = engine && fileOf(`${online[lang]}|${speed}|${text}`, 'mp3');
+    const piperFile = piper && fileOf(`${lang}|${speed}|${text}`, 'wav');
+    const send = async (file, kind) => ({ bytes: await readFile(file), type: kind === 'piper' ? 'audio/wav' : 'audio/mpeg', voice: kind === 'piper' ? 'Piper' : NAMES[online[lang]] || online[lang] });
+    if (onlineFile && existsSync(onlineFile)) return send(onlineFile, engine);
+    const tryOnline = onlineFile && Date.now() >= restUntil;
+    if (!tryOnline && piperFile && existsSync(piperFile)) return send(piperFile, 'piper');
     if (!allow(who)) throw Object.assign(new Error('busy'), { status: 429 });
-    if (!worker) start();
-    await ready;
-    const id = ++seq;
-    const res = await new Promise(done => {
-      waiting.set(id, done);
-      setTimeout(() => { if (waiting.delete(id)) done({ ok: false, error: 'timeout' }); }, TIMEOUT_MS);
-      worker.stdin.write(JSON.stringify({ id, lang, text, out: file, speed }) + '\n');
-    });
+    if (tryOnline) {
+      try {
+        if (engine === 'azure') await azure(lang, text, speed, onlineFile);
+        else {
+          const res = await ask({ engine: 'edge', voice: online[lang], text, out: onlineFile, rate: `${speed >= 1 ? '+' : ''}${Math.round((speed - 1) * 100)}%` }, ONLINE_TIMEOUT_MS);
+          if (!res.ok) throw new Error(res.error || 'edge');
+        }
+        if (++made % 200 === 0) trim();
+        return send(onlineFile, engine);
+      } catch (e) {
+        restUntil = Date.now() + ONLINE_REST_MS;
+        if (!quiet) console.error(`[tts] online voice failed, Piper for a minute: ${String(e.message || e).slice(0, 160)}`);
+        if (!piperFile) throw Object.assign(new Error('online'), { status: 502 });
+        if (existsSync(piperFile)) return send(piperFile, 'piper');
+      }
+    }
+    const res = await ask({ engine: 'piper', lang, text, out: piperFile, speed }, TIMEOUT_MS);
     if (!res.ok) throw Object.assign(new Error(res.error || 'tts'), { status: 500 });
     if (++made % 200 === 0) trim();
-    return readFile(file);
+    return send(piperFile, 'piper');
   }
 
-  return { ok, wav, stop: () => worker?.kill() };
+  // what GET /api/tts tells the pages: which voices the server reads with
+  const info = () => ({ ok, online: engine ? { vi: NAMES[online.vi] || online.vi, en: NAMES[online.en] || online.en } : null, piper });
+  return { ok, info, audio, stop: () => worker?.kill() };
 }

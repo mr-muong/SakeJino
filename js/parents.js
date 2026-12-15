@@ -8,7 +8,7 @@ import { acct, changePassword, saveProfile, grownTitle, resetKidOnServer, isAdmi
 import { libraryHtml, bindLibrary, assignedHtml, renderImport, OWN_AT } from './admin-import.js';
 import { t, tr, AGES, THEMES } from './i18n.js';
 import { characterById } from './characters.js';
-import { hasVoice, sfx } from './sound.js';
+import { hasVoice, sfx, voiceList, speechPref, setSpeechPref, serverVoice, speakVi, speakEn, onlineVoice, serverReady } from './sound.js';
 import { UNITS } from './words.js';
 import * as art from './art.js';
 import { schoolProgressHtml } from './school/screens.js';
@@ -91,6 +91,21 @@ export const PARENT_TEXT = {
   pExamStopSub: ['Tắt để bé làm tiếp sau khi hết giờ', 'Off: the child may go on after the time'],
   pUnlockSub: ['Bé vào được vùng chưa tới lượt', 'The child can open zones not reached yet'],
   pGSound: ['Âm thanh', 'Sound'],
+  pVoiceVi: ['Giọng đọc tiếng Việt', 'Vietnamese voice'],
+  pVoiceEn: ['Giọng đọc tiếng Anh', 'English voice'],
+  pVoiceBest: ['Tự chọn giọng tốt nhất', 'Best voice found'],
+  pVoiceOnline: ['Giọng {name} (hay nhất, cần mạng; mất mạng thì tự dùng giọng của máy)', '{name} (natural, needs the internet; offline the device\'s voice reads)'],
+  pVoiceDevice: ['Giọng của máy này', 'This device\'s voice'],
+  pVoiceServer: ['Giọng của máy chủ (Piper)', "The server's voice (Piper)"],
+  pVoiceNone: ['Máy này chưa có giọng {lang}', 'This device has no {lang} voice'],
+  pRate: ['Tốc độ đọc', 'Speed'],
+  pLangVi: ['tiếng Việt', 'Vietnamese'], pLangEn: ['tiếng Anh', 'English'],
+  pRateSlow: ['chậm', 'slow'], pRateFast: ['nhanh', 'fast'],
+  pVoiceTry: ['Nghe thử', 'Listen'],
+  pVoiceTryVi: ['Xin chào! Hôm nay chúng mình cùng học bài mới nhé.', 'Xin chào! Hôm nay chúng mình cùng học bài mới nhé.'],
+  pVoiceTryEn: ['Hello! My name is Lan. What is your name?', 'Hello! My name is Lan. What is your name?'],
+  pVoiceNote: ['Giọng lưu riêng cho máy này. Trên iPad / iPhone: tải thêm giọng hay hơn ở Cài đặt → Trợ năng → Nội dung được đọc → Giọng nói (chọn giọng "Nâng cao"). Trên Windows nên dùng Edge: có giọng "Online (Natural)".',
+    'Saved for this device only. On iPad / iPhone you can download better voices in Settings → Accessibility → Spoken Content → Voices (pick an "Enhanced" one). On Windows, Edge has the "Online (Natural)" voices.'],
   pGShow: ['Hiển thị & chia sẻ', 'Display & sharing'],
   pBoard: ['Đưa bé lên bảng đua chung', 'Show on the shared leaderboard'],
   pBoardSub: ['Các gia đình cùng xem tên và điểm thi', 'Families see the name and test scores'],
@@ -342,7 +357,8 @@ function settingsPage(H) {
   ${group(t('pGStudy'), `<label class="pset col"><b>${t('enUnit')}</b>${sel('s-unit', [[0, t('allUnits')], ...UNITS.map(u => [u.n, `Unit ${u.n} · ${tr(u.topic)}`])], state.enUnit)}</label>
     ${swRow('s-examstop', state.examStop !== false, t('examStopSet'), t('pExamStopSub'))}
     ${swRow('s-unlock', state.unlockAll, t('unlockAll'), t('pUnlockSub'))}`)}
-  ${group(t('pGSound'), `${swRow('s-voice', state.voice, t('voiceOn'), hasVoice() ? '' : `<span class="warn-t">${t('noVoice')}</span>`)}${swRow('s-sound', state.sound, t('soundOn'))}`)}
+  ${group(t('pGSound'), `${swRow('s-voice', state.voice, t('voiceOn'), hasVoice() ? '' : `<span class="warn-t">${t('noVoice')}</span>`)}${swRow('s-sound', state.sound, t('soundOn'))}
+    ${['vi', 'en'].map(voiceBox).join('')}<small class="pnote-s">${t('pVoiceNote')}</small>`)}
   ${group(t('pGShow'), `<label class="pset"><b class="grow">${t('language')}</b>${sel('s-lang', [['vi', 'Tiếng Việt'], ['en', 'English']], state.lang)}</label>
     <label class="pset col"><b>${t('look')}</b>${sel('s-theme', [['auto', t('lookAuto')], ...THEMES.map(th => [th.id, tr(th.name)])], state.theme)}</label>
     <label class="pset col"><b>${t('modeLabel')}</b>${sel('s-mode', [['light', t('modeLight')], ['dark', t('modeDark')], ['auto', t('modeAuto')]], state.mode || 'light')}</label>
@@ -361,6 +377,48 @@ function settingsPage(H) {
   on('s-theme', el => state.theme = el.value);
   on('s-mode', el => state.mode = el.value);
   on('s-board', el => state.boardOff = !el.checked);
+  bindVoices(H);
+}
+
+// one language's voice: which voice, how fast, and a button to hear it
+const rateTxt = x => `${(+x).toFixed(2).replace(/0$/, '').replace('.', ',')}×`;
+function voiceBox(lang) {
+  const p = speechPref(lang), list = voiceList(lang), name = t(lang === 'vi' ? 'pLangVi' : 'pLangEn');
+  const nat = onlineVoice(lang), best = list[0] ? ` (${list[0].name})` : '';
+  // '' = the natural voice when the server has one, else the device's best; 'server' was the old name of the same
+  const opts = nat
+    ? [['', `⭐ ${t('pVoiceOnline', { name: nat })}`], ['device', `📱 ${t('pVoiceDevice')}${best}`], ...list.map(v => [v.name, `${v.name} · ${v.lang}`])]
+    : [['', `⭐ ${t('pVoiceBest')}${best}`], ...list.map(v => [v.name, `${v.name} · ${v.lang}`]), ...(serverVoice() ? [['server', `🖥️ ${t('pVoiceServer')}`]] : [])];
+  if (nat && p.voice === 'server') p.voice = '';
+  return `<div class="pset col pvoice" data-lang="${lang}"><b>${t(lang === 'vi' ? 'pVoiceVi' : 'pVoiceEn')}</b>
+    ${list.length || serverVoice() ? '' : `<small class="warn-t">${t('pVoiceNone', { lang: name })}</small>`}
+    <select data-vsel aria-label="${t(lang === 'vi' ? 'pVoiceVi' : 'pVoiceEn')}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === (p.voice || '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+    <div class="pvoice-rate"><span>${t('pRate')}</span>
+      <button type="button" class="pbtn pvoice-step" data-vstep="-1" aria-label="${t('pRateSlow')}">−</button>
+      <b data-vrate-v>${rateTxt(p.rate || 1)}</b>
+      <button type="button" class="pbtn pvoice-step" data-vstep="1" aria-label="${t('pRateFast')}">+</button>
+      <button type="button" class="pbtn" data-vtry>▶ ${t('pVoiceTry')}</button></div></div>`;
+}
+function bindVoices(H) {
+  $$('.pvoice').forEach(box => {
+    const lang = box.dataset.lang, test = () => (lang === 'vi' ? speakVi(t('pVoiceTryVi'), { force: true }) : speakEn(t('pVoiceTryEn'), { force: true }));
+    $('[data-vsel]', box).onchange = e => { setSpeechPref(lang, { voice: e.target.value }); test(); };
+    // − / + in steps of 0.05 (a slider was too coarse); the test sentence plays a moment after the last tap
+    let wait;
+    $$('[data-vstep]', box).forEach(b => b.onclick = () => {
+      const x = Math.round(Math.min(1.4, Math.max(0.6, (speechPref(lang).rate || 1) + 0.05 * +b.dataset.vstep)) * 100) / 100;
+      setSpeechPref(lang, { rate: x }); $('[data-vrate-v]', box).textContent = rateTxt(x);
+      clearTimeout(wait); wait = setTimeout(test, 600);
+    });
+    $('[data-vtry]', box).onclick = () => { const none = !voiceList(lang).length && !serverVoice(); if (!test() || none) H.toast(t('pVoiceNone', { lang: t(lang === 'vi' ? 'pLangVi' : 'pLangEn') })); };
+  });
+  // the server's answer (natural voices or not) may come after the page is drawn
+  if (!onlineVoice('vi') && !serverVoice()) serverReady.then(() => { if (onlineVoice('vi') && location.hash === '#/ba-me/cai-dat') settingsPage(H); });
+  // the voice list often arrives late (Safari, Chrome): draw again once it is there
+  if (window.speechSynthesis && !voiceList('vi').length && !voiceList('en').length) {
+    const again = () => { window.speechSynthesis.removeEventListener?.('voiceschanged', again); if (location.hash === '#/ba-me/cai-dat') settingsPage(H); };
+    window.speechSynthesis.addEventListener?.('voiceschanged', again);
+  }
 }
 
 // ───── D. family, account, app, careful ─────

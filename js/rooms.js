@@ -1,8 +1,8 @@
 // A teacher's classes (THIET-KE-GIAO-VIEN.md), in the Teacher's Corner: #/ba-me/lop-hoc/moi (new class) and
 // #/ba-me/lop-hoc/<id> (one class: name and grade, class code and sign-up, the courses it uses, its students).
 // P: the corner's page parts from parents.js { head, row, group, icon }.
-import { acct, rooms, courses, classes, refreshMe, editKid, books } from './account.js';
-import { renderBook } from './gradebook.js';
+import { acct, rooms, courses, classes, refreshMe, editKid, books, frames } from './account.js';
+import { renderBook, renderFrames } from './gradebook.js';
 import { FRAMES } from './grade-calc.js';
 import { forgetCourses } from './course-edit.js';
 
@@ -111,6 +111,8 @@ addText({
   gbNewName: ['Tên sổ (học phần / môn)', 'Name (course / subject)'],
   gbNewNamePh: ['Ví dụ: Tiếng Anh A1 – HK1', 'e.g. English A1 – Term 1'],
   gbFramePick: ['Khung điểm', 'Frame'],
+  gbMyFrames: ['Khung mẫu của tôi', 'My frames'],
+  gbReadyFrames: ['Khung có sẵn', 'Ready frames'],
   gbCreate: ['Tạo sổ', 'Create'],
   gbCols: ['{n} cột điểm', '{n} columns'],
   rgSearch: ['Tìm theo tên, tên đăng nhập…', 'Search name, username…'],
@@ -183,6 +185,7 @@ export function renderStudentsPage(H, P) { return roomPage(H, P, 0, true); }
 export function renderRoomPages(H, P, arg) {
   if (arg === 'moi' || !arg) return newPage(H, P);
   const [rid, bid] = String(arg).split('.');
+  if (rid === 'khung') return bid ? renderBook(H, P, 0, bid, true) : renderFrames(H, P);
   if (bid) return renderBook(H, P, +rid, bid);
   return roomPage(H, P, +arg);
 }
@@ -248,15 +251,18 @@ async function roomPage(H, P, id, all = false) {
   let slipRoom = room, tab = 'hs', slips = null, query = '', pasteOpen = false, bookList = null;
   try { const back = sessionStorage.getItem('rmTab'); if (back) { tab = back; sessionStorage.removeItem('rmTab'); } } catch { /* ignore */ }
   // the grade books tab (THIET-KE-SO-DIEM.md): the list, and a small form to make one from a frame
-  const loadBooks = () => books.list(id).then(r => { bookList = r.books; if (tab === 'diem') draw(); }, failTo(H));
+  let myFrames = [];
+  const loadBooks = () => Promise.all([books.list(id), frames.list().catch(() => ({ frames: [] }))])
+    .then(([r, f]) => { bookList = r.books; myFrames = f.frames; if (tab === 'diem') draw(); }, failTo(H));
   const gradesTab = () => {
     if (!bookList) { loadBooks(); return `<p class="pempty">…</p>`; }
     return `${bookList.length ? P.group('', bookList.map(b => P.row({ href: `#/ba-me/lop-hoc/${id}.${b.id}`, ico: 'chart', tint: 'blue', title: esc(b.name), sub: t('gbCols', { n: b.cols }) })).join(''))
       : `<p class="pnote-s">${t('gbNone')}</p>`}
     <form class="gb-new"><section class="pgroup"><h2>${t('gbNewH')}</h2><div class="plist pad">
       <label class="pset col"><b>${t('gbNewName')}</b><input id="gb-name" maxlength="60" placeholder="${t('gbNewNamePh')}" required></label>
-      <label class="pset col"><b>${t('gbFramePick')}</b><select id="gb-frame">${Object.entries(FRAMES).map(([k, f]) => `<option value="${k}">${esc(tr(f.name))}</option>`).join('')}</select></label>
-      <div class="pw-line"><span class="grow"></span><button class="pbtn primary">${t('gbCreate')}</button></div></div></section></form>`;
+      <label class="pset col"><b>${t('gbFramePick')}</b><select id="gb-frame">${myFrames.length ? `<optgroup label="${t('gbMyFrames')}">${myFrames.map(f => `<option value="f:${f.id}">🧩 ${esc(f.name)}</option>`).join('')}</optgroup><optgroup label="${t('gbReadyFrames')}">` : ''}${Object.entries(FRAMES).map(([k, f]) => `<option value="${k}">${esc(tr(f.name))}</option>`).join('')}${myFrames.length ? '</optgroup>' : ''}</select></label>
+      <div class="pw-line"><span class="grow"></span><button class="pbtn primary">${t('gbCreate')}</button></div></div></section></form>
+    ${P.group('', P.row({ href: '#/ba-me/lop-hoc/khung', ico: 'sliders', tint: 'blue', title: t('gbTpls'), sub: t('gbTplsSub', { n: myFrames.length }) }))}`;
   };
   const sel = new Set();                 // ticked line keys
   const edits = new Map();               // key → { fullName?, name? } typed and not saved yet

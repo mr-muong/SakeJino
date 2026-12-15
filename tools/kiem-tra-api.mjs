@@ -520,6 +520,33 @@ try {
     const gc = await import('../js/grade-calc.js');
     const bk = await tc('POST', `/api/rooms/${rid}/books`, { name: 'Tiếng Anh – HK1', frame: 'chung' });
     ok(bk.status === 200 && bk.json.book.items.length === 3 && gc.cols(bk.json.book).length === 12, 'sổ điểm: tạo sổ theo khung chung (3 nhóm, 12 cột)');
+    {
+      // the teacher's own frames: saved from a book, edited, used for a new book, deleted
+      const fr = await tc('POST', '/api/frames', { name: 'Khung của cô', book: { ...bk.json.book, locked: true } });
+      ok(fr.status === 200 && gc.cols(fr.json.frame).length === 12 && !fr.json.frame.locked, 'khung mẫu: lưu từ sổ (cột giữ nguyên, không khoá)');
+      const fid = fr.json.frame.id;
+      const ed = await tc('PUT', `/api/frames/${fid}`, { book: { ...fr.json.frame, name: 'Khung 2 cột', items: [{ id: 'a', name: 'A', w: 40, kind: 'col', max: 10 }, { id: 'b', name: 'B', w: 60, kind: 'col', max: 20 }] } });
+      ok(ed.status === 200 && ed.json.frame.name === 'Khung 2 cột' && gc.cols(ed.json.frame).length === 2, 'khung mẫu: sửa tên và cột');
+      ok((await tc('GET', '/api/frames')).json.frames.some(f => f.id === fid && f.cols === 2), 'khung mẫu: có trong danh sách của cô');
+      const bf = await tc('POST', `/api/rooms/${rid}/books`, { name: 'Sổ từ khung', frame: `f:${fid}` });
+      ok(bf.status === 200 && gc.cols(bf.json.book).length === 2 && bf.json.book.items[1].max === 20, 'khung mẫu: tạo sổ mới từ khung của cô');
+      ok((await p2('GET', '/api/frames')).status === 403 && (await p2('GET', `/api/frames/${fid}`)).status === 403, 'khung mẫu: gia đình không xem được');
+      ok((await tc('DELETE', `/api/frames/${fid}`)).status === 200 && (await tc('GET', `/api/frames/${fid}`)).status === 404
+        && (await tc('GET', `/api/books/${bf.json.book.id}`)).status === 200, 'khung mẫu: xoá khung, sổ đã tạo vẫn còn');
+      await tc('DELETE', `/api/books/${bf.json.book.id}`);
+    }
+    {
+      // a test given to the class writes into a column: all books with their columns, then link / unlink a column
+      const all = (await tc('GET', '/api/books')).json.cols;
+      const c0 = all.find(c => c.book === bk.json.book.id);
+      ok(all.length >= 12 && c0 && c0.name.includes(' › ') && c0.roomName, 'sổ điểm ↔ đề: danh sách cột của mọi sổ (đường dẫn nhóm › cột)');
+      const ln = await tc('POST', `/api/books/${bk.json.book.id}/link`, { col: c0.col, exam: '2lib-abcd1234' });
+      ok(ln.status === 200 && gc.findNode(ln.json.book, c0.col).src.exam === '2lib-abcd1234', 'sổ điểm ↔ đề: nối cột với đề đã giao');
+      ok((await tc('GET', '/api/books')).json.cols.find(c => c.col === c0.col && c.book === bk.json.book.id).exam === '2lib-abcd1234', 'sổ điểm ↔ đề: hộp giao bài thấy cột đã nối');
+      const un = await tc('POST', `/api/books/${bk.json.book.id}/link`, { col: c0.col, exam: '' });
+      ok(!gc.findNode(un.json.book, c0.col).src, 'sổ điểm ↔ đề: bỏ nối');
+      ok((await p2('POST', `/api/books/${bk.json.book.id}/link`, { col: c0.col, exam: 'x' })).status !== 200 && (await p2('GET', '/api/books')).status === 403, 'sổ điểm ↔ đề: gia đình không nối được');
+    }
     const gbid = bk.json.book.id;
     ok((await tc('GET', `/api/rooms/${rid}/books`)).json.books[0].id === gbid, 'sổ điểm: danh sách sổ của lớp');
     const g1 = (await tc('GET', `/api/books/${gbid}`)).json;

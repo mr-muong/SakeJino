@@ -2044,6 +2044,10 @@ html[data-mode="dark"] .gb th.gb-col.locked, html[data-mode="dark"] .gb-in:disab
 .gb-import { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px dashed #c7d6f7; border-radius: 12px; background: var(--card, #fff); }
 .gb-import textarea { width: 100%; font: 13px ui-monospace, Consolas, monospace; padding: 8px; border: 1px solid var(--line, #d0d5dd); border-radius: 8px; background: var(--card, #fff); color: inherit; }
 .gb-locked { color: #b54708; font-weight: 700; }
+.gb-sug { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, #fbbf24 14%, transparent); }
+.gb-sug span { flex: 1 1 260px; }
+.aa-book { display: grid; gap: 4px; margin: 6px 0; }
+.aa-book select { width: 100%; padding: 8px 10px; border-radius: 10px; font: inherit; }
 .gf-src select, .gf-num select { padding: 5px 6px; border: 1px solid var(--line, #d0d5dd); border-radius: 8px; font: inherit; background: var(--card, #fff); color: inherit; max-width: 240px; }
 .gb-mine { width: 100%; border-collapse: collapse; font-size: 15px; }
 .gb-mine td { padding: 6px 4px; border-bottom: 1px solid var(--line2, #eef0f3); }

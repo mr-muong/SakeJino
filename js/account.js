@@ -300,6 +300,16 @@ export const books = {
   scores: (id, changes) => api('PUT', `/books/${id}/scores`, { changes }),
   exams: id => api('GET', `/books/${id}/exams`),
   mine: () => api('GET', '/my-grades'),
+  cols: () => api('GET', '/books'),
+  link: (id, col, exam) => api('POST', `/books/${id}/link`, { col, exam }),
+};
+// a teacher's own grade frames (structure only), for new grade books
+export const frames = {
+  list: () => api('GET', '/frames'),
+  add: (name, book) => api('POST', '/frames', { name, book }),
+  get: id => api('GET', `/frames/${id}`),
+  save: (id, book) => api('PUT', `/frames/${id}`, { book }),
+  remove: id => api('DELETE', `/frames/${id}`),
 };
 export async function refreshMe() { applyMe(await api('GET', '/me')); }
 

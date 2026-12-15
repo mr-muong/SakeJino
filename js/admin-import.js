@@ -5,7 +5,7 @@
 //    right answers, removes names of children / schools, picks the pictures;
 // 3. publish: every kid of that grade sees it in the test castle (term and subject chosen here).
 import { examFromScan, columnSums } from './school/scan-import.js';
-import { adminLib, assign, acct, refresh, isAdmin, isClass, classes, linked } from './account.js';
+import { adminLib, assign, acct, refresh, isAdmin, isClass, classes, linked, books } from './account.js';
 import { t } from './i18n.js';
 import { icon } from './parents.js';
 
@@ -81,6 +81,11 @@ export const IMPORT_TEXT = {
   iAssign: ['Giao bài', 'Assign'],
   iAssignTitle: ['Giao "{t}"', 'Assign "{t}"'],
   iAssignTo: ['Cho bé nào', 'For which children'],
+  iBook: ['Ghi điểm vào sổ', 'Write the marks into'],
+  iBookNone: ['Không ghi vào sổ (ôn tập, rèn luyện)', 'Not into a grade book (review, practice)'],
+  iBookNote: ['Chọn cột điểm: điểm của em tự vào sổ mỗi khi cô mở sổ (lần làm cao nhất, chỉ ô còn trống).', 'Pick a column: each student\'s mark goes into the book when you open it (best try, empty cells only).'],
+  iBookTaken: ['đang nối đề khác', 'linked to another test'],
+  iBookLinked: ['Đã giao bài và nối với sổ điểm.', 'Assigned and linked to the grade book.'],
   iDue: ['Hạn làm', 'Due'], iNoDue: ['Không hạn', 'No due date'], iDays: ['{n} ngày', '{n} days'],
   iAssigned: ['Bài đã giao', 'Assigned tests'],
   iAssignedNone: ['Chưa giao bài nào.', 'Nothing assigned yet.'],
@@ -182,11 +187,20 @@ export function bindLibrary(H, reload, tests = []) {
     if (isClass()) { try { linked.list = (await classes.mine()).students.map(s => ({ ...s, home: true })); } catch { /* the last list */ } }
     const kids = [...acct.kids, ...(isClass() ? linked.list : [])];
     if (!kids.length) { H.toast(t('iNoKids')); return; }
+    // a class: the column of a grade book the marks go into (none for review / practice tests)
+    let cols = [];
+    if (isClass()) { try { cols = (await books.cols()).cols; } catch { /* no books box */ } }
+    const byBook = [...new Map(cols.map(c => [c.book, c])).values()];
+    const bookBox = cols.length ? `<label class="aa-book"><small>${t('iBook')}</small><select data-m="book"><option value="">${t('iBookNone')}</option>
+      ${byBook.map(b => `<optgroup label="${esc(`🏫 ${b.roomName} · 📒 ${b.bookName}`)}">${cols.filter(c => c.book === b.book).map(c =>
+        `<option value="${c.book}|${esc(c.col)}" ${c.locked ? 'disabled' : ''} ${c.exam === x.id ? 'selected' : ''}>${esc(c.name)}${c.exam && c.exam !== x.id ? ` · ${t('iBookTaken')}` : ''}</option>`).join('')}</optgroup>`).join('')}
+      </select><small class="muted">${t('iBookNote')}</small></label>` : '';
     const w = H.modal(`<form class="pgate aassign"><div class="pg-head"><span class="pg-ico">${icon('test', 22)}</span><div><h2>${t('iAssignTitle', { t: esc(x.title) })}</h2>
         <small>${t('iGrade')} ${x.grade} · ${tt(SUBJ[x.subject])}</small></div></div>
       <b>${t('iAssignTo')}</b>
       <div class="plist">${kids.map(k => `<label class="pset"><input type="checkbox" data-kid="${k.id}" aria-label="${esc(k.name)}" ${+k.grade === x.grade ? 'checked' : ''}>
         <span class="prow-t"><b>${k.home ? '🏠 ' : ''}${esc(k.name)}</b><small>${t('iGrade')} ${k.grade ?? '?'}</small></span></label>`).join('')}</div>
+      ${bookBox}
       <label><small>${t('iDue')}</small><select data-m="due">${[[0, t('iNoDue')], ...[3, 7, 14, 30].map(n => [n, t('iDays', { n })])].map(([v, l]) => `<option value="${v}" ${v === 7 ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <p class="feedback bad" data-m="err"></p>
       <div class="pg-btns"><button type="button" class="pbtn" data-m="no">${t('iCancel')}</button><button class="pbtn primary">${t('iAssign')}</button></div></form>`, { cls: 'adult-modal' });
@@ -197,7 +211,9 @@ export function bindLibrary(H, reload, tests = []) {
       if (!ids.length) { $('[data-m="err"]', w).textContent = t('iNeedKid'); return; }
       try {
         await assign.add({ examId: x.id, title: x.title, grade: x.grade, subject: x.subject, term: x.term, days: +$('[data-m="due"]', w).value, kids: ids });
-        H.closeModal(); H.toast(t('iAssignedOk')); reload();
+        const pick = $('[data-m="book"]', w)?.value;
+        if (pick) { const [bk, col] = pick.split('|'); await books.link(bk, col, x.id); }
+        H.closeModal(); H.toast(t(pick ? 'iBookLinked' : 'iAssignedOk')); reload();
       } catch (er) { if (er.code === 'parent') { H.closeModal(); H.route(); } else $('[data-m="err"]', w).textContent = H.errText(er); }
     };
   });

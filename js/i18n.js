@@ -264,6 +264,8 @@ const S = {
     bad_class_code: ['Mã lớp chưa đúng. Hỏi lại cô giáo mã lớp nhé.', 'Wrong class code. Ask the teacher again.'],
     class_full: ['Lớp đã đủ số học sinh.', 'The class is full.'],
     same_room: ['Em đã ở lớp này rồi.', 'Already in this class.'],
+    book_locked: ['Sổ điểm đang khoá. Mở khoá sổ rồi thử lại.', 'The grade book is locked. Unlock it first.'],
+    too_many_frames: ['Cô đã có 30 khung mẫu. Xoá bớt khung không dùng rồi lưu lại.', 'You have 30 frames already. Delete one you do not use.'],
     fp_same: ['Mật khẩu mới phải khác mật khẩu tạm.', 'The new password must differ from the temporary one.'],
     bad_full_name: ['Thiếu họ tên.', 'The full name is missing.'],
     not_managed: ['Tài khoản này do học sinh / gia đình tự tạo; cô không đặt lại mật khẩu được.', 'This account was made by the student or family; you cannot reset it.'],

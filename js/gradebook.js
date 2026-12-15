@@ -1,9 +1,9 @@
 // A class's grade book (THIET-KE-SO-DIEM.md): #/ba-me/lop-hoc/<room>.<book>
 // Two views: the grade grid (students × columns of the frame, group Σ and the total worked out live) and the frame
 // (the tree of weighted groups and columns). P: the corner's page parts { head, row, group, icon }.
-import { books, acct } from './account.js';
-import { t, addText } from './i18n.js';
-import { walk, cols, findNode, share, total, onScale, weightSum, formula, parseCell, cellText, skills4, letter } from './grade-calc.js';
+import { books, frames, acct } from './account.js';
+import { t, tr, addText } from './i18n.js';
+import { walk, cols, findNode, share, total, onScale, weightSum, formula, parseCell, cellText, skills4, letter, FRAMES } from './grade-calc.js';
 
 addText({
   gbGrid: ['Bảng điểm', 'Grades'],
@@ -48,6 +48,20 @@ addText({
   gbWwarn: ['nên đủ 100%', 'should be 100%'],
   gbTop: ['Cả học phần', 'Whole course'],
   gbSaveFrame: ['Lưu khung', 'Save the frame'],
+  gbAsTpl: ['Lưu làm khung mẫu', 'Save as my frame'],
+  gbAsTplAsk: ['Tên khung mẫu (dùng lại khi tạo sổ mới):', 'Name of the frame (to use again for new books):'],
+  gbAsTplDone: ['Đã lưu khung mẫu "{name}". Lần sau tạo sổ, chọn nó ở ô Khung điểm.', 'Saved "{name}". Pick it under Frame when you make a new book.'],
+  gbTplName: ['Tên khung mẫu', 'Frame name'],
+  gbTplSub: ['Khung mẫu · {n} cột điểm · sửa ở đây không đổi các sổ đã tạo', 'My frame · {n} columns · changes here do not touch books already made'],
+  gbDelTpl: ['Xoá khung mẫu', 'Delete this frame'],
+  gbDelTplAsk: ['Xoá khung mẫu "{name}"? Các sổ đã tạo từ khung này vẫn giữ nguyên.', 'Delete the frame "{name}"? Books made from it stay as they are.'],
+  gbTpls: ['Khung điểm mẫu của tôi', 'My grade frames'],
+  gbTplsSub: ['{n} khung · lưu, sửa, dùng lại khi tạo sổ', '{n} frames · save, edit, use again for new books'],
+  gbTplsLead: ['Khung mẫu chỉ có cột và trọng số, không có điểm. Tạo sổ mới thì chọn khung ở ô "Khung điểm". Sửa khung mẫu không làm đổi các sổ đã tạo.', 'A frame has the columns and weights only, no marks. Pick it under "Frame" when you make a book. Editing a frame does not change books already made.'],
+  gbTplsNone: ['Chưa có khung mẫu nào. Tạo từ một khung có sẵn ở dưới, hoặc mở một sổ điểm, tab "Khung điểm", bấm "Lưu làm khung mẫu".', 'No frames yet. Start from a ready frame below, or open a grade book, tab Frame, "Save as my frame".'],
+  gbTplNew: ['Tạo khung mẫu mới', 'New frame'],
+  gbTplFrom: ['Bắt đầu từ', 'Start from'],
+  gbTplMake: ['Tạo và sửa', 'Make and edit'],
   gbFrameSaved: ['Đã lưu khung điểm.', 'Frame saved.'],
   gbFrameDirty: ['Khung có thay đổi chưa lưu', 'Unsaved frame changes'],
   gbDelNode: ['Xoá "{name}"? Điểm đã nhập của cột này sẽ không còn tính.', 'Delete "{name}"? Its marks stop counting.'],
@@ -67,6 +81,10 @@ addText({
   gbSrcNote: ['Cột "Lấy từ đề": điểm đề (thang 10) được quy về thang của cột. Muốn có điểm riêng Nghe / Nói / Đọc / Viết thì ra mỗi kỹ năng một đề và nối từng cột với đề của nó.',
     'A column "From test": the test mark (out of 10) is scaled to the column. For separate Listening / Speaking / Reading / Writing marks, give one test per skill and link each column to its test.'],
   gbFill: ['⤓ Lấy điểm từ đề', '⤓ Fill from tests'],
+  gbAutoFilled: ['Đã tự nạp {n} điểm mới từ đề online.', '{n} new marks taken from online tests.'],
+  gbSuggest: ['💡 Cột "{col}" có thể lấy điểm từ đề "{exam}".', '💡 Column "{col}" could take its marks from "{exam}".'],
+  gbSuggestGo: ['Nối', 'Link'],
+  gbSuggestNo: ['Bỏ qua', 'Skip'],
   gbFillOver: ['Ghi đè cả ô đã có điểm?', 'Overwrite cells that already have a mark?'],
   gbFilled: ['Đã điền {n} ô từ bài thi.', '{n} cells filled from tests.'],
   gbFillNone: ['Chưa có điểm bài thi nào để điền.', 'No test results to fill in.'],
@@ -97,17 +115,33 @@ const nid = () => 'n' + Math.random().toString(36).slice(2, 8);
 const num = v => (v == null ? '' : String(v).replace('.', ','));
 const closed = new Set();       // groups folded in the grid (this device only)
 
-export async function renderBook(H, P, roomId, bookId) {
-  const base = `#/ba-me/lop-hoc/${roomId}.${bookId}`;
-  const back = `#/ba-me/lop-hoc/${roomId}`;
-  try { sessionStorage.setItem('rmTab', 'diem'); } catch { /* ignore */ }
+// tpl: one of the teacher's own frames (#/ba-me/lop-hoc/khung.<id>): the frame editor alone, no marks
+export async function renderBook(H, P, roomId, bookId, tpl = false) {
+  const base = tpl ? `#/ba-me/lop-hoc/khung.${bookId}` : `#/ba-me/lop-hoc/${roomId}.${bookId}`;
+  const back = tpl ? '#/ba-me/lop-hoc/khung' : `#/ba-me/lop-hoc/${roomId}`;
+  if (!tpl) try { sessionStorage.setItem('rmTab', 'diem'); } catch { /* ignore */ }
   H.app.innerHTML = `<div class="ppage gb-page">${P.head({ back, title: '…' })}<p class="pempty">…</p></div>`;
   let d;
-  try { d = await books.get(bookId); } catch (e) { return e.code === 'parent' ? H.route() : (H.toast(H.errText(e)), H.go(back)); }
+  try { d = tpl ? { book: (await frames.get(bookId)).frame, students: [], scores: {} } : await books.get(bookId); } catch (e) { return e.code === 'parent' ? H.route() : (H.toast(H.errText(e)), H.go(back)); }
   if (location.hash !== base) return;
-  let book = d.book, frame = structuredClone(d.book), dirty = false, view = 'grid', query = '', importOpen = false;
+  let book = d.book, frame = structuredClone(d.book), dirty = false, view = tpl ? 'frame' : 'grid', query = '', importOpen = false;
   let ex = { exams: [], results: {} };
-  books.exams(bookId).then(r => { ex = r; if (view === 'frame' && !dirty) draw(); }).catch(() => {});
+  // the class's online test results: marks of linked columns come in by themselves (empty cells only), and a column with
+  // no test whose name matches a test is suggested
+  const skipped = new Set();
+  if (!tpl) books.exams(bookId).then(async r => { ex = r; if (await fillFromTests(true)) return; if (location.hash === base && !(view === 'frame' && dirty)) draw(); }).catch(() => {});
+  const key2 = v => plain(v).replace(/[^a-z0-9]+/g, ' ').trim();
+  const suggestions = () => {
+    if (book.locked) return [];
+    const used = new Set(cols(book).map(c => c.src?.exam).filter(Boolean)), out = [];
+    for (const c of cols(book)) {
+      if (c.src || c.locked || skipped.has(c.id)) continue;
+      const k = key2(c.name); if (k.length < 4) continue;
+      const e = ex.exams.find(x => !used.has(x.id) && (key2(x.name) === k || key2(x.name).includes(k) || k.includes(key2(x.name))));
+      if (e) { out.push({ c, e }); used.add(e.id); }
+    }
+    return out.slice(0, 5);
+  };
   const students = d.students.sort((a, b) => (a.fullName || a.name).split(' ').pop().localeCompare((b.fullName || b.name).split(' ').pop(), 'vi')
     || (a.fullName || a.name).localeCompare(b.fullName || b.name, 'vi'));
   const scores = d.scores;          // kid → col → { v, m, n }
@@ -175,6 +209,8 @@ export async function renderBook(H, P, roomId, bookId) {
         ${book.locked ? '' : `${cols(book).some(c => c.src) ? `<button class="pbtn sm" data-act="fill">${t('gbFill')}</button>` : ''}<button class="pbtn sm" data-act="import">${t('gbImport')}</button>`}
         <button class="pbtn sm" data-act="copy">${t('gbCopy')}</button><button class="pbtn sm" data-act="csv">${t('gbCsv')}</button></div>
       ${book.locked ? `<p class="pnote-s gb-locked">${t('gbLockedNote')}</p>` : ''}${book.pub ? `<p class="pnote-s">${t('gbPubOn')}</p>` : ''}
+      ${suggestions().map(({ c, e }) => `<div class="pnote-s gb-sug"><span>${t('gbSuggest', { col: esc(c.name), exam: esc(e.name) })}</span>
+        <button class="pbtn sm primary" data-link="${esc(c.id)}" data-exam="${esc(e.id)}">${t('gbSuggestGo')}</button><button class="pbtn sm" data-skip="${esc(c.id)}">${t('gbSuggestNo')}</button></div>`).join('')}
       ${importOpen && !book.locked ? `<div class="gb-import"><p class="pnote-s">${t('gbImportLead')}</p><textarea id="gb-paste" rows="6" spellcheck="false"></textarea>
         <div class="pw-line"><span class="gb-imiss rg-hint"></span><span class="grow"></span><button class="pbtn" data-act="import">✕</button><button class="pbtn primary" data-act="importgo">${t('gbImportGo')}</button></div></div>` : ''}
       ${book.final ? '' : `<p class="pnote-s">ⓘ ${t('gbFinalOff')}</p>`}
@@ -208,12 +244,12 @@ export async function renderBook(H, P, roomId, bookId) {
     const ws = weightSum(frame.items);
     return `<p class="pnote-s">${t('gbFrameHelp')} ${t('gbMaxNote')}</p>
     <section class="pgroup"><div class="plist pad gf-book">
-      <label class="pset col"><b>${t('gbBookName')}</b><input data-b="name" maxlength="60" value="${esc(frame.name)}" ${book.locked ? "disabled" : ""}></label>
+      <label class="pset col"><b>${t(tpl ? 'gbTplName' : 'gbBookName')}</b><input data-b="name" maxlength="60" value="${esc(frame.name)}" ${book.locked ? "disabled" : ""}></label>
       <div class="pw-line"><label class="gf-num"><small>${t('gbScale')}</small><input data-b="scale" type="number" min="1" max="100" value="${frame.scale}" ${book.locked ? "disabled" : ""}></label>
         <label class="gf-num"><small>${t('gbDec')}</small><input data-b="decimals" type="number" min="0" max="2" value="${frame.decimals}" ${book.locked ? "disabled" : ""}></label></div>
     </div></section>
     <section class="pgroup"><h2>${t('gbBookSet')}</h2><div class="plist pad">
-      ${[['letters', t('gbLetters')], ['pub', t('gbPubAll')], ['locked', t('gbLockAll')]].map(([k, l]) =>
+      ${[['letters', t('gbLetters')], ['pub', t('gbPubAll')], ...(tpl ? [] : [['locked', t('gbLockAll')]])].map(([k, l]) =>
         `<label class="pset"><span class="prow-t"><b>${l}</b></span><input type="checkbox" class="sw" role="switch" data-bk="${k}" ${frame[k] ? 'checked' : ''}></label>`).join('')}
       <small class="muted">${t('gbPubNote')}</small><small class="muted">${t('gbSrcNote')}</small>
     </div></section>
@@ -225,12 +261,16 @@ export async function renderBook(H, P, roomId, bookId) {
         <button class="pbtn sm" data-add="col">${t('gbAddCol')}</button><button class="pbtn sm" data-add="group">${t('gbAddGroup')}</button><button class="pbtn sm" data-add="test">${t('gbAdd4')}</button></div>
     </div></section>
     </fieldset>
-    <div class="pw-line sa-go"><span class="rg-hint">${dirty ? t('gbFrameDirty') : ''}</span><span class="grow"></span><button class="pbtn primary" data-act="saveframe" ${dirty ? '' : 'disabled'}>${t('gbSaveFrame')}</button></div>
-    <section class="pgroup danger"><h2>${t('gbDelBook')}</h2><div class="plist pad"><button class="pbtn danger" data-act="delbook">${t('gbDelBook')}</button></div></section>`;
+    <div class="pw-line sa-go"><span class="rg-hint">${dirty ? t('gbFrameDirty') : ''}</span><span class="grow"></span>${tpl ? '' : `<button class="pbtn" data-act="astpl">${t('gbAsTpl')}</button>`}<button class="pbtn primary" data-act="saveframe" ${dirty ? '' : 'disabled'}>${t('gbSaveFrame')}</button></div>
+    <section class="pgroup danger"><h2>${t(tpl ? 'gbDelTpl' : 'gbDelBook')}</h2><div class="plist pad"><button class="pbtn danger" data-act="delbook">${t(tpl ? 'gbDelTpl' : 'gbDelBook')}</button></div></section>`;
   };
 
   const draw = () => {
     if (location.hash !== base) return;
+    if (tpl) {
+      H.app.innerHTML = `<div class="ppage gb-page">${P.head({ back, title: `🧩 ${esc(book.name)}`, sub: t('gbTplSub', { n: cols(book).length }) })}${frameHtml()}</div>`;
+      return;
+    }
     H.app.innerHTML = `<div class="ppage gb-page">
       ${P.head({ back, title: `📒 ${esc(book.name)}`, sub: `${students.length} · ${t('gbColsN', { n: cols(book).length })}` })}
       <div class="rm-tabs" role="tablist">${[['grid', t('gbGrid')], ['frame', t('gbFrame') + (dirty ? ' •' : '')]].map(([k, l]) =>
@@ -344,8 +384,8 @@ export async function renderBook(H, P, roomId, bookId) {
   async function saveFrame(b, quiet) {
     if (cols(b).some(c => !(Number(c.max) > 0))) { H.toast(t('gbBadMax')); return false; }
     try {
-      const r = await books.save(bookId, b);
-      book = r.book;
+      const r = tpl ? await frames.save(bookId, b) : await books.save(bookId, b);
+      book = tpl ? r.frame : r.book;
       if (!quiet) { frame = structuredClone(book); dirty = false; H.toast(t('gbFrameSaved')); }
       return true;
     } catch (e) { H.toast(H.errText(e)); return false; }
@@ -361,15 +401,29 @@ export async function renderBook(H, P, roomId, bookId) {
       if (view === 'frame' && b.dataset.view === 'grid' && dirty && !(await saveFrame({ ...frame }))) return;
       view = b.dataset.view; if (view === 'frame' && !dirty) frame = structuredClone(book); return draw();
     }
+    if (b.dataset.skip) { skipped.add(b.dataset.skip); return draw(); }
+    if (b.dataset.link) {
+      try { book = (await books.link(bookId, b.dataset.link, b.dataset.exam)).book; if (!dirty) frame = structuredClone(book); }
+      catch (er) { return H.toast(H.errText(er)); }
+      if (!(await fillFromTests(true))) draw();
+      return;
+    }
     if (b.dataset.fold) { if (closed.has(b.dataset.fold)) closed.delete(b.dataset.fold); else closed.add(b.dataset.fold); return draw(); }
     if (b.dataset.act === 'copy' || b.dataset.act === 'csv') return exportTable(b.dataset.act);
     if (b.dataset.act === 'import') { importOpen = !importOpen; draw(); return $('#gb-paste')?.focus(); }
     if (b.dataset.act === 'importgo') return importTable($('#gb-paste').value);
     if (b.dataset.act === 'fill') return fillFromTests();
     if (b.dataset.act === 'saveframe') { if (await saveFrame({ ...frame })) draw(); return; }
+    if (b.dataset.act === 'astpl') {
+      if (cols(frame).some(c => !(Number(c.max) > 0))) return H.toast(t('gbBadMax'));
+      const name = prompt(t('gbAsTplAsk'), frame.name || book.name);
+      if (!name || !name.trim()) return;
+      try { await frames.add(name.trim(), { ...frame }); H.toast(t('gbAsTplDone', { name: name.trim() })); } catch (er) { H.toast(H.errText(er)); }
+      return;
+    }
     if (b.dataset.act === 'delbook') {
-      if (!confirm(t('gbDelBookAsk', { name: book.name }))) return;
-      try { await books.remove(bookId); H.go(back); } catch (er) { H.toast(H.errText(er)); }
+      if (!confirm(t(tpl ? 'gbDelTplAsk' : 'gbDelBookAsk', { name: book.name }))) return;
+      try { await (tpl ? frames.remove(bookId) : books.remove(bookId)); H.go(back); } catch (er) { H.toast(H.errText(er)); }
       return;
     }
     if (b.dataset.add) {
@@ -388,11 +442,13 @@ export async function renderBook(H, P, roomId, bookId) {
   };
 
   // ── step 2: marks from the class's tests (score /10 → the column's scale) ──
-  async function fillFromTests() {
-    try { ex = await books.exams(bookId); } catch (e) { return H.toast(H.errText(e)); }
+  // auto: on opening the book (no question, empty cells only, quiet when nothing new); true when something was filled
+  async function fillFromTests(auto = false) {
+    if (book.locked) return false;
+    if (!auto) try { ex = await books.exams(bookId); } catch (e) { H.toast(H.errText(e)); return false; }
     const linked = cols(book).filter(c => c.src && !c.locked);
     const has = (kid, c) => { const s2 = scores[kid]?.[c.id]; return s2 && (s2.m || typeof s2.v === 'number'); };
-    const over = linked.some(c => students.some(k => has(k.id, c) && ex.results[k.id]?.[c.src.exam])) && confirm(t('gbFillOver'));
+    const over = !auto && linked.some(c => students.some(k => has(k.id, c) && ex.results[k.id]?.[c.src.exam])) && confirm(t('gbFillOver'));
     let n = 0;
     for (const c of linked) for (const k of students) {
       const r = ex.results[k.id]?.[c.src.exam];
@@ -402,8 +458,9 @@ export async function renderBook(H, P, roomId, bookId) {
       queue.set(`${k.id}|${c.id}`, { kid: k.id, col: c.id, v, m: '', n: scores[k.id][c.id].n });
       n++;
     }
-    if (!n) return H.toast(t('gbFillNone'));
-    await send(); draw(); H.toast(t('gbFilled', { n }));
+    if (!n) { if (!auto) H.toast(t('gbFillNone')); return false; }
+    await send(); if (location.hash === base && !(view === 'frame' && dirty)) draw(); H.toast(t(auto ? 'gbAutoFilled' : 'gbFilled', { n }));
+    return true;
   }
   // ── step 2: a table pasted from Excel: header row = column names, first column = full name / username / display name ──
   function importTable(txt) {
@@ -458,6 +515,30 @@ export async function renderBook(H, P, roomId, bookId) {
     a.download = `${plain(book.name).replace(/[^a-z0-9]+/g, '-')}.csv`;
     document.body.append(a); a.click(); a.remove();
   }
+}
+
+// ── the teacher's own frames (#/ba-me/lop-hoc/khung): the list, and a new one from a ready frame ──
+export async function renderFrames(H, P) {
+  const HASH = '#/ba-me/lop-hoc/khung';
+  H.app.innerHTML = `<div class="ppage">${P.head({ back: '#/ai-choi', title: t('gbTpls') })}<p class="pempty">…</p></div>`;
+  let list;
+  try { list = (await frames.list()).frames; } catch (e) { return e.code === 'parent' ? H.route() : H.toast(H.errText(e)); }
+  if (location.hash !== HASH) return;
+  H.app.innerHTML = `<div class="ppage">${P.head({ back: '#/ai-choi', title: t('gbTpls') })}
+    <p class="pnote-s">${t('gbTplsLead')}</p>
+    ${list.length ? P.group('', list.map(f => P.row({ href: `${HASH}.${f.id}`, ico: 'sliders', tint: 'blue', title: `🧩 ${esc(f.name)}`, sub: t('gbCols', { n: f.cols }) })).join(''))
+      : `<p class="pnote-s">${t('gbTplsNone')}</p>`}
+    <form class="gf-new"><section class="pgroup"><h2>${t('gbTplNew')}</h2><div class="plist pad">
+      <label class="pset col"><b>${t('gbTplName')}</b><input id="gf-name" maxlength="60" required></label>
+      <label class="pset col"><b>${t('gbTplFrom')}</b><select id="gf-from">${Object.entries(FRAMES).map(([k, f]) => `<option value="${k}">${esc(tr(f.name))}</option>`).join('')}</select></label>
+      <div class="pw-line"><span class="grow"></span><button class="pbtn primary">${t('gbTplMake')}</button></div></div></section></form></div>`;
+  $('.gf-new').onsubmit = async e => {
+    e.preventDefault();
+    const name = $('#gf-name').value.trim(); if (!name) return;
+    const btn = $('.gf-new .primary'); btn.disabled = true;
+    try { const r = await frames.add(name, { scale: 10, decimals: 1, items: FRAMES[$('#gf-from').value].items() }); H.go(`${HASH}.${r.frame.id}`); }
+    catch (er) { btn.disabled = false; H.toast(H.errText(er)); }
+  };
 }
 
 // ── step 3: a family / a student sees the published marks (#/ba-me/diem) ──

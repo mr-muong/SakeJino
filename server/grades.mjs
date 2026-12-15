@@ -10,6 +10,7 @@ if (!calcUrl) throw new Error('grade-calc.js not found next to the server (../js
 const { walk, cols, findNode, MAX_ITEMS, MAX_DEPTH, FRAMES } = await import(calcUrl.href);
 
 const MAX_BOOKS = 30;   // per class
+const MAX_FRAMES = 30;  // a teacher's own frames
 
 export function createGrades({ db, now, auth, fail, body, classes }) {
   db.exec(`
@@ -18,6 +19,11 @@ export function createGrades({ db, now, auth, fail, body, classes }) {
       data TEXT NOT NULL DEFAULT '{}', created INTEGER NOT NULL, updated INTEGER NOT NULL, removed INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS gradebooks_room ON gradebooks(room_id);
+    CREATE TABLE IF NOT EXISTS grade_frames (
+      id TEXT PRIMARY KEY, teacher_id INTEGER NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}',
+      created INTEGER NOT NULL, updated INTEGER NOT NULL, removed INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS grade_frames_teacher ON grade_frames(teacher_id);
     CREATE TABLE IF NOT EXISTS grades (
       book_id TEXT NOT NULL, item_id TEXT NOT NULL, kid_id INTEGER NOT NULL, v REAL, mark TEXT NOT NULL DEFAULT '',
       note TEXT NOT NULL DEFAULT '', updated INTEGER NOT NULL, PRIMARY KEY (book_id, item_id, kid_id)
@@ -37,6 +43,12 @@ export function createGrades({ db, now, auth, fail, body, classes }) {
     clear: st('DELETE FROM grades WHERE book_id = ? AND item_id = ? AND kid_id = ?'),
     kidData: st('SELECT id, data FROM kids WHERE id = ?'),
     kidScores: st('SELECT item_id, v, mark FROM grades WHERE book_id = ? AND kid_id = ?'),
+    frames: st('SELECT id, name, data, updated FROM grade_frames WHERE teacher_id = ? AND removed = 0 ORDER BY name'),
+    frame: st('SELECT * FROM grade_frames WHERE id = ? AND teacher_id = ? AND removed = 0'),
+    frameCount: st('SELECT COUNT(*) AS n FROM grade_frames WHERE teacher_id = ? AND removed = 0'),
+    addFrame: st('INSERT INTO grade_frames (id, teacher_id, name, data, created, updated) VALUES (?, ?, ?, ?, ?, ?)'),
+    saveFrame: st('UPDATE grade_frames SET name = ?, data = ?, updated = ? WHERE id = ?'),
+    dropFrame: st('UPDATE grade_frames SET removed = ? WHERE id = ?'),
     roomInfo: st(`SELECT r.name, COALESCE(NULLIF(f.display_name, ''), f.username) AS teacher FROM classrooms r JOIN families f ON f.id = r.teacher_id WHERE r.id = ? AND r.removed = 0`),
   };
   const newId = () => randomBytes(5).toString('hex');
@@ -82,8 +94,60 @@ export function createGrades({ db, now, auth, fail, body, classes }) {
     return out;
   };
 
+  // a teacher's own frames (only the structure, never marks): made from a book or a ready frame, used for new books
+  const teacher = req => { const s = auth(req); if (s.role !== 'class') fail(403, 'class_only'); return s; };
+  const asFrame = b => ({ ...cleanFrame(b), locked: false });   // a frame never starts a book locked
+  const myFrame = (s, id) => { const r = q.frame.get(String(id), s.family_id); if (!r) fail(404, 'not_found'); return r; };
+  const frameView = r => ({ id: r.id, name: r.name, updated: r.updated, ...data(r) });
+
   async function handle(req, res, url) {
     const p = url.pathname, m = req.method;
+    if (p === '/api/frames' && m === 'GET') {
+      const s = teacher(req);
+      return { json: { frames: q.frames.all(s.family_id).map(r => ({ id: r.id, name: r.name, updated: r.updated, cols: cols(data(r)).length })) } };
+    }
+    if (p === '/api/frames' && m === 'POST') {
+      const s = teacher(req);
+      if (q.frameCount.get(s.family_id).n >= MAX_FRAMES) fail(400, 'too_many_frames');
+      const b = await body(req);
+      const id = newId(), t = now();
+      q.addFrame.run(id, s.family_id, text(b.name, 60) || 'Khung điểm', JSON.stringify(asFrame(b.book)), t, t);
+      return { json: { frame: frameView(q.frame.get(id, s.family_id)) } };
+    }
+    let fm = p.match(/^\/api\/frames\/([a-f0-9]{10})$/);
+    if (fm && m === 'GET') { const s = teacher(req); return { json: { frame: frameView(myFrame(s, fm[1])) } }; }
+    if (fm && m === 'PUT') {
+      const s = teacher(req); const r = myFrame(s, fm[1]);
+      const b = (await body(req)).book || {};
+      q.saveFrame.run(text(b.name, 60) || r.name, JSON.stringify(asFrame(b)), now(), r.id);
+      return { json: { frame: frameView(myFrame(s, r.id)) } };
+    }
+    if (fm && m === 'DELETE') { const s = teacher(req); const r = myFrame(s, fm[1]); q.dropFrame.run(now(), r.id); return { json: { ok: true } }; }
+    // every book of the teacher's classes with its columns (the 'Write the marks into' box when giving a test)
+    if (p === '/api/books' && m === 'GET') {
+      const s = teacher(req);
+      const out = [];
+      for (const room of classes.roomList(s.family_id)) for (const b of q.ofRoom.all(room.id)) {
+        const d = data(b), path = [];
+        walk(d.items, (n, dd) => { path[dd] = n.name; if (n.kind === 'col') out.push({ book: b.id, bookName: b.name, room: room.id, roomName: room.name,
+          locked: !!d.locked, col: n.id, name: path.slice(0, dd + 1).join(' › '), exam: n.src?.exam || '' }); });
+      }
+      return { json: { cols: out } };
+    }
+    // one column takes its marks from a test (the test given to the class); exam '' unlinks it
+    let lk = p.match(/^\/api\/books\/([a-f0-9]{10})\/link$/);
+    if (lk && m === 'POST') {
+      const s = auth(req); const r = myBook(s, lk[1]);
+      const book = data(r);
+      if (book.locked) fail(400, 'book_locked');
+      const b = await body(req), col = findNode(book, String(b.col || ''));
+      if (!col || col.kind !== 'col') fail(404, 'not_found');
+      const exam = String(b.exam || '');
+      if (exam && !/^[\w.-]{1,80}$/.test(exam)) fail(400, 'bad_exam');
+      if (exam) col.src = { exam, pick: ['best', 'last', 'first'].includes(b.pick) ? b.pick : (col.src?.pick || 'best') }; else delete col.src;
+      q.save.run(r.name, JSON.stringify(book), now(), r.id);
+      return { json: { book: view(q.one.get(r.id)) } };
+    }
     let mm = p.match(/^\/api\/rooms\/(\d+)\/books$/);
     if (mm && m === 'GET') {
       const s = auth(req); classes.myRoom(s, mm[1]);
@@ -93,8 +157,9 @@ export function createGrades({ db, now, auth, fail, body, classes }) {
       const s = auth(req); const room = classes.myRoom(s, mm[1]);
       if (q.count.get(room.id).n >= MAX_BOOKS) fail(400, 'too_many_books');
       const b = await body(req);
-      const frame = FRAMES[b.frame] || FRAMES.trong;
-      const book = cleanFrame({ scale: 10, decimals: 1, items: frame.items() });
+      // a ready frame ('chung', 'a1', 'trong') or one of the teacher's own ('f:<id>')
+      const own = /^f:[a-f0-9]{10}$/.test(b.frame || '') && q.frame.get(b.frame.slice(2), s.family_id);
+      const book = own ? asFrame(data(own)) : cleanFrame({ scale: 10, decimals: 1, items: (FRAMES[b.frame] || FRAMES.trong).items() });
       const id = newId(), t = now();
       q.add.run(id, s.family_id, room.id, text(b.name, 60) || 'Sổ điểm', JSON.stringify(book), t, t);
       return { json: { book: view(q.one.get(id)) } };

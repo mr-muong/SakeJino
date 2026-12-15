@@ -82,5 +82,4 @@
   (cạnh dài 1400 px, đen trắng tăng tương phản, JPEG 60 %: khoảng 50–120 KB), chờ trong IndexedDB nếu mất mạng.
   Máy chủ lưu tệp ở `data/photos/`, chỉ giữ ảnh của 3 lần làm gần nhất mỗi đề, tự xóa sau 60 ngày kể từ lúc chụp,
   mỗi tài khoản 100 MB (Dev đổi được). Chỉ gia đình của bé và cô của lớp đã liên kết xem được.
-- Bảng làm bài (2026-12-15, `js/school/pad.js`): câu tự luận hiện sẵn một bảng kẻ ô li ngay dưới đề (bút đen / xanh / đỏ, tẩy, hoàn tác, xoá hết, "Thêm chỗ viết"). Khi bé sang câu khác hoặc nộp bài, bảng thành một ảnh JPEG (rộng 1100 px, khoảng 50 KB) gửi như ảnh chụp; vẽ thêm thì ảnh cũ được thay. Ảnh chụp giấy vẫn dùng được ("Hoặc làm trên giấy rồi chụp ảnh").
 - Hồ sơ bé: tuổi chọn trong ô (5–6 … 21–22, từ 13 tuổi dùng giao diện "teen"), lớp chọn trong ô (Mầm non = 0, Lớp 1–12, Sinh viên).

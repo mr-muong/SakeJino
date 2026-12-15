@@ -7,6 +7,7 @@ import { MINI_KINDS, CHECKS } from '../js/games/index.js';
 import { CHARACTERS } from '../js/characters.js';
 import { allLessons, reviewPart, partOf, allTopics, reviewLessons } from '../js/school/index.js';
 import { autoPoints } from '../js/school/exam.js';
+import { solvePoints, clauses } from '../js/school/solve.js';
 import { makeTest, topicTestable } from '../js/school/exam-gen.js';
 import { readFileSync, existsSync } from 'node:fs';
 import { GRADES } from '../js/school/index.js';
@@ -255,6 +256,13 @@ function checkQ(at, q) {
     if (!q.fields?.length || q.fields.some(f => !f.answer || (f.choices && (!f.choices.includes(f.answer) || new Set(f.choices).size !== f.choices.length)))) return bad(at, `ô điền hỏng: ${JSON.stringify(q.fields).slice(0, 160)}`);
     if (Math.abs(autoPoints(q, q.fields.map(f => f.answer)) - q.points) > 1e-9) return bad(at, 'chấm sai');
   } else if (q.type === 'manual') { if (!q.answer) return bad(at, 'thiếu đáp án cho Ba Mẹ'); }
+  else if (q.type === 'solve') {   // a 'Bài giải' problem: the key's own steps get full marks, nothing gets none
+    const st = q.sol?.steps || [];
+    if (!st.length || !q.answer || clauses(q.prompt).length < 1) return bad(at, 'bài giải thiếu bước');
+    const key = { st: st.map(x => ({ w: ['x'], a: String(x.a), op: x.op, b: String(x.b), r: String(x.r) })), f: String(q.sol.r) };
+    if (Math.abs(solvePoints(q, key, '1'.repeat(st.length), q.points || 1) - (q.points || 1)) > 1e-9) return bad(at, 'bài giải chấm sai');
+    if (solvePoints(q, { st: [], f: '' }, '', q.points || 1) !== 0) return bad(at, 'bài giải trống mà có điểm');
+  }
   else return bad(at, `dạng câu lạ ${q.type}`);
   return true;
 }

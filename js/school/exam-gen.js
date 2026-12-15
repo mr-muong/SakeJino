@@ -295,6 +295,30 @@ const WP2 = [ // harder, two steps or a twist (question 10 of an end-of-term tes
       answer: `Mẹ mua số cái bánh là: ${k} × ${n} = ${k * n} (cái). Còn lại số cái bánh là: ${k * n} − ${m} = ${k * n - m} (cái). Đáp số: ${k * n - m} cái bánh. (Mỗi bước 0,5 điểm)` }; }],
 ];
 
+// A word problem the child solves in the 'Bài giải' frame (solve.js): the steps of the key, read from its text
+// ("… là: 19 + 26 = 45 (ngôi sao). … Đáp số: 64 ngôi sao."), so the calculations and the answer are marked by the page.
+// (a + b) × 2 counts as two steps. Kept on paper (null): parts a) b), a remainder, a step without a calculation.
+const NUM = '(\\d+)', OPS = '([+−×:])';
+export function solOf(prompt, answer) {
+  if (/\b[ab]\)/.test(prompt) || /dư|vì /.test(answer)) return null;
+  const steps = [];
+  const re = new RegExp(`(?:\\(${NUM} ${OPS} ${NUM}\\) ${OPS} ${NUM}|${NUM} ${OPS} ${NUM}) = ${NUM}(?: \\(([^)]+)\\))?`, 'g');
+  let m;
+  while ((m = re.exec(answer))) {
+    const u = m[10] || '';
+    if (m[1]) {   // (a + b) × c
+      const s1 = solCalc(+m[1], m[2], +m[3]);
+      steps.push({ a: +m[1], op: m[2], b: +m[3], r: s1, u }, { a: s1, op: m[4], b: +m[5], r: +m[9], u });
+    } else steps.push({ a: +m[6], op: m[7], b: +m[8], r: +m[9], u });
+  }
+  const f = /Đáp số: (\d+)\s*([^.;(]*)/.exec(answer);
+  if (!steps.length || !f || steps.some(x => solCalc(x.a, x.op, x.b) !== x.r) || +f[1] !== steps[steps.length - 1].r) return null;
+  return { steps, r: +f[1], u: f[2].trim() };
+}
+const solCalc = (a, op, b) => (op === '+' ? a + b : op === '−' ? a - b : op === '×' ? a * b : b && a % b === 0 ? a / b : NaN);
+// a written word problem: the frame when its steps can be read, paper otherwise
+const wordQ = (q, extra = {}) => { const sol = solOf(q.prompt, q.answer); return sol ? { ...q, ...extra, type: 'solve', sol } : { ...q, ...extra, type: 'manual' }; };
+
 function pickTemplates(r, list, ctx, n) {
   const ok = list.filter(([t]) => t <= ctx.T && (!ctx.from || t >= ctx.from));
   const recent = ctx.term === 2 ? ok.filter(([t]) => t >= 8) : ok;
@@ -387,7 +411,7 @@ function math3Test(r, ctx) {
   const wp = pickTemplates(r, WP3, { ...ctx, term: 0 }, 2);
   // no look-behind: Safari before iOS 16.4 cannot even parse it, and the whole page would stop loading
   const spaced = t => t.replace(/(^|[^\d,.])(\d{4,})(?!\d)/g, (m, pre, n) => pre + n.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0'));   // 59 243, as the book writes it
-  for (const w of wp) qs.push({ type: 'manual', points: 1, tag: 'Toán có lời văn', prompt: spaced(w.prompt), answer: spaced(w.answer) });
+  for (const w of wp) { const q = wordQ(w, { points: 1, tag: 'Toán có lời văn' }); qs.push({ ...q, prompt: spaced(q.prompt), answer: spaced(q.answer) }); }
   return { questions: qs };
 }
 
@@ -409,7 +433,7 @@ function mathTest(r, ctx) {
   const qs = [...(ctx.from ? topicChoices(r, ctx) : pickTemplates(r, MATH_CHOICE, ctx, 6)), mathCompute(r, ctx), mathFill(r, ctx)];
   const wp = ctx.from ? { ...ctx, from: 0 } : ctx;   // a topic test: word problems may use the earlier topics too
   const easy = pickTemplates(r, WP1, wp, 2), hard = ctx.end ? pickTemplates(r, WP2, wp, 1)[0] : null;
-  for (const w of [easy[0], hard || easy[1]]) qs.push({ type: 'manual', points: 1, tag: 'Toán có lời văn', ...w });
+  for (const w of [easy[0], hard || easy[1]]) qs.push(wordQ(w, { points: 1, tag: 'Toán có lời văn' }));
   return { questions: qs };
 }
 

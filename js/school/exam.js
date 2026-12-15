@@ -26,7 +26,7 @@ import { acct, getBoard, isClass, isAdmin } from '../account.js';
 import { R } from '../adult/paths.js';
 import { dragDrop } from '../games/kit.js';
 import { shrink, addPhoto, removePhoto, newPhotoId, thumbsHtml } from './photos.js';
-import { newPad, padHtml, bindPad, padBlob } from './pad.js';
+import { solveHtml, bindSolve, workHtml, bindSayMarks, solvePoints, solveDone, solvePending } from './solve.js';
 
 addText({
   examTitle: ['Lâu đài thi', 'Test castle'],
@@ -42,7 +42,7 @@ addText({
   examAgain: ['Thi lại', 'Try again'],
   examTopic: ['Kiểm tra {name}', 'Test: {name}'],
   examIntro: ['{n} câu · {p} điểm · {m} phút', '{n} questions · {p} points · {m} minutes'],
-  examManualN: ['{n} câu tự luận: con viết vào bảng làm bài trên máy (hoặc làm ra giấy), nộp bài xong Ba Mẹ chấm theo đáp án.', '{n} written questions: write on the answer board (or on paper); a parent marks them at the end.'],
+  examManualN: ['{n} câu tự luận: con làm ra giấy (hoặc nói), nộp bài xong Ba Mẹ chấm theo đáp án.', '{n} written questions: answer on paper (or aloud); a parent marks them at the end.'],
   examCovers: ['Bài thi gồm các chủ đề:', 'The test covers:'],
   examAdvice: ['Nên học xong các chủ đề này trước khi thi: {list}.', 'Better finish these topics first: {list}.'],
   examStopOn: ['Hết giờ thì nộp bài.', 'When time is up, the test is handed in.'],
@@ -204,7 +204,7 @@ export function autoPoints(q, a) {
   if (q.type === 'fields') return pts(q) * q.fields.filter((f, i) => fieldOk(f, a?.[i])).length / q.fields.length;
   return 0;
 }
-const answeredQ = (q, a) => q.type === 'manual' ? !!a : q.type === 'choice' ? a != null : q.fields.every((_, i) => a?.[i] != null && a[i] !== '');
+const answeredQ = (q, a) => q.type === 'manual' ? !!a : q.type === 'solve' ? solveDone(a) : q.type === 'choice' ? a != null : q.fields.every((_, i) => a?.[i] != null && a[i] !== '');
 
 // ───── screens ─────
 let run = null;   // { id, e, test, i, ans: [], marks: {}, start, min, over, done, sec }
@@ -297,7 +297,7 @@ export function renderExam(H, id, view) {
     </main>`;
     $('[data-act="start"]').onclick = () => {
       warmSpeech([...test.questions.filter(q => q.speak).map(q => [q.speak, 'en', null]), ...(test.passage ? [[test.passage, 'vi', null]] : [])]);
-      run = { id, e, test, i: 0, ans: [], marks: {}, ph: {}, pad: {}, padId: {}, start: Date.now(), min, over: false, done: false };
+      run = { id, e, test, i: 0, ans: [], marks: {}, ph: {}, start: Date.now(), min, over: false, done: false };
       sfx.tap(); question(H);
     };
   });
@@ -326,7 +326,7 @@ function viewTest(H, id) {
           return col ? ro(col) : `<p class="co-field"><span>${esc(f.label)}</span> <b class="co-keytext">${esc(f.answer)}</b></p>`;
         }).join('')}</div>`;
       }
-      const key = q.type === 'manual' && q.answer ? `<p class="co-keytext small">✅ ${br(q.answer)}</p>` : '';
+      const key = (q.type === 'manual' || q.type === 'solve') && q.answer ? `<p class="co-keytext small">✅ ${br(q.answer)}</p>` : '';
       return `<section class="card co-q co-view">
         <p class="co-meta muted small">${tr(['Câu', 'Question'])} ${k + 1} · ${q.tag ? esc(q.tag) + ' · ' : ''}${num(pts(q))} ${tr(['điểm', 'pt'])}</p>
         <h2 class="co-prompt">${br(inlineBoxes(q) ? q.prompt.split('\n').filter(ln => !/[☐□]/.test(ln)).join('\n') : promptOf(q))}</h2>${pic}${body}${key}</section>`;
@@ -440,7 +440,8 @@ function bindMatch(box, q, getA, onChange) {
   draw();
   return () => { off(); ro.disconnect(); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); };
 }
-let matchOff = null, padOff = null;
+let matchOff = null;
+let solveUi = { k: -1 };   // the 'Bài giải' frame: which step / place new words go to (kept while the question is redrawn)
 
 // A fill-in prompt often lists its boxes line by line; the boxes show them, so drop those lines
 const promptOf = q => q.type !== 'fields' ? q.prompt
@@ -467,12 +468,14 @@ function question(H) {
         : `<input class="co-in" data-f="${k}" value="${esc(v)}" autocomplete="off" ${q.big && f.answer.length === 1 ? 'maxlength="1" autocapitalize="off" autocorrect="off" spellcheck="false"' : ''} ${/^[\d\s.,:/-]+$/.test(f.answer) ? 'inputmode="numeric"' : ''} aria-label="${esc(f.label)}">`;
       return `<label class="co-field"><span>${esc(f.label)}</span>${ctl}</label>`;
     }).join('')}</div>`;
+  } else if (q.type === 'solve') {
+    if (solveUi.k !== run.i) solveUi = { k: run.i, s: (a?.st?.length || 0) - 1, i: null, pick: false };
+    body = solveHtml(q, a, solveUi);
   } else {
     // photos only for a kid on a signed-in account (they go to the server)
-    // (and then a writing board first: it becomes a picture of the answer when the child leaves the question, pad.js)
-    const snap = acct.user && acct.kidId != null, own = (run.ph[run.i] || []).filter(x => x !== run.padId[run.i]), n = own.length;
-    body = `${snap ? padHtml(run.pad[run.i] || (run.pad[run.i] = newPad())) : `<p class="co-paper">✍️ ${t('examPaper')}</p>`}
-      ${snap ? `<p class="muted small co-or">${t('padOr')}</p><div class="co-photos">${thumbsHtml(own, { edit: true })}
+    const snap = acct.user && acct.kidId != null, own = run.ph[run.i] || [], n = own.length;
+    body = `<p class="co-paper">✍️ ${t('examPaper')}</p>
+      ${snap ? `<div class="co-photos">${thumbsHtml(own, { edit: true })}
         ${n < maxPhotos(q) ? `<label class="btn co-snap">📷 ${t('examSnap')}<input type="file" accept="image/*" capture="environment" data-snap hidden></label>` : ''}</div>
         <p class="muted small">${t('examSnapNote')}</p>` : ''}
       ${q.answer ? `<button class="btn co-keybtn" data-act="key">🔒 👪 ${t('examParentKey')}</button><p class="co-keytext" hidden>${br(q.answer)}</p>` : ''}`;
@@ -502,9 +505,9 @@ function question(H) {
 
   const main = $('main');
   matchOff?.(); matchOff = null;
-  padOff?.(); padOff = null;
-  const pbox = $('[data-pad]', main);
-  if (pbox) padOff = bindPad(pbox, run.pad[run.i]);
+  const sbox = $('[data-solve]', main);
+  if (sbox) bindSolve(sbox, q, solveUi, () => run.ans[run.i], v => { run.ans[run.i] = v; markDot(); },
+    () => { const y = window.scrollY; question(H); window.scrollTo(0, y); });
   const mbox = $('.co-match', main);
   if (mbox) {   // the answer is rebuilt on each join, then the cards and lines show it
     matchOff = bindMatch(mbox, q, () => run?.ans[run.i], (k, v) => {
@@ -588,30 +591,9 @@ function tick(H) {
   }
 }
 
-// The writing board of question k becomes a picture of the answer (sent like a photo; an older one is replaced)
-function savePad(k) {
-  const p = run?.pad?.[k];
-  if (!p || !p.dirty) return;
-  p.dirty = false;
-  const old = run.padId[k], blob = padBlob(p);
-  let ids = (run.ph[k] || []).filter(x => x !== old);
-  delete run.padId[k];
-  if (blob) {
-    const id = newPhotoId(), ex = run;
-    ids = [id, ...ids]; run.padId[k] = id; run.ans[k] = true;
-    addPhoto({ id, kid: acct.kidId, exam: ex.id, att: ex.start, q: k, blob, replace: old }).then(no => {
-      if (!no) return;
-      ex.ph[k] = (ex.ph[k] || []).filter(x => x !== id); if (ex.padId[k] === id) delete ex.padId[k];
-      toastFn?.(t(`err.${no}`) === `err.${no}` ? no : t(`err.${no}`));
-    }).catch(() => {});
-  } else if (old) removePhoto(old);
-  if (ids.length) run.ph[k] = ids; else delete run.ph[k];
-}
-let toastFn = null;
 
 function go(H, i) {
   if (!run || i < 0 || i >= run.test.questions.length) return;
-  toastFn = H.toast; savePad(run.i);
   run.i = i; sfx.tap(); question(H); window.scrollTo(0, 0);
 }
 
@@ -622,15 +604,15 @@ function submit(H) {
 }
 function handIn(H) {
   stopTicker();
-  toastFn = H.toast; savePad(run.i);
-  padOff?.(); padOff = null;
   run.sec = Math.round((Date.now() - run.start) / 1000);
   run.done = true;
-  if (run.test.questions.some(q => q.type === 'manual')) {
+  // what a parent marks: written answers, and the lời giải of a solved problem ('' = the child wrote no step)
+  run.test.questions.forEach((q, k) => { if (q.type === 'solve' && !solvePending(run.ans[k])) run.marks[k] = ''; });
+  if (run.test.questions.some((q, k) => q.type === 'manual' || (q.type === 'solve' && run.marks[k] == null))) {
     // kept at once with the written answers waiting for a parent ('skip'): leaving the marking page (wrong password,
     // back) loses nothing, they are marked later in the Parents' Corner; marking now updates this same attempt
     const pend = { ...run.marks };
-    run.test.questions.forEach((q, k) => { if (q.type === 'manual' && pend[k] == null) pend[k] = 'skip'; });
+    run.test.questions.forEach((q, k) => { if ((q.type === 'manual' || q.type === 'solve') && pend[k] == null) pend[k] = 'skip'; });
     record(pend);
     markScreen(H);
   } else result(H);
@@ -647,10 +629,10 @@ function markScreen(H) {
       <div class="row co-nav"><button class="btn" data-act="auto">${t('examMarkLater')}</button>
         <button class="btn primary" data-act="open">${t('examMarkOpen')} →</button></div></main>`;
     $('[data-act="open"]').onclick = () => H.askParent(() => markScreen(H));
-    $('[data-act="auto"]').onclick = () => { test.questions.forEach((q, k) => { if (q.type === 'manual') run.marks[k] = 'skip'; }); result(H); };
+    $('[data-act="auto"]').onclick = () => { test.questions.forEach((q, k) => { if (q.type === 'manual' || (q.type === 'solve' && run.marks[k] == null)) run.marks[k] = 'skip'; }); result(H); };
     return;
   }
-  const man = test.questions.map((q, k) => ({ q, k })).filter(x => x.q.type === 'manual');
+  const man = test.questions.map((q, k) => ({ q, k })).filter(x => x.q.type === 'manual' || (x.q.type === 'solve' && run.marks[x.k] !== ''));
   const opts = [['1', 'examFull'], ['0.5', 'examHalf'], ['0', 'examZero'], ['skip', 'examSkip']];
   H.app.innerHTML = `${H.topbar({ back: `#/thi/k${e.term}`, title: `👪 ${t('examMark')}` })}
   <main class="menu-page co-test" style="--sc:${s.color}">
@@ -658,14 +640,19 @@ function markScreen(H) {
     ${man.map(({ q, k }) => `<section class="card co-q co-markq" data-k="${k}">
       <p class="co-meta muted small">${tr(['Câu', 'Question'])} ${q.number} · ${num(pts(q))} ${tr(['điểm', 'pt'])}${q.tag ? ' · ' + esc(q.tag) : ''}</p>
       <p><b>${br(q.prompt)}</b></p>
-      ${photosLine(run.ph?.[k])}
+      ${q.type === 'solve' ? `${workHtml(q, run.ans[k], { marks: true, say: String(run.marks[k] || '') })}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : `${photosLine(run.ph?.[k])}
       <p class="co-keytext">✅ ${br(q.answer)}</p>
-      <div class="co-pick">${opts.map(([v, lab]) => `<button class="co-opt sm ${run.marks[k] === v ? 'on' : ''}" data-m="${v}">${t(lab)}</button>`).join('')}</div>
+      <div class="co-pick">${opts.map(([v, lab]) => `<button class="co-opt sm ${run.marks[k] === v ? 'on' : ''}" data-m="${v}">${t(lab)}</button>`).join('')}</div>`}
     </section>`).join('')}
     <div class="row co-nav"><button class="btn" data-act="auto">${t('examMarkLater')}</button>
       <button class="btn primary" data-act="done">${t('examMarkDone')} →</button></div>
   </main>`;
   const main = $('main');
+  man.forEach(({ q, k }) => {   // a solved problem: ✅ / ❌ for the lời giải of each step
+    if (q.type !== 'solve') return;
+    if (run.marks[k] === 'skip') delete run.marks[k];
+    bindSayMarks($(`.co-markq[data-k="${k}"]`, main), run.ans[k]?.st?.length || 0, run.marks[k], m => { if (m == null) delete run.marks[k]; else run.marks[k] = m; });
+  });
   main.addEventListener('click', ev => {
     const b = ev.target.closest('button');
     if (!b) return;
@@ -688,6 +675,7 @@ const photosLine = ids => (ids?.length ? `<div class="co-photos">${thumbsHtml(id
 function scoreOf(test, ans, marks) {
   let got = 0, total = 0;
   const per = test.questions.map((q, k) => {
+    if (q.type === 'solve') { total += pts(q); const p = solvePoints(q, ans?.[k], marks?.[k], pts(q)); got += p; return p; }
     if (q.type === 'manual') {
       const m = marks?.[k];
       if (m == null || m === 'skip') return null;
@@ -706,7 +694,7 @@ function reviewHtml(test, ans, per, ph = {}) {
     else if (q.type === 'fields') mine = q.fields.map((f, i) => `${esc(f.label)}${q.match ? ' →' : q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b class="${fieldOk(f, ans?.[k]?.[i]) ? 'ok' : 'bad'}">${esc(ans?.[k]?.[i] || '—')}</b>`).join(' · ');
     const keyTxt = q.type === 'choice' ? `${'ABCDEF'[q.correct]}. ${esc(q.options[q.correct])}${q.big && q.speak ? ` (🔊 ${esc(q.speak)})` : ''}` : q.type === 'fields' ? q.fields.map(f => `${esc(f.label)}${q.match ? ' →' : q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b>${esc(f.answer)}</b>`).join(' · ') : br(q.answer);
     return `<li value="${q.number}" class="${full ? 'ok' : ''}"><span class="co-mark">${mark}</span> ${br(inlineBoxes(q) ? q.prompt : promptOf(q))}${q.pic ? ` <span class="co-rpic">${q.pic}</span>` : ''}${q.img && !noPic(q) ? `<br><img class="co-rimg" src="${imgSrc(q.img)}" alt="" loading="lazy">` : ''}
-      ${q.type !== 'manual' ? `<div class="small">${t('examYour')}: ${mine}</div>` : `<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>${ph?.[k]?.length ? `<div class="co-photos">${thumbsHtml(ph[k])}</div>` : ''}`}
+      ${q.type === 'solve' ? `${workHtml(q, ans?.[k], { marks: true })}<div class="small muted">${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}</div>` : q.type !== 'manual' ? `<div class="small">${t('examYour')}: ${mine}</div>` : `<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>${ph?.[k]?.length ? `<div class="co-photos">${thumbsHtml(ph[k])}</div>` : ''}`}
       ${!full ? `<div class="small co-keytext">${t('examKey')}: ${keyTxt}</div>` : ''}</li>`;
   }).join('')}</ol>`;
 }
@@ -818,13 +806,14 @@ export function bindExamParents(H, root = document, who = {}) {
     const test = !e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }, h.seed) : mixTest(e.src, h.seed);
     if (!test) { H.toast(t('examLoad')); return; }
     const marks = { ...(h.marks || {}) };
-    const man = test.questions.map((q, k) => ({ q, k })).filter(x => x.q.type === 'manual' && marks[x.k] === 'skip');
+    const man = test.questions.map((q, k) => ({ q, k })).filter(x => (x.q.type === 'manual' || x.q.type === 'solve') && marks[x.k] === 'skip');
     const opts = [['1', 'examFull'], ['0.5', 'examHalf'], ['0', 'examZero'], ['skip', 'examSkip']];
     const w = H.modal(`<div class="exam-work exam-markl"><h2>✍️ ${esc(r.name)}</h2><p class="muted small">${t('examMarkHint')}</p>
       ${man.map(({ q, k }) => `<section class="co-markq" data-k="${k}"><p class="co-meta muted small">${tr(['Câu', 'Question'])} ${q.number} · ${num(pts(q))} ${tr(['điểm', 'pt'])}</p>
-        <p><b>${br(q.prompt)}</b></p>${photosLine(h.ph?.[k])}<p class="co-keytext">✅ ${br(q.answer)}</p>
-        <div class="co-pick">${opts.map(([v, lab]) => `<button class="co-opt sm ${v === 'skip' ? 'on' : ''}" data-m="${v}">${t(lab)}</button>`).join('')}</div></section>`).join('')}
+        <p><b>${br(q.prompt)}</b></p>${q.type === 'solve' ? `${workHtml(q, h.ans?.[k], { marks: true, say: '' })}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : `${photosLine(h.ph?.[k])}<p class="co-keytext">✅ ${br(q.answer)}</p>
+        <div class="co-pick">${opts.map(([v, lab]) => `<button class="co-opt sm ${v === 'skip' ? 'on' : ''}" data-m="${v}">${t(lab)}</button>`).join('')}</div>`}</section>`).join('')}
       <div class="row"><button class="btn" data-m2="close">${t('cancel')}</button><button class="btn primary" data-m2="save">${t('examMarkDone')}</button></div></div>`, { cls: 'exam-work-modal' });
+    man.forEach(({ q, k }) => { if (q.type === 'solve') bindSayMarks(w.querySelector(`.co-markq[data-k="${k}"]`), h.ans?.[k]?.st?.length || 0, '', m => { marks[k] = m ?? 'skip'; }); });
     w.querySelectorAll('.co-markq').forEach(sec => sec.querySelectorAll('[data-m]').forEach(x => x.onclick = () => {
       marks[+sec.dataset.k] = x.dataset.m; sfx.pick();
       sec.querySelectorAll('[data-m]').forEach(y => y.classList.toggle('on', y === x));

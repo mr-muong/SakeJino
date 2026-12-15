@@ -22,8 +22,8 @@ const MAX_TEXT = 600;            // characters; longer texts are refused (a pass
 const MAX_FILES = 8000;          // cache size: the oldest files go when there are more
 const PER_MIN = 60;              // new texts per minute per visitor (cached ones are free)
 const TIMEOUT_MS = 30000;
-const ONLINE_TIMEOUT_MS = 15000;
-const ONLINE_REST_MS = 60000;    // after a failure of the online voice, Piper alone for a minute
+const ONLINE_TIMEOUT_MS = 30000;   // the online voice keeps working in the background: give it time
+const ONLINE_REST_MS = 60000;    // after two failures in a row of the online voice, Piper alone for a minute
 const QUICK_MS = 2000;           // a new text: wait this long for the online voice, then Piper reads it this time (the
                                  // online voice goes on making it in the background, ready for the next time)
 const NAMES = { 'vi-VN-HoaiMyNeural': 'HoaiMy', 'vi-VN-NamMinhNeural': 'NamMinh', 'en-US-JennyNeural': 'Jenny', 'en-US-AnaNeural': 'Ana',
@@ -48,7 +48,7 @@ export function createTts({ dataDir, config = {}, quiet = false }) {
   if (ok) mkdirSync(cache, { recursive: true });
   if (!quiet) console.log(ok ? `Server voice: ${engine ? `${engine} (${online.vi}, ${online.en})` : 'online off'}${piper ? ' + Piper' : ''} in ${base}` : `Server voice: off (no Piper or edge-tts in ${base})`);
 
-  let seq = 0, made = 0, restUntil = 0;
+  let seq = 0, made = 0, restUntil = 0, fails = 0;
   const workers = {};   // role -> { proc, ready, waiting }
   function start(role) {
     const proc = spawn(py, [join(HERE, 'tts-worker.py'), role, voices], { env: { ...process.env, PYTHONUTF8: '1' }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
@@ -129,6 +129,8 @@ export function createTts({ dataDir, config = {}, quiet = false }) {
     if (onlineFile && existsSync(onlineFile)) return send(onlineFile, engine);
     const tryOnline = onlineFile && Date.now() >= restUntil;
     if (!tryOnline && piperFile && existsSync(piperFile)) return send(piperFile, 'piper');
+    // only Piper's copy so far (made while the online voice was slow or away): send it, and make the natural one for next time
+    if (tryOnline && piperFile && existsSync(piperFile)) { makeOnline(lang, text, speed, onlineFile); return send(piperFile, 'piper'); }
     if (!allow(who)) throw Object.assign(new Error('busy'), { status: 429 });
     if (tryOnline) {
       const job = makeOnline(lang, text, speed, onlineFile);
@@ -156,10 +158,12 @@ export function createTts({ dataDir, config = {}, quiet = false }) {
           if (!res.ok) throw new Error(res.error || 'edge');
         }
         if (++made % 200 === 0) trim();
+        fails = 0;
         return true;
       } catch (e) {
-        restUntil = Date.now() + ONLINE_REST_MS;
-        if (!quiet) console.error(`[tts] online voice failed, Piper for a minute: ${String(e.message || e).slice(0, 160)}`);
+        // one slow or failed text (a busy moment) is not a broken connection; two in a row are
+        if (++fails >= 2) restUntil = Date.now() + ONLINE_REST_MS;
+        if (!quiet) console.error(`[tts] online voice failed${fails >= 2 ? ', Piper for a minute' : ''}: ${String(e.message || e).slice(0, 160)}`);
         return false;
       } finally { making.delete(file); }
     })();

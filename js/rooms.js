@@ -321,7 +321,7 @@ async function roomPage(H, P, id, all = false) {
       <td class="rg-c"></td><td class="rg-n">＋</td>
       <td><input data-nf="fullName" maxlength="60" value="${esc(r.fullName)}" placeholder="${t('rgNewPh')}" aria-label="${t('saFull')}"></td>
       <td><input data-nf="name" maxlength="24" value="${esc(r.name)}" placeholder="${t('saNickPh')}" aria-label="${t('saNick')}"></td>
-      <td class="rg-u"><input data-nf="username" maxlength="32" autocapitalize="off" spellcheck="false" value="${esc(r.username)}" placeholder="${r.fullName ? esc(t('saUserAuto', { u: userFrom(r.fullName) })) : ''}" aria-label="${t('saUser')}"></td>
+      <td class="rg-u"><input data-nf="username" maxlength="32" inputmode="email" autocorrect="off" autocapitalize="off" spellcheck="false" value="${esc(r.username)}" placeholder="${r.fullName ? esc(t('saUserAuto', { u: userFrom(r.fullName) })) : ''}" aria-label="${t('saUser')}"></td>
       ${all ? `<td class="rg-room">${esc(addRoom()?.name || '')}</td>` : ''}
       <td>${r.error ? `<span class="rg-b bad">${esc(H.errText({ code: r.error }))}</span>` : r.fullName.trim() ? `<span class="rg-b">${t('rgNew')}</span>` : ''}</td>
       <td class="rg-a">${news.length > 1 || r.fullName ? `<button class="pbtn sm" data-delnew="${i}" aria-label="✕">${P.icon('close', 14)}</button>` : ''}</td></tr>`;

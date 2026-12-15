@@ -406,10 +406,10 @@ function renderAuth() {
         <button class="chip ${byCode ? 'on' : ''}" data-mode="code">${t('regByCode')}</button>
       </div>
       <form id="auth-form" autocomplete="on">
-        ${reg ? `<label class="field"><span>${t('invite')}</span><input id="invite" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>` : ''}
-        ${byCode ? `<label class="field"><span>${t('regCode')}</span><input id="ccode" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="abcd-1234" required></label>
+        ${reg ? `<label class="field"><span>${t('invite')}</span><input id="invite" autocomplete="off" inputmode="email" autocorrect="off" autocapitalize="off" spellcheck="false" required></label>` : ''}
+        ${byCode ? `<label class="field"><span>${t('regCode')}</span><input id="ccode" autocomplete="off" inputmode="email" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="abcd-1234" required></label>
         <label class="field"><span>${t('regName')}</span><input id="cname" maxlength="24" autocomplete="name" required></label>` : ''}
-        <label class="field"><span>${t('username')}</span><input id="user" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
+        <label class="field"><span>${t('username')}</span><input id="user" autocomplete="username" inputmode="email" autocorrect="off" autocapitalize="off" spellcheck="false" required></label>
         <label class="field"><span>${t('password')}</span><input id="pass" type="password" autocomplete="${reg || byCode ? 'new-password' : 'current-password'}" required></label>
         ${reg || byCode ? `<label class="field"><span>${t('password2')}</span><input id="pass2" type="password" autocomplete="new-password" required></label>` : ''}
         <button class="btn primary big">${reg || byCode ? t('register') : t('login')} →</button>

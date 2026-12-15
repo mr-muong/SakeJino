@@ -11,7 +11,7 @@
 //   gen.bug: n         : any kind above gets a ready-made program with n mistakes to fix (Debug Cave).
 // No browser dependency (tested by tools/kiem-tra-man.mjs).
 import { shortestPath, simulate, endPoint, countBlocks, describe, editDistance, DIRS } from './engine.js';
-import { wordPool } from './words.js';
+import { wordPool, hasPic } from './words.js';
 import { MINI_GENS } from './games/index.js';
 
 export const HUNDRED_LABELS = { right: '+1', left: '−1', down: '+10', up: '−10' };
@@ -281,7 +281,7 @@ function genShop(def, r) {
 }
 
 // ───────── Pick only the things named in English ─────────
-const PICKABLE = w => !['square', 'quiz', 'six', 'music', 'swim', 'jump', 'ride', 'draw', 'sea', 'road', 'field', 'water', 'rain', 'party', 'sand', 'river', 'sail'].includes(w.en);
+const PICKABLE = w => hasPic(w) && !['square', 'quiz', 'six', 'music', 'swim', 'jump', 'ride', 'draw', 'sea', 'road', 'field', 'water', 'rain', 'party', 'sand', 'river', 'sail'].includes(w.en);
 // gen: { w, h, good: [min,max], bad, kinds, rocks, maxPath }
 function genPick(def, r, opts) {
   const { w, h, good = [2, 3], bad = 3, kinds = 2, rocks = 0, maxPath = 14 } = def.gen;

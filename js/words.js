@@ -16,7 +16,7 @@ export const UNITS = [
     ['river', 'con sông', '🏞️'], ['rainbow', 'cầu vồng', '🌈'], ['road', 'con đường', '🛣️'], ['rain', 'cơn mưa', '🌧️'],
     ['hen', 'gà mái', '🐔'], ['sheep', 'con cừu', '🐑'], ['buffalo', 'con trâu', '🐃'], ['field', 'cánh đồng', '🌾'] ] },
   { n: 5, topic: ['Trong lớp học', 'In the classroom'], sound: 'qu', words: [
-    ['quiz', 'câu đố', '🧩'], ['question', 'câu hỏi', '❓'], ['square', 'hình vuông', '🟥'], ['queen', 'nữ hoàng', '👑'], ['book', 'quyển sách', '📘'],
+    ['quiz', 'câu đố', '📝'], ['question', 'câu hỏi', '❓'], ['square', 'hình vuông', '🟥'], ['queen', 'nữ hoàng', '👑'], ['book', 'quyển sách', '📘'],
     ['pen', 'cây bút', '🖊️'], ['ruler', 'cây thước', '📏'], ['chess', 'cờ vua', '♟️'], ['music', 'âm nhạc', '🎵'] ] },
   { n: 6, topic: ['Ở nông trại', 'On the farm'], sound: 'x', words: [
     ['fox', 'con cáo', '🦊'], ['box', 'cái hộp', '📦'], ['ox', 'con bò đực', '🐂'], ['six', 'số sáu', '6️⃣'],
@@ -37,7 +37,7 @@ export const UNITS = [
     ['sliding', 'trượt cầu trượt', '🛝'], ['riding', 'đạp xe', '🚲'], ['driving', 'lái xe', '🏎️'], ['skipping', 'nhảy dây', '🪢'],
     ['running', 'chạy', '🏃'], ['climbing', 'leo trèo', '🧗'], ['kicking', 'đá bóng', '🥅'], ['singing', 'hát', '🎤'] ] },
   { n: 12, topic: ['Ở quán cà phê', 'At the café'], sound: 'a', words: [
-    ['grapes', 'quả nho', '🍇'], ['cake', 'bánh ngọt', '🍰'], ['table', 'cái bàn', '🪑'], ['plate', 'cái đĩa', '🍽️'],
+    ['grapes', 'quả nho', '🍇'], ['cake', 'bánh ngọt', '🍰'], ['table', 'cái bàn', '🍽️'], ['plate', 'cái đĩa', '🍽️'],
     ['cup', 'cái cốc', '☕'], ['tea', 'trà', '🍵'], ['cookie', 'bánh quy', '🍪'], ['spoon', 'cái thìa', '🥄'] ] },
   { n: 13, topic: ['Trong giờ học toán', 'In the maths class'], sound: 'n', words: [
     ['eleven', 'mười một', '11'], ['twelve', 'mười hai', '12'], ['thirteen', 'mười ba', '13'], ['fourteen', 'mười bốn', '14'],
@@ -88,7 +88,7 @@ export const UNITS3 = [
     ['red', 'màu đỏ', '🔴'], ['white', 'màu trắng', '⚪'], ['yellow', 'màu vàng', '🟡'], ['purple', 'màu tím', '🟣'] ] },
   { n: 110, topic: ['Giờ ra chơi', 'Break time activities'], sound: 'f, v', words: [
     ['chat', 'trò chuyện', '💬'], ['badminton', 'cầu lông', '🏸'], ['basketball', 'bóng rổ', '🏀'], ['chess', 'cờ vua', '♟️'],
-    ['football', 'bóng đá', '⚽'], ['volleyball', 'bóng chuyền', '🏐'], ['tennis', 'bóng bàn', '🏓'], ['puzzle', 'câu đố chữ', '🧩'] ] },
+    ['football', 'bóng đá', '⚽'], ['volleyball', 'bóng chuyền', '🏐'], ['tennis', 'quần vợt', '🎾'], ['puzzle', 'trò ghép hình', '🧩'] ] },
   { n: 111, topic: ['Gia đình của tớ', 'My family'], sound: 'o, ure', words: [
     ['father', 'bố', '👨'], ['mother', 'mẹ', '👩'], ['brother', 'anh / em trai', '👦'], ['sister', 'chị / em gái', '👧'],
     ['family', 'gia đình', '👪'], ['eleven', 'mười một', '11'], ['fifteen', 'mười lăm', '15'], ['twenty', 'hai mươi', '20'] ] },
@@ -122,6 +122,10 @@ export const UNITS3 = [
 ];
 
 const G3 = 100; // unit ids from 100 up are grade 3
+// Words with no picture of their own (no emoji shows the thing; the one they carry is only a hint next to the written
+// word): never a picture to pick from, where the kid only hears the word.
+export const NO_PIC = new Set(['table', 'blanket', 'classroom', 'zoo']);
+export const hasPic = w => !NO_PIC.has(w.en);
 export const allWords = () => [...UNITS, ...UNITS3].flatMap(u => u.words.map(([en, vi, emoji]) => ({ en, vi, emoji, unit: u.n })));
 
 // Words for the unit the child studies now (0 = all grade-2 units). Current unit counts double.

@@ -28,7 +28,7 @@ export function vsort(def, lv, H) {
 
 // A picture for each word card (sorting games), so the kid sees the word as well as reads it
 export const WORD_PIC = {
-  'cái bàn': '🪑', 'quyển vở': '📒', 'con mèo': '🐱', 'bông hoa': '🌸', 'cây bút': '🖊️', 'dòng sông': '🏞️', 'ngôi nhà': '🏠', 'cô giáo': '👩‍🏫',
+  'quyển vở': '📒', 'con mèo': '🐱', 'bông hoa': '🌸', 'cây bút': '🖊️', 'dòng sông': '🏞️', 'ngôi nhà': '🏠', 'cô giáo': '👩‍🏫',
   'bác sĩ': '🧑‍⚕️', 'chiếc lá': '🍃', 'con đường': '🛣️', 'mặt trời': '☀️', 'quả bóng': '⚽', 'chú bộ đội': '💂', 'cái cặp': '🎒', 'con trâu': '🐃',
   'chạy': '🏃', 'nhảy dây': '🤸', 'đọc sách': '📖', 'viết bài': '✍️', 'hát': '🎤', 'bơi': '🏊', 'quét nhà': '🧹', 'tưới cây': '🪴',
   'nấu cơm': '🍚', 'vẽ tranh': '🎨', 'đá bóng': '⚽', 'ngủ': '😴', 'múa': '💃', 'học bài': '📚', 'leo cây': '🧗', 'gấp quần áo': '👕',

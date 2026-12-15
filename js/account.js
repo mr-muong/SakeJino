@@ -97,7 +97,8 @@ export async function refresh() { applyMe(await api('GET', '/me')); }
 
 // ── Parent unlock (password checked by the server, valid 15 minutes) ──
 // a teacher's account is the teacher's own (students have their own accounts): no second password inside it
-export const isParent = () => acct.user?.role === 'class' || acct.parentUntil > Date.now() + 5000;
+// a student's own account too: the student is its only user
+export const isParent = () => acct.user?.role === 'class' || !!acct.user?.student || acct.parentUntil > Date.now() + 5000;
 export async function unlockParent(password) {
   const r = await api('POST', '/parent', { password });
   acct.parentUntil = r.parentUntil;

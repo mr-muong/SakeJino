@@ -58,7 +58,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     addFamily: db.prepare('INSERT INTO families (username, pass, created) VALUES (?, ?, ?)'),
     setPass: db.prepare('UPDATE families SET pass = ?, must_change = 0 WHERE id = ?'),
     // accounts a teacher makes for students (THIET-KE-TO-CHUC.md)
-    addManaged: db.prepare("INSERT INTO families (username, pass, created, role, created_by, must_change) VALUES (?, ?, ?, 'family', ?, 1)"),
+    addManaged: db.prepare("INSERT INTO families (username, pass, created, role, created_by, must_change, student) VALUES (?, ?, ?, 'family', ?, 1, 1)"),
     tempPass: db.prepare('UPDATE families SET pass = ?, must_change = 1 WHERE id = ?'),
     familyById: db.prepare('SELECT * FROM families WHERE id = ?'),
     dropAllSessions: db.prepare('DELETE FROM sessions WHERE family_id = ?'),
@@ -69,7 +69,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     dropFamily: db.prepare('DELETE FROM families WHERE id = ?'),
     setProfile: db.prepare('UPDATE families SET display_name = ?, gender = ? WHERE id = ?'),
     addSession: db.prepare('INSERT INTO sessions (token, family_id, created, expires, parent_until) VALUES (?, ?, ?, ?, ?)'),
-    session: db.prepare('SELECT s.*, f.username, f.role, f.max_kids, f.scan_quota, f.display_name, f.gender, f.must_change FROM sessions s JOIN families f ON f.id = s.family_id WHERE s.token = ? AND s.expires > ?'),
+    session: db.prepare('SELECT s.*, f.username, f.role, f.max_kids, f.scan_quota, f.display_name, f.gender, f.must_change, f.student FROM sessions s JOIN families f ON f.id = s.family_id WHERE s.token = ? AND s.expires > ?'),
     seen: db.prepare('UPDATE sessions SET seen = ? WHERE token = ?'),
     famSeen: db.prepare('UPDATE families SET seen = ? WHERE id = ?'),
     place: db.prepare('UPDATE sessions SET seen = ?, place = ? WHERE token = ?'),
@@ -86,6 +86,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     setLocked: db.prepare('UPDATE families SET locked = ? WHERE id = ?'),
     dropFamilySessions: db.prepare('DELETE FROM sessions WHERE family_id = ?'),
     addFamilyInv: db.prepare('INSERT INTO families (username, pass, created, invite_id, role) VALUES (?, ?, ?, ?, ?)'),
+    setStudent: db.prepare('UPDATE families SET student = 1 WHERE id = ?'),
     setScan: db.prepare('UPDATE families SET scan_quota = ? WHERE id = ?'),
     assigns: db.prepare('SELECT * FROM assignments WHERE family_id = ? AND removed = 0 ORDER BY created DESC'),
     addAssign: db.prepare('INSERT INTO assignments (family_id, exam_id, title, grade, subject, term, due, kids, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
@@ -164,7 +165,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     r.n++; r.until = now() + KID_PW_WAIT_MS; kidTries.set(id, r);
   }
   // the grown-up's password again for the parents' corner; a teacher's account is the teacher's own (THIET-KE-TO-CHUC.md)
-  const parent = s => { if (s.role !== 'class' && s.parent_until < now()) fail(403, 'parent'); };
+  const parent = s => { if (s.role !== 'class' && !s.student && s.parent_until < now()) fail(403, 'parent'); };
   function kidOf(s, id) {
     const k = q.kid.get(+id, s.family_id);
     if (!k) fail(404, 'no_kid');
@@ -172,7 +173,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   }
   const kidView = k => ({ id: k.id, name: k.name, fullName: k.full_name || '', hero: k.hero, age: k.age, grade: k.grade, hasPin: !!k.pin, lock: lockOf(k), updated: k.updated, room: k.room_id ?? null });
   // the admin (Dev) account is also a family of its own (test kids), with the admin page on top
-  const me = s => ({ user: { username: s.username, role: s.role, maxKids: maxKids(s), scanQuota: scanQuota(s), name: s.display_name || '', gender: s.gender || '', mustChange: !!s.must_change },
+  const me = s => ({ user: { username: s.username, role: s.role, maxKids: maxKids(s), scanQuota: scanQuota(s), name: s.display_name || '', gender: s.gender || '', mustChange: !!s.must_change, student: !!s.student },
     parentUntil: s.parent_until, kids: q.kids.all(s.family_id).map(kidView), ...(s.role === 'class' ? { rooms: classes.roomList(s.family_id) } : {}) });
 
   // ── validation ──
@@ -304,6 +305,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       if (q.familyByName.get(u)) fail(409, 'taken');
       const t = now();
       const fam = Number(q.addFamilyInv.run(u, hashPassword(p), t, null, 'family').lastInsertRowid);
+      q.setStudent.run(fam);
       // the age group that fits the class's grade (a student can change it later)
       const g = grade(room.grade), a = ageFor(g);
       const kid = Number(q.addKid.run(fam, name, hero(b.hero), age(b.age || a), g, JSON.stringify({ grade: g }), t, t).lastInsertRowid);

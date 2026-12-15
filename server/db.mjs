@@ -116,6 +116,12 @@ export function openDb(dataDir) {
   addCol('families', 'created_by', 'INTEGER');                      // the teacher who made this account (null = self-made)
   addCol('families', 'must_change', 'INTEGER NOT NULL DEFAULT 0');  // 1 = a temporary password: change it on first sign-in
   addCol('kids', 'full_name', "TEXT NOT NULL DEFAULT ''");          // full name (kids.name stays the display name / nickname)
+  // 2026-12-15: a student's own account (given by a teacher, or signed up with a class code): no grown-up password inside
+  if (!db.prepare('PRAGMA table_info(families)').all().some(c => c.name === 'student')) {
+    db.exec("ALTER TABLE families ADD COLUMN student INTEGER NOT NULL DEFAULT 0");
+    db.exec(`UPDATE families SET student = 1 WHERE role = 'family' AND (created_by IS NOT NULL
+      OR (invite_id IS NULL AND id IN (SELECT family_id FROM class_links)))`);
+  }
   return db;
 }
 

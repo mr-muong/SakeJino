@@ -434,6 +434,9 @@ try {
     ok(sv.status === 200 && svCookie, 'sinh viên: tự đăng ký bằng mã lớp, không cần mã mời');
     const svMe = await (await fetch(base + '/api/me', { headers: { cookie: svCookie } })).json();
     ok(svMe.user.role === 'family' && svMe.kids.length === 1 && svMe.kids[0].name === 'Minh' && svMe.kids[0].grade === 3, 'sinh viên: có một hồ sơ, đúng khối của lớp');
+    ok(svMe.user.student === true, 'sinh viên: tài khoản riêng của em (không có mật khẩu Ba Mẹ bên trong)');
+    const svLib = await (await fetch(base + '/api/lib/mine', { method: 'POST', headers: { cookie: svCookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ test: {} }) })).json();
+    ok(svLib.error !== 'parent', 'sinh viên: việc của người lớn không đòi mật khẩu Ba Mẹ');
     const svC = await (await fetch(base + '/api/courses', { headers: { cookie: svCookie } })).json();
     ok(svC.courses.length === 1 && svC.courses[0].kids[0] === svMe.kids[0].id && svC.courses[0].cls === '3B', 'sinh viên: thấy môn của lớp 3B');
     ok((await tc('GET', '/api/rooms')).json.rooms.find(r => r.name === '3B').linked.some(l => l.name === 'Minh'), 'sinh viên: cô thấy sinh viên trong lớp 3B');
@@ -463,6 +466,7 @@ try {
     const anMe = (await an('GET', '/api/me')).json;
     ok(anIn.status === 200 && anMe.user.mustChange && anMe.kids.length === 1 && anMe.kids[0].fullName === 'Nguyễn Văn An', 'cấp tài khoản: em đăng nhập được, phải đổi mật khẩu, có họ tên');
     ok((await an('GET', '/api/courses')).json.courses.some(c => c.id === cid), 'cấp tài khoản: em thấy môn của lớp');
+    ok(anMe.user.student === true && !(await p2('GET', '/api/me')).json.user.student, 'cấp tài khoản: tài khoản của em là tài khoản sinh viên, gia đình thì không');
     const stu = (await tc('GET', '/api/rooms')).json.rooms.find(r => r.id === rid).linked.find(l => l.username === 'annv');
     ok(stu && stu.managed && stu.fresh && stu.fullName === 'Nguyễn Văn An', 'cấp tài khoản: cô thấy họ tên, tên đăng nhập, chưa đổi mật khẩu');
     await an('POST', '/api/parent', { password: sa.password });

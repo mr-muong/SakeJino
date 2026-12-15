@@ -259,7 +259,7 @@ function hubPage(H) {
   const tests = Object.values(state.exams || {}).filter(r => r && r.name).length;
   const cur = acct.kidId;
   H.app.innerHTML = `<div class="ppage">
-  ${head({ back: '#/', title: isClass() ? t('pTeacher') : t('parents'), right: `<button class="pbtn lockb" data-act="plock">${icon('lock', 16)}${t('pLock')}</button>` })}
+  ${head({ back: '#/', title: isClass() ? t('pTeacher') : t('parents'), right: isClass() || acct.user?.student ? '' : `<button class="pbtn lockb" data-act="plock">${icon('lock', 16)}${t('pLock')}</button>` })}
   ${acct.kids.length > 1 ? `<div class="kid-chips" role="tablist">${acct.kids.map(k => `<button class="kid-chip ${k.id === cur ? 'on' : ''}" data-kid="${k.id}" role="tab" aria-selected="${k.id === cur}">
     <span class="kc-av">${art.hero('mini', characterById(k.hero))}</span>${esc(k.name)}</button>`).join('')}</div>` : ''}
   <section class="ptoday">
@@ -288,7 +288,7 @@ function hubPage(H) {
   ${adminGroup()}
   <p class="pfoot">${syncLine()} · ${offlineText()}</p>
   </div>`;
-  $('[data-act="plock"]').onclick = () => { sfx.tap(); H.go('#/'); };
+  const plock = $('[data-act="plock"]'); if (plock) plock.onclick = () => { sfx.tap(); H.go('#/'); };
   $$('.kid-chip').forEach(b => b.onclick = () => { if (+b.dataset.kid !== cur) H.switchKid(+b.dataset.kid); });
 }
 

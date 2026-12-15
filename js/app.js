@@ -694,8 +694,8 @@ function kidMenu() {
       <button class="km-row" data-km="hero"><span class="km-hero">${art.hero('mini')}</span><b>${t('changeHero')}</b></button>
       <button class="km-row" data-act="reload">${icon('reload', 22)}<b>${t('reload')}</b></button>
       ${acct.kids.find(k => k.id === acct.kidId)?.lock === 'text' && !acct.view ? `<button class="km-row" data-km="pw">${icon('key', 22)}<b>${t('kidPwChange')}</b></button>` : ''}
-      <a class="km-row" href="#/ba-me">${icon('lock', 22)}<b>${t('parents')}</b><small>${t('kmNeedPw')}</small></a>
-      <button class="km-row" data-km="out">${icon('out', 22)}<b>${t('logout')}</b><small>${t('kmNeedPw')}</small></button>
+      <a class="km-row" href="#/ba-me">${icon('lock', 22)}<b>${t('parents')}</b>${isParent() ? '' : `<small>${t('kmNeedPw')}</small>`}</a>
+      <button class="km-row" data-km="out">${icon('out', 22)}<b>${t('logout')}</b>${isParent() ? '' : `<small>${t('kmNeedPw')}</small>`}</button>
     </div>`, { cls: 'sheet' });
   w.classList.add('sheet-wrap');
   $('[data-km="close"]', w).onclick = closeModal;
@@ -1896,7 +1896,7 @@ function timeUp() {
     </div>
     <button class="linkish more15" id="more15">🔒 ${t('parentMore')}</button></div>`, { cls: 'locked' });
   speak(t('timeUpMsg'));
-  $('#more15').onclick = () => parentGate(() => { addBonus(15); route(); }, timeUp);
+  $('#more15').onclick = () => askParent(() => { addBonus(15); route(); }, timeUp);
   // Parents can still look at what the kid played (or sign out there); the corner asks for the password.
   $('#tu-parent').onclick = () => { closeModal(); location.hash = '#/ba-me'; };
   $('#tu-switch').onclick = () => { closeModal(); location.hash = '#/ai-choi'; };

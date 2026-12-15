@@ -51,8 +51,8 @@ addText({
   edgeNo: ['Để sau', 'Not now'],
   langVi: ['tiếng Việt', 'Vietnamese'],
   langEn: ['tiếng Anh', 'English'],
-  voiceOffline: ['📴 Mất mạng: tạm đọc bằng giọng của máy. Có mạng lại sẽ tự dùng giọng HoaiMy.', '📴 No internet: reading with this device\'s voice for now. The natural voice comes back with the internet.'],
-  voiceBack: ['📶 Đã có mạng lại: dùng giọng HoaiMy.', '📶 Back online: the natural voice is back.'],
+  voiceOffline: ['📴 Mất mạng: tạm đọc bằng giọng của máy. Có mạng lại sẽ tự dùng giọng hay (HoaiMy / Jenny).', '📴 No internet: reading with this device\'s voice for now. The natural voice comes back with the internet.'],
+  voiceBack: ['📶 Đã có mạng lại: dùng giọng hay (HoaiMy / Jenny).', '📶 Back online: the natural voice is back.'],
   voiceNone: ['📴 Mất mạng và máy này chưa có giọng đọc, nên bài chưa đọc to được.', '📴 No internet and no voice on this device, so nothing can be read aloud for now.'],
 });
 

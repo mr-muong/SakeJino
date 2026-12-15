@@ -9,6 +9,7 @@
 // Files: <tts>/.venv (python with piper-tts and edge-tts), <tts>/voices/*.onnx (Piper). <tts> = env DKP_TTS, else the
 // folder 'tts' next to the data folder (C:\DaoKhamPha\tts on the mini PC, ./tts here).
 // Each text is made once and kept in <data>/tts-cache (.mp3 online voice, .wav Piper); later requests send the file.
+// Two Python workers: Piper (one text at a time, CPU) and edge (several texts at once, network).
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs';
 import { readFile, writeFile, rename } from 'node:fs/promises';
@@ -23,6 +24,8 @@ const PER_MIN = 60;              // new texts per minute per visitor (cached one
 const TIMEOUT_MS = 30000;
 const ONLINE_TIMEOUT_MS = 15000;
 const ONLINE_REST_MS = 60000;    // after a failure of the online voice, Piper alone for a minute
+const QUICK_MS = 2000;           // a new text: wait this long for the online voice, then Piper reads it this time (the
+                                 // online voice goes on making it in the background, ready for the next time)
 const NAMES = { 'vi-VN-HoaiMyNeural': 'HoaiMy', 'vi-VN-NamMinhNeural': 'NamMinh', 'en-US-JennyNeural': 'Jenny', 'en-US-AnaNeural': 'Ana',
   'en-US-AvaNeural': 'Ava', 'en-US-AriaNeural': 'Aria', 'en-US-GuyNeural': 'Guy', 'en-US-AndrewNeural': 'Andrew', 'en-GB-SoniaNeural': 'Sonia' };
 
@@ -45,39 +48,41 @@ export function createTts({ dataDir, config = {}, quiet = false }) {
   if (ok) mkdirSync(cache, { recursive: true });
   if (!quiet) console.log(ok ? `Server voice: ${engine ? `${engine} (${online.vi}, ${online.en})` : 'online off'}${piper ? ' + Piper' : ''} in ${base}` : `Server voice: off (no Piper or edge-tts in ${base})`);
 
-  let worker = null, ready = null, seq = 0, made = 0, restUntil = 0;
-  const waiting = new Map();
-  function start() {
-    worker = spawn(py, [join(HERE, 'tts-worker.py'), voices], { env: { ...process.env, PYTHONUTF8: '1' }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  let seq = 0, made = 0, restUntil = 0;
+  const workers = {};   // role -> { proc, ready, waiting }
+  function start(role) {
+    const proc = spawn(py, [join(HERE, 'tts-worker.py'), role, voices], { env: { ...process.env, PYTHONUTF8: '1' }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    const w = { proc, waiting: new Map() };
     let buf = '';
-    ready = new Promise((res, rej) => {
-      worker.stdout.on('data', d => {
+    w.ready = new Promise((res, rej) => {
+      proc.stdout.on('data', d => {
         buf += d;
         let i;
         while ((i = buf.indexOf('\n')) >= 0) {
           const line = buf.slice(0, i); buf = buf.slice(i + 1);
           let msg; try { msg = JSON.parse(line); } catch { continue; }
           if (msg.ready) { res(); continue; }
-          const w = waiting.get(msg.id); if (w) { waiting.delete(msg.id); w(msg); }
+          const f = w.waiting.get(msg.id); if (f) { w.waiting.delete(msg.id); f(msg); }
         }
       });
-      worker.on('exit', code => {
-        rej(new Error(`tts worker stopped (${code})`));
-        for (const w of waiting.values()) w({ ok: false, error: 'worker stopped' });
-        waiting.clear(); worker = null;
+      proc.on('exit', code => {
+        rej(new Error(`tts ${role} worker stopped (${code})`));
+        for (const f of w.waiting.values()) f({ ok: false, error: 'worker stopped' });
+        w.waiting.clear(); if (workers[role] === w) delete workers[role];
       });
     });
-    worker.stderr.on('data', d => { if (!quiet && !/Deprecation/.test(d)) process.stderr.write(`[tts] ${d}`); });
-    ready.catch(() => {});
+    proc.stderr.on('data', d => { if (!quiet && !/Deprecation/.test(d)) process.stderr.write(`[tts ${role}] ${d}`); });
+    w.ready.catch(() => {});
+    return (workers[role] = w);
   }
-  async function ask(job, ms) {
-    if (!worker) start();
-    await ready;
+  async function ask(role, job, ms) {
+    const w = workers[role] || start(role);
+    try { await w.ready; } catch (e) { return { ok: false, error: e.message }; }
     const id = ++seq;
     return new Promise(done => {
-      waiting.set(id, done);
-      setTimeout(() => { if (waiting.delete(id)) done({ ok: false, error: 'timeout' }); }, ms);
-      worker.stdin.write(JSON.stringify({ id, ...job }) + '\n');
+      w.waiting.set(id, done);
+      setTimeout(() => { if (w.waiting.delete(id)) done({ ok: false, error: 'timeout' }); }, ms);
+      w.proc.stdin.write(JSON.stringify({ id, ...job }) + '\n');
     });
   }
 
@@ -113,6 +118,8 @@ export function createTts({ dataDir, config = {}, quiet = false }) {
   // The online voice first; Piper when it fails (no internet, the service refused) or when it is off.
   async function audio({ lang, text, speed = 1 }, who = '') {
     if (!ok) throw Object.assign(new Error('off'), { status: 503 });
+    if (piper && !workers.piper) start('piper');   // (started with the server; again here if one stopped)
+    if (engine === 'edge' && !workers.edge) start('edge');
     text = String(text || '').replace(/\s+/g, ' ').trim();
     if (!['vi', 'en'].includes(lang) || !text || text.length > MAX_TEXT) throw Object.assign(new Error('bad'), { status: 400 });
     speed = Math.round(Math.max(0.5, Math.min(1.5, +speed || 1)) * 20) / 20;
@@ -124,28 +131,47 @@ export function createTts({ dataDir, config = {}, quiet = false }) {
     if (!tryOnline && piperFile && existsSync(piperFile)) return send(piperFile, 'piper');
     if (!allow(who)) throw Object.assign(new Error('busy'), { status: 429 });
     if (tryOnline) {
-      try {
-        if (engine === 'azure') await azure(lang, text, speed, onlineFile);
-        else {
-          const res = await ask({ engine: 'edge', voice: online[lang], text, out: onlineFile, rate: `${speed >= 1 ? '+' : ''}${Math.round((speed - 1) * 100)}%` }, ONLINE_TIMEOUT_MS);
-          if (!res.ok) throw new Error(res.error || 'edge');
-        }
-        if (++made % 200 === 0) trim();
-        return send(onlineFile, engine);
-      } catch (e) {
-        restUntil = Date.now() + ONLINE_REST_MS;
-        if (!quiet) console.error(`[tts] online voice failed, Piper for a minute: ${String(e.message || e).slice(0, 160)}`);
-        if (!piperFile) throw Object.assign(new Error('online'), { status: 502 });
-        if (existsSync(piperFile)) return send(piperFile, 'piper');
-      }
+      const job = makeOnline(lang, text, speed, onlineFile);
+      // Piper there too: wait a little for the online voice, then Piper reads it this time
+      const won = await Promise.race([job, ...(piperFile ? [new Promise(r => setTimeout(() => r('slow'), QUICK_MS))] : [])]);
+      if (won === true) return send(onlineFile, engine);
+      if (!piperFile) throw Object.assign(new Error('online'), { status: 502 });
+      if (existsSync(piperFile)) return send(piperFile, 'piper');
     }
-    const res = await ask({ engine: 'piper', lang, text, out: piperFile, speed }, TIMEOUT_MS);
+    const res = await ask('piper', { lang, text, out: piperFile, speed }, TIMEOUT_MS);
     if (!res.ok) throw Object.assign(new Error(res.error || 'tts'), { status: 500 });
     if (++made % 200 === 0) trim();
     return send(piperFile, 'piper');
   }
 
+  // Makes the online voice's file (once, however many ask for it at the same time); resolves true / false
+  const making = new Map();
+  function makeOnline(lang, text, speed, file) {
+    if (making.has(file)) return making.get(file);
+    const job = (async () => {
+      try {
+        if (engine === 'azure') await azure(lang, text, speed, file);
+        else {
+          const res = await ask('edge', { voice: online[lang], text, out: file, rate: `${speed >= 1 ? '+' : ''}${Math.round((speed - 1) * 100)}%` }, ONLINE_TIMEOUT_MS);
+          if (!res.ok) throw new Error(res.error || 'edge');
+        }
+        if (++made % 200 === 0) trim();
+        return true;
+      } catch (e) {
+        restUntil = Date.now() + ONLINE_REST_MS;
+        if (!quiet) console.error(`[tts] online voice failed, Piper for a minute: ${String(e.message || e).slice(0, 160)}`);
+        return false;
+      } finally { making.delete(file); }
+    })();
+    making.set(file, job);
+    return job;
+  }
+
+  // start both workers with the server, so the first texts of the day do not wait for Python to load
+  if (piper) start('piper');
+  if (engine === 'edge') start('edge');
+
   // what GET /api/tts tells the pages: which voices the server reads with
   const info = () => ({ ok, online: engine ? { vi: NAMES[online.vi] || online.vi, en: NAMES[online.en] || online.en } : null, piper });
-  return { ok, info, audio, stop: () => worker?.kill() };
+  return { ok, info, audio, stop: () => Object.values(workers).forEach(w => w.proc.kill()) };
 }

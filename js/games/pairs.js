@@ -11,6 +11,8 @@ export function pairs(def, lv, H) {
     const rd = lv.rounds[i];
     left = rd.left.length;
     $('.pr-title', game).textContent = rd.title ? H.tr(rd.title) : rd.mode === 'opp' ? H.tr(['↔️ Trái nghĩa', '↔️ Opposites']) : H.tr(['🟰 Cùng nghĩa', '🟰 Same meaning']);
+    // long words (a teacher's own pairs): one pair a line, the word and a wide slot side by side
+    $('.pr-board', game).classList.toggle('long', [...rd.left, ...rd.right].some(w => String(w).length > 6));
     $('.pr-board', game).innerHTML = `<div class="pr-left">${rd.left.map((w, k) => `<div class="pr-word" data-drop="${k}"><b>${esc(w)}</b><span class="pr-slot"></span></div>`).join('')}</div>
       <div class="tray pr-tray">${rd.right.map((w, k) => `<span class="chip-word" data-drag="${k}">${esc(w)}</span>`).join('')}</div>`;
     $('.round-n', game).textContent = `${i + 1} / ${lv.rounds.length}`;
@@ -105,6 +107,9 @@ export const css = `
 .pr-word .pr-slot { min-width: 4.5em; min-height: 1.8em; border: 3px dashed var(--line); border-radius: 10px; display: grid; place-items: center; font-weight: 800; }
 .pr-word.ok { border-color: #16a34a; background: color-mix(in srgb, #22c55e 14%, var(--card)); }
 .pr-word.ok .pr-slot { border-style: solid; border-color: #16a34a; }
+.pr-board.long .pr-left { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+.pr-board.long .pr-word b { flex: 1 1 40%; min-width: 0; overflow-wrap: anywhere; }
+.pr-board.long .pr-word .pr-slot { flex: 1 1 55%; min-width: 0; padding: .1em .4em; text-align: center; font-size: .9em; overflow-wrap: anywhere; }
 `;
 
 export default { kind: 'pairs', icon: '↔️', gen: genPairs, screen: pairs, check, css };

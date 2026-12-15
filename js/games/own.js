@@ -69,7 +69,7 @@ function genOwn(def, r) {
     const rounds = Array.from({ length: n }, (_, k) => use.slice(k * per, k * per + per)).filter(c => c.length >= 2)
       .map(c => ({ mode: 'own', title: [`🔗 ${title}`, `🔗 ${title}`], left: c.map(p => p[0]), right: r.shuffle(c.map(p => p[1])), match: Object.fromEntries(c) }));
     return { kind: 'pairs', rounds, expr: use.map(p => `${p[0]}–${p[1]}`).join(', '),
-      say: pair('Kéo mỗi thẻ ở dưới đến đúng bạn của nó ở bên trái.', 'Drag each card below to its partner on the left.'),
+      say: pair('Kéo mỗi thẻ ở dưới vào ô trống cạnh đúng bạn của nó ở trên.', 'Drag each card below into the empty box next to its partner above.'),
       hints: [pair('Làm cặp chắc chắn trước, các cặp còn lại sẽ dễ hơn.', 'Do the pairs you are sure of first; the rest get easier.'),
         pair('Đọc to từng cặp xem có hợp không.', 'Say each pair aloud to hear whether it fits.')] };
   }

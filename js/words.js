@@ -22,7 +22,7 @@ export const UNITS = [
     ['fox', 'con cáo', '🦊'], ['box', 'cái hộp', '📦'], ['ox', 'con bò đực', '🐂'], ['six', 'số sáu', '6️⃣'],
     ['cow', 'con bò', '🐄'], ['pig', 'con lợn', '🐷'], ['goat', 'con dê', '🐐'], ['duck', 'con vịt', '🦆'] ] },
   { n: 7, topic: ['Trong nhà bếp', 'In the kitchen'], sound: 'j', words: [
-    ['jam', 'mứt', '🍓'], ['juice', 'nước ép', '🧃'], ['jelly', 'thạch', '🍮'], ['honey', 'mật ong', '🍯'],
+    ['jam', 'mứt', '🫙'], ['juice', 'nước ép', '🧃'], ['jelly', 'thạch', '🍮'], ['honey', 'mật ong', '🍯'],
     ['milk', 'sữa', '🥛'], ['bread', 'bánh mì', '🍞'], ['water', 'nước', '💧'], ['egg', 'quả trứng', '🥚'] ] },
   { n: 8, topic: ['Ở ngôi làng', 'In the village'], sound: 'v', words: [
     ['van', 'xe tải nhỏ', '🚐'], ['village', 'ngôi làng', '🏘️'], ['volleyball', 'bóng chuyền', '🏐'], ['vest', 'áo gi-lê', '🦺'], ['violin', 'đàn vi-ô-lông', '🎻'], ['swim', 'bơi', '🏊'],

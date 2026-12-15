@@ -354,7 +354,7 @@ function columnHtml(f, k, v) {
   const m = SUMQ.exec(f.label);
   if (!m) return null;
   const [a, b] = [m[1], m[3]], plus = m[2] === '+', times = /[×xX*]/.test(m[2]);
-  const w = Math.max(a.length, b.length, String(f.answer).length) + (plus ? 1 : 0);   // room for a carry
+  const w = Math.max(a.length, b.length, String(f.answer).length);   // as many boxes as the widest number (the carry is kept in mind, not written)
   const row = s => Array.from({ length: w }, (_, i) => { const d = s[s.length - w + i]; return `<span>${d ?? ''}</span>`; }).join('');
   const got = String(v || '').padStart(w, ' ');
   const cells = Array.from({ length: w }, (_, i) => `<input class="co-dg" data-f="${k}" data-c="${i}" inputmode="numeric" autocomplete="off"

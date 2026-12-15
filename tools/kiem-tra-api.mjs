@@ -505,6 +505,17 @@ try {
       && !(await tc('GET', '/api/rooms')).json.rooms.find(r => r.id === rid).linked.some(l => l.id === bin.id), 'lưới: cô xoá tài khoản em do cô cấp');
     ok((await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'binhtt', password: sb.password }) })).status === 401, 'lưới: tài khoản đã xoá không đăng nhập được');
     {
+      // move to another class: the student's own account goes from 3B to the first class and back
+      const rB = rmB.json.room.id, svKid = svMe.kids[0].id;
+      const inRoom = async (room, kid) => (await tc('GET', '/api/rooms')).json.rooms.find(r => r.id === room).linked.some(l => l.id === kid);
+      const mv = await tc('POST', `/api/rooms/${rB}/move`, { to: rid, kids: [svKid] });
+      ok(mv.status === 200 && mv.json.moved === 1 && await inRoom(rid, svKid) && !await inRoom(rB, svKid), 'chuyển lớp: cô chuyển em sang lớp khác');
+      ok((await tc('POST', `/api/rooms/${rid}/move`, { to: rB, kids: [svKid] })).json.moved === 1 && await inRoom(rB, svKid), 'chuyển lớp: chuyển lại lớp cũ');
+      ok((await tc('POST', `/api/rooms/${rB}/move`, { to: rB, kids: [svKid] })).status === 400, 'chuyển lớp: không chuyển vào chính lớp đó');
+      ok((await p2('POST', `/api/rooms/${rB}/move`, { to: rid, kids: [svKid] })).status === 403, 'chuyển lớp: gia đình không chuyển được');
+      ok((await tc('POST', `/api/rooms/${rB}/move`, { to: rid, kids: [999999] })).json.moved === 0, 'chuyển lớp: em không ở lớp này thì bỏ qua');
+    }
+    {
     // grade book (THIET-KE-SO-DIEM.md)
     const gc = await import('../js/grade-calc.js');
     const bk = await tc('POST', `/api/rooms/${rid}/books`, { name: 'Tiếng Anh – HK1', frame: 'chung' });

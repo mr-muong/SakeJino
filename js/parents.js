@@ -14,7 +14,7 @@ import * as art from './art.js';
 import { schoolProgressHtml } from './school/screens.js';
 import { examParentsHtml, bindExamParents, examPending } from './school/exam.js';
 import { renderCoursePages } from './course-edit.js';
-import { renderRoomPages, roomRows } from './rooms.js';
+import { renderRoomPages, renderStudentsPage, roomRows } from './rooms.js';
 import { renderMyGrades } from './gradebook.js';
 import { gradeName } from './school/index.js';
 
@@ -137,7 +137,7 @@ export const PARENT_TEXT = {
   pTeacher: ['Góc Giáo viên', 'Teacher\'s Corner'],
   pClassHead: ['Cả lớp · {u}', 'Whole class · {u}'],
   pStudents: ['Học sinh trong lớp', 'Students'],
-  pStudentsSub: ['{n} học sinh · thêm, sửa, xóa hồ sơ', '{n} · add, edit, delete profiles'],
+  pStudentsSub: ['Bảng học sinh của tất cả các lớp, lọc theo lớp', 'All classes in one table, filter by class'],
   pOwnTests: ['Đề của nhà', 'Our tests'],
   pClassTests: ['Đề của lớp', 'Class tests'],
   pOwnTestsSub: ['Nhập đề từ giấy, giao bài, chia sẻ', 'Import paper tests, assign, share'],
@@ -241,7 +241,7 @@ export function teacherStartHtml(kids, online) {
 // H: helpers from app.js { app, toast, route, go, requireLogout, starRow, zoneStars, schoolH, lessonsDone, install, switchKid }
 export function renderParentPage(H, sub, arg) {
   const pages = { 'tien-do': progressPage, thi: testsPage, 'on-them': missPage, 'cai-dat': settingsPage, 'gia-dinh': familyPage, de: ownTestsPage, lop: studentPage, 'chuong-trinh': (h, arg) => renderCoursePages(h, { head, row, group, icon }, arg),
-    'lop-hoc': (h, arg) => renderRoomPages(h, { head, row, group, icon }, arg), diem: h => renderMyGrades(h, { head, row, group, icon }) };
+    'lop-hoc': (h, arg) => renderRoomPages(h, { head, row, group, icon }, arg), 'hoc-sinh': h => renderStudentsPage(h, { head, row, group, icon }), diem: h => renderMyGrades(h, { head, row, group, icon }) };
   (pages[sub] || hubPage)(H, arg);
   window.scrollTo(0, 0);
   if (sub === 'gia-dinh' && arg) document.getElementById(`p-${arg}`)?.scrollIntoView();
@@ -280,7 +280,7 @@ function hubPage(H) {
     row({ href: `#/be/${cur}`, ico: 'user', tint: 'purple', title: t('pProfile'), sub: t('pProfileSub') }),
   ].join(''))}
   ${group(t(isClass() ? 'pClassHead' : 'pFamilyHead', { u: esc(acct.user.username) }), [
-    ...(acct.user?.student ? [] : [row({ href: '#/ba-me/gia-dinh', ico: 'kids', tint: 'grey', title: t(isClass() ? 'pStudents' : 'pKids'), sub: t(isClass() ? 'pStudentsSub' : 'pKidsSub', { n: acct.kids.length }) })]),
+    ...(acct.user?.student ? [] : [row({ href: isClass() ? '#/ba-me/hoc-sinh' : '#/ba-me/gia-dinh', ico: 'kids', tint: 'grey', title: t(isClass() ? 'pStudents' : 'pKids'), sub: t(isClass() ? 'pStudentsSub' : 'pKidsSub', { n: acct.kids.length }) })]),
     testsRow(),
     row({ href: '#/ba-me/gia-dinh/tai-khoan', ico: 'key', tint: 'grey', title: t('pAccount'), sub: t('pAccountSub') }),
     row({ href: '#/ba-me/gia-dinh/ung-dung', ico: 'phone', tint: 'grey', title: t('pApp'), sub: t('pAppSub') }),
@@ -426,12 +426,12 @@ function familyPage(H) {
   const u = esc(acct.user.username);
   H.app.innerHTML = `<div class="ppage">
   ${head({ back: state.setup ? '#/ba-me' : '#/ai-choi', title: t('pFamily'), sub: t('pFamilySub', { u }) })}
-  <section class="pgroup" id="p-be"><h2>${t(isClass() ? 'pStudents' : 'pKids')}</h2><div class="plist">
+  ${isClass() ? group(t('pStudents'), row({ href: '#/ba-me/hoc-sinh', ico: 'kids', tint: 'grey', title: t('pStudents'), sub: t('pStudentsSub') })) : `<section class="pgroup" id="p-be"><h2>${t('pKids')}</h2><div class="plist">
     ${acct.kids.map(k => `<a class="prow kid" href="#/be/${k.id}"><span class="kid-av">${art.hero('mini', characterById(k.hero))}</span>
       <span class="prow-t"><b>${esc(k.name)}</b><small>${ageLabel(k.age)} ${t('years')} · ${tr(gradeName(k.grade ?? 2)).toLowerCase()}${k.lock === 'text' ? ` · 🔑 ${t('pHasPw')}` : k.hasPin ? ` · 🔒 ${t('pHasPin')}` : ''}</small></span>
       <span class="prow-go">${icon('next', 16)}</span></a>`).join('')}
     ${acct.user?.student && acct.kids.length ? '' : `<a class="prow add" href="#/be-moi"><span class="kid-av dash">${icon('plus', 18)}</span><b>${t('pAddKid')}</b></a>`}</div>
-    <p class="pnote-s">${t('pKidsNote')}</p></section>
+    <p class="pnote-s">${t('pKidsNote')}</p></section>`}
   <section class="pgroup" id="p-lop"><h2>${t(isClass() ? 'pLinkHead' : 'pJoinHead')}</h2><div class="plist ${isClass() ? '' : 'pad '}plinks"><p class="pempty">…</p></div></section>
   ${group(isClass() ? t('pClassTests') : t('pOwnTests'), testsRow() + (isClass() || isAdmin() ? row({ href: '#/ba-me/chuong-trinh', ico: 'test', tint: 'blue', title: t('ceTitle'), sub: t('ceRowSub') }) : ''))}
   ${adminGroup()}

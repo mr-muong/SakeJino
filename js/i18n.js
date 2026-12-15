@@ -263,6 +263,7 @@ const S = {
     photo_quota: ['Đã hết chỗ lưu ảnh bài làm của tài khoản. Ảnh cũ tự xóa sau 60 ngày.', 'No room left for answer photos. Old ones go after 60 days.'],
     bad_class_code: ['Mã lớp chưa đúng. Hỏi lại cô giáo mã lớp nhé.', 'Wrong class code. Ask the teacher again.'],
     class_full: ['Lớp đã đủ số học sinh.', 'The class is full.'],
+    same_room: ['Em đã ở lớp này rồi.', 'Already in this class.'],
     fp_same: ['Mật khẩu mới phải khác mật khẩu tạm.', 'The new password must differ from the temporary one.'],
     bad_full_name: ['Thiếu họ tên.', 'The full name is missing.'],
     not_managed: ['Tài khoản này do học sinh / gia đình tự tạo; cô không đặt lại mật khẩu được.', 'This account was made by the student or family; you cannot reset it.'],

@@ -140,6 +140,23 @@ addText({
     '"Given": you can rename, reset and delete it. "Own / family": the student\'s or the family\'s account; you see results and can remove it from the class. "No account yet": an old profile in your account; give it an account (stars stay).'],
   rgDelete: ['Xoá tài khoản', 'Delete the account'],
   rgLeave: ['Cho rời lớp', 'Remove from class'],
+  rgMove: ['Chuyển lớp', 'Move to another class'],
+  rgPlace: ['Xếp lớp', 'Put in a class'],
+  hsTitle: ['Học sinh', 'Students'],
+  hsSub: ['{n} học sinh · tất cả các lớp', '{n} students · all classes'],
+  hsFilter: ['Xem', 'Show'],
+  hsAll: ['Tất cả các lớp', 'All classes'],
+  hsNone: ['Chưa xếp lớp', 'In no class'],
+  hsPickToAdd: ['Chọn một lớp ở ô "Xem" để thêm học sinh mới vào lớp đó.', 'Pick a class under "Show" to add new students to it.'],
+  hsAddOwn: ['Thêm hồ sơ học trên máy này', 'Add a profile played on this device'],
+  rgBulkMove: ['Chuyển lớp ({n})', 'Move to another class ({n})'],
+  rgMoveTitle: ['Chuyển {who} sang lớp khác', 'Move {who} to another class'],
+  rgMoveN: ['{n} em', '{n} students'],
+  rgMoveNote: ['Tài khoản, sao và kết quả của em vẫn giữ nguyên. Em đã có trong lớp kia thì chỉ rời lớp này.', 'Accounts, stars and results stay. A student already in the other class only leaves this one.'],
+  rgMoveTo: ['Lớp mới', 'New class'],
+  rgMoveGo: ['Chuyển', 'Move'],
+  rgMoveNone: ['Cô chưa có lớp nào khác. Tạo lớp mới trước rồi chuyển.', 'You have no other class yet. Make a new class first.'],
+  rgMoved: ['Đã chuyển {n} em sang {name}.', '{n} moved to {name}.'],
   rgResetAsk: ['Đặt mật khẩu tạm mới cho {n} em? Mật khẩu cũ thôi dùng.', 'New temporary passwords for {n} students? The old ones stop working.'],
   rgDeleteAsk1: ['Xoá hẳn tài khoản của {name}? Kết quả của em mất theo, không lấy lại được.', 'Delete {name}\'s account for good? Their results go too.'],
   rgLeaveAsk1: ['Cho {name} rời lớp? Tài khoản và kết quả của em vẫn còn.', 'Remove {name} from the class? Their account and results stay.'],
@@ -160,6 +177,8 @@ export function roomRows(P) {
     sub: t('rmClassRow', { g: esc(tr(gradeName(r.grade))), s: r.students, c: r.courses }) })).join('')
     + P.row({ href: '#/ba-me/lop-hoc/moi', ico: 'plus', tint: 'green', title: t('rmNew') });
 }
+
+export function renderStudentsPage(H, P) { return roomPage(H, P, 0, true); }
 
 export function renderRoomPages(H, P, arg) {
   if (arg === 'moi' || !arg) return newPage(H, P);
@@ -208,16 +227,25 @@ async function newPage(H, P) {
 // ───── one class: tabs Students (a grid) / Subjects / Code & settings ─────
 // The grid: one line a student; full name and display name are typed in place (accounts the teacher gave, old profiles);
 // blank lines at the end make new accounts; ticked lines take the bulk actions (give account, reset password, remove).
-async function roomPage(H, P, id) {
-  H.app.innerHTML = `<div class="ppage rm-page">${P.head({ back: '#/ai-choi', title: '…' })}<p class="pempty">…</p></div>`;
-  let room, mine, tpls = [];
-  try { [room, mine, tpls] = await Promise.all([rooms.list().then(r => r.rooms.find(x => x.id === id)), courses.mine().then(r => r.courses),
-    courses.templates().then(r => r.templates).catch(() => [])]); }
+// all = the Students page of the account (#/ba-me/hoc-sinh): the same grid for every class, with a class filter
+async function roomPage(H, P, id, all = false) {
+  const HASH = all ? '#/ba-me/hoc-sinh' : `#/ba-me/lop-hoc/${id}`;
+  H.app.innerHTML = `<div class="ppage rm-page">${P.head({ back: all ? '#/ba-me/gia-dinh' : '#/ai-choi', title: '…' })}<p class="pempty">…</p></div>`;
+  let room, mine, tpls = [], allRooms = [];
+  try { [allRooms, mine, tpls] = await Promise.all([rooms.list().then(r => r.rooms), all ? [] : courses.mine().then(r => r.courses),
+    all ? [] : courses.templates().then(r => r.templates).catch(() => [])]); }
   catch (e) { return failTo(H)(e); }
-  if (!location.hash.startsWith(`#/ba-me/lop-hoc/${id}`)) return;   // the page was left while loading
-  if (!room) { H.go('#/ai-choi'); return; }
+  room = allRooms.find(x => x.id === id);
+  if (!location.hash.startsWith(HASH)) return;   // the page was left while loading
+  if (!room && !all) { H.go('#/ai-choi'); return; }
+  // all mode: which class the grid shows ('all', 'none' = profiles in no class, or a class id)
+  let filt = 'all';
+  try { filt = sessionStorage.getItem('hsFilt') || 'all'; } catch { /* ignore */ }
+  if (all && !['all', 'none'].includes(filt) && !allRooms.some(r => String(r.id) === filt)) filt = 'all';
+  const addRoom = () => all ? allRooms.find(r => String(r.id) === filt) : room;   // where new lines go (none: no adding)
+  const roomOf = rid => allRooms.find(r => r.id === rid);
 
-  let tab = 'hs', slips = null, query = '', pasteOpen = false, bookList = null;
+  let slipRoom = room, tab = 'hs', slips = null, query = '', pasteOpen = false, bookList = null;
   try { const back = sessionStorage.getItem('rmTab'); if (back) { tab = back; sessionStorage.removeItem('rmTab'); } } catch { /* ignore */ }
   // the grade books tab (THIET-KE-SO-DIEM.md): the list, and a small form to make one from a frame
   const loadBooks = () => books.list(id).then(r => { bookList = r.books; if (tab === 'diem') draw(); }, failTo(H));
@@ -234,15 +262,22 @@ async function roomPage(H, P, id) {
   const edits = new Map();               // key → { fullName?, name? } typed and not saved yet
   const blank = () => ({ fullName: '', name: '', username: '', error: '' });
   let news = [blank()];                  // new lines at the end of the grid
-  const here = () => location.hash.startsWith(`#/ba-me/lop-hoc/${id}`);
-  const reload = async () => { await refreshMe(); room = (await rooms.list()).rooms.find(x => x.id === id) || room; };
+  const here = () => all ? location.hash === HASH : location.hash.startsWith(HASH);
+  const reload = async () => { await refreshMe(); allRooms = (await rooms.list()).rooms; room = allRooms.find(x => x.id === id) || room; };
 
   // the lines: accounts in the class (given by the teacher or their own), then old profiles of the teacher's account
-  const lines = () => [
-    ...room.linked.map(s => ({ key: `l${s.id}`, id: s.id, link: s.link, kind: s.managed ? 'managed' : 'self', name: s.name, fullName: s.fullName || '',
-      username: s.username, fresh: !!s.fresh })),
-    ...acct.kids.filter(k => k.room === id).map(k => ({ key: `o${k.id}`, id: k.id, kind: 'old', name: k.name, fullName: k.fullName || '', username: '', fresh: false })),
+  // (a student in two classes is two lines in 'all')
+  const lines = () => {
+    const rs = !all ? [room] : filt === 'all' ? allRooms : filt === 'none' ? [] : allRooms.filter(r => String(r.id) === filt);
+    const ids = new Set(rs.map(r => r.id)), live = new Set(allRooms.map(r => r.id));
+    const own = acct.kids.filter(k => filt === 'none' || (all && filt === 'all') ? !live.has(k.room) || ids.has(k.room) : ids.has(k.room))
+      .filter(k => all || k.room === id);
+    return [
+    ...rs.flatMap(r => r.linked.map(s => ({ key: `l${r.id}.${s.id}`, id: s.id, room: r.id, link: s.link, kind: s.managed ? 'managed' : 'self', name: s.name, fullName: s.fullName || '',
+      username: s.username, fresh: !!s.fresh }))),
+    ...own.map(k => ({ key: `o${k.id}`, id: k.id, room: live.has(k.room) ? k.room : null, kind: 'old', name: k.name, fullName: k.fullName || '', username: '', fresh: false })),
   ].sort((a, b) => (a.fullName || a.name).split(' ').pop().localeCompare((b.fullName || b.name).split(' ').pop(), 'vi') || (a.fullName || a.name).localeCompare(b.fullName || b.name, 'vi'));
+  };
   const editable = l => l.kind !== 'self';
   const val = (l, f) => edits.get(l.key)?.[f] ?? l[f];
   const pending = () => edits.size + news.filter(r => r.fullName.trim()).length;
@@ -257,11 +292,14 @@ async function roomPage(H, P, id) {
       <td>${editable(l) ? `<input data-e="fullName" maxlength="60" value="${esc(val(l, 'fullName'))}" placeholder="${t('saFullPh')}" aria-label="${t('saFull')}">` : esc(l.fullName || '—')}</td>
       <td>${editable(l) ? `<input data-e="name" maxlength="24" value="${esc(val(l, 'name'))}" aria-label="${t('saNick')}">` : esc(l.name)}</td>
       <td class="rg-u">${l.username ? `@${esc(l.username)}` : '—'}</td>
+      ${all ? `<td class="rg-room">${l.room ? esc(roomOf(l.room)?.name || '') : `<span class="rg-b warn">${t('hsNone')}</span>`}</td>` : ''}
       <td>${badge(l)}</td>
       <td class="rg-a">
-        ${l.kind === 'old' ? `<button class="pbtn primary sm" data-one="give" title="${t('saGive')}">${t('saGive')}</button>` : `<a class="pbtn sm" href="#/ba-me/lop/${l.id}" title="${t('pTests')}">${P.icon('chart', 14)}</a>`}
+        ${l.kind === 'old' && !l.room ? `<button class="pbtn primary sm" data-one="move">${t('rgPlace')}</button>` : l.kind === 'old' ? `<button class="pbtn primary sm" data-one="give" title="${t('saGive')}">${t('saGive')}</button>` : `<a class="pbtn sm" href="#/ba-me/lop/${l.id}" title="${t('pTests')}">${P.icon('chart', 14)}</a>`}
+        ${l.kind === 'old' ? `<a class="pbtn sm" href="#/be/${l.id}" title="${t('editKid')}">${P.icon('pen', 14)}</a>` : ''}
         ${l.kind === 'managed' ? `<button class="pbtn sm" data-one="reset" title="${t('saReset')}">${P.icon('key', 14)}</button>` : ''}
-        <button class="pbtn sm danger" data-one="remove" title="${t(l.kind === 'managed' ? 'rgDelete' : 'rgLeave')}">${P.icon('close', 14)}</button>
+        ${l.room ? `<button class="pbtn sm" data-one="move" title="${t('rgMove')}" aria-label="${t('rgMove')}">${P.icon('next', 14)}</button>
+        <button class="pbtn sm danger" data-one="remove" title="${t(l.kind === 'managed' ? 'rgDelete' : 'rgLeave')}">${P.icon('close', 14)}</button>` : ''}
       </td></tr>`;
   };
   const newHtml = (r, i) => `<tr class="rg-new" data-new="${i}">
@@ -269,14 +307,15 @@ async function roomPage(H, P, id) {
       <td><input data-nf="fullName" maxlength="60" value="${esc(r.fullName)}" placeholder="${t('rgNewPh')}" aria-label="${t('saFull')}"></td>
       <td><input data-nf="name" maxlength="24" value="${esc(r.name)}" placeholder="${t('saNickPh')}" aria-label="${t('saNick')}"></td>
       <td class="rg-u"><input data-nf="username" maxlength="32" autocapitalize="off" spellcheck="false" value="${esc(r.username)}" placeholder="${r.fullName ? esc(t('saUserAuto', { u: userFrom(r.fullName) })) : ''}" aria-label="${t('saUser')}"></td>
+      ${all ? `<td class="rg-room">${esc(addRoom()?.name || '')}</td>` : ''}
       <td>${r.error ? `<span class="rg-b bad">${esc(H.errText({ code: r.error }))}</span>` : r.fullName.trim() ? `<span class="rg-b">${t('rgNew')}</span>` : ''}</td>
       <td class="rg-a">${news.length > 1 || r.fullName ? `<button class="pbtn sm" data-delnew="${i}" aria-label="✕">${P.icon('close', 14)}</button>` : ''}</td></tr>`;
 
   const studentsTab = () => {
     const ls = lines();
-    const fresh = ls.filter(l => l.fresh).length, old = ls.filter(l => l.kind === 'old').length;
+    const fresh = ls.filter(l => l.fresh).length, old = ls.filter(l => l.kind === 'old' && l.room).length;
     const picked = ls.filter(l => sel.has(l.key));
-    const n = k => picked.filter(l => l.kind === k).length;
+    const n = k => picked.filter(l => l.kind === k && (k !== 'old' || l.room)).length;
     return `
     <div class="rg-bar">
       <input class="rg-q" type="search" placeholder="${t('rgSearch')}" value="${esc(query)}" aria-label="${t('rgSearch')}">
@@ -287,17 +326,20 @@ async function roomPage(H, P, id) {
     ${picked.length ? `<div class="rg-bulk"><b>${t('rgPicked', { n: picked.length })}</b>
       ${n('old') ? `<button class="pbtn primary sm" data-bulk="give">${t('rgBulkGive', { n: n('old') })}</button>` : ''}
       ${n('managed') ? `<button class="pbtn sm" data-bulk="reset">${t('rgBulkReset', { n: n('managed') })}</button>` : ''}
+      <button class="pbtn sm" data-bulk="move">${t('rgBulkMove', { n: picked.length })}</button>
       <button class="pbtn sm danger" data-bulk="remove">${t('rgBulkRemove', { n: picked.length })}</button>
       <span class="grow"></span><button class="pbtn sm" data-act="unpick">${t('rgUnpick')}</button></div>` : ''}
     <div class="rg-wrap"><table class="rg">
       <thead><tr><th class="rg-c"><input type="checkbox" data-act="pickall" ${ls.length && picked.length === ls.length ? 'checked' : ''} aria-label="${t('rgPickAll')}"></th>
-        <th class="rg-n">#</th><th>${t('saFull')}</th><th>${t('saNick')}</th><th>${t('saUser')}</th><th>${t('rgAccount')}</th><th></th></tr></thead>
-      <tbody>${ls.map(lineHtml).join('')}${news.map(newHtml).join('')}</tbody>
+        <th class="rg-n">#</th><th>${t('saFull')}</th><th>${t('saNick')}</th><th>${t('saUser')}</th>${all ? `<th>${t('saClass')}</th>` : ''}<th>${t('rgAccount')}</th><th></th></tr></thead>
+      <tbody>${ls.map(lineHtml).join('')}${addRoom() ? news.map(newHtml).join('') : ''}</tbody>
     </table></div>
-    ${ls.length ? '' : `<p class="pnote-s">${t('rgEmpty')}</p>`}
+    ${ls.length || all ? '' : `<p class="pnote-s">${t('rgEmpty')}</p>`}
+    ${addRoom() ? '' : `<p class="pnote-s">${t('hsPickToAdd')}</p>`}
     <div class="rg-foot">
-      <button class="pbtn" data-act="row">${t('saRow')}</button>
-      <button class="pbtn" data-act="paste">${t('saPaste')}</button>
+      ${addRoom() ? `<button class="pbtn" data-act="row">${t('saRow')}</button>
+      <button class="pbtn" data-act="paste">${t('saPaste')}</button>` : ''}
+      ${all ? `<a class="pbtn" href="#/be-moi">${t('hsAddOwn')}</a>` : ''}
       <span class="grow"></span>
       <span class="rg-hint">${pending() ? t('rgPending', { n: pending() }) : t('rgHint')}</span>
       <button class="pbtn primary" data-act="save" ${pending() ? '' : 'disabled'}>${t('rgSave')}</button>
@@ -331,11 +373,11 @@ async function roomPage(H, P, id) {
       <button class="pbtn danger" data-act="delete">${t('rmDelete')}</button></div></section>`;
 
   const slipsView = () => `<div class="ppage rm-page">
-    <div class="no-print">${P.head({ back: '#/ai-choi', title: t('saSlips'), sub: `🏫 ${esc(room.name)}` })}
+    <div class="no-print">${P.head({ back: '#/ai-choi', title: t('saSlips'), sub: `🏫 ${esc(slipRoom?.name || '')}` })}
     <p class="pnote-s">${t('saSlipsLead')}</p>
     <div class="pw-line sa-go"><button class="pbtn" data-act="copyall">${t('saCopyAll')}</button><button class="pbtn" data-act="print">${t('saPrint')}</button><span class="grow"></span><button class="pbtn primary" data-act="slipsdone">${t('saDone')}</button></div></div>
     <div class="slips">${slips.map(x => `<div class="slip"><b>${esc(x.fullName || x.name)}</b>${x.fullName && x.fullName !== x.name ? `<small>${esc(x.name)}</small>` : ''}
-      <dl><dt>${t('saClass')}</dt><dd>${esc(room.name)}</dd><dt>${t('saSite')}</dt><dd>sakejino.com</dd>
+      <dl><dt>${t('saClass')}</dt><dd>${esc(slipRoom?.name || '')}</dd><dt>${t('saSite')}</dt><dd>sakejino.com</dd>
       <dt>${t('username')}</dt><dd><code>${esc(x.username)}</code></dd><dt>${t('saTemp')}</dt><dd><code>${esc(x.password)}</code></dd></dl></div>`).join('')}</div></div>`;
   const slipText = x => `${x.fullName || x.name}\n${t('saSite')}: sakejino.com\n${t('username')}: ${x.username}\n${t('saTemp')}: ${x.password}`;
 
@@ -343,6 +385,15 @@ async function roomPage(H, P, id) {
     if (!here()) return;
     if (slips) { H.app.innerHTML = slipsView(); window.scrollTo(0, 0); return; }
     const ls = lines();
+    if (all) {
+      H.app.innerHTML = `<div class="ppage rm-page">
+      ${P.head({ back: '#/ba-me/gia-dinh', title: t('hsTitle'), sub: filt === 'all' ? t('hsSub', { n: new Set(ls.map(l => l.id)).size }) : `${t('rgStat', { n: ls.length })} · ${esc(filt === 'none' ? t('hsNone') : addRoom()?.name || '')}` })}
+      <div class="rg-bar hs-filter"><label for="hs-filt"><b>${t('hsFilter')}</b></label>
+        <select id="hs-filt"><option value="all">${t('hsAll')}</option>${allRooms.map(r => `<option value="${r.id}" ${String(r.id) === filt ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
+        <option value="none" ${filt === 'none' ? 'selected' : ''}>${t('hsNone')}</option></select></div>
+      ${studentsTab()}</div>`;
+      return filter();
+    }
     H.app.innerHTML = `<div class="ppage rm-page">
     ${P.head({ back: '#/ai-choi', title: `🏫 ${esc(room.name)}`, sub: `${esc(tr(gradeName(room.grade)))} · ${t('rmStudents', { n: ls.length })} · ${t('rmTopicsC', { n: room.courses.length })}`,
       right: `<button class="rm-codechip" data-act="copy" title="${t('rmCopyCode')}">${t('rmCode')}: <b>${esc(room.code)}</b></button>` })}
@@ -396,6 +447,7 @@ async function roomPage(H, P, id) {
   };
   H.app.onchange = e => {
     const el = e.target;
+    if (el.id === 'hs-filt') { filt = el.value; sel.clear(); try { sessionStorage.setItem('hsFilt', filt); } catch { /* ignore */ } return draw(); }
     if (el.dataset.sel) { if (el.checked) sel.add(el.dataset.sel); else sel.delete(el.dataset.sel); return draw(); }
     if (el.dataset.act === 'pickall') { const ls = lines(); if (el.checked) ls.forEach(l => sel.add(l.key)); else sel.clear(); return draw(); }
     if (el.id === 'rm-signup') save({ signup: el.checked });
@@ -406,6 +458,7 @@ async function roomPage(H, P, id) {
   // the actions on lines: one at a time (buttons on the line) or the ticked ones (bulk bar)
   const give = async list => {
     const made = [];
+    slipRoom = roomOf(list[0]?.room) || room;
     for (const l of list) {
       try { made.push(await rooms.ownAccount(l.id, { fullName: (val(l, 'fullName') || val(l, 'name')).trim() })); edits.delete(l.key); sel.delete(l.key); }
       catch (er) { H.toast(`${l.name}: ${H.errText(er)}`); }
@@ -416,7 +469,7 @@ async function roomPage(H, P, id) {
   const reset = async list => {
     if (!confirm(list.length === 1 ? t('saResetAsk', { name: list[0].name }) : t('rgResetAsk', { n: list.length }))) return;
     const made = [];
-    for (const l of list) { try { made.push(await rooms.resetPassword(id, l.id)); sel.delete(l.key); } catch (er) { H.toast(`${l.name}: ${H.errText(er)}`); } }
+    for (const l of list) { try { made.push(await rooms.resetPassword(l.room, l.id)); sel.delete(l.key); } catch (er) { H.toast(`${l.name}: ${H.errText(er)}`); } }
     await reload();
     if (made.length) slips = made; draw();
   };
@@ -426,13 +479,41 @@ async function roomPage(H, P, id) {
     if (!confirm(ask)) return;
     for (const l of list) {
       try {
-        if (l.kind === 'managed') await rooms.removeStudent(id, l.id);
+        if (l.kind === 'managed') await rooms.removeStudent(l.room, l.id);
         else if (l.kind === 'self') await classes.leave(l.link);
         else await editKid(l.id, { room: null });
         sel.delete(l.key); edits.delete(l.key);
       } catch (er) { H.toast(`${l.name}: ${H.errText(er)}`); }
     }
     await reload(); draw();
+  };
+  // to another class of this teacher: one box to pick the class
+  const move = list => {
+    const others = allRooms.filter(r => list.some(l => l.room !== r.id));
+    if (!others.length) return H.toast(t('rgMoveNone'));
+    const who = list.length === 1 ? esc(list[0].name) : t('rgMoveN', { n: list.length });
+    const w = H.modal(`<form class="pgate"><div class="pg-head"><span class="pg-ico">${P.icon('kids', 22)}</span><div><h2>${t('rgMoveTitle', { who })}</h2></div></div>
+      <small class="pg-note">${t('rgMoveNote')}</small>
+      <div class="pg-in"><select id="rg-to" aria-label="${t('rgMoveTo')}">${others.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select></div>
+      <p class="gate-err" aria-live="polite"></p>
+      <div class="pg-btns"><button type="button" class="pbtn" data-m="no">${t('back')}</button><button class="pbtn primary">${t('rgMoveGo')}</button></div></form>`, { cls: 'adult-modal' });
+    $('[data-m="no"]', w).onclick = () => H.closeModal();
+    $('form', w).onsubmit = async e => {
+      e.preventDefault();
+      const to = +$('#rg-to', w).value, btn = $('.pbtn.primary', w);
+      btn.disabled = true;
+      try {
+        let moved = 0;
+        for (const l of list.filter(x => !x.room)) { await editKid(l.id, { room: to }); moved++; }
+        const from = [...new Set(list.filter(x => x.room && x.room !== to).map(x => x.room))];
+        for (const f of from) moved += (await rooms.move(f, to, list.filter(x => x.room === f).map(x => x.id))).moved;
+        const r = { moved };
+        list.forEach(l => { sel.delete(l.key); edits.delete(l.key); });
+        H.closeModal();
+        H.toast(t('rgMoved', { n: r.moved, name: others.find(x => x.id === to).name }));
+        await reload(); draw();
+      } catch (er) { btn.disabled = false; $('.gate-err', w).textContent = H.errText(er); }
+    };
   };
   const saveGrid = async btn => {
     btn.disabled = true;
@@ -443,14 +524,15 @@ async function roomPage(H, P, id) {
         if (!l) { edits.delete(key); continue; }
         const body = { ...(ed.fullName !== undefined ? { fullName: ed.fullName.trim() } : {}), ...(ed.name !== undefined ? { name: ed.name.trim() } : {}) };
         try {
-          if (l.kind === 'managed') await rooms.editStudent(id, l.id, body); else await editKid(l.id, body);
+          if (l.kind === 'managed') await rooms.editStudent(l.room, l.id, body); else await editKid(l.id, body);
           edits.delete(key);
         } catch (er) { H.toast(`${l.name}: ${H.errText(er)}`); }
       }
       const add = news.filter(r => r.fullName.trim());
       let made = [];
       if (add.length) {
-        const res = (await rooms.addStudents(id, add.map(r => ({ fullName: r.fullName, name: r.name, username: r.username })))).students;
+        slipRoom = addRoom();
+        const res = (await rooms.addStudents(slipRoom.id, add.map(r => ({ fullName: r.fullName, name: r.name, username: r.username })))).students;
         made = res.filter(x => !x.error);
         news = add.map((r, i) => ({ ...r, error: res[i].error || '' })).filter(r => r.error);
         news.push(blank());
@@ -476,12 +558,13 @@ async function roomPage(H, P, id) {
     }
     if (b.dataset.one) {
       const l = lines().find(x => x.key === b.closest('[data-key]').dataset.key); if (!l) return;
-      return ({ give, reset, remove })[b.dataset.one]([l]);
+      return ({ give, reset, remove, move })[b.dataset.one]([l]);
     }
     if (b.dataset.bulk) {
       const picked = lines().filter(l => sel.has(l.key));
-      if (b.dataset.bulk === 'give') return give(picked.filter(l => l.kind === 'old'));
+      if (b.dataset.bulk === 'give') return give(picked.filter(l => l.kind === 'old' && l.room));
       if (b.dataset.bulk === 'reset') return reset(picked.filter(l => l.kind === 'managed'));
+      if (b.dataset.bulk === 'move') return move(picked);
       return remove(picked);
     }
     if (b.dataset.delnew) { news.splice(+b.dataset.delnew, 1); if (!news.length) news.push(blank()); return draw(); }
@@ -504,7 +587,7 @@ async function roomPage(H, P, id) {
     }
     if (act === 'save') return saveGrid(b);
     if (act === 'giveall') {
-      const old = lines().filter(l => l.kind === 'old');
+      const old = lines().filter(l => l.kind === 'old' && l.room);
       if (!confirm(t('saGiveAllAsk', { n: old.length }))) return;
       return give(old);
     }

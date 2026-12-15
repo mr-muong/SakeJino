@@ -58,6 +58,7 @@ export function createClasses({ db, now, auth, parent, fail, body, pause, maxKid
     add: st('INSERT INTO class_links (class_id, kid_id, family_id, created, room_id) VALUES (?, ?, ?, ?, ?)'),
     activeRoom: st('SELECT * FROM class_links WHERE room_id = ? AND kid_id = ? AND removed = 0'),
     end: st('UPDATE class_links SET removed = ? WHERE id = ?'),
+    moveLink: st('UPDATE class_links SET room_id = ? WHERE id = ?'),
     endKid: st('UPDATE class_links SET removed = ? WHERE kid_id = ? AND removed = 0'),
     kid: st('SELECT * FROM kids WHERE id = ?'),
     family: st('SELECT * FROM families WHERE id = ?'),
@@ -143,6 +144,30 @@ export function createClasses({ db, now, auth, parent, fail, body, pause, maxKid
       if (b.courses) setRoomCourses(s, id, b.courses);
       changed();
       return { json: { room: roomsOf(s.family_id).find(x => x.id === id), rooms: roomsOf(s.family_id) } };
+    }
+    // students move to another class of the same teacher: a link (own or family account) changes class, an old profile of the
+    // teacher's account too; results, stars and the account stay. Already in the other class: only leaves this one.
+    const mv = /^\/api\/rooms\/(\d+)\/move$/.exec(p);
+    if (mv && m === 'POST') {
+      const s = auth(req); isClass(s); parent(s);
+      const from = myRoom(s, mv[1]), b = await body(req);
+      const to = myRoom(s, b.to);
+      if (to.id === from.id) fail(400, 'same_room');
+      const ids = Array.isArray(b.kids) ? b.kids.map(Number).filter(Number.isInteger).slice(0, 200) : [];
+      if (!ids.length) fail(400, 'bad_list');
+      let moved = 0;
+      for (const id of ids) {
+        const l = q.activeRoom.get(from.id, id);
+        const k = !l && q.kid.get(id);
+        const ownHere = k && k.family_id === s.family_id && k.room_id === from.id;
+        if (!l && !ownHere) continue;
+        if (l && q.activeRoom.get(to.id, id)) { q.end.run(now(), l.id); moved++; continue; }
+        if (full(to)) fail(400, 'class_full');
+        if (l) q.moveLink.run(to.id, l.id); else q.setKidRoom.run(to.id, id);
+        moved++;
+      }
+      changed();
+      return { json: { moved, rooms: roomsOf(s.family_id) } };
     }
     let rm = /^\/api\/rooms\/(\d+)(\/code)?$/.exec(p);
     if (rm && m === 'PUT' && !rm[2]) {

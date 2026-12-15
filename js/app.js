@@ -276,7 +276,7 @@ function renderPage() {
   if (page === 'be-moi') return requireParent(() => renderKidForm(null));
   if (page === 'be' && arg) return requireParent(() => renderKidForm(+arg));
   // no kid on this device yet: the corner still opens (family page: kids, their profiles and passwords, account)
-  if (!state.setup && page === 'ba-me') return requireParent(() => renderParentPage(parentH(), ['de', 'lop', 'chuong-trinh', 'lop-hoc', 'diem'].includes(arg) ? arg : 'gia-dinh', parts[2]));
+  if (!state.setup && page === 'ba-me') return requireParent(() => renderParentPage(parentH(), ['de', 'lop', 'chuong-trinh', 'lop-hoc', 'diem', 'hoc-sinh'].includes(arg) ? arg : 'gia-dinh', parts[2]));
   if (!state.setup) return renderWho();
   if (page !== 'ba-me') {
     lockParent(); // back in the game: the parent corner locks again

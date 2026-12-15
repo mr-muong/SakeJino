@@ -1975,6 +1975,10 @@ html[data-adult] .kid-form .pgroup.danger { margin-top: 24px; }
 .rg-c { width: 34px; text-align: center; }
 .rg-n { width: 34px; color: var(--muted, #667085); font-size: 12px; text-align: right; }
 .rg-u { color: var(--muted, #667085); font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+.rg-room { white-space: nowrap; font-weight: 600; }
+.hs-filter { align-items: center; gap: 10px; }
+.hs-filter select { min-width: 200px; padding: 8px 10px; border-radius: 10px; font: inherit; }
+#rg-to { width: 100%; padding: 10px; border-radius: 10px; font: inherit; }
 .rg-a { white-space: nowrap; text-align: right; width: 1%; }
 .rg-a .pbtn { margin-left: 2px; }
 .pbtn.sm { padding: 4px 8px; font-size: 12px; min-height: 0; }

@@ -287,6 +287,7 @@ export const rooms = {
   resetPassword: (id, kid) => api('POST', `/rooms/${id}/students/${kid}/password`, {}),
   editStudent: (id, kid, body) => api('PATCH', `/rooms/${id}/students/${kid}`, body),
   removeStudent: (id, kid) => api('DELETE', `/rooms/${id}/students/${kid}`),
+  move: (id, to, kids) => api('POST', `/rooms/${id}/move`, { to, kids }),
   ownAccount: (kid, body) => api('POST', `/kids/${kid}/account`, body),
 };
 // grade books of a class (server/grades.mjs, THIET-KE-SO-DIEM.md)

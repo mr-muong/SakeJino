@@ -10,7 +10,9 @@ import { createLibrary } from './library.mjs';
 import { createPhotos, PHOTO_MB } from './photos.mjs';
 import { createClasses } from './classes.mjs';
 import { createCourses, courseTemplates } from './courses.mjs';
-import { createGrades } from './grades.mjs';
+import { createGrades, builtinFrames } from './grades.mjs';
+import { createShared } from './shared.mjs';
+import { makeDemo } from './demo.mjs';
 
 const DAY = 86400000;
 const SESSION_MS = 180 * DAY;
@@ -479,6 +481,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       online: online.map(o => ({ family: o.username, role: o.role, kid: o.kid && !o.kid_view ? o.kid : null, parentView: !!o.kid_view, place: o.place, seen: o.seen })),
       invites: q.invites.all().map(inviteView),
       shareAsks: library.requests(),
+      sharedAsks: shared.asking(),
       settings: { defaultMaxKids: Number(setting('defaultMaxKids', DEFAULT_MAX_KIDS)), defaultMaxClass: Number(setting('defaultMaxClass', DEFAULT_MAX_CLASS)),
         scanFamily: Number(setting('scanFamily', SCAN_FAMILY)), scanClass: Number(setting('scanClass', SCAN_CLASS)),
         photoMB: Number(setting('photoMB', PHOTO_MB)),
@@ -618,7 +621,10 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     return k;
   }
   const classes = createClasses({ db, now, auth, parent, fail, body, pause, maxKids, changed: () => { board = null; } });
-  const grades = createGrades({ db, now, auth, fail, body, classes });
+  // shared templates (frames and courses): built-in ones + the ones the admin approved
+  const shared = createShared({ db, now, auth, fail, body,
+    builtins: { frame: builtinFrames, course: () => courseTemplates().map(t => ({ id: t.id, name: t.name, note: t.note || '', data: t.course })) } });
+  const grades = createGrades({ db, now, auth, fail, body, classes, shared });
 
   // ── a teacher gives students their own accounts (THIET-KE-TO-CHUC.md) ──
   const slip = (fam, kid, pw) => ({ username: fam.username, password: pw, name: kid.name, fullName: kid.full_name || '', kid: kid.id });
@@ -635,6 +641,30 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     q.setFullName.run(full, kid);
     classes.join(room, kid, fam);
     return slip(q.familyById.get(fam), q.kid.get(kid, fam), pw);
+  }
+  // sample content for a teacher account (server/demo.mjs): the teacher herself, or the admin for one teacher account.
+  // It runs through our own API with a short session of that teacher, then the session is dropped.
+  async function demoRoute(req, res, url) {
+    const p = url.pathname, m = req.method;
+    const am = p.match(/^\/api\/admin\/families\/(\d+)\/demo$/);
+    if (!(p === '/api/demo' && m === 'POST') && !(am && m === 'POST')) return null;
+    const s = auth(req);
+    let fam;
+    if (am) { admin(s); fam = q.familyById.get(+am[1]); if (!fam) fail(404, 'not_found'); }
+    else { parent(s); fam = q.familyById.get(s.family_id); }
+    if (fam.role !== 'class') fail(400, 'not_teacher');
+    const token = randomBytes(32).toString('base64url'), t = now();
+    q.addSession.run(sha(token), fam.id, t, t + 10 * 60000, t + 10 * 60000);
+    const base = `http://127.0.0.1:${req.socket.localPort}`;
+    const call = async (method, path, b) => {
+      const r = await fetch(base + path, { method, headers: { Cookie: `dkp_s=${token}`, ...(b ? { 'Content-Type': 'application/json' } : {}) }, body: b ? JSON.stringify(b) : undefined });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { const e = new HttpError(r.status === 401 ? 500 : r.status, j.error || 'server'); e.at = path; throw e; }
+      return j;
+    };
+    try { return { json: { done: await makeDemo(call), username: fam.username } }; }
+    catch (e) { if (e.code === 'demo_exists') fail(409, 'demo_exists'); if (e.at) console.log(`demo for ${fam.username}: ${e.at} → ${e.code}`); throw e; }
+    finally { db.prepare('DELETE FROM sessions WHERE token = ?').run(sha(token)); }
   }
   async function studentAccounts(req, res, url) {
     const p = url.pathname, m = req.method;
@@ -706,7 +736,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     canSee: (s, p) => p.family_id === s.family_id || (s.role === 'class' && classes.teaches(s.family_id, p.kid_id)) })
     : Object.assign(async () => null, { cleanup() {}, dropKid() {}, usage: () => ({ n: 0, bytes: 0, quota: PHOTO_MB * 1048576, byFamily: new Map() }) });
 
-  const courses = createCourses({ db, now, auth, parent, fail, body, classes });
+  const courses = createCourses({ db, now, auth, parent, fail, body, classes, shared });
   const library = dataDir ? createLibrary({ db, dataDir, config, now, auth, admin, parent, fail, body, scanQuota })
     : Object.assign(async () => null, { seenBy: () => true, requests: () => [], canAssign: id => !/lib-/.test(id) });
 
@@ -726,7 +756,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
         if (origin && new URL(origin).host !== req.headers.host) fail(403, 'origin');
       }
       if (req.headers['x-dkp-view'] && req.method !== 'GET' && !/^\/api\/(kids\/\d+\/enter|admin\/view\/end)$/.test(url.pathname)) fail(403, 'view_only');
-      for (const mod of [library, photos, classes, courses, studentAccounts, grades]) {
+      for (const mod of [library, photos, classes, courses, studentAccounts, grades, shared, demoRoute]) {
         const r = await mod(req, res, url);
         if (r) { if (!r.sent) send(200, r.json); return true; }
       }

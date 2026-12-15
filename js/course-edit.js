@@ -4,7 +4,9 @@
 //   <course>.<lesson> one lesson: title and its activities (ready-made games or the teacher's own content)
 //   <course>.<lesson>.thu  try the lesson as a kid would (nothing saved)
 // Every change is saved by itself a moment later (PUT /api/courses/mine/<id>); the server cleans what it keeps.
-import { acct, isClass, courses as api, adminLib, rooms } from './account.js';
+import { R } from './adult/paths.js';
+import { acct, isClass, courses as api, adminLib, rooms, shared } from './account.js';
+import { proposeModal, mineHtml } from './shared-tpl.js';
 import { t, tr, addText } from './i18n.js';
 import { gradeName, PRE, UNI } from './school/index.js';
 import { CATALOG, catalogOf, gameValues } from './school/course-kit.js';
@@ -30,7 +32,26 @@ addText({
   ceCreate: ['Tạo', 'Create'],
   ceTpl: ['Bắt đầu từ khung mẫu', 'Start from a ready-made course'],
   ceTplSub: ['Tạo một bản của khung để cô sửa tùy ý (bản gốc không đổi).', 'Makes your own copy to change as you like (the original stays).'],
-  ceTplBtn: ['Dùng mẫu này', 'Use it'],
+  ceTplBtn: ['Dùng khung này', 'Use this frame'],
+  ceFrame: ['Khung giáo trình', 'Course frame'],
+  ceFrameEmpty: ['Môn trống (tự soạn từ đầu)', 'Empty subject (write it yourself)'],
+  ceFrameShared: ['Khung chung', 'Shared frames'],
+  ceFrameMine: ['Sao từ môn của tôi', 'Copy one of my subjects'],
+  ceName: ['Tên môn học', 'Subject name'],
+  ceNameNeed: ['Nhập tên môn học trước.', 'Type the subject name first.'],
+  ceNewSub: ['Chọn khung, đặt tên rồi bấm Tạo. Môn mới là bản của cô, sửa thoải mái; khung gốc không đổi.', 'Pick a frame, type a name, press Create. The new subject is yours to change; the frame stays.'],
+  ceColName: ['Môn học', 'Subject'], ceColGrade: ['Khối', 'Grade'], ceColSize: ['Nội dung', 'Content'],
+  ceColOrigin: ['Khung gốc', 'From frame'], ceColRooms: ['Lớp đang dùng', 'Used by'], ceColShared: ['Khung chung', 'Shared frame'],
+  ceOwn: ['tự soạn', 'own'],
+  ceGuess: ['đoán theo tên', 'by its name'],
+  cePush: ['Đẩy lên khung gốc', 'Propose as a frame'],
+  ceTableNote: ['📚 tạo từ khung giáo trình · 📄 sao từ môn của cô. Bấm 📤 để gửi môn làm khung giáo trình gốc; quản trị duyệt rồi cô khác mới dùng được.', '📚 made from a course frame · 📄 copied from your subject. Press 📤 to propose a subject as a shared frame; the admin approves it first.'],
+  ceFramesTitle: ['Khung giáo trình', 'Course frames'],
+  ceFramesSub: ['Khung có sẵn để tạo môn mới. Môn của cô có thể gửi đề xuất làm khung chung.', 'Ready-made frames for new subjects. Your subjects can be proposed as shared frames.'],
+  ceFramesRow: ['Khung giáo trình', 'Course frames'],
+  ceFramesRowSub: ['{n} khung có sẵn để tạo môn', '{n} frames to start a subject from'],
+  ceMineFrames: ['Môn của tôi (đề xuất làm khung chung)', 'My subjects (propose as a shared frame)'],
+  cePropose: ['Gửi đề xuất', 'Propose'],
   ceTplCount: ['{t} chủ đề · {l} bài', '{t} topics · {l} lessons'],
   ceHidden: ['đang ẩn', 'hidden'],
   ceCount: ['{t} chủ đề · {l} bài', '{t} topics · {l} lessons'],
@@ -146,6 +167,7 @@ const blank = kind => ({ game: { t: 'game', kind: 'mtable', p: {} }, quiz: { t: 
 // ───── state of this page ─────
 let mine = null;        // { user, list } of the teacher's courses
 let lib = null;         // the class's library tests, for pinning
+let props = null;   // the teacher's proposals of shared templates
 let tpls = null, tplsAt = 0;   // ready-made courses (GET /api/courses/templates); an empty answer is asked again
 // a course was made somewhere else (the class page): read the store again next time
 export const forgetCourses = () => { mine = null; };
@@ -186,62 +208,111 @@ export function renderCoursePages(H, P, where = '') {
   load(H).then(ok => {
     if (!ok) return;
     if (!cid) return listPage(H, P);
+    if (cid === '~khung') return framesPage(H, P);
     // view as a student: every subject she keeps, in the kid's look (#/ba-me/chuong-trinh/~hs[.<course>])
     if (cid === '~hs') {
       const k = lid && findCourse(lid);
-      if (lid && !k) { H.go('#/ba-me/chuong-trinh/~hs'); return; }
+      if (lid && !k) { H.go(`${R.courses}/~hs`); return; }
       return k ? renderAsKidCourse(H.schoolH(), k) : renderAsKidHome(H.schoolH(), mine.list);
     }
     const c = findCourse(cid);
-    if (!c) { H.go('#/ba-me/chuong-trinh'); return; }
+    if (!c) { H.go(R.courses); return; }
     if (!lid) return coursePage(H, P, c);
     const tp = c.topics.find(x => x.lessons.some(l => l.id === lid)), l = tp?.lessons.find(x => x.id === lid);
-    if (!l) { H.go(`#/ba-me/chuong-trinh/${cid}`); return; }
-    if (mode === 'hs') return playCourseLesson(H.schoolH(), { ...c, cls: acct.user.username }, lid, { back: `#/ba-me/chuong-trinh/~hs.${cid}`, preview: true });
-    if (mode === 'thu') return playCourseLesson(H.schoolH(), { ...c, cls: acct.user.username }, lid, { back: `#/ba-me/chuong-trinh/${cid}.${lid}`, preview: true });
+    if (!l) { H.go(`${R.courses}/${cid}`); return; }
+    if (mode === 'hs') return playCourseLesson(H.schoolH(), { ...c, cls: acct.user.username }, lid, { back: `${R.courses}/~hs.${cid}`, preview: true });
+    if (mode === 'thu') return playCourseLesson(H.schoolH(), { ...c, cls: acct.user.username }, lid, { back: `${R.courses}/${cid}.${lid}`, preview: true });
     lessonPage(H, P, c, tp, l);
   });
-  if (!mine) H.app.innerHTML = `<div class="ppage">${P.head({ back: '#/ba-me/gia-dinh', title: t('ceTitle') })}<p class="pempty">…</p></div>`;
+  if (!mine) H.app.innerHTML = `<div class="ppage">${P.head({ back: R.home, title: t('ceTitle') })}<p class="pempty">…</p></div>`;
 }
 
 // ───── the list of the class's courses ─────
 function listPage(H, P) {
   const n = c => ({ t: c.topics.length, l: c.topics.reduce((a, tp) => a + tp.lessons.length, 0) });
   H.app.innerHTML = `<div class="ppage ce-page">
-  ${P.head({ back: '#/ba-me/gia-dinh', title: t('ceTitle'), sub: t('ceSub') })}
-  ${tpls?.length ? `<section class="pgroup"><h2>${t('ceTpl')}</h2><div class="plist">
-    ${tpls.map(x => `<div class="pset"><span class="ce-ico" style="--sc:#0ea5e9">${esc(x.icon)}</span><span class="prow-t grow"><b>${esc(x.name)}</b>
-      <small>${esc(x.note)} · ${t('ceTplCount', { t: x.topics, l: x.lessons })}</small></span><button class="pbtn primary" data-tpl="${esc(x.id)}">${t('ceTplBtn')}</button></div>`).join('')}
-    <p class="pnote-s">${t('ceTplSub')}</p></div></section>` : ''}
-  ${mine.list.length ? `<a class="pbtn primary ce-askid" href="#/ba-me/chuong-trinh/~hs">👁 ${t('ceAsKid')}</a>` : ''}
-  <section class="pgroup"><h2>${t('ceList')}</h2><div class="plist">
-    ${mine.list.length ? mine.list.map(c => `<a class="prow" href="#/ba-me/chuong-trinh/${c.id}"><span class="ce-ico" style="--sc:${esc(c.color)}">${esc(c.icon)}</span>
-      <span class="prow-t"><b>${esc(c.name)}</b><small>${esc(tr(gradeName(c.grade)))} · ${t('ceCount', n(c))}${c.hidden ? ` · 🙈 ${t('ceHidden')}` : ''}</small></span>
-      <span class="prow-go">${P.icon('next', 16)}</span></a>`).join('') : `<p class="pempty">${t('ceNone')}</p>`}
-    <form class="pset col ce-new"><label for="ce-name"><b>${t('ceNew')}</b></label>
-      <div class="pw-line"><input id="ce-name" maxlength="60" placeholder="${t('ceNewPh')}" autocomplete="off"><button class="pbtn primary">${t('ceCreate')}</button></div></form>
-  </div></section>
+  ${P.head({ back: R.home, title: t('ceTitle'), sub: t('ceSub') })}
+  ${mine.list.length ? `<a class="pbtn primary ce-askid" href="${R.courses}/~hs">👁 ${t('ceAsKid')}</a>` : ''}
+  <section class="pgroup"><h2 class="split">${t('ceList')}<span>${mine.list.length}</span></h2>
+    ${mine.list.length ? `<div class="plist ce-tablewrap"><table class="co-table ce-table"><thead><tr><th>${t('ceColName')}</th><th>${t('ceColGrade')}</th><th>${t('ceColSize')}</th>
+      <th>${t('ceColOrigin')}</th>${isClass() ? `<th>${t('ceColRooms')}</th><th>${t('ceColShared')}</th>` : ''}</tr></thead><tbody>
+      ${mine.list.map(c => { const o = originOf(c), pr = propOf(c), rs = roomsOf(c); return `<tr data-href="${R.courses}/${c.id}" class="${c.hidden ? 'off' : ''}">
+        <td><a href="${R.courses}/${c.id}"><span class="ce-ico sm" style="--sc:${esc(c.color)}">${esc(c.icon)}</span> <b>${esc(c.name)}</b></a>${c.hidden ? ` <small class="muted">🙈 ${t('ceHidden')}</small>` : ''}</td>
+        <td>${esc(tr(gradeName(c.grade)))}</td><td>${t('ceCount', n(c))}</td>
+        <td>${o ? `${o.kind === 'copy' ? '📄' : '📚'} ${esc(o.name)}${o.guess ? ` <small class="muted">(${t('ceGuess')})</small>` : ''}` : `<span class="muted">${c.origin ? t('ceOwn') : '—'}</span>`}</td>
+        ${isClass() ? `<td>${rs == null ? '…' : rs.length ? rs.map(esc).join(', ') : '<span class="muted">—</span>'}</td>
+        <td>${pr ? `<small class="ce-st ${pr.status}">${t(`shSt_${pr.status}`)}</small>${pr.status !== 'ask' ? ` <button class="pbtn sm" data-push="${esc(c.id)}" data-name="${esc(c.name)}">📤</button>` : ''}`
+          : `<button class="pbtn sm" data-push="${esc(c.id)}" data-name="${esc(c.name)}">📤 ${t('cePush')}</button>`}</td>` : ''}</tr>`; }).join('')}
+      </tbody></table></div><p class="pnote-s">${t('ceTableNote')}</p>` : `<div class="plist"><p class="pempty">${t('ceNone')}</p></div>`}
+  </section>
+  <section class="pgroup"><h2>${t('ceNew')}</h2><form class="plist pad ce-new">
+    <label for="ce-frame"><b>${t('ceFrame')}</b></label>
+    <select id="ce-frame"><option value="">${t('ceFrameEmpty')}</option>
+      ${tpls?.length ? `<optgroup label="${t('ceFrameShared')}">${tpls.map(x => `<option value="t:${esc(x.id)}" ${pickFrame === `t:${x.id}` ? 'selected' : ''}>${esc(x.icon)} ${esc(x.name)} · ${t('ceTplCount', { t: x.topics, l: x.lessons })}</option>`).join('')}</optgroup>` : ''}
+      ${mine.list.length ? `<optgroup label="${t('ceFrameMine')}">${mine.list.map(c => `<option value="c:${esc(c.id)}" ${pickFrame === `c:${c.id}` ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</optgroup>` : ''}</select>
+    <label for="ce-name"><b>${t('ceName')}</b></label>
+    <div class="pw-line"><input id="ce-name" maxlength="60" placeholder="${t('ceNewPh')}" autocomplete="off"></div>
+    <div class="pw-line"><small class="muted grow">${t('ceNewSub')}</small><button class="pbtn primary">${t('ceCreate')}</button></div></form></section>
+  ${isClass() ? '' : P.group('', P.row({ href: R.courseFrames, ico: 'book', tint: 'blue', title: t('ceFramesRow'), sub: t('ceFramesRowSub', { n: tpls?.length || 0 }) }))}
   </div>`;
+  if (pickFrame) { pickFrame = ''; setTimeout(() => $('#ce-name')?.focus(), 50); }
+  // the table: a row opens its subject; 📤 proposes it as a shared course frame (the admin approves)
+  $$('.ce-table tr[data-href]').forEach(tr2 => tr2.onclick = e => { if (!e.target.closest('a, button')) H.go(tr2.dataset.href); });
+  $$('[data-push]').forEach(b => b.onclick = () => proposeModal(H, 'course', b.dataset.push, b.dataset.name, () => { props = null; listPage(H, P); }));
+  if (isClass() && !roomUse) rooms.list().then(r => { roomUse = r.rooms; if (location.hash === R.courses) listPage(H, P); }).catch(() => { roomUse = []; });
+  if (isClass() && !props) shared.mine().then(r => { props = r.list; if (r.list.length && location.hash === R.courses) listPage(H, P); }).catch(() => { props = []; });
   if (!tpls || (!tpls.length && Date.now() - tplsAt > 5000)) {
     tplsAt = Date.now();
-    api.templates().then(r => { const had = tpls; tpls = r.templates; if ((had == null || tpls.length !== had.length) && location.hash === '#/ba-me/chuong-trinh') listPage(H, P); })
+    api.templates().then(r => { const had = tpls; tpls = r.templates; if ((had == null || tpls.length !== had.length) && location.hash === R.courses) listPage(H, P); })
       .catch(() => { tpls = tpls || []; });
   }
-  $$('[data-tpl]').forEach(b => b.onclick = async () => {
-    b.disabled = true;
-    try { const r = await api.fromTemplate(b.dataset.tpl); mine.list.push(r.course); H.go(`#/ba-me/chuong-trinh/${r.course.id}`); }
-    catch (err) { b.disabled = false; if (err.code === 'parent') H.route(); else H.toast(H.errText(err)); }
-  });
   $('.ce-new').onsubmit = async e => {
     e.preventDefault();
-    const name = $('#ce-name').value.trim(); if (!name) return;
-    const grade = acct.kids[0]?.grade ?? 2;
+    const name = $('#ce-name').value.trim();
+    if (!name) { H.toast(t('ceNameNeed')); $('#ce-name').focus(); return; }
+    const frame = $('#ce-frame').value, grade = acct.kids[0]?.grade ?? 2;
+    const btn = $('.ce-new button'); btn.disabled = true;
     try {
-      const r = await api.add({ name, icon: '📘', color: COLORS[mine.list.length % COLORS.length], grade, topics: [{ id: 't1', name: t('ceNewTopic'), icon: '📗', lessons: [], tests: [] }] });
+      const r = frame.startsWith('t:') ? await api.fromTemplate(frame.slice(2), name) : frame.startsWith('c:') ? await api.copy(frame.slice(2), name)
+        : await api.add({ origin: { kind: 'own', id: '', name: '' }, name, icon: '📘', color: COLORS[mine.list.length % COLORS.length], grade, topics: [{ id: 't1', name: t('ceNewTopic'), icon: '📗', lessons: [], tests: [] }] });
       mine.list.push(r.course);
-      H.go(`#/ba-me/chuong-trinh/${r.course.id}`);
-    } catch (err) { if (err.code === 'parent') H.route(); else H.toast(H.errText(err)); }
+      H.go(`${R.courses}/${r.course.id}`);
+    } catch (err) { btn.disabled = false; if (err.code === 'parent') H.route(); else H.toast(H.errText(err)); }
   };
+}
+
+// the course frames: ready-made ones (built-in and approved shared), the teacher's proposals, and her subjects to propose.
+// 'Use this frame' opens the subjects page with that frame picked: the teacher types the name and presses Create.
+let pickFrame = '';
+let roomUse = null;   // the teacher's classes with their subjects (which classes use a subject)
+// where a subject came from; an older one without the record: a frame of the same name (a guess)
+function originOf(c) {
+  if (c.origin) return c.origin.kind === 'own' ? null : c.origin;
+  const n = { t: c.topics.length, l: c.topics.reduce((a, tp) => a + tp.lessons.length, 0) };
+  const x = (tpls || []).find(tp => tp.name === c.name) || (tpls || []).find(tp => tp.topics === n.t && tp.lessons === n.l);
+  return x ? { kind: 'tpl', id: x.id, name: x.name, guess: true } : null;
+}
+const propOf = c => (props || []).find(x => x.kind === 'course' && x.source === c.id);
+const roomsOf = c => (roomUse ? roomUse.filter(r => (r.courses || []).some(x => (x.id || x) === c.id)).map(r => r.name) : null);
+function framesPage(H, P) {
+  const n = c => c.topics.reduce((a, tp) => a + tp.lessons.length, 0);
+  H.app.innerHTML = `<div class="ppage ce-page">
+  ${P.head({ back: R.courses, title: t('ceFramesTitle'), sub: t('ceFramesSub') })}
+  <section class="pgroup"><h2 class="split">${t('ceFrameShared')}<span>${tpls ? tpls.length : '…'}</span></h2><div class="plist">
+    ${(tpls || []).map(x => `<div class="pset"><span class="ce-ico" style="--sc:#0ea5e9">${esc(x.icon)}</span><span class="prow-t grow"><b>${esc(x.name)}</b>
+      <small>${esc(x.note)}${x.note ? ' · ' : ''}${t('ceTplCount', { t: x.topics, l: x.lessons })}${x.author ? ` · ${t('shBy', { a: esc(x.author) })}` : ''}</small></span>
+      <button class="pbtn primary" data-use="${esc(x.id)}">${t('ceTplBtn')}</button></div>`).join('') || `<p class="pempty">…</p>`}</div></section>
+  ${isClass() ? `${mineHtml(props, 'course')}
+  <section class="pgroup"><h2>${t('ceMineFrames')}</h2><div class="plist">
+    ${mine.list.length ? mine.list.map(c => `<div class="pset"><span class="ce-ico" style="--sc:${esc(c.color)}">${esc(c.icon)}</span><span class="prow-t grow"><b>${esc(c.name)}</b>
+      <small>${t('ceTplCount', { t: c.topics.length, l: n(c) })}</small></span>
+      <button class="pbtn" data-prop="${esc(c.id)}" data-name="${esc(c.name)}">📤 ${t('cePropose')}</button></div>`).join('') : `<p class="pempty">${t('ceNone')}</p>`}</div></section>` : ''}
+  </div>`;
+  const here = location.hash;
+  if (!tpls) api.templates().then(r => { tpls = r.templates; if (location.hash === here) framesPage(H, P); }).catch(() => { tpls = []; });
+  if (isClass() && !props) shared.mine().then(r => { props = r.list; if (location.hash === here) framesPage(H, P); }).catch(() => { props = []; });
+  $$('[data-use]').forEach(b => b.onclick = () => { pickFrame = `t:${b.dataset.use}`; H.go(R.courses); });
+  $$('[data-prop]').forEach(b => b.onclick = () => proposeModal(H, 'course', b.dataset.prop, b.dataset.name, () => { props = null; framesPage(H, P); }));
 }
 
 // ───── one course ─────
@@ -251,8 +322,8 @@ function coursePage(H, P, c) {
   const testName = id => { const x = (lib?.tests || []).find(e => e.id === id); return x ? `${tr(SUBJ[x.subject] || ['', ''])} · ${x.title}` : id; };
   const draw = () => {
     H.app.innerHTML = `<div class="ppage ce-page">
-    ${P.head({ back: '#/ba-me/chuong-trinh', title: `${esc(c.icon)} ${esc(c.name)}`, sub: `<span class="ce-save"></span>` })}
-    <a class="pbtn primary ce-askid" href="#/ba-me/chuong-trinh/~hs.${c.id}">👁 ${t('ceAsKid1')}</a>
+    ${P.head({ back: R.courses, title: `${esc(c.icon)} ${esc(c.name)}`, sub: `<span class="ce-save"></span>` })}
+    <a class="pbtn primary ce-askid" href="${R.courses}/~hs.${c.id}">👁 ${t('ceAsKid1')}</a>
     <section class="pgroup"><div class="plist pad ce-form">
       <label><b>${t('ceName')}</b><input data-f="name" maxlength="60" value="${esc(c.name)}"></label>
       <div><b>${t('ceIcon')}</b><div class="ce-chips">${ICONS.map(i => `<button class="chip ${i === c.icon ? 'on' : ''}" data-icon="${i}">${i}</button>`).join('')}</div></div>
@@ -264,7 +335,7 @@ function coursePage(H, P, c) {
         <div class="ce-tphead"><input class="ce-tpicon" data-tpf="icon" maxlength="8" value="${esc(tp.icon)}" aria-label="${t('ceIcon')}">
           <input data-tpf="name" maxlength="80" value="${esc(tp.name)}" placeholder="${t('ceTopicPh')}">
           <span class="ce-tools"><button class="pbtn sq" data-tpm="-1" aria-label="↑">↑</button><button class="pbtn sq" data-tpm="1" aria-label="↓">↓</button><button class="pbtn sq danger" data-tpdel aria-label="✕">✕</button></span></div>
-        <ol class="ce-lessons">${tp.lessons.map((l, k) => `<li data-ls="${k}"><a href="#/ba-me/chuong-trinh/${c.id}.${l.id}"><b>${esc(l.title || t('ceNewLesson'))}</b>
+        <ol class="ce-lessons">${tp.lessons.map((l, k) => `<li data-ls="${k}"><a href="${R.courses}/${c.id}.${l.id}"><b>${esc(l.title || t('ceNewLesson'))}</b>
           <small>${l.acts.length ? t('ceActs', { n: l.acts.length }) : t('ceNoActs')}</small></a>
           <span class="ce-tools">${l.acts.some(actReady) ? `<button class="pbtn sq ce-play" data-lsplay title="${t('ceTry')}" aria-label="${t('ceTry')}">▶</button>` : ''}<button class="pbtn sq" data-lsm="-1" aria-label="↑">↑</button><button class="pbtn sq" data-lsm="1" aria-label="↓">↓</button><button class="pbtn sq danger" data-lsdel aria-label="✕">✕</button></span></li>`).join('')}</ol>
         <button class="pbtn" data-addls>＋ ${t('ceAddLesson')}</button>
@@ -277,6 +348,8 @@ function coursePage(H, P, c) {
     </section>
     ${usedBy ? `<section class="pgroup"><div class="plist pad"><small>${usedBy.length ? t('ceUsedBy', { list: usedBy.map(r => esc(r.name)).join(', ') }) : t('ceUsedNone')}</small>
       <button class="pbtn" data-copy>⧉ ${t('ceCopy')}</button></div></section>` : ''}
+    ${isClass() ? `<section class="pgroup"><div class="plist pad"><small>${t('shProposeNote')}</small>
+      <button class="pbtn" data-propose>📤 ${t('shPropose')}</button></div></section>` : ''}
     <section class="pgroup"><div class="plist pad"><small>${t('ceHideNote')}</small>
       <button class="pbtn ${c.hidden ? 'primary' : 'danger'}" data-hide>${c.hidden ? t('ceShow') : t('ceHide')}</button></div></section>
     <section class="pgroup danger"><h2>${t('ceDel')}</h2><div class="plist pad"><small>${t('ceDelNote')}</small>
@@ -285,9 +358,9 @@ function coursePage(H, P, c) {
   };
   // the teacher's classes that use this course (a class account; the admin has none)
   let usedBy = null;
-  if (isClass()) rooms.list().then(r => { usedBy = r.rooms.filter(x => x.courses.includes(c.id)); if (location.hash === `#/ba-me/chuong-trinh/${c.id}`) draw(); }).catch(() => {});
+  if (isClass()) rooms.list().then(r => { usedBy = r.rooms.filter(x => x.courses.includes(c.id)); if (location.hash === `${R.courses}/${c.id}`) draw(); }).catch(() => {});
   draw();
-  if (!lib) adminLib.list(true).then(r => { lib = r; if (location.hash === `#/ba-me/chuong-trinh/${c.id}`) draw(); }).catch(() => { lib = { tests: [] }; });
+  if (!lib) adminLib.list(true).then(r => { lib = r; if (location.hash === `${R.courses}/${c.id}`) draw(); }).catch(() => { lib = { tests: [] }; });
   const root = H.app, tpOf = el => c.topics[+el.closest('[data-tp]').dataset.tp];
   root.oninput = e => {
     const f = e.target.dataset.f, tf = e.target.dataset.tpf;
@@ -306,8 +379,8 @@ function coursePage(H, P, c) {
     else if (d.addtp != null) c.topics.push({ id: newId(c, 't'), name: t('ceNewTopic'), icon: '📗', lessons: [], tests: [] });
     else if (d.tpm) move(c.topics, +b.closest('[data-tp]').dataset.tp, +d.tpm);
     else if (d.tpdel != null) { const tp = tpOf(b); if (!confirm(t('ceDelTopic', { name: tp.name }))) return; c.topics.splice(c.topics.indexOf(tp), 1); }
-    else if (d.addls != null) { const tp = tpOf(b), l = { id: newId(c, 'b'), title: t('ceNewLesson'), acts: [] }; tp.lessons.push(l); await later(H, c, true); H.go(`#/ba-me/chuong-trinh/${c.id}.${l.id}`); return; }
-    else if (d.lsplay != null) { const l = tpOf(b).lessons[+b.closest('[data-ls]').dataset.ls]; await later(H, c, true); H.go(`#/ba-me/chuong-trinh/${c.id}.${l.id}.thu`); return; }
+    else if (d.addls != null) { const tp = tpOf(b), l = { id: newId(c, 'b'), title: t('ceNewLesson'), acts: [] }; tp.lessons.push(l); await later(H, c, true); H.go(`${R.courses}/${c.id}.${l.id}`); return; }
+    else if (d.lsplay != null) { const l = tpOf(b).lessons[+b.closest('[data-ls]').dataset.ls]; await later(H, c, true); H.go(`${R.courses}/${c.id}.${l.id}.thu`); return; }
     else if (d.lsm) move(tpOf(b).lessons, +b.closest('[data-ls]').dataset.ls, +d.lsm);
     else if (d.lsdel != null) { const tp = tpOf(b), l = tp.lessons[+b.closest('[data-ls]').dataset.ls]; if (!confirm(t('ceDelLesson', { name: l.title }))) return; tp.lessons.splice(tp.lessons.indexOf(l), 1); }
     else if (d.untest) { const tp = tpOf(b); tp.tests = tp.tests.filter(x => x !== d.untest); }
@@ -317,12 +390,16 @@ function coursePage(H, P, c) {
       try {
         clearTimeout(timer); await api.remove(c.id);
         mine.list = mine.list.filter(x => x.id !== c.id);
-        H.toast(t('ceDeleted')); H.go('#/ba-me/chuong-trinh');
+        H.toast(t('ceDeleted')); H.go(R.courses);
       } catch (err) { H.toast(H.errText(err)); }
+      return;
+    } else if (d.propose != null) {
+      try { await flush(H, c); } catch (err) { return H.toast(H.errText(err)); }
+      proposeModal(H, 'course', c.id, c.name, () => { props = null; });
       return;
     } else if (d.copy != null) {
       if (!confirm(t('ceCopyAsk'))) return;
-      try { await flush(H, c); const r = await api.copy(c.id); mine.list.push(r.course); H.go(`#/ba-me/chuong-trinh/${r.course.id}`); } catch (err) { H.toast(H.errText(err)); }
+      try { await flush(H, c); const r = await api.copy(c.id); mine.list.push(r.course); H.go(`${R.courses}/${r.course.id}`); } catch (err) { H.toast(H.errText(err)); }
       return;
     } else if (d.hide != null) {
       try { await flush(H, c); const r = await api.hide(c.id, !c.hidden); c.hidden = r.course.hidden; draw(); } catch (err) { H.toast(H.errText(err)); }
@@ -372,7 +449,7 @@ function lessonPage(H, P, c, tp, l) {
   const kindOf = a => KINDS.find(k => k[0] === a.t);
   const draw = () => {
     H.app.innerHTML = `<div class="ppage ce-page">
-    ${P.head({ back: `#/ba-me/chuong-trinh/${c.id}`, title: esc(l.title || t('ceNewLesson')), sub: `${esc(c.icon)} ${esc(c.name)} · ${esc(tp.name)} · <span class="ce-save"></span>` })}
+    ${P.head({ back: `${R.courses}/${c.id}`, title: esc(l.title || t('ceNewLesson')), sub: `${esc(c.icon)} ${esc(c.name)} · ${esc(tp.name)} · <span class="ce-save"></span>` })}
     <div class="ce-trybar top"><button class="pbtn primary" data-try>▶ ${t('ceTry')}</button></div>
     <section class="pgroup"><div class="plist pad ce-form"><label><b>${t('ceLessonTitle')}</b><input data-l="title" maxlength="120" value="${esc(l.title)}"></label></div></section>
     <section class="pgroup"><h2>${t('ceActsHead')}</h2>
@@ -415,7 +492,7 @@ function lessonPage(H, P, c, tp, l) {
     const d = b.dataset;
     if (d.try != null) {
       if (!l.acts.some(actReady)) { H.toast(t('ceTryEmpty')); return; }
-      await flush(H, c); H.go(`#/ba-me/chuong-trinh/${c.id}.${l.id}.thu`); return;
+      await flush(H, c); H.go(`${R.courses}/${c.id}.${l.id}.thu`); return;
     }
     if (d.add) { if (l.acts.length < 5) l.acts.push(blank(d.add)); }
     else if (!b.closest('[data-act-i]')) return;

@@ -20,6 +20,20 @@ const FILE = /^[\w.-]{1,80}\.(png|jpe?g|webp)$/i;
 const JOB = /^[a-f0-9]{8,64}$/;
 
 export function createLibrary({ db, dataDir, config, now, auth, admin, parent, fail, body, scanQuota }) {
+  // test frames ("khung đề", THIET-KE-BAI-THI.md): a layout of parts (kind, how many questions, points each) to make tests from
+  db.exec(`CREATE TABLE IF NOT EXISTS test_frames (
+      id TEXT PRIMARY KEY, family_id INTEGER NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}',
+      created INTEGER NOT NULL, updated INTEGER NOT NULL, removed INTEGER NOT NULL DEFAULT 0);
+    CREATE INDEX IF NOT EXISTS test_frames_family ON test_frames(family_id);`);
+  const tf = {
+    mine: db.prepare('SELECT * FROM test_frames WHERE family_id = ? AND removed = 0 ORDER BY updated DESC'),
+    one: db.prepare('SELECT * FROM test_frames WHERE id = ? AND family_id = ? AND removed = 0'),
+    count: db.prepare('SELECT COUNT(*) AS n FROM test_frames WHERE family_id = ? AND removed = 0'),
+    add: db.prepare('INSERT INTO test_frames (id, family_id, name, data, created, updated) VALUES (?, ?, ?, ?, ?, ?)'),
+    save: db.prepare('UPDATE test_frames SET name = ?, data = ?, updated = ? WHERE id = ?'),
+    drop: db.prepare('UPDATE test_frames SET removed = 1, updated = ? WHERE id = ?'),
+  };
+  const MAX_TFRAMES = 50;
   const WITH_OWNER = 'SELECT l.*, f.username AS owner, f.role AS owner_role FROM library l LEFT JOIN families f ON f.id = l.family_id';
   const q = {
     all: db.prepare(`${WITH_OWNER} ORDER BY l.grade, l.subject, l.term, l.created`),
@@ -91,8 +105,25 @@ export function createLibrary({ db, dataDir, config, now, auth, admin, parent, f
       title: str(t.title, 80, 1), level: str(t.level, 40),
     };
     if (t.passage) { out.passage = str(t.passage, 6000); out.passageTitle = str(t.passageTitle, 80); }
+    if (t.frame) out.frame = str(t.frame, 40);          // the test frame it was made from
+    if (t.kind === 'exam') out.kind = 'exam';           // a test to give ("bài thi"), made from one test or a mix of tests
     if (!Array.isArray(t.questions) || !t.questions.length || t.questions.length > 60) fail(400, 'bad_test');
-    out.questions = t.questions.map(x => {
+    out.questions = t.questions.map(cleanQ);
+    // a mixed test ("bài thi trộn", THIET-KE-BAI-THI.md): for each question, other questions of the same kind and points
+    // (taken from tests of the same frame); each attempt picks one of them, and may shuffle the choices
+    if (t.mix && typeof t.mix === 'object') {
+      if (!Array.isArray(t.mix.pool) || t.mix.pool.length !== out.questions.length) fail(400, 'bad_test');
+      const pool = t.mix.pool.map((alts, k) => {
+        if (!Array.isArray(alts) || alts.length > 9) fail(400, 'bad_test');
+        const base = out.questions[k];
+        return alts.map(cleanQ).map(x => (x.type === base.type && x.points === base.points ? { ...x, number: base.number } : fail(400, 'mix_frame')));
+      });
+      if (pool.some(a => a.length) || t.mix.options) out.mix = { pool, options: !!t.mix.options, from: Array.isArray(t.mix.from) ? t.mix.from.slice(0, 10).map(x => str(x, 40)) : [] };
+    }
+    return out;
+  }
+  function cleanQ(x) {
+    {
       const qn = { number: int(x.number, 1, 99), type: ['choice', 'fields', 'manual'].includes(x.type) ? x.type : fail(400, 'bad_test'),
         prompt: str(x.prompt, 2000, 1), points: Number(x.points) > 0 && Number(x.points) <= 10 ? Math.round(Number(x.points) * 4) / 4 : fail(400, 'bad_test') };
       if (x.answer) qn.answer = str(x.answer, 1000);
@@ -110,15 +141,37 @@ export function createLibrary({ db, dataDir, config, now, auth, admin, parent, f
         else if (x.match === true) qn.match = true;   // "Nối": each label joins the card that is its answer
       }
       return qn;
-    });
+    }
+  }
+  // a test frame: name, grade, subject, term, and its parts (kind, number of questions, points each; 60 questions at most)
+  function cleanFrame(f) {
+    if (!f || typeof f !== 'object' || !Array.isArray(f.parts) || !f.parts.length || f.parts.length > 12) fail(400, 'bad_frame');
+    const out = { name: str(f.name, 60, 1), grade: int(f.grade, 1, 5), subject: SUBJECTS.has(f.subject) ? f.subject : fail(400, 'bad_frame'),
+      term: int(f.term ?? 1, 1, 2), note: str(f.note, 200) };
+    out.parts = f.parts.map(x => ({ title: str(x?.title, 80), type: ['choice', 'fields', 'manual'].includes(x?.type) ? x.type : fail(400, 'bad_frame'),
+      count: int(x.count, 1, 30), points: Number(x.points) > 0 && Number(x.points) <= 10 ? Math.round(Number(x.points) * 4) / 4 : fail(400, 'bad_frame') }));
+    if (out.parts.reduce((a, x) => a + x.count, 0) > 60) fail(400, 'bad_frame');
     return out;
   }
+  const frameView = r => ({ id: r.id, ...JSON.parse(r.data), updated: r.updated });
+
   // pictures: 'scan:<job>/<file>' (from a draft) is copied next to the test; '/api/library/img/<id>/<file>' stays
   // (a picture of a scan job comes only from a job of the same account, or any job for the admin)
   function placePictures(id, test, s) {
-    for (const x of test.questions) {
+    for (const x of [...test.questions, ...(test.mix?.pool || []).flat()]) {
       if (!x.img) continue;
       const m = /^scan:([a-f0-9]{8,64})\/([\w.-]+)$/.exec(x.img);
+      // a mixed test takes pictures of the account's own tests (or any test, for the admin): copied next to it
+      const o = /^\/api\/library\/img\/([\w-]{1,40})\/([\w.-]+)$/.exec(x.img);
+      if (o && o[1] !== id && FILE.test(o[2])) {
+        const src = q.one.get(o[1]);
+        if (src && (isAdmin(s) || src.family_id === s.family_id) && existsSync(join(imgDir(o[1]), o[2]))) {
+          mkdirSync(imgDir(id), { recursive: true });
+          copyFileSync(join(imgDir(o[1]), o[2]), join(imgDir(id), o[2]));
+          x.img = `/api/library/img/${id}/${o[2]}`;
+        } else delete x.img;
+        continue;
+      }
       if (m && FILE.test(m[2]) && (isAdmin(s) || q.job.get(m[1], s.family_id)) && existsSync(join(tmpDir(m[1]), m[2]))) {
         mkdirSync(imgDir(id), { recursive: true });
         copyFileSync(join(tmpDir(m[1]), m[2]), join(imgDir(id), m[2]));
@@ -215,6 +268,23 @@ export function createLibrary({ db, dataDir, config, now, auth, admin, parent, f
       }
       writeFileSync(join(tmpDir(id), 'result.json'), JSON.stringify(result));
       return { json: { ...jobView(j), result } };
+    }
+
+    // ── test frames: the account's own ──
+    if (p === '/api/lib/frames' && m === 'GET') return { json: { frames: tf.mine.all(s.family_id).map(frameView) } };
+    if (p === '/api/lib/frames' && m === 'POST') {
+      if (tf.count.get(s.family_id).n >= MAX_TFRAMES) fail(400, 'too_many_tframes');
+      const b = await body(req), f = cleanFrame(b.frame);
+      const id = randomBytes(5).toString('hex');
+      tf.add.run(id, s.family_id, f.name, JSON.stringify(f), now(), now());
+      return { json: { frame: frameView(tf.one.get(id, s.family_id)) } };
+    }
+    mm = /^\/api\/lib\/frames\/([a-f0-9]{10})$/.exec(p);
+    if (mm) {
+      const r = tf.one.get(mm[1], s.family_id);
+      if (!r) fail(404, 'not_found');
+      if (m === 'PUT') { const f = cleanFrame((await body(req)).frame); tf.save.run(f.name, JSON.stringify(f), now(), r.id); return { json: { frame: frameView(tf.one.get(r.id, s.family_id)) } }; }
+      if (m === 'DELETE') { tf.drop.run(now(), r.id); return { json: { ok: true } }; }
     }
 
     // ── tests: the admin sees all, others their own ──

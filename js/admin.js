@@ -1,16 +1,33 @@
 // Admin (Dev) page: the only page of the admin account (made on the server: server/quan-tri.mjs).
 // Who is online, families (kid limit, lock, new password), invite codes, defaults, server state, test library.
 // Drawn in the adult look of the Parents' Corner (same classes: .ppage .pgroup .plist .prow .pset .pbtn).
+import { makeDemo } from './teacher/demo.js';
 import { acct, admin, adminLib, startView } from './account.js';
 import { IMPORT_TEXT, libraryHtml, bindLibrary, renderImport, asksHtml } from './admin-import.js';
 import { t, tr } from './i18n.js';
 import { gradeName } from './school/index.js';
 import { state } from './store.js';
 import { icon } from './parents.js';
+import { renderSharedAdmin } from './shared-tpl.js';
+import { shell } from './adult/shell.js';
 
 export const ADMIN_TEXT = {
   ...IMPORT_TEXT,
   aTitle: ['Quản trị', 'Admin'],
+  aNavHome: ['Tổng quan', 'Overview'],
+  aNavAccts: ['Tài khoản', 'Accounts'],
+  aNavContent: ['Nội dung', 'Content'],
+  aNavSettings: ['Cài đặt', 'Settings'],
+  aWaiting: ['Đang chờ duyệt', 'Waiting for you'],
+  aWaitNone: ['Không có gì chờ duyệt.', 'Nothing waiting.'],
+  aWaitTests: ['{n} đề xin chia sẻ', '{n} tests asking to be shared'],
+  aWaitTpls: ['{n} khung mẫu đề xuất', '{n} templates proposed'],
+  aStatFam: ['Gia đình', 'Families'],
+  aStatCls: ['Giáo viên', 'Teachers'],
+  aStatKids: ['Hồ sơ bé / học sinh', 'Kid / student profiles'],
+  aStatOnline: ['Đang online', 'Online now'],
+  aStatLib: ['Đề trong thư viện', 'Library tests'],
+  aServerOk: ['Máy chủ', 'Server'],
   aViewAs: ['Xem như bé', 'View as kid'],
   aViewTitle: ['Xem như {name}', 'View as {name}'],
   aViewNote: ['Nhập lại mật khẩu quản trị. Bạn thấy đúng như bé thấy (menu, môn học, đề được giao); không gì được lưu vào hồ sơ của bé.',
@@ -106,34 +123,52 @@ let data = null, lib = [], timer = null;
 
 // H: helpers from app.js { app, toast, route, go, errText, requireLogout, modal, closeModal }
 // sub: '' main page, 'nhap' import a test, 'de' + id edit a library test
-export function renderAdmin(H, sub, id) {
+// The admin area (THIET-KE-3-KHU.md): #/quan-tri overview, /tai-khoan families and invites,
+// /noi-dung shared templates, share asks and the test library (/khung, /nhap, /de/<id> open from there), /cai-dat settings and server
+const SECTIONS = ['', 'tai-khoan', 'noi-dung', 'cai-dat'];
+const NAV_OF = { khung: 'noi-dung', nhap: 'noi-dung', de: 'noi-dung' };
+export function renderAdmin(H0, sub = '', id) {
   clearInterval(timer);
-  window.scrollTo(0, 0);
+  sub = sub || '';
+  const cur = NAV_OF[sub] ?? (SECTIONS.includes(sub) ? sub : '');
+  const waiting = data ? (data.shareAsks?.length || 0) + (data.sharedAsks || 0) : 0;
+  const H = shell(H0, '#/quan-tri', [['', 'home', t('aNavHome'), waiting || ''], ['tai-khoan', 'kids', t('aNavAccts')],
+    ['noi-dung', 'book', t('aNavContent')], ['cai-dat', 'sliders', t('aNavSettings')]], cur, t('aTitle'));
   if (sub === 'nhap' || (sub === 'de' && id)) return renderImport(H, sub === 'de' ? id : null);
+  if (sub === 'khung') return renderSharedAdmin(H);
+  if (!SECTIONS.includes(sub)) { H.go('#/quan-tri'); return; }
+  const HASH = `#/quan-tri${sub ? `/${sub}` : ''}`;
   const draw = () => {
-    H.app.innerHTML = page();
+    H.app.innerHTML = page(sub);
     bind(H, load);
-    bindLibrary(H, load, lib);
+    if (sub === 'noi-dung') bindLibrary(H, load, lib);
   };
   const load = async () => {
-    try { [data, lib] = await Promise.all([admin.overview(), adminLib.list().then(r => r.tests).catch(() => lib)]); if (location.hash.replace(/\/$/, '') === '#/quan-tri') draw(); }
+    try {
+      const had = data ? (data.shareAsks?.length || 0) + (data.sharedAsks || 0) : -1;
+      [data, lib] = await Promise.all([admin.overview(), adminLib.list().then(r => r.tests).catch(() => lib)]);
+      if (location.hash.replace(/\/$/, '') !== HASH) return;
+      // the number of things waiting sits on the navigation: redraw the frame when it changes
+      if (had !== (data.shareAsks?.length || 0) + (data.sharedAsks || 0)) return renderAdmin(H0, sub, id);
+      draw();
+    }
     catch (e) { if (e.code === 'parent') H.route(); else H.toast(H.errText(e)); }
   };
-  if (data) draw(); else H.app.innerHTML = `<div class="ppage admin-main">${head()}</div>`;
+  if (data) draw(); else H.app.innerHTML = `<div class="ppage admin-main">${head(sub)}</div>`;
   load();
-  // 'who is online' stays fresh while the page is open
-  // (only on the main admin page: the import editor and the corner's test page use the same look)
-  const here = () => !!document.querySelector('.admin-main') && location.hash.replace(/\/$/, '') === '#/quan-tri';
-  timer = setInterval(() => { if (!here()) clearInterval(timer); else if (!document.hidden) load(); }, 20000);
+  // 'who is online' stays fresh while the overview is open
+  const here = () => !!document.querySelector('.admin-main') && location.hash.replace(/\/$/, '') === HASH;
+  if (!sub) timer = setInterval(() => { if (!here()) clearInterval(timer); else if (!document.hidden) load(); }, 20000);
 }
 
-function head() {
-  return `<header class="pbar"><a class="pbtn sq" href="${state.setup ? '#/ba-me' : '#/ai-choi'}" aria-label="${t('back')}">${icon('back')}</a><div class="pbar-t"><h1>${t('aTitle')}</h1><small>${t('aSub', { u: esc(acct.user?.username) })}</small></div>
+const TITLE = { '': 'aTitle', 'tai-khoan': 'aNavAccts', 'noi-dung': 'aNavContent', 'cai-dat': 'aNavSettings' };
+function head(sub = '') {
+  return `<header class="pbar"><div class="pbar-t"><h1>${t(TITLE[sub] || 'aTitle')}</h1><small>${t('aSub', { u: esc(acct.user?.username) })}</small></div>
     <button class="pbtn sq" data-a="refresh" aria-label="${t('aRefresh')}">${icon('reload')}</button>
     <button class="pbtn sq" data-a="logout" aria-label="${t('logout')}">${icon('out')}</button></header>`;
 }
 
-function page() {
+function page(sub = '') {
   const d = data;
   const ago = ms => t('aAgo', { n: Math.max(0, Math.round((d.now - ms) / 1000)) });
   const online = d.online.length ? d.online.map(o => `<div class="prow"><span class="prow-ico tint-green">${icon(o.kid ? 'user' : 'kids', 18)}</span>
@@ -159,7 +194,8 @@ function page() {
           <select data-a="scan">${[['', t('aMaxDefault', { n: isCls ? d.settings.scanClass : d.settings.scanFamily })], ...[0, 5, 10, 20, 30, 60, 100, 200].map(n => [n, n])]
             .map(([v, l]) => `<option value="${v}" ${String(f.ownScan ?? '') === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <div class="a-btns"><button class="pbtn" data-a="lock">${icon('lock', 16)} ${f.locked ? t('aUnlock') : t('aLock')}</button>
-          <button class="pbtn" data-a="resetpw">${icon('key', 16)} ${t('aResetPw')}</button></div></div>`}
+          <button class="pbtn" data-a="resetpw">${icon('key', 16)} ${t('aResetPw')}</button>
+          ${isCls ? `<button class="pbtn" data-a="demo">📦 ${t('dmMake')}</button>` : ''}</div></div>`}
     </details>`;
   }).join('');
 
@@ -172,11 +208,12 @@ function page() {
     : `<p class="pempty">${t('aNoInvites')}</p>`;
 
   const s = d.server || {};
-  return `<div class="ppage admin-page admin-main">${head()}
-  <section class="pgroup"><h2>${t('aMyKids')}</h2><div class="plist">
-    <a class="prow" href="#/ai-choi"><span class="prow-ico tint-blue">${icon('kids', 18)}</span><span class="prow-t"><b>${t('aMyKids')} (${acct.kids.length})</b><small>${t('aMyKidsSub')}</small></span><span class="prow-go">${icon('next', 16)}</span></a>
-    <a class="prow" href="#/be-moi"><span class="prow-ico tint-green">${icon('plus', 18)}</span><span class="prow-t"><b>${t('aTestKid')}</b></span><span class="prow-go">${icon('next', 16)}</span></a></div></section>
-  <section class="pgroup"><h2 class="split">${t('aOnline')}<span>${d.online.length}</span></h2><div class="plist">${online}</div></section>
+  const stat = (n, label, href = '') => `<${href ? `a href="${href}"` : 'div'} class="co-card a-stat"><b>${n}</b><small>${label}</small></${href ? 'a' : 'div'}>`;
+  const famsN = d.families.filter(f => f.role === 'family'), teachers = d.families.filter(f => f.role === 'class');
+  const kidsN = d.families.reduce((n, f) => n + f.kids.length + (f.students || []).reduce((m, x) => m + x.kids.length, 0), 0);
+  const asks = d.shareAsks?.length || 0, tpls = d.sharedAsks || 0;
+  const wait = (n, text, href) => `<a class="prow" href="${href}"><span class="prow-ico tint-orange">${icon('warn', 18)}</span><span class="prow-t"><b>${text}</b></span><span class="prow-go">${icon('next', 16)}</span></a>`;
+  if (sub === 'tai-khoan') return `<div class="ppage admin-page admin-main">${head(sub)}
   <section class="pgroup"><h2 class="split">${t('aFamilies')}<span>${d.families.filter(f => f.role !== 'admin').length}</span></h2><div class="plist">${fams}</div></section>
   <section class="pgroup"><h2>${t('aInvites')}</h2>
     <form class="plist pad ainv-form"><b>${t('aNewInvite')}</b>
@@ -188,8 +225,14 @@ function page() {
     <div class="plist">${invites}
       ${d.settings.legacyInvite === null ? '' : `<label class="pset"><span class="prow-t"><b>${t('aLegacy')}</b><small>${t('aLegacySub')}</small></span>
         <input type="checkbox" class="sw" data-a="legacy" role="switch" ${d.settings.legacyInvite ? 'checked' : ''}></label>`}</div></section>
+  </div>`;
+  if (sub === 'noi-dung') return `<div class="ppage admin-page admin-main">${head(sub)}
+  <section class="pgroup"><div class="plist"><a class="prow" href="#/quan-tri/khung"><span class="prow-ico tint-${d.sharedAsks ? 'orange' : 'blue'}">${icon('sliders', 18)}</span>
+    <span class="prow-t"><b>${t('shAdmin')}</b><small>${d.sharedAsks ? t('shAdminRow', { n: d.sharedAsks }) : t('shAdminSub')}</small></span><span class="prow-go">${icon('next', 16)}</span></a></div></section>
   ${asksHtml(d.shareAsks)}
   ${libraryHtml(lib)}
+  </div>`;
+  if (sub === 'cai-dat') return `<div class="ppage admin-page admin-main">${head(sub)}
   <section class="pgroup"><h2>${t('aSettings')}</h2><div class="plist">
     <label class="pset"><span class="prow-t"><b>${t('aDefMax')}</b><small>${t('aDefMaxSub')}</small></span>
       <select data-a="defmax">${[1, 2, 3, 4, 5, 6, 8, 10, 12].map(n => `<option ${n === d.settings.defaultMaxKids ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -208,7 +251,18 @@ function page() {
     <div class="pset"><b class="grow">${t('aTemplates')}</b><span class="muted">${s.templates ?? '—'}</span></div>
     <div class="pset"><b class="grow">${t('aBackups')}</b><span class="muted">${s.backups != null ? t('aBackupsVal', { n: s.backups, d: s.lastBackup }) : '—'}</span></div>
     <div class="pset"><b class="grow">${t('aDisk')}</b><span class="muted">${s.diskFree != null ? `${size(s.diskFree)} / ${size(s.diskSize)}` : '—'}</span></div>
-  </div></section></div>`;
+  </div></section>
+  <section class="pgroup"><h2>${t('aMyKids')}</h2><div class="plist">
+    <a class="prow" href="#/ai-choi"><span class="prow-ico tint-blue">${icon('kids', 18)}</span><span class="prow-t"><b>${t('aMyKids')} (${acct.kids.length})</b><small>${t('aMyKidsSub')}</small></span><span class="prow-go">${icon('next', 16)}</span></a>
+    <a class="prow" href="#/be-moi"><span class="prow-ico tint-green">${icon('plus', 18)}</span><span class="prow-t"><b>${t('aTestKid')}</b></span><span class="prow-go">${icon('next', 16)}</span></a></div></section>
+  </div>`;
+  return `<div class="ppage admin-page admin-main">${head()}
+  <div class="co-cards a-stats">${stat(famsN.length, t('aStatFam'), '#/quan-tri/tai-khoan')}${stat(teachers.length, t('aStatCls'), '#/quan-tri/tai-khoan')}${stat(kidsN, t('aStatKids'))}
+    ${stat(d.online.length, t('aStatOnline'))}${stat(lib.length, t('aStatLib'), '#/quan-tri/noi-dung')}</div>
+  <section class="pgroup"><h2 class="split">${t('aWaiting')}<span>${asks + tpls}</span></h2><div class="plist">
+    ${asks + tpls ? `${asks ? wait(asks, t('aWaitTests', { n: asks }), '#/quan-tri/noi-dung') : ''}${tpls ? wait(tpls, t('aWaitTpls', { n: tpls }), '#/quan-tri/khung') : ''}` : `<p class="pempty">${t('aWaitNone')}</p>`}</div></section>
+  <section class="pgroup"><h2 class="split">${t('aOnline')}<span>${d.online.length}</span></h2><div class="plist">${online}</div></section>
+  </div>`;
 }
 
 // the kids of a family, each with 'view as kid'
@@ -248,24 +302,28 @@ function bind(H, load) {
     if (sc) sc.onchange = () => act(() => admin.family(f.id, { scanQuota: sc.value === '' ? null : +sc.value }), t('aSaved'));
     const lk = $('[data-a="lock"]', el);
     if (lk) lk.onclick = () => { if (f.locked || confirm(t('aLockConfirm', { u: f.username }))) act(() => admin.family(f.id, { locked: !f.locked })); };
+    const dm = $('[data-a="demo"]', el);
+    if (dm) dm.onclick = () => makeDemo(H, f.id, f.username, () => load());
     const rp = $('[data-a="resetpw"]', el);
     if (rp) rp.onclick = async () => {
       if (!confirm(t('aResetConfirm', { u: f.username }))) return;
       try { const r = await admin.resetPassword(f.id); showTemp(H, f.username, r.password); } catch (e) { fail(e); }
     };
   });
-  $('.ainv-form').onsubmit = e => {
+  const inv = $('.ainv-form');
+  if (inv) inv.onsubmit = e => {
     e.preventDefault();
     act(() => admin.invite({ kind: $('#inv-kind').value, maxUses: +$('#inv-uses').value || 1, days: +$('#inv-days').value || 0, note: $('#inv-note').value.trim() }));
   };
   $$('[data-a="copy"]').forEach(b => b.onclick = () => copy(H, b.dataset.code));
   $$('[data-a="revoke"]').forEach(b => b.onclick = () => { if (confirm(t('aRevokeConfirm', { c: b.dataset.code }))) act(() => admin.revoke(+b.dataset.inv)); });
+  const on = (k, fn) => { const el = $(`[data-a="${k}"]`); if (el) el.onchange = fn; };
   const lg = $('[data-a="legacy"]'); if (lg) lg.onchange = () => act(() => admin.settings({ legacyInvite: lg.checked }), t('aSaved'));
-  $('[data-a="defmax"]').onchange = e => act(() => admin.settings({ defaultMaxKids: +e.target.value }), t('aSaved'));
-  $('[data-a="defclass"]').onchange = e => act(() => admin.settings({ defaultMaxClass: +e.target.value }), t('aSaved'));
-  $('[data-a="scanfam"]').onchange = e => act(() => admin.settings({ scanFamily: +e.target.value }), t('aSaved'));
-  $('[data-a="scancls"]').onchange = e => act(() => admin.settings({ scanClass: +e.target.value }), t('aSaved'));
-  $('[data-a="photomb"]').onchange = e => act(() => admin.settings({ photoMB: +e.target.value }), t('aSaved'));
+  on('defmax', e => act(() => admin.settings({ defaultMaxKids: +e.target.value }), t('aSaved')));
+  on('defclass', e => act(() => admin.settings({ defaultMaxClass: +e.target.value }), t('aSaved')));
+  on('scanfam', e => act(() => admin.settings({ scanFamily: +e.target.value }), t('aSaved')));
+  on('scancls', e => act(() => admin.settings({ scanClass: +e.target.value }), t('aSaved')));
+  on('photomb', e => act(() => admin.settings({ photoMB: +e.target.value }), t('aSaved')));
 }
 const open = new Set();
 

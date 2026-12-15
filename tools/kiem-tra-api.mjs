@@ -339,6 +339,37 @@ try {
     const kidsT = (await tc('GET', '/api/me')).json.kids;
     await tc('POST', '/api/parent', { password: 'matkhau123' });
     const clsT = await tc('POST', '/api/lib/mine', { test: { ...test, title: 'Đề lớp 3A' } });
+    {
+      // mixed tests (THIET-KE-BAI-THI.md): pool of same-kind questions per place, played from a seed
+      const mx = await import('../js/school/mix.js');
+      const alt = test.questions.map(q => ({ ...q, prompt: `${q.prompt} (đề 2)` }));
+      const mixT = await tc('POST', '/api/lib/mine', { test: { ...test, title: 'Bài thi trộn', mix: { pool: alt.map(q => [q]), options: true, from: ['a', 'b'] } } });
+      ok(mixT.status === 200 && mixT.json.mix?.pool.length === test.questions.length && mixT.json.mix.options === true, 'bài thi trộn: lưu được đề kèm câu thay thế');
+      const bad = test.questions.map(q => [{ ...q, points: q.points + 1 }]);
+      ok((await tc('POST', '/api/lib/mine', { test: { ...test, title: 'Sai khung', mix: { pool: bad } } })).json?.error === 'mix_frame', 'bài thi trộn: câu khác điểm (khác khung) bị từ chối');
+      const v1 = mx.mixTest(mixT.json, 12345), v2 = mx.mixTest(mixT.json, 12345);
+      ok(JSON.stringify(v1.questions) === JSON.stringify(v2.questions) && v1.seed === 12345, 'bài thi trộn: cùng số gieo thì cùng một đề (xem lại bài làm)');
+      const ch = v1.questions.find(q => q.type === 'choice');
+      ok(!ch || ch.answer.endsWith(ch.options[ch.correct]), 'bài thi trộn: đảo đáp án vẫn giữ đáp án đúng');
+      const seen = new Set(); for (let sd = 1; sd < 40; sd++) seen.add(mx.mixTest(mixT.json, sd).questions[0].prompt);
+      ok(seen.size === 2, 'bài thi trộn: câu được lấy từ cả hai đề');
+      ok(mx.frameKey(test) === mx.frameKey({ ...test, questions: alt }) && mx.frameKey(test) !== mx.frameKey({ ...test, questions: test.questions.slice(1) }), 'bài thi trộn: nhận ra đề cùng khung');
+      await tc('PATCH', `/api/lib/mine/${mixT.json.id}`, { hidden: true });
+      // test frames (khung đề) and exams (bài thi) made from the bank
+      const fr = await tc('POST', '/api/lib/frames', { frame: { name: 'Khung tuần', grade: 3, subject: 'toan', term: 1, parts: [{ title: 'Phần I', type: 'choice', count: 4, points: 1 }, { type: 'manual', count: 2, points: 3 }] } });
+      ok(fr.status === 200 && fr.json.frame.parts.length === 2 && fr.json.frame.parts[1].title === '', 'khung đề: cô tạo khung có 2 phần');
+      ok((await tc('POST', '/api/lib/frames', { frame: { name: 'Quá dài', grade: 3, subject: 'toan', parts: [{ type: 'choice', count: 30, points: 1 }, { type: 'choice', count: 30, points: 1 }, { type: 'manual', count: 1, points: 1 }] } })).json?.error === 'bad_frame', 'khung đề: quá 60 câu thì báo lỗi');
+      const fr2 = await tc('PUT', `/api/lib/frames/${fr.json.frame.id}`, { frame: { ...fr.json.frame, name: 'Khung tuần (sửa)' } });
+      ok(fr2.json?.frame?.name === 'Khung tuần (sửa)' && (await tc('GET', '/api/lib/frames')).json.frames.some(f => f.id === fr.json.frame.id), 'khung đề: sửa và xem lại được');
+      ok((await p2('GET', '/api/lib/frames')).json.frames?.every(f => f.id !== fr.json.frame.id), 'khung đề: nhà khác không thấy khung của cô');
+      const fromFr = await tc('POST', '/api/lib/mine', { test: { ...test, title: 'Đề từ khung', frame: fr.json.frame.id } });
+      ok(fromFr.json?.frame === fr.json.frame.id, 'khung đề: đề nhớ khung nó được tạo từ');
+      const ex1 = await tc('POST', '/api/lib/mine', { test: { ...test, title: 'Bài thi từ 1 đề', kind: 'exam' } });
+      ok(ex1.json?.kind === 'exam' && !ex1.json.mix, 'bài thi: tạo từ 1 đề (không đảo) là một bài thi riêng');
+      await tc('DELETE', `/api/lib/frames/${fr.json.frame.id}`);
+      ok(!(await tc('GET', '/api/lib/frames')).json.frames.some(f => f.id === fr.json.frame.id) && (await tc('GET', '/api/lib/mine')).json.tests.some(x => x.id === fromFr.json.id), 'khung đề: xoá khung, đề làm từ khung vẫn còn');
+      await tc('PATCH', `/api/lib/mine/${fromFr.json.id}`, { hidden: true }); await tc('PATCH', `/api/lib/mine/${ex1.json.id}`, { hidden: true });
+    }
     const as1 = await tc('POST', '/api/assign', { examId: clsT.json.id, title: 'Đề tuần 5', grade: 3, subject: 'toan', term: 1, days: 7, kids: [kidsT[0].id, kidsT[1].id] });
     ok(as1.status === 200 && as1.json.assigned.length === 1 && as1.json.assigned[0].kids.length === 2 && as1.json.assigned[0].due > Date.now(), 'giao đề: giáo viên giao đề cho 2 học sinh, hạn 7 ngày');
     ok((await tc('POST', '/api/assign', { examId: 'x', grade: 3, kids: [bid] })).status === 400, 'giao đề: không giao cho bé nhà khác');
@@ -637,6 +668,56 @@ try {
     ok((await p2('GET', '/api/courses/templates')).status === 403, 'chương trình: gia đình không thấy khung mẫu');
     const fromTpl = await tc('POST', '/api/courses/mine', { template: 'ta-a1-sv' });
     ok(fromTpl.status === 200 && fromTpl.json.course.topics.length === 18 && fromTpl.json.course.grade === 13, 'chương trình: lớp tạo môn từ khung mẫu');
+    const named = await tc('POST', '/api/courses/mine', { template: 'ta-a1-sv', name: 'Tiếng Anh lớp K1' });
+    ok(named.status === 200 && named.json.course.name === 'Tiếng Anh lớp K1' && named.json.course.topics.length === 18, 'chương trình: tạo môn từ khung với tên cô đặt');
+    const namedCopy = await tc('POST', '/api/courses/mine', { copy: named.json.course.id, name: 'Bản lớp K2' });
+    ok(namedCopy.status === 200 && namedCopy.json.course.name === 'Bản lớp K2', 'chương trình: sao môn của mình với tên mới');
+    ok(named.json.course.origin?.kind === 'tpl' && named.json.course.origin.id === 'ta-a1-sv' && namedCopy.json.course.origin?.kind === 'copy' && namedCopy.json.course.origin.id === named.json.course.id, 'chương trình: môn nhớ khung gốc / môn gốc');
+    const kept = await tc('PUT', `/api/courses/mine/${named.json.course.id}`, { course: { ...named.json.course, name: 'Đổi tên' } });
+    ok(kept.json?.course?.origin?.id === 'ta-a1-sv', 'chương trình: sửa môn vẫn giữ khung gốc');
+    // sample content for a teacher (server/demo.mjs)
+    const demo = await tc('POST', '/api/demo', {});
+    const dd = demo.json?.done || {};
+    ok(demo.status === 200 && dd.rooms?.length === 2 && dd.students?.filter(x => x.kid).length === 10 && dd.tests === 5 && dd.exams === 2 && dd.books === 2, `dữ liệu mẫu: 2 lớp, 10 học sinh, 5 đề, 2 bài thi, 2 sổ điểm (${demo.status} ${JSON.stringify(demo.json).slice(0, 120)})`);
+    ok((await tc('POST', '/api/demo', {})).status === 409, 'dữ liệu mẫu: không tạo lần hai');
+    const dExams = (await tc('GET', '/api/lib/mine?own=1')).json.tests.filter(x => x.kind === 'exam' && dd.rooms);
+    ok(dExams.some(x => x.mix?.pool?.[0]?.length === 2) && (await tc('GET', '/api/assign')).json.assigned.filter(x => /Toán 3|Tiếng Anh 3/.test(x.title)).length === 4, 'dữ liệu mẫu: bài thi trộn 3 đề, giao cho 2 lớp');
+    ok((await p2('POST', '/api/demo', {})).status === 400, 'dữ liệu mẫu: tài khoản gia đình không dùng được');
+    await tc('DELETE', `/api/courses/mine/${named.json.course.id}`); await tc('DELETE', `/api/courses/mine/${namedCopy.json.course.id}`);
+    {
+      const gc = await import('../js/grade-calc.js');
+      // shared templates: a teacher proposes, the admin approves / rejects / hides / promotes (server/shared.mjs)
+      const ad = client();
+      await ad('POST', '/api/login', { username: 'dev-admin', password: 'mat-khau-dev-2026' });
+      const cid = fromTpl.json.course.id;
+      const pr = await tc('POST', '/api/shared/propose', { kind: 'course', source: cid, note: 'Đã sửa sau học kỳ 1', replaces: 'ta-a1-sv' });
+      ok(pr.status === 200, 'khung chung: cô gửi đề xuất thay khung A1 bằng môn của cô');
+      ok((await p2('POST', '/api/shared/propose', { kind: 'course', source: cid })).status === 403, 'khung chung: gia đình không gửi được');
+      ok((await tc('GET', '/api/shared/mine')).json.list.some(x => x.id === pr.json.id && x.status === 'ask'), 'khung chung: cô thấy đề xuất đang chờ');
+      ok((await tc('GET', '/api/shared/admin')).status === 403, 'khung chung: cô không mở được phần duyệt');
+      const adm = await ad('GET', '/api/shared/admin');
+      ok(adm.status === 200 && adm.json.asks.some(x => x.id === pr.json.id && x.topics === 18), 'khung chung: quản trị thấy đề xuất (18 chủ đề)');
+      ok((await ad('POST', `/api/shared/admin/course/${pr.json.id}`, { action: 'ok' })).status === 200
+        && (await tc('GET', '/api/courses/templates')).json.templates.filter(x => x.id === 'ta-a1-sv').length === 1
+        && (await tc('GET', '/api/shared/mine')).json.list.find(x => x.id === pr.json.id).status === 'done', 'khung chung: duyệt thay khung A1 (vẫn một khung, đề xuất thành đã nhận)');
+      // a frame proposed as a new shared one, then rejected / promoted / hidden
+      const fr = await tc('POST', '/api/frames', { name: 'Khung 40-60', from: 'chung' });
+      ok(fr.status === 200 && gc.cols(fr.json.frame).length === 12, 'khung chung: cô tạo khung riêng từ khung chung');
+      const p1 = await tc('POST', '/api/shared/propose', { kind: 'frame', source: fr.json.frame.id });
+      await ad('POST', `/api/shared/admin/frame/${p1.json.id}`, { action: 'no' });
+      ok(!(await tc('GET', '/api/shared?kind=frame')).json.list.some(x => x.id === p1.json.id), 'khung chung: đề xuất bị từ chối không thành khung chung');
+      await ad('POST', `/api/shared/admin/frame/${fr.json.frame.id}`, { action: 'promote', name: 'Khung 40-60 của cô Lan' });
+      const sf = (await tc('GET', '/api/shared?kind=frame')).json.list.find(x => x.name === 'Khung 40-60 của cô Lan');
+      ok(sf && sf.cols === 12 && sf.author, 'khung chung: quản trị đặt khung của cô làm khung chung (ghi tên tác giả)');
+      const bs = await tc('POST', `/api/rooms/${(await tc('GET', '/api/rooms')).json.rooms[0].id}/books`, { name: 'Sổ từ khung chung', frame: sf.id });
+      ok(bs.status === 200 && gc.cols(bs.json.book).length === 12, 'khung chung: tạo sổ từ khung chung mới');
+      await ad('POST', '/api/shared/admin/frame/trong', { action: 'off' });
+      ok(!(await tc('GET', '/api/shared?kind=frame')).json.list.some(x => x.id === 'trong'), 'khung chung: quản trị ẩn khung có sẵn');
+      await ad('POST', '/api/shared/admin/frame/trong', { action: 'on' });
+      ok((await tc('GET', '/api/shared?kind=frame')).json.list.some(x => x.id === 'trong'), 'khung chung: hiện lại khung có sẵn');
+      ok((await ad('POST', '/api/shared/admin/frame/chung', { action: 'delete' })).status === 400, 'khung chung: khung có sẵn chỉ ẩn, không xoá');
+      await tc('DELETE', `/api/books/${bs.json.book.id}`); await tc('DELETE', `/api/frames/${fr.json.frame.id}`);
+    }
     ok((await tc('POST', '/api/courses/mine', { template: 'khong-co' })).status === 404, 'chương trình: mẫu không có thì báo không thấy');
     await tc('PATCH', `/api/courses/mine/${fromTpl.json.course.id}`, { hidden: true });
     // the family ends the link

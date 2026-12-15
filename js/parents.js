@@ -6,6 +6,7 @@ import { ZONES, levelsOfZone } from './levels.js';
 import { state, save, totalStars, playToday, resetProgress } from './store.js';
 import { acct, changePassword, saveProfile, grownTitle, resetKidOnServer, isAdmin, isClass, adminLib, assign, classes, linked } from './account.js';
 import { libraryHtml, bindLibrary, assignedHtml, renderImport, OWN_AT } from './admin-import.js';
+import { R } from './adult/paths.js';
 import { t, tr, AGES, THEMES } from './i18n.js';
 import { characterById } from './characters.js';
 import { hasVoice, sfx, voiceList, speechPref, setSpeechPref, serverVoice, speakVi, speakEn, onlineVoice, serverReady } from './sound.js';
@@ -152,6 +153,9 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
 // Small line icons (24×24, stroke = currentColor)
 const ICON = {
+  home: '<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/>',
+  book: '<path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/>',
+  school: '<path d="M3 9l9-5 9 5-9 5z"/><path d="M7 11v5c3 2 7 2 10 0v-5"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   next: '<path d="M9 5l7 7-7 7"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
@@ -182,17 +186,17 @@ const ageLabel = id => AGES.find(a => a.id === id)?.label || '';
 const pct = (a, b) => (b ? Math.min(100, Math.round(a / b * 100)) : 0);
 
 // Header of every corner page: back arrow, title (+ subtitle), optional right part
-function head({ back, title, sub = '', right = '' }) {
+export function head({ back, title, sub = '', right = '' }) {
   return `<header class="pbar">
-    <a class="pbtn sq" href="${back}" aria-label="${back === '#/' ? t('pBack') : t('back')}">${icon('back')}</a>
+    ${back ? `<a class="pbtn sq" href="${back}" aria-label="${back === '#/' ? t('pBack') : t('back')}">${icon('back')}</a>` : ''}
     <div class="pbar-t"><h1>${title}</h1>${sub ? `<small>${sub}</small>` : ''}</div>${right}
   </header>`;
 }
-const row = ({ href, ico, tint, title, sub = '', badge = '' }) => `<a class="prow" href="${href}">
+export const row = ({ href, ico, tint, title, sub = '', badge = '' }) => `<a class="prow" href="${href}">
   ${ico ? `<span class="prow-ico tint-${tint}">${icon(ico, 18)}</span>` : ''}
   <span class="prow-t"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>
   ${badge ? `<span class="pbadge">${badge}</span>` : ''}<span class="prow-go">${icon('next', 16)}</span></a>`;
-const group = (title, body, cls = '') => `<section class="pgroup ${cls}">${title ? `<h2>${title}</h2>` : ''}<div class="plist">${body}</div></section>`;
+export const group = (title, body, cls = '') => `<section class="pgroup ${cls}">${title ? `<h2>${title}</h2>` : ''}<div class="plist">${body}</div></section>`;
 const sw = (id, on) => `<input type="checkbox" class="sw" id="${id}" ${on ? 'checked' : ''} role="switch">`;
 const swRow = (id, on, title, sub = '') => `<label class="pset"><span class="prow-t"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${sw(id, on)}</label>`;
 const sel = (id, opts, cur) => `<select id="${id}">${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
@@ -542,23 +546,24 @@ async function studentPage(H, id) {
 
 // ───── E. tests of this account: imported from paper, assigned to the kids ─────
 let own = null;   // { tests, used, quota, assigned } of the last look
-function ownTestsPage(H, arg) {
+export function ownTestsPage(H, arg) {
   if (arg === 'nhap') return renderImport(H, null, OWN_AT);
   if (arg) return renderImport(H, arg, OWN_AT);
   const title = isClass() ? t('pClassTests') : t('pOwnTests');
   if (own && own.user !== acct.user.username) own = null;   // another account signed in on this device
   const draw = () => {
     H.app.innerHTML = `<div class="ppage admin-page">
-    ${head({ back: state.setup ? '#/ba-me' : '#/ba-me/gia-dinh', title, sub: esc(acct.user.username) })}
+    ${head({ back: isClass() ? '' : state.setup ? '#/ba-me' : '#/ba-me/gia-dinh', title, sub: esc(acct.user.username) })}
     ${own ? `${libraryHtml(own.tests, OWN_AT, own)}${assignedHtml(own.assigned)}` : '<p class="pempty">…</p>'}
     </div>`;
     if (own) bindLibrary(H, load, own.tests);
+    H.afterDraw?.(H.app);   // the teacher's Tests tab adds the mixed-test maker under the title
   };
   const load = async () => {
     try {
       const [l, a] = await Promise.all([adminLib.list(true), assign.list()]);
       own = { user: acct.user.username, tests: l.tests, used: l.used, quota: l.quota, assigned: a.assigned };
-      if (location.hash.startsWith('#/ba-me/de')) draw();
+      if (location.hash.startsWith(R.tests)) draw();
     } catch (e) { if (e.code === 'parent') H.route(); else H.toast(H.errText(e)); }
   };
   draw(); load();

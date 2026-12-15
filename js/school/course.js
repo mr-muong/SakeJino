@@ -1,6 +1,7 @@
 // Teachers' own courses for the kids (THIET-KE-CHUONG-TRINH.md): a tile per course on the kid's home, the course as a
 // path of topics (like a textbook subject), and its lessons played part by part. The courses come from the server
 // (GET /api/courses) and are kept on the device for offline play. Stars: state.stars['c<course>-<lesson>'].
+import { R } from '../adult/paths.js';
 import { state, recordWin } from '../store.js';
 import { acct, courses as api } from '../account.js';
 import { t, tr, addText } from '../i18n.js';
@@ -87,12 +88,12 @@ export function renderCourse(H, cid) {
   H.app.innerHTML = `${H.topbar({ back: '#/', title: `${esc(c.icon)} ${esc(c.name)}<span class="t-name"> · ${esc(t('crsBy', { cls: c.cls || '' }))}</span>` })}
   ${coursePath(c)}`;
 }
-const asKidBar = () => `<div class="askid-bar"><span>${t('crsAsKidBar')}</span><a class="btn" href="#/ba-me/chuong-trinh">${t('crsAsKidExit')}</a></div>`;
-const AK = '#/ba-me/chuong-trinh/~hs';
+const asKidBar = () => `<div class="askid-bar"><span>${t('crsAsKidBar')}</span><a class="btn" href="${R.courses}">${t('crsAsKidExit')}</a></div>`;
+const AK = `${R.courses}/~hs`;
 // The teacher's "view as a student": every subject she keeps, drawn as her students see them (tries only, nothing saved)
 export function renderAsKidHome(H, list) {
   const n = c => (c.topics || []).flatMap(tp => tp.lessons.filter(l => l.acts?.length)).length;
-  H.app.innerHTML = `${H.topbar({ back: '#/ba-me/chuong-trinh', title: `👁 ${t('crsAsKid')}` })}${asKidBar()}
+  H.app.innerHTML = `${H.topbar({ back: R.courses, title: `👁 ${t('crsAsKid')}` })}${asKidBar()}
   <main class="home-page" data-level="older"><h2 class="hm-h">${t('crsAsKidHead')}</h2>
     <div class="hm-rows">${list.length ? list.map(c => `<a class="hm-row" href="${AK}.${c.id}" style="--sc:${colorOk(c.color)}"><span class="hm-mark">${esc(c.icon)}</span>
       <span class="hm-row-main"><b>${esc(c.name)}</b><small class="muted">${n(c) ? t('crsLessonsN', { n: n(c) }) : t('crsEmpty')}${c.hidden ? ` · 🙈 ${t('crsHiddenTag')}` : ''}</small></span>
@@ -100,7 +101,7 @@ export function renderAsKidHome(H, list) {
 }
 export function renderAsKidCourse(H, c) {
   H.app.innerHTML = `${H.topbar({ back: AK, title: `${esc(c.icon)} ${esc(c.name)}<span class="t-name"> · 👁 ${t('crsAsKid')}</span>` })}${asKidBar()}
-  ${coursePath(c, { lesson: l => `#/ba-me/chuong-trinh/${c.id}.${l.id}.hs`, test: () => '' })}`;
+  ${coursePath(c, { lesson: l => `${R.courses}/${c.id}.${l.id}.hs`, test: () => '' })}`;
 }
 function coursePath(c, link = { lesson: l => `#/lop-bai/${c.id}/${l.id}`, test: id => `#/thi/${encodeURIComponent(id)}` }) {
   return `<main class="menu-page subject-page" style="--sc:${colorOk(c.color)}">

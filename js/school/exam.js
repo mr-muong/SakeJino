@@ -21,7 +21,9 @@ import { t, tr, addText } from '../i18n.js';
 import * as art from '../art.js';
 import { sfx, speak, speakEn, speakVi, warmSpeech } from '../sound.js';
 import { makeTest, topicTestable } from './exam-gen.js';
-import { acct, getBoard } from '../account.js';
+import { mixTest } from './mix.js';
+import { acct, getBoard, isClass, isAdmin } from '../account.js';
+import { R } from '../adult/paths.js';
 import { dragDrop } from '../games/kit.js';
 import { shrink, addPhoto, removePhoto, newPhotoId, thumbsHtml } from './photos.js';
 
@@ -64,6 +66,7 @@ addText({
   examMedal1: ['1 huy chương', '1 medal'],
   examQuit: ['Dừng thi? Bài đang làm sẽ không được tính.', 'Stop the test? This attempt will not count.'],
   examView: ['Ba Mẹ xem đề', 'Parents: view the test'],
+  examViewMix: ['Bài thi trộn: mỗi lần làm, mỗi câu được lấy từ một trong các đề gốc. Đây là một đề mẫu.', 'A mixed test: each attempt takes every question from one of the tests it mixes. This is one sample.'],
   examViewTitle: ['Ba Mẹ xem đề và đáp án', 'The test and its answers'],
   examViewNote: ['Chỉ để xem: không tính giờ, không chấm điểm, thoát ra lúc nào cũng được.', 'Viewing only: no clock, no score, leave at any time.'],
   examViewMade: ['Đề tự sinh: mỗi lần bé thi các số sẽ khác, dạng câu thì giống đề này.', 'A generated test: the numbers change each time, the kinds of questions stay.'],
@@ -269,7 +272,7 @@ export function renderExam(H, id, view) {
     const e = examById(gid, id);
     if (!e) { H.app.innerHTML = `${H.topbar({ back: '#/thi', title: `🏰 ${t('examTitle')}` })}<main class="menu-page"><p class="center">${t('examLoad')}</p></main>`; return; }
     const s = subjOf(e), rec = examRec(id), min = MINUTES[e.subject] || 40;
-    const test = e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }) : e.src;
+    const test = e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }) : mixTest(e.src);
     const total = test.questions.reduce((a, q) => a + pts(q), 0), manual = test.questions.filter(q => q.type === 'manual').length;
     const todo = e.made ? e.topics.filter(tp => tp.lessons.some(l => !state.stars[l.id])) : [];
     H.app.innerHTML = `${H.topbar({ back: `#/thi/k${e.term}`, title: `${s.icon} ${tr(s.name)}<span class="t-name"> · ${esc(e.title)}</span>` })}
@@ -307,7 +310,8 @@ function viewTest(H, id) {
     const e = examById(+(state.grade ?? 2), id);
     if (!e) { location.replace('#/thi'); return; }
     const s = subjOf(e);
-    const test = e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }) : e.src;
+    const test = e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }) : mixTest(e.src);
+    const rnd = e.made || !!e.src?.mix;   // a new version each time: a button shows another one
     const ro = html => html.replace(/<input /g, '<input readonly tabindex="-1" ');
     const qHtml = (q, k) => {
       const pic = noPic(q) ? '' : q.img ? `<img class="co-img" src="${imgSrc(q.img)}" alt="${esc(q.pictureAlt || '')}" loading="lazy">` : q.pic ? `<div class="co-pic" aria-hidden="true">${q.pic}</div>` : '';
@@ -325,11 +329,13 @@ function viewTest(H, id) {
         <p class="co-meta muted small">${tr(['Câu', 'Question'])} ${k + 1} · ${q.tag ? esc(q.tag) + ' · ' : ''}${num(pts(q))} ${tr(['điểm', 'pt'])}</p>
         <h2 class="co-prompt">${br(inlineBoxes(q) ? q.prompt.split('\n').filter(ln => !/[☐□]/.test(ln)).join('\n') : promptOf(q))}</h2>${pic}${body}${key}</section>`;
     };
-    H.app.innerHTML = `${H.topbar({ back: `#/thi/${id}`, title: `👪 ${t('examView')}<span class="t-name"> · ${esc(e.title)}</span>` })}
+    // a teacher or the admin opens it from the tests list: back to that list
+    const back = isClass() ? (e.src?.kind === 'exam' || e.src?.mix ? R.exams : R.tests) : isAdmin() ? '#/quan-tri/noi-dung' : `#/thi/${id}`;
+    H.app.innerHTML = `${H.topbar({ back, title: `👪 ${t('examView')}<span class="t-name"> · ${esc(e.title)}</span>` })}
     <main class="menu-page co-test co-viewpage" style="--sc:${s.color}">
       <section class="card"><h2>${s.icon} ${esc(fullName(e))}</h2>
-        <p class="muted small">${t('examViewNote')}</p>${e.made ? `<p class="muted small">🎲 ${t('examViewMade')}</p>` : ''}
-        <div class="row">${e.made ? `<button class="btn" data-act="other">🎲 ${t('examViewOther')}</button>` : ''}<button class="btn" data-act="print">🖨️ ${t('examViewPrint')}</button></div></section>
+        <p class="muted small">${t('examViewNote')}</p>${rnd ? `<p class="muted small">🎲 ${t(e.made ? 'examViewMade' : 'examViewMix')}</p>` : ''}
+        <div class="row">${rnd ? `<button class="btn" data-act="other">🎲 ${t('examViewOther')}</button>` : ''}<button class="btn" data-act="print">🖨️ ${t('examViewPrint')}</button></div></section>
       ${test.passage ? `<section class="card co-passage"><h3>📖 ${esc(test.passageTitle || '')}</h3><p>${br(test.passage)}</p></section>` : ''}
       ${test.questions.map(qHtml).join('')}
     </main>`;
@@ -676,7 +682,7 @@ function result(H) {
   const miss = test.questions.filter((q, k) => per[k] != null && per[k] < pts(q)).map(q => q.number);
   const old = examRec(e.id) || { best: 0, tries: 0 };
   const better = old.tries ? (score > (old.best || 0) || (score === old.best && run.sec < (old.bestSec || 1e9))) : true;
-  const attempt = { at: Date.now(), score, sec: run.sec, ...(e.made ? { seed: test.seed } : {}), ans: packAns(run.ans), marks: run.marks, late: run.over ? 1 : 0, ...(Object.keys(run.ph).length ? { ph: run.ph } : {}) };
+  const attempt = { at: Date.now(), score, sec: run.sec, ...(test.seed != null ? { seed: test.seed } : {}), ans: packAns(run.ans), marks: run.marks, late: run.over ? 1 : 0, ...(Object.keys(run.ph).length ? { ph: run.ph } : {}) };
   (state.exams || (state.exams = {}))[e.id] = { best: better ? score : old.best, bestSec: better ? run.sec : old.bestSec, last: score, sec: run.sec,
     tries: (old.tries || 0) + 1, at: attempt.at, late: attempt.late, name: fullName(e), subject: e.subject, term: e.term,
     miss: [...new Set(miss)].slice(0, 20), hist: [attempt, ...(old.hist || [])].slice(0, HIST) };
@@ -740,7 +746,7 @@ export function bindExamParents(H, root = document, who = {}) {
     if (!h) return;
     await loadClassTests().catch(() => null);
     const e = examById(grade, id);
-    const test = !e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }, h.seed) : e.src;
+    const test = !e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }, h.seed) : mixTest(e.src, h.seed);
     if (!test) { H.toast(t('examLoad')); return; }
     const { per, got, total } = scoreOf(test, h.ans, h.marks);
     H.modal(`<div class="exam-work"><h2>${esc(r.name)}</h2>
@@ -757,7 +763,7 @@ export function bindExamParents(H, root = document, who = {}) {
     if (!h) return;
     await loadClassTests().catch(() => null);
     const e = examById(grade, id);
-    const test = !e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }, h.seed) : e.src;
+    const test = !e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }, h.seed) : mixTest(e.src, h.seed);
     if (!test) { H.toast(t('examLoad')); return; }
     const marks = { ...(h.marks || {}) };
     const man = test.questions.map((q, k) => ({ q, k })).filter(x => x.q.type === 'manual' && marks[x.k] === 'skip');

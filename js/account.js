@@ -237,7 +237,9 @@ export const admin = {
   resetPassword: id => api('POST', `/admin/families/${id}/password`, {}),
   invite: body => api('POST', '/admin/invites', body),
   revoke: id => api('DELETE', `/admin/invites/${id}`),
+  demo: id => api('POST', `/admin/families/${id}/demo`, {}),   // sample content for a teacher account
 };
+export const demo = () => api('POST', '/demo', {});
 
 // Tests imported from paper and the paper-test reader (doc-scan, through our server). The admin sees every test;
 // a family or a class its own (server/library.mjs). Needs the parent password of the last 15 minutes.
@@ -245,6 +247,13 @@ export const adminLib = {
   list: own => api('GET', own ? '/lib/mine?own=1' : '/lib/mine'),
   add: test => api('POST', '/lib/mine', { test }),
   save: (id, test) => api('PUT', `/lib/mine/${encodeURIComponent(id)}`, { test }),
+  // test frames (khung đề): parts to make tests from
+  frames: {
+    list: () => api('GET', '/lib/frames'),
+    add: frame => api('POST', '/lib/frames', { frame }),
+    save: (id, frame) => api('PUT', `/lib/frames/${id}`, { frame }),
+    remove: id => api('DELETE', `/lib/frames/${id}`),
+  },
   hide: (id, hidden) => api('PATCH', `/lib/mine/${encodeURIComponent(id)}`, { hidden }),
   // 'ask' (rights: true), 'withdraw'; the admin: 'ok' / 'no'
   share: (id, share, rights) => api('PATCH', `/lib/mine/${encodeURIComponent(id)}`, { share, rights }),
@@ -306,10 +315,18 @@ export const books = {
 // a teacher's own grade frames (structure only), for new grade books
 export const frames = {
   list: () => api('GET', '/frames'),
-  add: (name, book) => api('POST', '/frames', { name, book }),
+  add: (name, book, from) => api('POST', '/frames', { name, book, from }),
   get: id => api('GET', `/frames/${id}`),
   save: (id, book) => api('PUT', `/frames/${id}`, { book }),
   remove: id => api('DELETE', `/frames/${id}`),
+};
+// shared templates (khung chung): server/shared.mjs
+export const shared = {
+  list: kind => api('GET', `/shared?kind=${kind}`),
+  mine: () => api('GET', '/shared/mine'),
+  propose: b => api('POST', '/shared/propose', b),
+  admin: () => api('GET', '/shared/admin'),
+  act: (kind, id, action, extra = {}) => api('POST', `/shared/admin/${kind}/${encodeURIComponent(id)}`, { action, ...extra }),
 };
 export async function refreshMe() { applyMe(await api('GET', '/me')); }
 
@@ -318,8 +335,8 @@ export const courses = {
   mine: () => api('GET', '/courses/mine'),              // the teacher's own (needs the parent password)
   add: course => api('POST', '/courses/mine', { course }),
   templates: () => api('GET', '/courses/templates'),
-  fromTemplate: template => api('POST', '/courses/mine', { template }),
-  copy: id => api('POST', '/courses/mine', { copy: id }),
+  fromTemplate: (template, name) => api('POST', '/courses/mine', { template, name }),
+  copy: (id, name) => api('POST', '/courses/mine', { copy: id, name }),
   remove: id => api('DELETE', `/courses/mine/${id}`),
   save: (id, course) => api('PUT', `/courses/mine/${id}`, { course }),
   hide: (id, hidden) => api('PATCH', `/courses/mine/${id}`, { hidden }),

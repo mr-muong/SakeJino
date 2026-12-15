@@ -1,9 +1,10 @@
 // A teacher's classes (THIET-KE-GIAO-VIEN.md), in the Teacher's Corner: #/ba-me/lop-hoc/moi (new class) and
 // #/ba-me/lop-hoc/<id> (one class: name and grade, class code and sign-up, the courses it uses, its students).
 // P: the corner's page parts from parents.js { head, row, group, icon }.
-import { acct, rooms, courses, classes, refreshMe, editKid, books, frames } from './account.js';
+import { R } from './adult/paths.js';
+import { acct, rooms, courses, classes, refreshMe, editKid, books, frames, shared, assign } from './account.js';
 import { renderBook, renderFrames } from './gradebook.js';
-import { FRAMES } from './grade-calc.js';
+import { shName } from './shared-tpl.js';
 import { forgetCourses } from './course-edit.js';
 
 // 'Nguyễn Văn An' → 'annv' (the server picks the same, then adds a number if it is taken)
@@ -112,7 +113,7 @@ addText({
   gbNewNamePh: ['Ví dụ: Tiếng Anh A1 – HK1', 'e.g. English A1 – Term 1'],
   gbFramePick: ['Khung điểm', 'Frame'],
   gbMyFrames: ['Khung mẫu của tôi', 'My frames'],
-  gbReadyFrames: ['Khung có sẵn', 'Ready frames'],
+  gbReadyFrames: ['Khung chung', 'Shared frames'],
   gbCreate: ['Tạo sổ', 'Create'],
   gbCols: ['{n} cột điểm', '{n} columns'],
   rgSearch: ['Tìm theo tên, tên đăng nhập…', 'Search name, username…'],
@@ -157,6 +158,13 @@ addText({
   rgMoveNote: ['Tài khoản, sao và kết quả của em vẫn giữ nguyên. Em đã có trong lớp kia thì chỉ rời lớp này.', 'Accounts, stars and results stay. A student already in the other class only leaves this one.'],
   rgMoveTo: ['Lớp mới', 'New class'],
   rgMoveGo: ['Chuyển', 'Move'],
+  rgTabGiven: ['Bài giao ({n})', 'Given ({n})'],
+  rgGivenKids: ['{n} em trong lớp', '{n} in this class'],
+  rgGivenDue: ['hạn {d}', 'due {d}'],
+  rgGivenNoBook: ['không ghi sổ', 'not in a grade book'],
+  rgGivenNone: ['Chưa giao bài nào cho lớp này.', 'No tests given to this class yet.'],
+  rgGiveNew: ['Giao đề mới', 'Give a test'],
+  rgGiveNewSub: ['Chọn đề trong Kho → Bài thi, bấm Giao bài', 'Pick a test in Library → Tests, press Assign'],
   rgMoveNone: ['Cô chưa có lớp nào khác. Tạo lớp mới trước rồi chuyển.', 'You have no other class yet. Make a new class first.'],
   rgMoved: ['Đã chuyển {n} em sang {name}.', '{n} moved to {name}.'],
   rgResetAsk: ['Đặt mật khẩu tạm mới cho {n} em? Mật khẩu cũ thôi dùng.', 'New temporary passwords for {n} students? The old ones stop working.'],
@@ -175,9 +183,9 @@ const failTo = H => e => (e.code === 'parent' ? H.route() : H.toast(H.errText(e)
 
 // the rows of the teacher's classes (start page, class page list)
 export function roomRows(P) {
-  return (acct.rooms || []).map(r => P.row({ href: `#/ba-me/lop-hoc/${r.id}`, ico: 'kids', tint: 'purple', title: esc(r.name),
+  return (acct.rooms || []).map(r => P.row({ href: `${R.rooms}/${r.id}`, ico: 'kids', tint: 'purple', title: esc(r.name),
     sub: t('rmClassRow', { g: esc(tr(gradeName(r.grade))), s: r.students, c: r.courses }) })).join('')
-    + P.row({ href: '#/ba-me/lop-hoc/moi', ico: 'plus', tint: 'green', title: t('rmNew') });
+    + P.row({ href: `${R.rooms}/moi`, ico: 'plus', tint: 'green', title: t('rmNew') });
 }
 
 export function renderStudentsPage(H, P) { return roomPage(H, P, 0, true); }
@@ -198,13 +206,13 @@ const pickRows = (list, tpls) => `${list.length ? `<p class="pnote-s rm-note"><b
     <input type="checkbox" class="sw" data-picktpl="${esc(x.id)}" role="switch"></label>`).join('')}`;
 
 async function newPage(H, P) {
-  H.app.innerHTML = `<div class="ppage">${P.head({ back: '#/ai-choi', title: t('rmNew') })}<p class="pempty">…</p></div>`;
+  H.app.innerHTML = `<div class="ppage">${P.head({ back: R.rooms, title: t('rmNew') })}<p class="pempty">…</p></div>`;
   let list = [], tpls = [];
   try { [list, tpls] = await Promise.all([courses.mine().then(r => r.courses.filter(c => !c.hidden)), courses.templates().then(r => r.templates).catch(() => [])]); }
   catch (e) { return failTo(H)(e); }
-  if (location.hash !== '#/ba-me/lop-hoc/moi') return;
+  if (location.hash !== `${R.rooms}/moi`) return;
   H.app.innerHTML = `<div class="ppage">
-  ${P.head({ back: '#/ai-choi', title: t('rmNew') })}
+  ${P.head({ back: R.rooms, title: t('rmNew') })}
   <form class="rm-new">
   <section class="pgroup"><div class="plist pad">
     <label class="pset col"><b>${t('rmName')}</b><input id="rm-name" maxlength="40" placeholder="${t('rmNamePh')}" required></label>
@@ -222,7 +230,7 @@ async function newPage(H, P) {
       if (ids.length > list.filter(c => ids.includes(c.id)).length) forgetCourses();
       const r = await rooms.add(name, +$('#rm-grade').value);
       if (ids.length) await rooms.save(r.room.id, { courses: ids });
-      await refreshMe(); H.go(`#/ba-me/lop-hoc/${r.room.id}`);
+      await refreshMe(); H.go(`${R.rooms}/${r.room.id}`);
     } catch (err) { btn.disabled = false; failTo(H)(err); }
   };
 }
@@ -232,15 +240,15 @@ async function newPage(H, P) {
 // blank lines at the end make new accounts; ticked lines take the bulk actions (give account, reset password, remove).
 // all = the Students page of the account (#/ba-me/hoc-sinh): the same grid for every class, with a class filter
 async function roomPage(H, P, id, all = false) {
-  const HASH = all ? '#/ba-me/hoc-sinh' : `#/ba-me/lop-hoc/${id}`;
-  H.app.innerHTML = `<div class="ppage rm-page">${P.head({ back: all ? '#/ba-me/gia-dinh' : '#/ai-choi', title: '…' })}<p class="pempty">…</p></div>`;
+  const HASH = all ? R.students : `${R.rooms}/${id}`;
+  H.app.innerHTML = `<div class="ppage rm-page">${P.head({ back: all ? R.home : R.rooms, title: '…' })}<p class="pempty">…</p></div>`;
   let room, mine, tpls = [], allRooms = [];
   try { [allRooms, mine, tpls] = await Promise.all([rooms.list().then(r => r.rooms), all ? [] : courses.mine().then(r => r.courses),
     all ? [] : courses.templates().then(r => r.templates).catch(() => [])]); }
   catch (e) { return failTo(H)(e); }
   room = allRooms.find(x => x.id === id);
   if (!location.hash.startsWith(HASH)) return;   // the page was left while loading
-  if (!room && !all) { H.go('#/ai-choi'); return; }
+  if (!room && !all) { H.go(R.rooms); return; }
   // all mode: which class the grid shows ('all', 'none' = profiles in no class, or a class id)
   let filt = 'all';
   try { filt = sessionStorage.getItem('hsFilt') || 'all'; } catch { /* ignore */ }
@@ -252,17 +260,18 @@ async function roomPage(H, P, id, all = false) {
   try { const back = sessionStorage.getItem('rmTab'); if (back) { tab = back; sessionStorage.removeItem('rmTab'); } } catch { /* ignore */ }
   // the grade books tab (THIET-KE-SO-DIEM.md): the list, and a small form to make one from a frame
   let myFrames = [];
-  const loadBooks = () => Promise.all([books.list(id), frames.list().catch(() => ({ frames: [] }))])
-    .then(([r, f]) => { bookList = r.books; myFrames = f.frames; if (tab === 'diem') draw(); }, failTo(H));
+  let sharedFrames = [];
+  const loadBooks = () => Promise.all([books.list(id), frames.list().catch(() => ({ frames: [] })), shared.list('frame').catch(() => ({ list: [] }))])
+    .then(([r, f, sh]) => { bookList = r.books; myFrames = f.frames; sharedFrames = sh.list; if (tab === 'diem') draw(); }, failTo(H));
   const gradesTab = () => {
     if (!bookList) { loadBooks(); return `<p class="pempty">…</p>`; }
-    return `${bookList.length ? P.group('', bookList.map(b => P.row({ href: `#/ba-me/lop-hoc/${id}.${b.id}`, ico: 'chart', tint: 'blue', title: esc(b.name), sub: t('gbCols', { n: b.cols }) })).join(''))
+    return `${bookList.length ? P.group('', bookList.map(b => P.row({ href: `${R.rooms}/${id}.${b.id}`, ico: 'chart', tint: 'blue', title: esc(b.name), sub: t('gbCols', { n: b.cols }) })).join(''))
       : `<p class="pnote-s">${t('gbNone')}</p>`}
     <form class="gb-new"><section class="pgroup"><h2>${t('gbNewH')}</h2><div class="plist pad">
       <label class="pset col"><b>${t('gbNewName')}</b><input id="gb-name" maxlength="60" placeholder="${t('gbNewNamePh')}" required></label>
-      <label class="pset col"><b>${t('gbFramePick')}</b><select id="gb-frame">${myFrames.length ? `<optgroup label="${t('gbMyFrames')}">${myFrames.map(f => `<option value="f:${f.id}">🧩 ${esc(f.name)}</option>`).join('')}</optgroup><optgroup label="${t('gbReadyFrames')}">` : ''}${Object.entries(FRAMES).map(([k, f]) => `<option value="${k}">${esc(tr(f.name))}</option>`).join('')}${myFrames.length ? '</optgroup>' : ''}</select></label>
+      <label class="pset col"><b>${t('gbFramePick')}</b><select id="gb-frame">${myFrames.length ? `<optgroup label="${t('gbMyFrames')}">${myFrames.map(f => `<option value="f:${f.id}">🧩 ${esc(f.name)}</option>`).join('')}</optgroup><optgroup label="${t('gbReadyFrames')}">` : ''}${sharedFrames.map(f => `<option value="${esc(f.id)}">${esc(shName(f))}${f.author ? ` · ${esc(f.author)}` : ''}</option>`).join('')}${myFrames.length ? '</optgroup>' : ''}</select></label>
       <div class="pw-line"><span class="grow"></span><button class="pbtn primary">${t('gbCreate')}</button></div></div></section></form>
-    ${P.group('', P.row({ href: '#/ba-me/lop-hoc/khung', ico: 'sliders', tint: 'blue', title: t('gbTpls'), sub: t('gbTplsSub', { n: myFrames.length }) }))}`;
+    ${P.group('', P.row({ href: R.frames, ico: 'sliders', tint: 'blue', title: t('gbTpls'), sub: t('gbTplsSub', { n: myFrames.length }) }))}`;
   };
   const sel = new Set();                 // ticked line keys
   const edits = new Map();               // key → { fullName?, name? } typed and not saved yet
@@ -301,7 +310,7 @@ async function roomPage(H, P, id, all = false) {
       ${all ? `<td class="rg-room">${l.room ? esc(roomOf(l.room)?.name || '') : `<span class="rg-b warn">${t('hsNone')}</span>`}</td>` : ''}
       <td>${badge(l)}</td>
       <td class="rg-a">
-        ${l.kind === 'old' && !l.room ? `<button class="pbtn primary sm" data-one="move">${t('rgPlace')}</button>` : l.kind === 'old' ? `<button class="pbtn primary sm" data-one="give" title="${t('saGive')}">${t('saGive')}</button>` : `<a class="pbtn sm" href="#/ba-me/lop/${l.id}" title="${t('pTests')}">${P.icon('chart', 14)}</a>`}
+        ${l.kind === 'old' && !l.room ? `<button class="pbtn primary sm" data-one="move">${t('rgPlace')}</button>` : l.kind === 'old' ? `<button class="pbtn primary sm" data-one="give" title="${t('saGive')}">${t('saGive')}</button>` : `<a class="pbtn sm" href="${R.kid}/${l.id}" title="${t('pTests')}">${P.icon('chart', 14)}</a>`}
         ${l.kind === 'old' ? `<a class="pbtn sm" href="#/be/${l.id}" title="${t('editKid')}">${P.icon('pen', 14)}</a>` : ''}
         ${l.kind === 'managed' ? `<button class="pbtn sm" data-one="reset" title="${t('saReset')}">${P.icon('key', 14)}</button>` : ''}
         ${l.room ? `<button class="pbtn sm" data-one="move" title="${t('rgMove')}" aria-label="${t('rgMove')}">${P.icon('next', 14)}</button>
@@ -362,8 +371,28 @@ async function roomPage(H, P, id, all = false) {
         || `<p class="pempty">${t('rmNoCourses')}</p>`}`)}
     ${tpls.length ? P.group(t('rmTplH'), tpls.map(x => `<div class="pset"><span class="prow-t"><b>${esc(x.icon)} ${esc(x.name)}</b><small>${esc(x.note)}</small></span>
         <button class="pbtn" data-usetpl="${esc(x.id)}">${t('rmUseTpl')}</button></div>`).join('')) : ''}
-    ${P.group('', P.row({ href: '#/ba-me/chuong-trinh', ico: 'pen', tint: 'blue', title: t('rmEditCourses') }))}`;
+    ${P.group('', P.row({ href: R.courses, ico: 'pen', tint: 'blue', title: t('rmEditCourses') }))}`;
 
+  // the tests given to this class's students (an assignment lists kids; it belongs here when one of them is in the class),
+  // with the grade-book column each one writes into
+  let givenList = null, givenCols = [];
+  const classKids = () => new Set(lines().map(l => l.id));
+  const mineGiven = a => !a.kids.length ? a.grade === room.grade : a.kids.some(k => classKids().has(k));
+  const loadGiven = () => Promise.all([assign.list(), books.cols().catch(() => ({ cols: [] }))])
+    .then(([a, c]) => { givenList = a.assigned; givenCols = c.cols; if (location.hash.startsWith(HASH)) draw(); }, failTo(H));
+  if (!all) loadGiven();
+  const givenTab = () => {
+    if (!givenList) return `<p class="pempty">…</p>`;
+    const list = givenList.filter(mineGiven), ck = classKids();
+    const day = ms => new Date(ms).toLocaleDateString('vi-VN');
+    return `${P.group('', list.length ? list.map(a => {
+      const col = givenCols.find(c => c.exam === a.examId && c.room === room.id);
+      return `<div class="prow"><span class="prow-ico tint-orange">${P.icon('test', 18)}</span><span class="prow-t"><b>${esc(a.title)}</b>
+        <small>${t('rgGivenKids', { n: a.kids.length ? a.kids.filter(k => ck.has(k)).length : ck.size })}${a.due ? ` · ${t('rgGivenDue', { d: day(a.due) })}` : ''}
+        · ${col ? `📒 ${esc(col.bookName)} › ${esc(col.name)}` : t('rgGivenNoBook')}</small></span></div>`;
+    }).join('') : `<p class="pempty">${t('rgGivenNone')}</p>`)}
+    ${P.group('', P.row({ href: R.exams, ico: 'test', tint: 'orange', title: t('rgGiveNew'), sub: t('rgGiveNewSub') }))}`;
+  };
   const settingsTab = () => `${P.group(t('rmInfo'), `<form class="pset col rm-info"><label for="rm-name"><b>${t('rmName')}</b></label>
       <div class="pw-line"><input id="rm-name" maxlength="40" value="${esc(room.name)}"></div>
       <label for="rm-grade"><b>${t('rmGrade')}</b></label>${gradeSel('rm-grade', room.grade)}
@@ -379,7 +408,7 @@ async function roomPage(H, P, id, all = false) {
       <button class="pbtn danger" data-act="delete">${t('rmDelete')}</button></div></section>`;
 
   const slipsView = () => `<div class="ppage rm-page">
-    <div class="no-print">${P.head({ back: '#/ai-choi', title: t('saSlips'), sub: `🏫 ${esc(slipRoom?.name || '')}` })}
+    <div class="no-print">${P.head({ back: R.rooms, title: t('saSlips'), sub: `🏫 ${esc(slipRoom?.name || '')}` })}
     <p class="pnote-s">${t('saSlipsLead')}</p>
     <div class="pw-line sa-go"><button class="pbtn" data-act="copyall">${t('saCopyAll')}</button><button class="pbtn" data-act="print">${t('saPrint')}</button><span class="grow"></span><button class="pbtn primary" data-act="slipsdone">${t('saDone')}</button></div></div>
     <div class="slips">${slips.map(x => `<div class="slip"><b>${esc(x.fullName || x.name)}</b>${x.fullName && x.fullName !== x.name ? `<small>${esc(x.name)}</small>` : ''}
@@ -393,7 +422,7 @@ async function roomPage(H, P, id, all = false) {
     const ls = lines();
     if (all) {
       H.app.innerHTML = `<div class="ppage rm-page">
-      ${P.head({ back: '#/ba-me/gia-dinh', title: t('hsTitle'), sub: filt === 'all' ? t('hsSub', { n: new Set(ls.map(l => l.id)).size }) : `${t('rgStat', { n: ls.length })} · ${esc(filt === 'none' ? t('hsNone') : addRoom()?.name || '')}` })}
+      ${P.head({ back: R.home, title: t('hsTitle'), sub: filt === 'all' ? t('hsSub', { n: new Set(ls.map(l => l.id)).size }) : `${t('rgStat', { n: ls.length })} · ${esc(filt === 'none' ? t('hsNone') : addRoom()?.name || '')}` })}
       <div class="rg-bar hs-filter"><label for="hs-filt"><b>${t('hsFilter')}</b></label>
         <select id="hs-filt"><option value="all">${t('hsAll')}</option>${allRooms.map(r => `<option value="${r.id}" ${String(r.id) === filt ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
         <option value="none" ${filt === 'none' ? 'selected' : ''}>${t('hsNone')}</option></select></div>
@@ -401,11 +430,11 @@ async function roomPage(H, P, id, all = false) {
       return filter();
     }
     H.app.innerHTML = `<div class="ppage rm-page">
-    ${P.head({ back: '#/ai-choi', title: `🏫 ${esc(room.name)}`, sub: `${esc(tr(gradeName(room.grade)))} · ${t('rmStudents', { n: ls.length })} · ${t('rmTopicsC', { n: room.courses.length })}`,
+    ${P.head({ back: R.rooms, title: `🏫 ${esc(room.name)}`, sub: `${esc(tr(gradeName(room.grade)))} · ${t('rmStudents', { n: ls.length })} · ${t('rmTopicsC', { n: room.courses.length })}`,
       right: `<button class="rm-codechip" data-act="copy" title="${t('rmCopyCode')}">${t('rmCode')}: <b>${esc(room.code)}</b></button>` })}
-    <div class="rm-tabs" role="tablist">${[['hs', t('rgTabStudents', { n: ls.length })], ['mon', t('rgTabCourses', { n: room.courses.length })], ['diem', t('rgTabGrades')], ['cai-dat', t('rgTabSettings')]]
+    <div class="rm-tabs" role="tablist">${[['hs', t('rgTabStudents', { n: ls.length })], ['mon', t('rgTabCourses', { n: room.courses.length })], ['giao', t('rgTabGiven', { n: givenList ? givenList.filter(a => mineGiven(a)).length : '…' })], ['diem', t('rgTabGrades')], ['cai-dat', t('rgTabSettings')]]
       .map(([k, label]) => `<button class="rm-tab ${tab === k ? 'on' : ''}" data-tab="${k}" role="tab" aria-selected="${tab === k}">${label}</button>`).join('')}</div>
-    ${tab === 'hs' ? studentsTab() : tab === 'mon' ? coursesTab() : tab === 'diem' ? gradesTab() : settingsTab()}
+    ${tab === 'hs' ? studentsTab() : tab === 'mon' ? coursesTab() : tab === 'giao' ? givenTab() : tab === 'diem' ? gradesTab() : settingsTab()}
     </div>`;
     if (tab === 'hs') filter();
   };
@@ -558,7 +587,7 @@ async function roomPage(H, P, id, all = false) {
       e.preventDefault();
       const name = $('#gb-name').value.trim(); if (!name) return $('#gb-name').focus();
       b.disabled = true;
-      try { const r = await books.add(id, name, $('#gb-frame').value); H.go(`#/ba-me/lop-hoc/${id}.${r.book.id}`); }
+      try { const r = await books.add(id, name, $('#gb-frame').value); H.go(`${R.rooms}/${id}.${r.book.id}`); }
       catch (er) { b.disabled = false; failTo(H)(er); }
       return;
     }
@@ -604,7 +633,7 @@ async function roomPage(H, P, id, all = false) {
     if (act === 'code') { if (!confirm(t('rmNewCodeAsk'))) return; try { room = (await rooms.newCode(id)).room; draw(); } catch (er) { failTo(H)(er); } return; }
     if (act === 'delete') {
       if (!confirm(t('rmDeleteAsk', { name: room.name }))) return;
-      try { await rooms.remove(id); await refreshMe(); H.go('#/ai-choi'); } catch (er) { failTo(H)(er); }
+      try { await rooms.remove(id); await refreshMe(); H.go(R.rooms); } catch (er) { failTo(H)(er); }
     }
   };
 }

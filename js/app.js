@@ -7,6 +7,8 @@ import { ZONES, LEVELS, ISLANDS, levelById, levelsOfZone, zoneById } from './lev
 import { state, save, recordWin, skipLevel, bump, totalStars, setStarFilter, addPlay, minutesLeft, addBonus, playToday, resetProgress, logResult } from './store.js';
 import { acct, init, login, register, registerClass, logout, isParent, unlockParent, changePassword, addKid, editKid, deleteKid, enterKid, leaveKid, resetKidOnServer, refresh, lockParent, isAdmin, isClass, grownTitle, changeKidPassword, setPlace, viewing, endView } from './account.js';
 import { renderAdmin, ADMIN_TEXT } from './admin.js';
+import { renderTeacher } from './teacher/index.js';
+import { R, setPaths, teacherHash, roomHash } from './adult/paths.js';
 import { t, tr, fill, AGES, THEMES, addText, ageLook } from './i18n.js';
 import { CHARACTERS, characterById } from './characters.js';
 import { levelTexts } from './speech-texts.js';
@@ -90,7 +92,7 @@ setStarFilter(id => SCHOOL_IDS.has(id) || !!levelById(id) || isArtLevel(id));
 
 // ───────────────────────── Giao diện theo tuổi & ngôn ngữ ─────────────────────────
 // Parent-only pages (corner, kid profile) always use the adult look, whatever the kid's theme.
-const adultPage = () => /^#\/(ba-me|be|be-moi|quan-tri)(\/|$)/.test(location.hash);
+const adultPage = () => /^#\/(ba-me|co|be|be-moi|quan-tri)(\/|$)/.test(location.hash);
 // Night colours over any kid look: the kid's setting, or the device's when it is 'auto' (parent pages stay light)
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 const isDark = () => state.mode === 'dark' || (state.mode === 'auto' && darkQuery.matches);
@@ -231,9 +233,9 @@ function route() {
   render();
   if ($('#update-bar')) fillUpdateBar($('#update-bar')); // language may have changed
   // what this device shows, for the admin's 'who is online' (the page's title, or its address)
-  if (acct.user && !isAdmin()) setPlace(location.hash.startsWith('#/ba-me') ? t('parents') : ($('#app h1')?.textContent || location.hash || '#/').trim());
+  if (acct.user && !isAdmin()) setPlace(/^#\/(ba-me|co)/.test(location.hash) ? t('parents') : ($('#app h1')?.textContent || location.hash || '#/').trim());
   // Hết giờ chơi thì khóa lại, trừ khi đang ở Góc Ba Mẹ
-  if (state.setup && minutesLeft() <= 0 && !location.hash.startsWith('#/ba-me') && !examRunning()) timeUp();
+  if (state.setup && minutesLeft() <= 0 && !/^#\/(ba-me|co)/.test(location.hash) && !examRunning()) timeUp();
 }
 
 // Bottom tab bar (home, door 1 and door 2 menus, rewards): outside #app so late renders (castle) keep it
@@ -269,6 +271,16 @@ function renderPage() {
   if (!acct.user) return renderAuth();
   // an account the teacher made: the temporary password is changed before anything else
   if (acct.user.mustChange) return renderFirstPassword();
+  // the teacher's own area #/co (THIET-KE-3-KHU.md); her old corner links move there
+  setPaths(isClass());
+  // a teacher or the admin looks through a library test with its answers (the View button of the tests list)
+  if ((isClass() || isAdmin()) && !viewing && !state.setup && page === 'thi' && arg && parts[2] === 'xem') return renderExam(schoolH(), arg, true);
+  if (isClass() && !viewing) {
+    if (page === 'co') return renderTeacher(parentH(), parts.slice(1));
+    if (page === 'ba-me') { location.replace(teacherHash(location.hash) || '#/co'); return; }
+    if (!state.setup && (!page || page === 'ai-choi')) { location.replace('#/co'); return; }
+  }
+  if (page === 'co') { location.replace('#/'); return; }
   // the admin (Dev) account is a family too (its own test kids); its admin page is #/quan-tri
   if (page === 'quan-tri') return isAdmin() ? requireParent(() => renderAdmin(adminH(), arg, parts[2])) : go('#/');
   if (page === 'ai-choi') { if (state.setup && !viewing) leaveKid(); return renderWho(); }
@@ -548,7 +560,7 @@ function renderKidForm(id) {
   acct.newRoom = null;
   const f = { name: kid?.name || '', age: kid?.age || 'choi', grade: kid?.grade ?? fromRoom?.grade ?? 2, gradeText: null, hero: kid?.hero || 'bip', lang: state.lang, pin: null,
     lock: kid?.lock || (kid?.hasPin ? 'pic' : 'none'), password: '', room: kid ? kid.room ?? '' : fromRoom?.id ?? rooms[0]?.id ?? '' };
-  const back = fromRoom ? `#/ba-me/lop-hoc/${fromRoom.id}` : kid ? (kid.id === acct.kidId ? '#/ba-me' : '#/ba-me/gia-dinh') : (state.setup ? '#/ba-me/gia-dinh' : '#/ai-choi');
+  const back = fromRoom ? roomHash(fromRoom.id) : isClass() ? R.students : kid ? (kid.id === acct.kidId ? '#/ba-me' : '#/ba-me/gia-dinh') : (state.setup ? '#/ba-me/gia-dinh' : '#/ai-choi');
   const draw = () => {
     const hasPin = f.pin === null ? kid?.lock === 'pic' || (!!kid?.hasPin && !kid?.lock) : !!f.pin;
     app.innerHTML = `${topbar({ back, title: kid ? t('editKid') : t('addKid') })}
@@ -1885,7 +1897,7 @@ function mistakesHtml() {
 // ───────────────────────── Giờ chơi mỗi ngày ─────────────────────────
 const TICK = 10000;
 setInterval(() => {
-  if (document.hidden || !state.setup || location.hash.startsWith('#/ba-me')) return;
+  if (document.hidden || !state.setup || /^#\/(ba-me|co)/.test(location.hash)) return;
   addPlay(TICK);
   if (minutesLeft() <= 0 && !$('.time-up') && !examRunning()) timeUp();   // a test is not cut off; the lock comes after it
 }, TICK);

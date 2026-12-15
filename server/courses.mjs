@@ -74,6 +74,8 @@ export function cleanCourse(c) {
       tests: [...new Set(list(tp?.tests, 10).map(String).filter(x => TEST_ID.test(x)))],
     })),
   };
+  // where the subject came from: a course frame ('tpl') or another subject of the teacher ('copy')
+  if (c?.origin && ['tpl', 'copy', 'own'].includes(c.origin.kind)) out.origin = { kind: c.origin.kind, id: str(c.origin.id, 40), name: str(c.origin.name, 80) };
   if (!out.name) throw new Error('bad_course');
   if (JSON.stringify(out).length > MAX_BYTES) throw new Error('too_big');
   return out;
@@ -81,7 +83,7 @@ export function cleanCourse(c) {
 
 export const courseTemplates = () => loadTemplates();
 
-export function createCourses({ db, now, auth, parent, fail, body, classes }) {
+export function createCourses({ db, now, auth, parent, fail, body, classes, shared }) {
   const st = sql => db.prepare(sql);
   const q = {
     mine: st('SELECT * FROM courses WHERE family_id = ? AND hidden < 2 ORDER BY hidden, created'),
@@ -127,19 +129,25 @@ export function createCourses({ db, now, auth, parent, fail, body, classes }) {
     }
     if (p === '/api/courses/templates' && m === 'GET') {
       const s = auth(req); writer(s);
-      return { json: { templates: loadTemplates().map(t => ({ id: t.id, name: t.name, note: t.note || '', icon: t.course.icon, grade: t.course.grade,
-        topics: t.course.topics.length, lessons: t.course.topics.reduce((a, tp) => a + tp.lessons.length, 0) })) } };
+      // built-in and approved shared courses (server/shared.mjs)
+      return { json: { templates: shared.usable('course').map(t => ({ id: t.id, name: t.name, note: t.note, icon: t.icon, grade: t.grade,
+        topics: t.topics, lessons: t.lessons, author: t.author })) } };
     }
     if (p === '/api/courses/mine' && m === 'POST') {
       const s = auth(req); writer(s);
       if (q.count.get(s.family_id).n >= MAX_COURSES) fail(400, 'too_many_courses');
       const b = await body(req);
-      const tpl = b.template ? loadTemplates().find(t => t.id === String(b.template)) : null;
-      if (b.template && !tpl) fail(404, 'not_found');
+      const sh = b.template ? shared.get('course', String(b.template)) : null;
+      if (b.template && !sh) fail(404, 'not_found');
+      const tpl = sh ? { course: clean({ ...sh.data, name: sh.data.name || sh.name }) } : null;
       // 'copy': a course of one's own, copied to change it for one class (the classes using the first one keep it)
       const src = b.copy ? own(s, b.copy) : null;
       const c = tpl ? structuredClone(tpl.course) : src ? { ...out(src), name: `${out(src).name} (bản sao)`.slice(0, 60) } : clean(b.course);
       if (src) { delete c.id; delete c.hidden; delete c.updated; }
+      if (sh) c.origin = { kind: 'tpl', id: String(b.template).slice(0, 40), name: String(sh.name || c.name).slice(0, 80) };
+      if (src) c.origin = { kind: 'copy', id: src.id, name: out(src).name.slice(0, 80) };
+      // the name the teacher typed for the new subject (from a frame, a copy or empty)
+      if ((tpl || src) && typeof b.name === 'string' && b.name.trim()) c.name = b.name.trim().slice(0, 60);
       const id = randomBytes(5).toString('hex'), t = now();
       q.add.run(id, s.family_id, c.grade, c.name, JSON.stringify(c), t, t);
       return { json: { course: out(q.one.get(id)) } };

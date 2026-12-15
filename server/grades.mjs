@@ -9,10 +9,13 @@ const calcUrl = ['../js/grade-calc.js', '../site/js/grade-calc.js'].map(p => new
 if (!calcUrl) throw new Error('grade-calc.js not found next to the server (../js or ../site/js)');
 const { walk, cols, findNode, MAX_ITEMS, MAX_DEPTH, FRAMES } = await import(calcUrl.href);
 
+// the built-in frames, for the shared templates (server/shared.mjs)
+export const builtinFrames = () => Object.entries(FRAMES).map(([id, f]) => ({ id, name: f.name, note: '', data: { scale: 10, decimals: 1, items: f.items() } }));
+
 const MAX_BOOKS = 30;   // per class
 const MAX_FRAMES = 30;  // a teacher's own frames
 
-export function createGrades({ db, now, auth, fail, body, classes }) {
+export function createGrades({ db, now, auth, fail, body, classes, shared }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS gradebooks (
       id TEXT PRIMARY KEY, teacher_id INTEGER NOT NULL, room_id INTEGER NOT NULL, name TEXT NOT NULL,
@@ -110,8 +113,11 @@ export function createGrades({ db, now, auth, fail, body, classes }) {
       const s = teacher(req);
       if (q.frameCount.get(s.family_id).n >= MAX_FRAMES) fail(400, 'too_many_frames');
       const b = await body(req);
+      // 'from': start from a shared template (built-in or approved)
+      const from = b.from ? shared.get('frame', b.from) : null;
+      if (b.from && !from) fail(404, 'not_found');
       const id = newId(), t = now();
-      q.addFrame.run(id, s.family_id, text(b.name, 60) || 'Khung điểm', JSON.stringify(asFrame(b.book)), t, t);
+      q.addFrame.run(id, s.family_id, text(b.name, 60) || 'Khung điểm', JSON.stringify(asFrame(from ? from.data : b.book)), t, t);
       return { json: { frame: frameView(q.frame.get(id, s.family_id)) } };
     }
     let fm = p.match(/^\/api\/frames\/([a-f0-9]{10})$/);
@@ -159,7 +165,8 @@ export function createGrades({ db, now, auth, fail, body, classes }) {
       const b = await body(req);
       // a ready frame ('chung', 'a1', 'trong') or one of the teacher's own ('f:<id>')
       const own = /^f:[a-f0-9]{10}$/.test(b.frame || '') && q.frame.get(b.frame.slice(2), s.family_id);
-      const book = own ? asFrame(data(own)) : cleanFrame({ scale: 10, decimals: 1, items: (FRAMES[b.frame] || FRAMES.trong).items() });
+      const sh = !own && b.frame ? shared.get('frame', String(b.frame)) : null;
+      const book = own ? asFrame(data(own)) : sh ? asFrame(sh.data) : cleanFrame({ scale: 10, decimals: 1, items: FRAMES.trong.items() });
       const id = newId(), t = now();
       q.add.run(id, s.family_id, room.id, text(b.name, 60) || 'Sổ điểm', JSON.stringify(book), t, t);
       return { json: { book: view(q.one.get(id)) } };

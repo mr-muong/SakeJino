@@ -1,7 +1,9 @@
 // A class's grade book (THIET-KE-SO-DIEM.md): #/ba-me/lop-hoc/<room>.<book>
 // Two views: the grade grid (students × columns of the frame, group Σ and the total worked out live) and the frame
 // (the tree of weighted groups and columns). P: the corner's page parts { head, row, group, icon }.
-import { books, frames, acct } from './account.js';
+import { R } from './adult/paths.js';
+import { books, frames, acct, shared } from './account.js';
+import { proposeModal, mineHtml, shName } from './shared-tpl.js';
 import { t, tr, addText } from './i18n.js';
 import { walk, cols, findNode, share, total, onScale, weightSum, formula, parseCell, cellText, skills4, letter, FRAMES } from './grade-calc.js';
 
@@ -117,8 +119,8 @@ const closed = new Set();       // groups folded in the grid (this device only)
 
 // tpl: one of the teacher's own frames (#/ba-me/lop-hoc/khung.<id>): the frame editor alone, no marks
 export async function renderBook(H, P, roomId, bookId, tpl = false) {
-  const base = tpl ? `#/ba-me/lop-hoc/khung.${bookId}` : `#/ba-me/lop-hoc/${roomId}.${bookId}`;
-  const back = tpl ? '#/ba-me/lop-hoc/khung' : `#/ba-me/lop-hoc/${roomId}`;
+  const base = tpl ? `${R.frames}.${bookId}` : `${R.rooms}/${roomId}.${bookId}`;
+  const back = tpl ? R.frames : `${R.rooms}/${roomId}`;
   if (!tpl) try { sessionStorage.setItem('rmTab', 'diem'); } catch { /* ignore */ }
   H.app.innerHTML = `<div class="ppage gb-page">${P.head({ back, title: '…' })}<p class="pempty">…</p></div>`;
   let d;
@@ -519,24 +521,28 @@ export async function renderBook(H, P, roomId, bookId, tpl = false) {
 
 // ── the teacher's own frames (#/ba-me/lop-hoc/khung): the list, and a new one from a ready frame ──
 export async function renderFrames(H, P) {
-  const HASH = '#/ba-me/lop-hoc/khung';
-  H.app.innerHTML = `<div class="ppage">${P.head({ back: '#/ai-choi', title: t('gbTpls') })}<p class="pempty">…</p></div>`;
-  let list;
-  try { list = (await frames.list()).frames; } catch (e) { return e.code === 'parent' ? H.route() : H.toast(H.errText(e)); }
+  const HASH = R.frames;
+  H.app.innerHTML = `<div class="ppage">${P.head({ back: R.home, title: t('gbTpls') })}<p class="pempty">…</p></div>`;
+  let list, from, props;
+  try { [list, from, props] = await Promise.all([frames.list().then(r => r.frames), shared.list('frame').then(r => r.list), shared.mine().then(r => r.list).catch(() => [])]); }
+  catch (e) { return e.code === 'parent' ? H.route() : H.toast(H.errText(e)); }
   if (location.hash !== HASH) return;
-  H.app.innerHTML = `<div class="ppage">${P.head({ back: '#/ai-choi', title: t('gbTpls') })}
+  H.app.innerHTML = `<div class="ppage">${P.head({ back: R.home, title: t('gbTpls') })}
     <p class="pnote-s">${t('gbTplsLead')}</p>
-    ${list.length ? P.group('', list.map(f => P.row({ href: `${HASH}.${f.id}`, ico: 'sliders', tint: 'blue', title: `🧩 ${esc(f.name)}`, sub: t('gbCols', { n: f.cols }) })).join(''))
+    ${list.length ? `<section class="pgroup"><div class="plist">${list.map(f => `<div class="prow"><a class="prow-t grow" href="${HASH}.${f.id}"><b>🧩 ${esc(f.name)}</b><small>${t('gbCols', { n: f.cols })}</small></a>
+      <button class="pbtn sm" data-propose="${f.id}" data-name="${esc(f.name)}">📤 ${t('shPropose')}</button></div>`).join('')}</div></section>`
       : `<p class="pnote-s">${t('gbTplsNone')}</p>`}
+    ${mineHtml(props, 'frame')}
     <form class="gf-new"><section class="pgroup"><h2>${t('gbTplNew')}</h2><div class="plist pad">
       <label class="pset col"><b>${t('gbTplName')}</b><input id="gf-name" maxlength="60" required></label>
-      <label class="pset col"><b>${t('gbTplFrom')}</b><select id="gf-from">${Object.entries(FRAMES).map(([k, f]) => `<option value="${k}">${esc(tr(f.name))}</option>`).join('')}</select></label>
+      <label class="pset col"><b>${t('gbTplFrom')}</b><select id="gf-from">${from.map(f => `<option value="${esc(f.id)}">${esc(shName(f))}${f.author ? ` · ${esc(f.author)}` : ''}</option>`).join('')}</select></label>
       <div class="pw-line"><span class="grow"></span><button class="pbtn primary">${t('gbTplMake')}</button></div></div></section></form></div>`;
+  document.querySelectorAll('[data-propose]').forEach(b => b.onclick = () => proposeModal(H, 'frame', b.dataset.propose, b.dataset.name, () => renderFrames(H, P)));
   $('.gf-new').onsubmit = async e => {
     e.preventDefault();
     const name = $('#gf-name').value.trim(); if (!name) return;
     const btn = $('.gf-new .primary'); btn.disabled = true;
-    try { const r = await frames.add(name, { scale: 10, decimals: 1, items: FRAMES[$('#gf-from').value].items() }); H.go(`${HASH}.${r.frame.id}`); }
+    try { const r = await frames.add(name, null, $('#gf-from').value); H.go(`${HASH}.${r.frame.id}`); }
     catch (er) { btn.disabled = false; H.toast(H.errText(er)); }
   };
 }

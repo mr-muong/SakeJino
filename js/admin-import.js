@@ -7,6 +7,7 @@
 import { examFromScan, columnSums } from './school/scan-import.js';
 import { adminLib, assign, acct, refresh, isAdmin, isClass, classes, linked, books } from './account.js';
 import { t } from './i18n.js';
+import { R } from './adult/paths.js';
 import { icon } from './parents.js';
 
 export const IMPORT_TEXT = {
@@ -14,7 +15,21 @@ export const IMPORT_TEXT = {
   iLibSub: ['Đề nhập từ giấy, hiện cho mọi bé của lớp đó trong Lâu đài thi.', 'Tests imported from paper, shown to every kid of that grade in the test castle.'],
   iNone: ['Chưa có đề nào.', 'No tests yet.'],
   iNew: ['Nhập đề mới', 'Import a test'],
+  iMixed: ['trộn từ {n} đề, mỗi lần làm một đề khác', 'mixed from {n} tests, new mix each time'],
+  iRoom: ['Lớp', 'Class'],
+  iRoomAll: ['Tất cả học sinh', 'Every student'],
+  iNoRoom: ['Chưa có lớp', 'In no class'],
+  iAllClass: ['Chọn cả lớp', 'Whole class'],
+  iRoomEmpty: ['Lớp này chưa có học sinh.', 'No students in this class yet.'],
   iEdit: ['Sửa', 'Edit'],
+  iView: ['Xem', 'View'],
+  iToFrame: ['Đưa vào khung đề', 'Save as a frame'],
+  iToExam: ['Tạo bài thi', 'Make an exam'],
+  iBank: ['Kho đề', 'Test bank'],
+  iExams: ['Bài thi', 'Exams'],
+  iNoExams: ['Chưa có bài thi nào. Tạo bài thi ở trên, từ một đề hoặc trộn nhiều đề.', 'No exams yet. Make one above, from one test or a mix.'],
+  iFromOne: ['từ 1 đề', 'from one test'],
+  iShuffled: ['đảo đáp án', 'shuffled choices'],
   iHide: ['Ẩn', 'Hide'], iShow: ['Hiện lại', 'Show'], iHidden: ['đang ẩn', 'hidden'],
   iQs: ['{n} câu', '{n} questions'],
   iTitleNew: ['Nhập đề vào thư viện', 'Import a test'],
@@ -112,9 +127,10 @@ const tt = pair => (document.documentElement.lang === 'en' ? pair[1] : pair[0]);
 let draft = null;   // { id?, job?, pics: [], grade, subject, term, title, level, passageTitle, passage, questions: [...] }
 let poll = null;
 // where the list and the import page are: the admin page, or the parents' / teacher's corner
-const ADMIN_AT = { list: '#/quan-tri', add: '#/quan-tri/nhap', edit: id => `#/quan-tri/de/${id}`, admin: true };
-export const OWN_AT = { list: '#/ba-me/de', add: '#/ba-me/de/nhap', edit: id => `#/ba-me/de/${id}`, admin: false };
+const ADMIN_AT = { list: '#/quan-tri/noi-dung', add: '#/quan-tri/nhap', edit: id => `#/quan-tri/de/${id}`, admin: true };
+export const OWN_AT = { get list() { return R.tests; }, get add() { return `${R.tests}/nhap`; }, edit: id => `${R.tests}/${id}`, admin: false };
 let at = ADMIN_AT;
+let lastRoom = null;   // the class picked last in the assign box
 const dayOf = ms => new Date(ms).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
 
 // ── the list of tests: on the admin page (every test, approvals) or in the corner (own tests, share, assign) ──
@@ -124,21 +140,38 @@ function testRow(x, where) {
   const mine = !where.admin || x.owner === me;
   const share = x.share && x.share !== 'all' && SHARE[x.share] ? ` · <span class="a-sh ${x.share}">${t(SHARE[x.share])}</span>` : '';
   const by = where.admin && x.owner && x.owner !== me ? ` · ${t('iBy', { u: esc(x.owner) })}` : '';
+  if (where.mode === 'exam') return examRow(x);
+  const bank = where.mode === 'bank';
   const btns = [
-    `<a class="pbtn" href="${where.edit(esc(x.id))}">${t('iEdit')}</a>`,
+    `<a class="pbtn" href="#/thi/${esc(x.id)}/xem">${t('iView')}</a>`,
+    x.mix ? '' : `<a class="pbtn" href="${where.edit(esc(x.id))}">${t('iEdit')}</a>`,
     `<button class="pbtn" data-lib-hide="${esc(x.id)}" data-hidden="${x.hidden ? 1 : 0}">${x.hidden ? t('iShow') : t('iHide')}</button>`,
-    !x.hidden && (x.owner === me || x.share === 'all' || x.share === 'ok') ? `<button class="pbtn" data-lib-assign="${esc(x.id)}">${t('iAssign')}</button>` : '',
+    bank ? `<button class="pbtn" data-to-frame="${esc(x.id)}">📐 ${t('iToFrame')}</button>` : '',
+    bank && !x.hidden ? `<button class="pbtn primary" data-to-exam="${esc(x.id)}">🎯 ${t('iToExam')}</button>` : '',
+    !bank && !x.hidden && (x.owner === me || x.share === 'all' || x.share === 'ok') ? `<button class="pbtn" data-lib-assign="${esc(x.id)}">${t('iAssign')}</button>` : '',
     mine && x.share !== 'all' && (!x.share || x.share === 'no' || x.share === 'off') ? `<button class="pbtn" data-lib-share="${esc(x.id)}">${t('iShare')}</button>` : '',
     mine && x.share !== 'all' && (x.share === 'asked' || x.share === 'ok') ? `<button class="pbtn" data-lib-unshare="${esc(x.id)}">${t('iUnshare')}</button>` : '',
     !mine && where.admin && x.share === 'ok' ? `<button class="pbtn" data-lib-no="${esc(x.id)}">${t('iTakeShare')}</button>` : '',
   ].join('');
   return `<div class="prow alib ${x.hidden ? 'off' : ''}">
     <span class="prow-t"><b>${esc(x.title)}${x.level ? ` · ${esc(x.level)}` : ''}</b>
-      <small>${t('iGrade')} ${x.grade} · ${tt(SUBJ[x.subject])} · ${t('iTerm')} ${x.term} · ${t('iQs', { n: x.questions.length ?? x.questions })}${x.hidden ? ` · ${t('iHidden')}` : ''}${by}${share}</small></span>
+      <small>${t('iGrade')} ${x.grade} · ${tt(SUBJ[x.subject])} · ${t('iTerm')} ${x.term} · ${t('iQs', { n: x.questions.length ?? x.questions })}${bank && where.frameName?.(x) ? ` · 📐 ${esc(where.frameName(x))}` : ''}${x.mix ? ` · 🔀 ${t('iMixed', { n: (x.mix.from || []).length || 1 })}` : ''}${x.hidden ? ` · ${t('iHidden')}` : ''}${by}${share}</small></span>
     <span class="a-btns">${btns}</span></div>`;
 }
+// an exam (bài thi): made from one test or a mix; it is what the teacher gives
+function examRow(x) {
+  const n = (x.mix?.from || []).length;
+  return `<div class="prow alib ${x.hidden ? 'off' : ''}">
+    <span class="prow-t"><b>${x.mix && n > 1 ? '🔀 ' : '🎯 '}${esc(x.title)}</b>
+      <small>${t('iGrade')} ${x.grade} · ${tt(SUBJ[x.subject])} · ${t('iTerm')} ${x.term} · ${t('iQs', { n: x.questions.length })} · ${n > 1 ? t('iMixed', { n }) : t('iFromOne')}${x.mix?.options ? ` · ${t('iShuffled')}` : ''}${x.hidden ? ` · ${t('iHidden')}` : ''}</small></span>
+    <span class="a-btns"><a class="pbtn" href="#/thi/${esc(x.id)}/xem">${t('iView')}</a>
+      <button class="pbtn" data-lib-hide="${esc(x.id)}" data-hidden="${x.hidden ? 1 : 0}">${x.hidden ? t('iShow') : t('iHide')}</button>
+      ${x.hidden ? '' : `<button class="pbtn primary" data-lib-assign="${esc(x.id)}">${t('iAssign')}</button>`}</span></div>`;
+}
 export function libraryHtml(tests, where = ADMIN_AT, usage = null) {
-  return `<section class="pgroup"><h2 class="split">${t('iLib')}<span>${tests.length}</span></h2>
+  if (where.mode === 'exam') return `<section class="pgroup"><h2 class="split">${t('iExams')}<span>${tests.length}</span></h2>
+    <div class="plist">${tests.map(examRow).join('') || `<p class="pempty">${t('iNoExams')}</p>`}</div></section>`;
+  return `<section class="pgroup"><h2 class="split">${where.mode === 'bank' ? t('iBank') : t('iLib')}<span>${tests.length}</span></h2>
     <div class="plist">${tests.map(x => testRow(x, where)).join('') || `<p class="pempty">${t('iNone')}</p>`}
       <a class="prow plain accent" href="${where.add}">${icon('plus', 18)}<b>${t('iNew')}</b></a></div>
     <p class="pnote-s">${where.admin || isAdmin() ? t('iLibSub') : t('iOwnSub')}${usage && usage.quota != null ? ` ${t('iPagesLeft', { n: Math.max(0, usage.quota - usage.used), m: usage.quota })}` : ''}</p></section>`;
@@ -192,19 +225,53 @@ export function bindLibrary(H, reload, tests = []) {
     if (isClass()) { try { cols = (await books.cols()).cols; } catch { /* no books box */ } }
     const byBook = [...new Map(cols.map(c => [c.book, c])).values()];
     const bookBox = cols.length ? `<label class="aa-book"><small>${t('iBook')}</small><select data-m="book"><option value="">${t('iBookNone')}</option>
-      ${byBook.map(b => `<optgroup label="${esc(`🏫 ${b.roomName} · 📒 ${b.bookName}`)}">${cols.filter(c => c.book === b.book).map(c =>
+      ${byBook.map(b => `<optgroup data-room="${b.room}" label="${esc(`🏫 ${b.roomName} · 📒 ${b.bookName}`)}">${cols.filter(c => c.book === b.book).map(c =>
         `<option value="${c.book}|${esc(c.col)}" ${c.locked ? 'disabled' : ''} ${c.exam === x.id ? 'selected' : ''}>${esc(c.name)}${c.exam && c.exam !== x.id ? ` · ${t('iBookTaken')}` : ''}</option>`).join('')}</optgroup>`).join('')}
       </select><small class="muted">${t('iBookNote')}</small></label>` : '';
+    // a class account picks a class first: the whole class is ticked, and the list shows only its students
+    const rooms = isClass() ? acct.rooms || [] : [];
+    const roomName = id => rooms.find(r => r.id === id)?.name || t('iNoRoom');
+    const startRoom = rooms.find(r => r.id === lastRoom) || rooms.find(r => r.grade === x.grade) || rooms[0];
+    const roomBox = rooms.length ? `<label class="aa-room"><small>${t('iRoom')}</small><select data-m="room">
+      ${rooms.map(r => `<option value="${r.id}" ${r === startRoom ? 'selected' : ''}>🏫 ${esc(r.name)}</option>`).join('')}
+      <option value="all">${t('iRoomAll')}</option><option value="none">${t('iNoRoom')}</option></select></label>` : '';
     const w = H.modal(`<form class="pgate aassign"><div class="pg-head"><span class="pg-ico">${icon('test', 22)}</span><div><h2>${t('iAssignTitle', { t: esc(x.title) })}</h2>
         <small>${t('iGrade')} ${x.grade} · ${tt(SUBJ[x.subject])}</small></div></div>
-      <b>${t('iAssignTo')}</b>
-      <div class="plist">${kids.map(k => `<label class="pset"><input type="checkbox" data-kid="${k.id}" aria-label="${esc(k.name)}" ${+k.grade === x.grade ? 'checked' : ''}>
-        <span class="prow-t"><b>${k.home ? '🏠 ' : ''}${esc(k.name)}</b><small>${t('iGrade')} ${k.grade ?? '?'}</small></span></label>`).join('')}</div>
+      ${roomBox}
+      <div class="aa-to"><b>${t('iAssignTo')}</b>${rooms.length ? `<label class="aa-all"><input type="checkbox" data-m="all"> ${t('iAllClass')}</label>` : ''}</div>
+      <div class="plist aa-kids">${kids.map(k => `<label class="pset" data-room="${k.room ?? ''}"><input type="checkbox" data-kid="${k.id}" aria-label="${esc(k.name)}" ${!rooms.length && +k.grade === x.grade ? 'checked' : ''}>
+        <span class="prow-t"><b>${k.home ? '🏠 ' : ''}${esc(k.name)}</b><small>${rooms.length ? esc(roomName(k.room)) : `${t('iGrade')} ${k.grade ?? '?'}`}</small></span></label>`).join('')}
+        <p class="pempty" data-m="empty" hidden>${t('iRoomEmpty')}</p></div>
       ${bookBox}
       <label><small>${t('iDue')}</small><select data-m="due">${[[0, t('iNoDue')], ...[3, 7, 14, 30].map(n => [n, t('iDays', { n })])].map(([v, l]) => `<option value="${v}" ${v === 7 ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <p class="feedback bad" data-m="err"></p>
       <div class="pg-btns"><button type="button" class="pbtn" data-m="no">${t('iCancel')}</button><button class="pbtn primary">${t('iAssign')}</button></div></form>`, { cls: 'adult-modal' });
     $('[data-m="no"]', w).onclick = () => H.closeModal();
+    const rsel = $('[data-m="room"]', w), all = $('[data-m="all"]', w);
+    // the rows of the class picked ('all': every row, 'none': students in no class)
+    const shown = () => $$('.aa-kids [data-room]', w).filter(r => !r.hidden);
+    const syncAll = () => { if (all) { const c = shown().map(r => r.querySelector('input')); all.checked = !!c.length && c.every(i => i.checked); } };
+    const showRoom = (tickAll = true) => {
+      const v = rsel.value;
+      $$('.aa-kids [data-room]', w).forEach(r => {
+        const on = v === 'all' || (v === 'none' ? !rooms.some(x => String(x.id) === r.dataset.room) : r.dataset.room === v);
+        r.hidden = !on;
+        if (v !== 'all') r.querySelector('input').checked = on && tickAll;   // giving to one class: only its students
+      });
+      $('[data-m="empty"]', w).hidden = shown().length > 0;
+      // the grade books of the class picked (every class: all of them)
+      const bsel = $('[data-m="book"]', w);
+      if (bsel) {
+        $$('optgroup', bsel).forEach(g => { g.hidden = g.disabled = !(v === 'all' || g.dataset.room === v); });
+        if (bsel.selectedOptions[0]?.parentElement?.disabled) bsel.value = '';
+      }
+      syncAll();
+    };
+    if (rsel) { rsel.onchange = () => { if (rsel.value !== 'all' && rsel.value !== 'none') lastRoom = +rsel.value; showRoom(rsel.value !== 'none'); }; showRoom(); }
+    if (all) {
+      all.onchange = () => shown().forEach(r => { r.querySelector('input').checked = all.checked; });
+      $$('[data-kid]', w).forEach(c => c.addEventListener('change', syncAll));
+    }
     $('form', w).onsubmit = async e => {
       e.preventDefault();
       const ids = $$('[data-kid]', w).filter(c => c.checked).map(c => +c.dataset.kid);
@@ -234,6 +301,10 @@ export async function renderImport(H, id, where = ADMIN_AT) {
   if (draft && !draft.id && draft.questions) return drawEditor(H);
   drawUpload(H);
 }
+
+// open the editor on a draft made elsewhere: a test frame's empty questions, or a blank test (the teacher's Tests bank)
+export function startDraft(d) { at = OWN_AT; draft = { pics: [], level: '', title: '', passage: '', passageTitle: '', ...d }; }
+export { blankQ };
 
 function head(title) {
   return `<header class="pbar"><a class="pbtn sq" href="${at.list}" data-a="back" aria-label="${t('back')}">${icon('back')}</a>
@@ -310,7 +381,7 @@ function fromScanQ(q, job) {
     answer: '', points: q.points || 1, img: pics[0] || '', pics, doubt: q.doubt || [] };
 }
 function fromTest(x) {
-  return { id: x.id, grade: x.grade, subject: x.subject, term: x.term, title: x.title, level: x.level || '', passageTitle: x.passageTitle || '', passage: x.passage || '',
+  return { id: x.id, frame: x.frame || '', grade: x.grade, subject: x.subject, term: x.term, title: x.title, level: x.level || '', passageTitle: x.passageTitle || '', passage: x.passage || '',
     pics: [], questions: x.questions.map(q => ({ ...blankQ(q.number), ...q, options: q.options || ['', '', '', ''], correct: q.correct ?? null,
       fields: q.fields || [], answer: q.type === 'choice' ? '' : q.answer || '', img: q.img || '', pics: q.img ? [q.img] : [], doubt: [] })) };
 }
@@ -430,7 +501,7 @@ function check(d) {
 }
 function toTest(d) {
   return {
-    grade: d.grade, subject: d.subject, term: d.term, title: d.title.trim(), level: (d.level || '').trim(),
+    grade: d.grade, subject: d.subject, term: d.term, title: d.title.trim(), level: (d.level || '').trim(), ...(d.frame ? { frame: d.frame } : {}),
     ...(d.passage?.trim() ? { passage: d.passage.trim(), passageTitle: (d.passageTitle || '').trim() } : {}),
     questions: d.questions.map(q => {
       const out = { number: q.number, type: q.type, prompt: q.prompt.trim(), points: q.points || 1 };

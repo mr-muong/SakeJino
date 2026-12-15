@@ -29,7 +29,7 @@ const QUICK_MS = 2000;           // a new text: wait this long for the online vo
 const NAMES = { 'vi-VN-HoaiMyNeural': 'HoaiMy', 'vi-VN-NamMinhNeural': 'NamMinh', 'en-US-JennyNeural': 'Jenny', 'en-US-AnaNeural': 'Ana',
   'en-US-AvaNeural': 'Ava', 'en-US-AriaNeural': 'Aria', 'en-US-GuyNeural': 'Guy', 'en-US-AndrewNeural': 'Andrew', 'en-GB-SoniaNeural': 'Sonia' };
 
-export function createTts({ dataDir, config = {}, quiet = false, noPiper = false }) {
+export function createTts({ dataDir, config = {}, quiet = false, noPiper = false, idle = false }) {
   const base = resolve(process.env.DKP_TTS || join(dataDir, '..', 'tts'));
   const py = [join(base, '.venv', 'Scripts', 'python.exe'), join(base, '.venv', 'bin', 'python')].find(existsSync);
   const voices = join(base, 'voices');
@@ -48,7 +48,7 @@ export function createTts({ dataDir, config = {}, quiet = false, noPiper = false
   if (ok) mkdirSync(cache, { recursive: true });
   if (!quiet) console.log(ok ? `Server voice: ${engine ? `${engine} (${online.vi}, ${online.en})` : 'online off'}${piper ? ' + Piper' : ''} in ${base}` : `Server voice: off (no Piper or edge-tts in ${base})`);
 
-  let seq = 0, made = 0, restUntil = 0, fails = 0;
+  let seq = 0, made = 0, restUntil = 0, fails = 0, lastError = '';
   const workers = {};   // role -> { proc, ready, waiting }
   function start(role) {
     const proc = spawn(py, [join(HERE, 'tts-worker.py'), role, voices], { env: { ...process.env, PYTHONUTF8: '1' }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
@@ -163,6 +163,7 @@ export function createTts({ dataDir, config = {}, quiet = false, noPiper = false
       } catch (e) {
         // one slow or failed text (a busy moment) is not a broken connection; two in a row are
         if (++fails >= 2) restUntil = Date.now() + ONLINE_REST_MS;
+        lastError = String(e.message || e).replace(/\s+/g, ' ').slice(0, 300);
         if (!quiet) console.error(`[tts] online voice failed${fails >= 2 ? ', Piper for a minute' : ''}: ${String(e.message || e).slice(0, 160)}`);
         return false;
       } finally { making.delete(file); }
@@ -207,12 +208,19 @@ export function createTts({ dataDir, config = {}, quiet = false, noPiper = false
     if (existsSync(file)) return 'had';
     return (await makeOnline(lang, text, speed, file)) ? 'made' : 'failed';
   }
+  // is the online voice of this text made already? (tools/tao-giong.mjs --check)
+  const has = ({ lang, text, speed = 1 }) => {
+    if (!engine || !online[lang]) return false;
+    text = String(text || '').replace(/\s+/g, ' ').trim();
+    speed = Math.round(Math.max(0.5, Math.min(1.5, +speed || 1)) * 20) / 20;
+    return existsSync(fileOf(`${online[lang]}|${speed}|${text}`, 'mp3'));
+  };
 
   // start both workers with the server, so the first texts of the day do not wait for Python to load
-  if (piper && !noPiper) start('piper');
-  if (engine === 'edge') start('edge');
+  if (piper && !noPiper && !idle) start('piper');
+  if (engine === 'edge' && !idle) start('edge');
 
   // what GET /api/tts tells the pages: which voices the server reads with
   const info = () => ({ ok, online: engine ? { vi: NAMES[online.vi] || online.vi, en: NAMES[online.en] || online.en } : null, piper });
-  return { ok, info, audio, warm, warmLater, engine, stop: () => Object.values(workers).forEach(w => w.proc.kill()) };
+  return { ok, info, audio, warm, warmLater, has, engine, lastError: () => lastError, stop: () => Object.values(workers).forEach(w => w.proc.kill()) };
 }

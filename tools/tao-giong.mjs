@@ -3,10 +3,11 @@
 // course templates (server/mau) and a few fixed lines, works out exactly what the page would send (sound.js speechJobs)
 // and asks the server voice (server/tts.mjs) to make what is missing. Texts already made are skipped, so running it again
 // is quick. The page's other texts are made the first time a kid hears them, as before.
-// Run:  node tools/tao-giong.mjs [--data <data folder>] [--seeds 12] [--max <n>] [--list]
+// Run:  node tools/tao-giong.mjs [--data <data folder>] [--seeds 12] [--max <n>] [--list] [--workers 1] [--pause 1000]
 //   --data   the server's data folder (C:\DaoKhamPha\data on the mini PC; ./data here)
 //   --list   only count the texts, make nothing
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+//   --check  how many are made already (per language) and how big the voice cache is; makes nothing
+import { readFileSync, readdirSync, existsSync, statSync, appendFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LEVELS, ZONES } from '../js/levels.js';
@@ -68,25 +69,90 @@ if (listOnly) { if (process.argv.includes("--show")) for (const j of all.filter(
 
 let config = {};
 try { config = JSON.parse(readFileSync(join(dataDir, 'config.json'), 'utf8')); } catch { /* defaults */ }
-const tts = createTts({ dataDir, config, quiet: true, noPiper: true });
+const tts = createTts({ dataDir, config, quiet: true, noPiper: true, idle: process.argv.includes('--check') });
+if (process.argv.includes('--check')) {
+  const done = { vi: 0, en: 0 };
+  for (const j of all) if (tts.has(j)) done[j.lang]++;
+  let mp3 = 0, wav = 0, bytes = 0;
+  try {
+    for (const f of readdirSync(join(dataDir, 'tts-cache'))) {
+      if (!/\.(mp3|wav)$/.test(f)) continue;
+      if (f.endsWith('.mp3')) mp3++; else wav++;
+      bytes += statSync(join(dataDir, 'tts-cache', f)).size;
+    }
+  } catch { /* no cache yet */ }
+  const n = done.vi + done.en;
+  console.log(`Đã có giọng: ${n}/${all.length} câu (${Math.round(n / Math.max(1, all.length) * 100)} %) · tiếng Việt ${done.vi}/${by.vi || 0}, tiếng Anh ${done.en}/${by.en || 0}`);
+  console.log(`Bộ nhớ giọng (tts-cache): ${mp3 + wav} tệp (${mp3} mp3 giọng hay, ${wav} wav Piper) · ${(bytes / 1048576).toFixed(1)} MB`);
+  tts.stop(); process.exit(0);
+}
 if (!tts.engine) { console.log('Máy chủ chưa có giọng online (edge-tts / Azure): không làm gì.'); tts.stop(); process.exit(0); }
 
-const count = { had: 0, made: 0, failed: 0 };
-let i = 0, failRun = 0;
-const t0 = Date.now();
-async function worker() {
-  while (i < all.length) {
-    const j = all[i++];
-    const r = await tts.warm(j);
-    count[r]++;
-    failRun = r === 'failed' ? failRun + 1 : 0;
-    if (failRun >= 20) { console.log('Giọng online lỗi liên tục (mất mạng?): dừng, lần sau chạy tiếp.'); i = all.length; }
-    if (r === 'made') await new Promise(res => setTimeout(res, 150));   // gently: not a flood of requests
-    const n = count.had + count.made + count.failed;
-    if (n % 200 === 0) console.log(`  ${n}/${all.length} (có sẵn ${count.had}, mới ${count.made}, lỗi ${count.failed}) · ${Math.round((Date.now() - t0) / 1000)} s`);
-  }
+// Gently: the free online voice (edge-tts) starts refusing a machine that asks for many texts without a break (it closes
+// the connection before any audio, "close code 1006"), and the more it is asked the more it refuses. So by default one
+// text at a time with a pause after each, a rest of a few minutes when failures pile up, and one more try of the failed
+// texts at the end. Each failure's reason goes to <data>/tao-giong-loi.log.
+const WORKERS = Math.max(1, +arg('--workers', 1));
+const PAUSE = Math.max(0, +arg('--pause', 1000));               // ms after each text the service was asked for
+const REST = [5, 10, 15].map(m => m * 60000);                   // rests when failures pile up: 5, 10, then 15 minutes
+const MAX_RESTS = 6;                                            // rests in a row with no success in between: stop, run again later
+const LOG = join(dataDir, 'tao-giong-loi.log');
+const sleep = ms => new Promise(res => setTimeout(res, ms));
+const secs = () => Math.round((Date.now() - t0) / 1000);
+const reasons = new Map();
+function logFail(j) {
+  const why = tts.lastError() || 'unknown';
+  const short = why.replace(/\(received:.*$/, '').slice(0, 90);
+  reasons.set(short, (reasons.get(short) || 0) + 1);
+  try { appendFileSync(LOG, `${new Date().toISOString()}\t${j.lang}\t${j.text.slice(0, 80)}\t${why}\n`); } catch { /* no log */ }
 }
-await Promise.all([worker(), worker(), worker()]);
-console.log(`Xong: có sẵn ${count.had}, mới làm ${count.made}, lỗi ${count.failed} · ${Math.round((Date.now() - t0) / 1000)} s`);
+
+const count = { had: 0, made: 0, failed: 0 };
+const failed = [];
+const t0 = Date.now();
+let recent = [];               // the last 20 results of asking the service (true = made)
+let restN = 0, restUntil = 0, resting = null, stopped = false;
+async function rest() {
+  // one rest for all workers
+  if (!resting) resting = (async () => {
+    const ms = REST[Math.min(restN, REST.length - 1)]; restN++;
+    console.log(`  dịch vụ giọng từ chối nhiều (${recent.filter(x => !x).length}/${recent.length} lần gần đây): nghỉ ${ms / 60000} phút · ${secs()} s`);
+    if (restN > MAX_RESTS) { console.log('Nghỉ nhiều lần vẫn bị từ chối: dừng, lần sau chạy tiếp.'); stopped = true; }
+    else await sleep(ms);
+    recent = []; resting = null;
+  })();
+  return resting;
+}
+async function run(list, label) {
+  let i = 0;
+  async function worker() {
+    while (i < list.length && !stopped) {
+      if (resting) { await resting; continue; }
+      const j = list[i++];
+      const r = await tts.warm(j);
+      if (r === 'had') { count.had++; continue; }
+      recent.push(r === 'made'); if (recent.length > 20) recent.shift();
+      if (r === 'made') { count.made++; restN = 0; }
+      else { count.failed++; failed.push(j); logFail(j); }
+      const n = count.had + count.made + count.failed;
+      if (n % 200 === 0) console.log(`  ${label}${n}/${all.length} (có sẵn ${count.had}, mới ${count.made}, lỗi ${count.failed}) · ${secs()} s`);
+      // 6 failures among the last 20 (or 4 in a row): the service is refusing, rest before asking again
+      if (r === 'failed' && (recent.filter(x => !x).length >= 6 || recent.slice(-4).every(x => !x) && recent.length >= 4)) await rest();
+      else await sleep(PAUSE);
+    }
+  }
+  await Promise.all(Array.from({ length: WORKERS }, worker));
+}
+console.log(`Chạy ${WORKERS} câu một lúc, nghỉ ${PAUSE} ms sau mỗi câu; lỗi ghi vào ${LOG}`);
+await run(all, '');
+if (failed.length && !stopped) {
+  const again = failed.splice(0);
+  console.log(`Làm lại ${again.length} câu lỗi sau 5 phút nghỉ…`);
+  await sleep(5 * 60000);
+  count.failed -= again.length;
+  await run(again, 'làm lại: ');
+}
+console.log(`Xong: có sẵn ${count.had}, mới làm ${count.made}, lỗi ${count.failed} · ${secs()} s`);
+if (reasons.size) { console.log('Lý do lỗi:'); for (const [why, n] of [...reasons].sort((a, b) => b[1] - a[1]).slice(0, 5)) console.log(`  ${n} × ${why}`); }
 tts.stop();
 process.exit(0);

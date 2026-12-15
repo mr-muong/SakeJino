@@ -17,7 +17,7 @@ try { cfg = JSON.parse(readFileSync(process.env.TRAM_LAN_JSON || join(HERE, '..'
 catch { console.error('Chưa có data/tram-lan.json: chạy deploy\\cai-tram-lan.ps1 trên mini PC rồi dán dòng nó in ra vào file đó.'); process.exit(2); }
 
 const [cmd = 'trang-thai', ...rest] = process.argv.slice(2);
-const GET = { 'trang-thai': () => '/trang-thai', 'nhat-ky': () => `/nhat-ky?ten=${rest[0] || 'cap-nhat'}&dong=${rest[1] || 80}` };
+const GET = { 'trang-thai': () => '/trang-thai', giong: () => '/giong', 'nhat-ky': () => `/nhat-ky?ten=${rest[0] || 'cap-nhat'}&dong=${rest[1] || 80}` };
 const POST = { 'cap-nhat': () => `/cap-nhat${rest.includes('--force') ? '?force=1' : ''}`, 'khoi-dong-lai': () => '/khoi-dong-lai', 'tao-giong': () => '/tao-giong', 'dung-tao-giong': () => '/dung-tao-giong' };
 const path = (GET[cmd] || POST[cmd])?.();
 if (!path) { console.error(`Lệnh lạ: ${cmd}. Có: ${[...Object.keys(GET), ...Object.keys(POST)].join(', ')}`); process.exit(2); }

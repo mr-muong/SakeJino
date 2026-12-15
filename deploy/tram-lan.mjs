@@ -4,6 +4,7 @@
 //   GET  /nhat-ky?ten=cap-nhat&dong=80   the end of a log: cap-nhat, tao-giong, tao-giong-loi, tram-lan
 //   POST /cap-nhat[?force=1]         update from GitHub now (the same script as the 2-minute task) and send its output
 //   POST /khoi-dong-lai              restart the web server task
+//   GET  /giong                      how far the voice is made (texts done / all) and how big the voice cache is
 //   POST /tao-giong                  start making the lessons' voice (tools/tao-giong.mjs) in the background
 //   POST /dung-tao-giong             stop it
 // Access: callers on the local network only (private addresses) with the key in <Root>\tram-lan.key
@@ -69,6 +70,11 @@ async function handle(req, url) {
     const f = LOG_NAMES[url.searchParams.get('ten') || 'cap-nhat'];
     if (!f) return { status: 400, error: `ten: ${Object.keys(LOG_NAMES).join(', ')}` };
     return { text: tail(join(LOGS, f), Math.max(1, Math.min(500, +url.searchParams.get('dong') || 80))) };
+  }
+  if (req.method === 'GET' && path === '/giong') {
+    const tool = join(ROOT, 'repo', 'tools', 'tao-giong.mjs');
+    const r = await run(NODE, [tool, '--data', join(ROOT, 'data'), '--check'], 120000);
+    return { code: r.code, text: r.out, taoGiong: (await voiceRunning()) ? 'đang chạy' : 'không chạy' };
   }
   if (req.method !== 'POST') return { status: 404, error: 'không có việc này' };
   if (path === '/cap-nhat') {

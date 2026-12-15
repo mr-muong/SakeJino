@@ -191,6 +191,12 @@ try {
     const bk = await d('POST', '/api/admin/system/backup', {});
     ok(bk.status === 200 && bk.json.data.backups.some(b => b.manual && b.bytes > 0), 'hệ thống: sao lưu ngay tạo một bản "tạo tay"');
     ok((await d('POST', '/api/admin/system/voice', { action: 'xoa-het' })).status === 400, 'hệ thống: việc lạ với giọng đọc bị từ chối');
+    // the Storage tab: every folder group measured, the database counted
+    ok((await a('GET', '/api/admin/system/disk')).status === 403, 'dung lượng: gia đình không xem được');
+    const dsk = await d('GET', '/api/admin/system/disk?fresh=1');
+    const dkItem = id => dsk.json.groups.flatMap(g => g.items).find(x => x.id === id);
+    ok(dsk.status === 200 && ['user', 'voice', 'backup', 'logs'].every(g => dsk.json.groups.some(x => x.id === g)) && dkItem('db').bytes > 0
+      && dkItem('ttsCache') && dkItem('piper') && dsk.json.total >= dkItem('db').bytes, 'dung lượng: đo đủ các nhóm (dữ liệu, giọng đọc, sao lưu, nhật ký)');
     const ov = await d('GET', '/api/admin');
     ok(ov.status === 200 && ov.json.families.some(f => f.username === 'nha-an' && f.kids.length >= 1) && ov.json.settings.legacyInvite === true, 'quản trị: thấy danh sách gia đình, số bé, mã mời cũ đang bật');
     ok(!JSON.stringify(ov.json).includes('scrypt') && !JSON.stringify(ov.json).includes('"pin"'), 'quản trị: không lộ mật khẩu hay mã hình');

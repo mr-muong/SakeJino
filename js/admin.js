@@ -53,6 +53,29 @@ export const ADMIN_TEXT = {
   aHScanDown: ['không trả lời: Ba Mẹ / cô không nhập đề từ ảnh được', 'not answering: tests cannot be read from photos'],
   aHBackupAt: ['mới nhất {d} · {n} bản', 'newest {d} · {n} copies'],
   aHStarted: ['chạy từ {d}', 'up since {d}'],
+  // storage tab
+  aTabDisk: ['Dung lượng', 'Storage'], aDkSee: ['xem dung lượng', 'see storage'],
+  aDkMeasuring: ['Đang đo dung lượng các thư mục (vài giây)…', 'Measuring the folders (a few seconds)…'],
+  aDkDisk: ['Ổ đĩa', 'Disk'], aDkAt: ['đo lúc {d}', 'measured {d}'], aDkFresh: ['Đo lại', 'Measure again'],
+  aDkSite: ['SakeJino', 'SakeJino'], aDkOther: ['Khác', 'Other'], aDkFree: ['Còn trống', 'Free'],
+  aDkSiteSub: ['SakeJino dùng {n} tất cả. Kết quả đo giữ 10 phút; bấm "Đo lại" để đo mới.', 'SakeJino uses {n} in all. A measure is kept 10 minutes.'],
+  aDkUser: ['Dữ liệu người dùng', 'User data'], aDkVoice: ['Giọng đọc', 'Voice'], aDkBackup: ['Sao lưu', 'Backups'], aDkCode: ['Mã nguồn và trang', 'Code and site'], aDkLogs: ['Nhật ký', 'Logs'],
+  aDkFiles: ['{n} tệp', '{n} files'], aDkTests: ['{n} đề', '{n} tests'], aDkPhotos: ['{n} ảnh', '{n} photos'],
+  aDkTop: ['Ảnh bài làm theo tài khoản (nhiều nhất)', 'Answer photos by account (most)'],
+  aDk_db: ['Cơ sở dữ liệu', 'Database'], aDkF_db: ['dkp.db', 'dkp.db'], aDkS_db: ['tài khoản, tiến độ, điểm, đề, giáo trình', 'accounts, progress, marks, tests, courses'],
+  aDk_photos: ['Ảnh bài làm của bé', 'Kids\' answer photos'], aDkF_photos: ['data/photos', 'data/photos'], aDkS_photos: ['tự xóa sau 60 ngày; giới hạn mỗi tài khoản ở tab Mặc định', 'removed after 60 days; per-account limit in Defaults'],
+  aDk_libImg: ['Ảnh trong đề thư viện', 'Pictures in library tests'], aDkF_libImg: ['data/library-img', 'data/library-img'],
+  aDk_scanTmp: ['Đề đang đọc dở từ ảnh', 'Tests being read from photos'], aDkF_scanTmp: ['data/scan-tmp', 'data/scan-tmp'], aDkS_scanTmp: ['tự xóa khi xong hoặc bỏ dở', 'removed when done or left'],
+  aDk_otherData: ['Tệp khác trong data', 'Other files in data'], aDkF_otherData: ['data', 'data'], aDkS_otherData: ['cài đặt và tệp nhỏ', 'settings and small files'],
+  aDk_ttsCache: ['Câu đã đọc sẵn', 'Ready-made sentences'], aDkF_ttsCache: ['data/tts-cache', 'data/tts-cache'],
+  aDkCacheSub: ['{n} / {max} câu, tự xóa câu cũ · giọng tự nhiên (.mp3) {mp3} · Piper (.wav) {wav}', '{n} / {max} sentences, old ones removed · natural (.mp3) {mp3} · Piper (.wav) {wav}'],
+  aDk_piper: ['Chương trình giọng Piper', 'Piper voice program'], aDkF_piper: ['tts', 'tts'], aDkS_piper: ['Python, gói giọng và 2 giọng; cài một lần', 'Python, packages and 2 voices; installed once'],
+  aDk_backups: ['Bản sao cơ sở dữ liệu', 'Database copies'], aDkF_backups: ['data/backups', 'data/backups'],
+  aDkBackupSub: ['{d} bản hằng ngày (giữ 14) · {m} bản tạo tay (giữ 5)', '{d} daily (keep 14) · {m} manual (keep 5)'],
+  aDk_repo: ['Mã nguồn tải từ GitHub', 'Code from GitHub'], aDkF_repo: ['repo', 'repo'],
+  aDk_site: ['Trang đang chạy', 'The running site'], aDkF_site: ['site', 'site'],
+  aDk_server: ['Máy chủ web', 'Web server'], aDkF_server: ['server', 'server'],
+  aDk_logs: ['Nhật ký', 'Logs'], aDkF_logs: ['logs', 'logs'], aDkS_logs: ['cập nhật, tạo giọng', 'updates, voice making'],
   // system
   aTabServer: ['Máy chủ', 'Server'], aTabVoice: ['Giọng đọc', 'Voice'], aTabData: ['Dữ liệu và sao lưu', 'Data and backups'], aTabDefaults: ['Mặc định', 'Defaults'],
   aSecAgo: ['{n} giây trước', '{n} s ago'], aMinAgo: ['{n} phút trước', '{n} min ago'], aHourAgo: ['{n} giờ trước', '{n} h ago'], aDayAgo: ['{n} ngày trước', '{n} days ago'],
@@ -210,7 +233,8 @@ export function renderAdmin(H0, sub = '', arg = '') {
       [data, lib, sh] = await Promise.all([admin.overview(), adminLib.list().then(r => r.tests).catch(() => lib),
         shared.admin().catch(() => sh || { asks: [], shared: [], teachers: [] })]);
       // the System page always; the overview's health list at most once a minute (it asks the machine about the voice job)
-      if ((sub === 'he-thong' && arg !== 'mac-dinh') || ((!sub || sub === 'tai-khoan') && Date.now() - sysAt > 60000)) { sys = await admin.system().catch(() => sys); sysAt = Date.now(); }
+      if (sub === 'he-thong' && arg === 'dung-luong') disk = await admin.disk().catch(() => disk);
+      if ((sub === 'he-thong' && arg !== 'mac-dinh' && arg !== 'dung-luong') || ((!sub || sub === 'tai-khoan') && Date.now() - sysAt > 60000)) { sys = await admin.system().catch(() => sys); sysAt = Date.now(); }
       if (!here()) return;
       // the number of things waiting sits on the navigation: redraw the frame when it changes
       if ((had === -1 ? 0 : had) !== waitingN()) return renderAdmin(H0, sub, arg);
@@ -486,7 +510,7 @@ function healthHtml(s) {
   const days = newest ? Math.floor((Date.now() - newest) / 86400000) : null;
   add(newest == null ? (s.backups ? 'ok' : 'bad') : days <= 1 ? 'ok' : 'bad', t('aBackups'), newest ? t('aHBackupAt', { d: when(newest), n: sys.data.backups.length }) : s.backups != null ? t('aBackupsVal', { n: s.backups, d: s.lastBackup }) : t('aBackupNone'), 'du-lieu');
   // the disk
-  if (s.diskFree != null) add(s.diskFree < 2e9 ? 'bad' : s.diskFree < 10e9 ? 'warn' : 'ok', t('aDisk'), `${size(s.diskFree)} / ${size(s.diskSize)}`, 'du-lieu');
+  if (s.diskFree != null) add(s.diskFree < 2e9 ? 'bad' : s.diskFree < 10e9 ? 'warn' : 'ok', t('aDisk'), `${size(s.diskFree)} / ${size(s.diskSize)}`, 'dung-luong');
   if (sys?.version) add('ok', t('aSrvVersion'), `${esc(sys.version)}${sys.started ? ` · ${t('aHStarted', { d: when(sys.started) })}` : ''}`, 'may-chu');
   const bad = rows.filter(r => r.lvl === 'bad' || r.lvl === 'warn').length;
   return `<section class="pgroup"><h2 class="split">${t('aHealth')}<span class="${bad ? 'a-bad' : 'a-good'}">${bad ? t('aHealthBad', { n: bad }) : t('aHealthOk')}</span></h2>
@@ -495,14 +519,16 @@ function healthHtml(s) {
 
 // ── system: defaults and the server ──
 // ── system (THIET-KE-QUAN-TRI.md): the server, its voice, data and backups, defaults ──
-const SYS_TABS = [['may-chu', 'aTabServer'], ['giong-doc', 'aTabVoice'], ['du-lieu', 'aTabData'], ['mac-dinh', 'aTabDefaults']];
+const SYS_TABS = [['may-chu', 'aTabServer'], ['giong-doc', 'aTabVoice'], ['du-lieu', 'aTabData'], ['dung-luong', 'aTabDisk'], ['mac-dinh', 'aTabDefaults']];
 let sys = null, sysAt = 0;   // GET /api/admin/system, and when
+let disk = null;             // GET /api/admin/system/disk (the server keeps a measure 10 minutes)
 const ago = ms => { const s = Math.max(0, Math.round((Date.now() - ms) / 1000)); return s < 90 ? t('aSecAgo', { n: s }) : s < 5400 ? t('aMinAgo', { n: Math.round(s / 60) }) : s < 129600 ? t('aHourAgo', { n: Math.round(s / 3600) }) : t('aDayAgo', { n: Math.round(s / 86400) }); };
 const row2 = (k, v, cls = '') => `<div class="pset"><b class="grow">${k}</b><span class="${cls}">${v}</span></div>`;
 const logBox = lines => (lines.length ? `<pre class="a-log">${lines.map(esc).join('\n')}</pre>` : `<p class="pempty">${t('aLogNone')}</p>`);
 function systemHtml(tab) {
   const tabs = tabsHtml('#/quan-tri/he-thong', SYS_TABS, tab);
   if (tab === 'mac-dinh') return tabs + defaultsHtml();
+  if (tab === 'dung-luong') return tabs + diskHtml();
   if (!sys) return `${tabs}<p class="pempty">…</p>`;
   const v = sys.voice || {}, sc = sys.scan || {}, dd = sys.data || {}, s = data.server || {};
   if (tab === 'giong-doc') {
@@ -514,7 +540,7 @@ function systemHtml(tab) {
       ${row2(t('aVoOnline'), online)}
       ${row2(t('aVoPiper'), v.piper ? t('aVoPiperOk') : t('aVoPiperNo'), v.piper ? 'a-good' : 'a-bad')}
       ${v.lastError ? row2(t('aVoLastErr'), `<small>${esc(v.lastError)}</small>`) : ''}
-      ${row2(t('aVoCache'), c.files != null ? t('aVoCacheVal', { n: c.files, max: c.max, s: size(c.bytes) }) : '—')}
+      ${row2(t('aVoCache'), c.files != null ? `${t('aVoCacheVal', { n: c.files, max: c.max, s: size(c.bytes) })} · <a href="#/quan-tri/he-thong/dung-luong">${t('aDkSee')}</a>` : '—')}
       ${row2(t('aVoMade'), t('aVoMadeVal', { n: v.made ?? 0, w: v.waiting ?? 0 }))}</div>
       <div class="a-btns tv-acts">${v.engine ? `<button class="pbtn" data-sys="retry">${icon('reload', 16)} ${t('aVoRetry')}</button>` : ''}</div></section>
     <section class="pgroup"><h2>${t('aVoTry')}</h2><div class="plist pad a-try">
@@ -533,7 +559,7 @@ function systemHtml(tab) {
     return `${tabs}<section class="pgroup"><h2>${t('aDb')}</h2><div class="plist">
       ${row2(t('aDb'), size(dd.dbBytes))}
       ${row2(t('aPhotos'), dd.photos != null ? `${dd.photos} · ${size(dd.photoBytes)}` : '—')}
-      ${row2(t('aDisk'), s.diskFree != null ? `${size(s.diskFree)} / ${size(s.diskSize)}` : '—', s.diskFree != null && s.diskFree < 5e9 ? 'a-bad' : '')}</div></section>
+      ${row2(t('aDisk'), s.diskFree != null ? `${size(s.diskFree)} / ${size(s.diskSize)} · <a href="#/quan-tri/he-thong/dung-luong">${t('aDkSee')}</a>` : '—', s.diskFree != null && s.diskFree < 5e9 ? 'a-bad' : '')}</div></section>
     <section class="pgroup"><h2 class="split">${t('aBackups')}<span>${bk.length}</span></h2><p class="pnote-s">${t('aBackupSub')}</p>
       <div class="plist">${bk.map(b => `<div class="pset"><b class="grow">${esc(b.name)}${b.manual ? ` <small class="muted">· ${t('aBackupManual')}</small>` : ''}</b><span class="muted">${size(b.bytes)} · ${when(b.at)}</span></div>`).join('') || `<p class="pempty">${t('aBackupNone')}</p>`}</div>
       <div class="a-btns tv-acts"><button class="pbtn primary" data-sys="backup">${t('aBackupNow')}</button></div></section>`;
@@ -545,9 +571,38 @@ function systemHtml(tab) {
       ${row2(t('aSrvNode'), `${esc(sys.node)} · ${esc(sys.platform)}`)}
       ${row2(t('aVoice'), v.ok ? (v.restUntil ? t('aVoResting', { t: new Date(v.restUntil).toLocaleTimeString('vi-VN') }) : t('aVoiceOn')) : t('aVoiceOff'), v.ok && !v.restUntil ? 'a-good' : 'a-bad')}
       ${row2(t('aScanSrv'), !sc.configured ? t('aScanNone') : sc.up ? t('aScanUp', { ms: sc.ms }) : t('aScanDown'), sc.configured && sc.up ? 'a-good' : 'a-bad')}
-      ${row2(t('aDisk'), s.diskFree != null ? `${size(s.diskFree)} / ${size(s.diskSize)}` : '—')}
+      ${row2(t('aDisk'), s.diskFree != null ? `${size(s.diskFree)} / ${size(s.diskSize)} · <a href="#/quan-tri/he-thong/dung-luong">${t('aDkSee')}</a>` : '—')}
       ${row2(t('aTemplates'), s.templates ?? '—')}</div></section>
     <section class="pgroup"><h2>${t('aUpdLog')}</h2><p class="pnote-s">${t('aUpdSub')}</p>${logBox(sys.update?.lines || [])}</section>`;
+}
+// ── Storage: the size of each folder of the site, in groups (THIET-KE-QUAN-TRI.md) ──
+const DK_GROUP = { user: 'aDkUser', voice: 'aDkVoice', backup: 'aDkBackup', code: 'aDkCode', logs: 'aDkLogs' };
+function diskHtml() {
+  if (!disk) return `<p class="pempty">${t('aDkMeasuring')}</p>`;
+  const d = disk, tot = d.total || 1, pct = n => Math.max(n ? 0.5 : 0, Math.round(n / tot * 1000) / 10);
+  const bar = n => `<span class="dk-bar"><i style="width:${pct(n)}%"></i></span>`;
+  const files = n => t('aDkFiles', { n: n.toLocaleString('vi-VN') });
+  // one line: plain name, folder name, size, files, share of the site; sub: a second line (what it is, limits)
+  const line = (x, sub = '') => `<div class="pset dk-row"><span class="prow-t"><b>${t(`aDk_${x.id}`)}</b>
+      <small>${esc(t(`aDkF_${x.id}`))}${x.files ? ` · ${files(x.files)}` : ''}${sub ? ` · ${sub}` : ''}</small></span>
+    ${bar(x.bytes)}<b class="dk-size">${size(x.bytes)}</b></div>`;
+  const subOf = x => {
+    if (x.id === 'ttsCache') return t('aDkCacheSub', { n: x.files, max: x.max || '—', mp3: size(x.mp3.bytes), wav: size(x.wav.bytes) });
+    if (x.id === 'backups') return t('aDkBackupSub', { d: x.daily, m: x.manual });
+    if (x.id === 'libImg') return t('aDkTests', { n: x.tests });
+    return t(`aDkS_${x.id}`) === `aDkS_${x.id}` ? '' : t(`aDkS_${x.id}`);
+  };
+  const site = d.total, free = d.disk.free, all = d.disk.size;
+  const diskBar = all ? `<div class="dk-disk"><span style="width:${Math.max(0.5, site / all * 100)}%" class="dk-site"></span><span style="width:${Math.max(0, (all - free - site) / all * 100)}%" class="dk-other"></span></div>
+      <div class="dk-legend"><span><i class="dk-site"></i>${t('aDkSite')} ${size(site)}</span><span><i class="dk-other"></i>${t('aDkOther')} ${size(all - free - site)}</span><span><i></i>${t('aDkFree')} ${size(free)}</span></div>` : '';
+  const photo = d.groups.find(g => g.id === 'user')?.items.find(x => x.id === 'photos');
+  return `<section class="pgroup"><h2 class="split">${t('aDkDisk')}<span>${t('aDkAt', { d: when(d.at) })} <button class="pbtn a-mini" data-a="disk-fresh">${icon('reload', 14)} ${t('aDkFresh')}</button></span></h2>
+      <div class="plist pad">${diskBar}<p class="pnote-s">${t('aDkSiteSub', { n: size(site) })}</p></div></section>
+    ${d.groups.filter(g => g.items.length).map(g => `<section class="pgroup"><h2 class="split">${t(DK_GROUP[g.id])}<span>${size(g.bytes)}</span></h2>
+      <div class="plist">${g.items.map(x => line(x, subOf(x))).join('')}</div></section>`).join('')}
+    ${photo?.top?.length ? `<section class="pgroup"><h2 class="split">${t('aDkTop')}<span>${photo.top.length}</span></h2><div class="plist">
+      ${photo.top.map(r => `<a class="prow" href="#/quan-tri/tk/${r.id}"><span class="prow-t"><b>${esc(r.username)}</b><small>${t('aDkPhotos', { n: r.n })}</small></span>
+        <b class="dk-size">${size(r.bytes)}</b><span class="prow-go">${icon('next', 16)}</span></a>`).join('')}</div></section>` : ''}`;
 }
 function defaultsHtml() {
   const d = data;
@@ -566,6 +621,8 @@ function defaultsHtml() {
 // the System page's own buttons; reload: draw again
 function bindSystem(H, reload) {
   const busy = async (b, fn) => { b.disabled = true; try { sys = await fn(); reload(); } catch (e) { b.disabled = false; H.toast(H.errText(e)); } };
+  const fr = $('[data-a="disk-fresh"]');
+  if (fr) fr.onclick = async () => { fr.disabled = true; try { disk = await admin.disk(true); reload(); } catch (e) { fr.disabled = false; H.toast(H.errText(e)); } };
   $$('[data-sys]').forEach(b => b.onclick = () => {
     const a = b.dataset.sys;
     if (a === 'backup') return busy(b, () => admin.backup()).then(() => H.toast(t('aBackupDone')));

@@ -80,6 +80,17 @@ Bố cục giống khu giáo viên: thanh điều hướng bên trái trên máy
 - **Dữ liệu và sao lưu**:
   - Thông tin: dung lượng dữ liệu, ảnh bài làm, ổ đĩa, danh sách bản sao lưu.
   - **Sao lưu ngay** (`dkp-tay-…db`, giữ 5 bản; bản hằng ngày vẫn giữ 14).
+- **Dung lượng** (`GET /api/admin/system/disk[?fresh=1]`, đo xong giữ 10 phút; nút "Đo lại"):
+  - Thanh ổ đĩa: SakeJino / phần khác / còn trống.
+  - Các nhóm, mỗi nhóm ghi tổng:
+    - Dữ liệu người dùng: cơ sở dữ liệu, ảnh bài làm, ảnh đề thư viện, đề đang đọc dở, tệp khác.
+    - Giọng đọc: câu đã đọc sẵn (tách .mp3 giọng tự nhiên / .wav Piper), chương trình Piper.
+    - Sao lưu: bản hằng ngày / tạo tay.
+    - Mã nguồn và trang: repo, site, server (chỉ thư mục có thật).
+    - Nhật ký.
+  - Mỗi dòng: tên dễ hiểu, thư mục, số tệp, thanh tỉ lệ, dung lượng.
+  - Cuối trang: 10 tài khoản có nhiều ảnh bài làm nhất (bấm mở tài khoản).
+  - Bản đầu chỉ để xem, chưa có nút xóa.
 - **Mặc định**: như trước.
 - API: `GET /api/admin/system`, `POST /api/admin/system/voice {action: retry|start|stop}`, `POST /api/admin/system/backup`.
 - Không làm qua web, vì việc này cần ở trong mạng nhà: khởi động lại máy chủ, cập nhật ngay. Hai việc đó vẫn làm qua trạm LAN.

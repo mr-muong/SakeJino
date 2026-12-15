@@ -237,7 +237,8 @@ export const admin = {
   invite: body => api('POST', '/admin/invites', body),
   revoke: id => api('DELETE', `/admin/invites/${id}`),
   demo: id => api('POST', `/admin/families/${id}/demo`, {}),   // sample content for a teacher account
-  system: () => api('GET', '/admin/system'),                     // voice, paper-test reader, backups, logs
+  system: () => api('GET', '/admin/system'),
+  disk: fresh => api('GET', `/admin/system/disk${fresh ? '?fresh=1' : ''}`),   // the size of each folder of the site                     // voice, paper-test reader, backups, logs
   voice: action => api('POST', '/admin/system/voice', { action }),
   backup: () => api('POST', '/admin/system/backup', {}),
 };

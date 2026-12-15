@@ -230,14 +230,39 @@ function sayDevice(text, lang, rate, pitch, done, fromServer = false) {
   return true;
 }
 // A Vietnamese sentence with English words in quotes ("pasta" nghĩa là mì Ý): each part in its own voice, one after another
-function sayParts(parts) {
+// Everything read aloud goes through here: parts [{ text, lang, rate, pitch }] read one after another.
+// What the page reads by itself (force = false) waits for what is being read to end: an English word planned for
+// 2 s after the Vietnamese instruction no longer cuts it off when the voice started late (the server voice).
+// One reading waits at most (the newest); what the kid asks for (force: the 🔊 buttons) is read at once.
+let busy = 0, waiting = null, busyTimer = 0;
+function chain(parts) {
   const id = ++partsId;
   stopServer(); if (synth) synth.cancel();
+  busy = id; clearTimeout(busyTimer);
+  // in case a voice never says it has ended
+  busyTimer = setTimeout(() => idle(id), 6000 + parts.reduce((a, p) => a + p.text.length, 0) * 150);
   let ok = true;
-  const next = i => { if (i < parts.length && id === partsId) ok = say(parts[i].text, parts[i].lang, parts[i].lang === 'vi' ? 0.95 : 0.9, parts[i].lang === 'vi' ? 1.1 : 1, () => next(i + 1)) && ok; };
+  const next = i => {
+    if (id !== partsId) return;
+    if (i >= parts.length) return void idle(id);
+    const pt = parts[i];
+    ok = say(pt.text, pt.lang, pt.rate, pt.pitch, () => next(i + 1)) && ok;
+  };
   next(0);
   return ok;
 }
+function idle(id) {
+  if (busy !== id) return;
+  busy = 0; clearTimeout(busyTimer);
+  const w = waiting; waiting = null;
+  if (w) setTimeout(() => { if (!busy) chain(w); else waiting = waiting || w; }, 300);
+}
+function read(parts, force) {
+  if (!force && busy) { waiting = parts; return hasVoice(parts[0].lang); }
+  waiting = null;
+  return chain(parts);
+}
+const part = (text, lang, rate, pitch = 1) => ({ text, lang, rate, pitch });
 // Could these unmarked words be Vietnamese syllables (typed without marks)? "cake", "tree", "nine" cannot;
 // "cat", "ten", "map" can, so for those the sentence must say it is English ("nghĩa là", "tiếng Anh").
 const VI_SYL = /^(ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdghklmnrstvx])?(uye|uoi|ieu|yeu|oai|oay|uou|ai|ao|au|ay|eo|eu|ia|iu|oa|oe|oi|ua|ue|ui|uy|uo|ie|ye|a|e|i|o|u|y)(ch|nh|ng|[cmnpt])?$/;
@@ -299,21 +324,20 @@ export function setSpeechLang(lang) { hint = lang || null; }
 export function speak(text, { force = false } = {}) {
   if (!state.voice && !force) return false;
   const clean = text.replace(/[↑→↓←]/g, ''), lang = textLang(clean, hint || state.lang);
-  const parts = lang === 'vi' && splitQuoted(clean);
-  if (parts) return sayParts(parts);
-  return say(clean, lang, lang === 'vi' ? 0.95 : 0.9, lang === 'vi' ? 1.1 : 1);
+  const parts = (lang === 'vi' && splitQuoted(clean)) || [{ text: clean, lang }];
+  return read(parts.map(p => part(p.text, p.lang, p.lang === 'vi' ? 0.95 : 0.9, p.lang === 'vi' ? 1.1 : 1)), force);
 }
 
 // Read an English word with an English voice, whatever the UI language.
 export function speakEn(text, { force = false } = {}) {
   if (!state.voice && !force) return false;
-  return say(text, 'en', 0.8);
+  return read([part(text, 'en', 0.8)], force);
 }
 
 // Read Vietnamese with a Vietnamese voice, whatever the UI language (Vietnamese lessons).
 export function speakVi(text, { force = false } = {}) {
   if (!state.voice && !force) return false;
-  return say(text, 'vi', 0.9, 1.05);
+  return read([part(text, 'vi', 0.9, 1.05)], force);
 }
 
 // What the page sends to the server for a text read by speak() ('auto'), speakEn() ('en') or speakVi() ('vi'), at the
@@ -345,7 +369,7 @@ export function warmSpeech(list) {
   if (items.length) fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ warm: items }) }).catch(() => {});
 }
 
-export function stopSpeaking() { partsId++; stopServer(); if (synth) synth.cancel(); }
+export function stopSpeaking() { partsId++; busy = 0; waiting = null; clearTimeout(busyTimer); stopServer(); if (synth) synth.cancel(); }
 // A new page opens: stop reading, and drop what the old page planned to read a moment later (later())
 let pageNo = 0;
 export function leavePage() { pageNo++; stopSpeaking(); }

@@ -28,3 +28,6 @@ Hai bài mới sau "Âm p": **Unit 1 · Đọc** (đọc từ, đọc câu, đ�
 
 ## Sau đó
 Soạn lại nội dung lớp 2 (mọi Unit, đoạn đọc riêng từng Unit), rồi mục Reading / Writing / Speaking trong bài thi.
+
+## Tiến độ
+- 2026-12-16: trò Đọc / Viết, thử ở Unit 1 (đã đẩy lên). Sau đó: đoạn đọc Unit 5–16, thêm 2 câu mẫu mỗi Unit, bài Đọc / Viết cho cả 16 Unit lớp 2, Fun time / Review thêm đọc từ và nói; đề tiếng Anh tự sinh có phần Reading (đoạn văn + 3 câu hỏi) và Writing (viết cả từ vào câu).

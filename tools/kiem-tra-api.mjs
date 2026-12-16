@@ -473,7 +473,15 @@ try {
       ok((await p2('POST', '/api/speak', { kid: bid, dismiss: true })).json.hint === null, 'mức nói: Ba Mẹ bấm Không thì gợi ý tắt');
       addPlay(4, 0.2, 3, t0 + 10000); addPlay(5, 0.3, 3, t0 + 10001);
       ok((await sp(p2)).kids[0].hint === 'down', 'mức nói: nhiều câu phải chờ người lớn nghe thì gợi ý hạ mức');
-      sdb.prepare("DELETE FROM audio WHERE id LIKE 't%q%'").run(); sdb.close();
+      // a grown-up listens again and marks (THIET-KE-BAI-NOI.md section 3)
+      sdb.prepare("UPDATE audio SET say = 'The popcorn is yummy.', heard = 'the popcorn yummy', pass = 0, id = '00000000000000a5' WHERE id = 't5q0'").run();
+      let rl = (await p2('GET', `/api/audio?kid=${bid}`)).json.list;
+      const r0 = rl.find(x => x.id === '00000000000000a5');
+      ok(rl.length === 20 && r0 && r0.words.map(w => w.ok ? 1 : 0).join('') === '1101' && r0.mark === null, 'bài nói: Ba Mẹ xem bản ghi của bé, từ máy nghe rõ / chưa rõ');
+      ok((await a('GET', `/api/audio?kid=${bid}`)).status >= 403 && (await a('POST', '/api/audio/00000000000000a5/mark', { mark: 1 })).status >= 403, 'bài nói: nhà khác không xem / chấm được');
+      ok((await p2('POST', '/api/audio/00000000000000a5/mark', { mark: 1 })).json.mark === 1 && (await p2('GET', `/api/audio?kid=${bid}`)).json.list.find(x => x.id === '00000000000000a5').mark === 1, 'bài nói: Ba Mẹ chấm Đạt');
+      ok((await p2('POST', '/api/audio/00000000000000a5/mark', { mark: 'x' })).json.mark === null, 'bài nói: chấm lạ thì bỏ dấu chấm');
+      sdb.prepare("DELETE FROM audio WHERE id LIKE 't%q%' OR id = '00000000000000a5'").run(); sdb.close();
     }
     await d('POST', '/api/admin/settings', { photoMB: 10 });
     ok((await d('GET', '/api/admin')).json.settings.photoMB === 10, 'ảnh bài làm: Dev đổi chỗ lưu mỗi tài khoản');

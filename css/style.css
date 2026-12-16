@@ -2346,3 +2346,37 @@ html[data-adult][data-mode="dark"] input , html[data-adult][data-mode="dark"] se
 /* a bare text / number box in a settings row gets the same look as the other boxes (it was the browser's own grey box) */
 html[data-adult] .pset > input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]) {
   font: inherit; font-size: 14px; min-height: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 0 10px; box-sizing: border-box; }
+
+/* English recordings: listen again and mark (Parents' Corner, THIET-KE-BAI-NOI.md section 3) */
+.rc-tabs { margin: 0 4px 8px; }
+.rc-row { padding: 10px 14px; border-top: 1px solid var(--line); }
+.rc-row:first-child { border-top: 0; }
+.rc-say { font-size: 17px; font-weight: 700; margin: 0 0 2px; line-height: 1.6; }
+.rc-say span { padding: 0 3px; border-radius: 5px; }
+.rc-ok { background: #dcfce7; color: #14532d; }
+.rc-weak { background: #fef08a; color: #713f12; }
+.rc-meta { color: var(--muted); }
+.rc-acts { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.rc-clear { margin: 4px 4px 16px; }
+
+/* an English reading text inside a question (printed test) */
+.co-passage-in { margin: 6px 0 10px; padding: 10px 12px; border-radius: 12px; background: rgba(0,0,0,.04); line-height: 1.6; }
+
+/* Speaking question in a test (THIET-KE-BAI-NOI.md step 4): one row per sentence, the 🎤 of the speaking game */
+.co-spk { display: grid; gap: 10px; }
+.co-spkrow { padding: 10px 12px; border-radius: 14px; border: 2px solid rgba(0,0,0,.12); }
+.co-spkrow.on { border-color: #e5484d; }
+.co-spkrow.done { border-color: #16a34a; }
+.co-spks { font-size: 1.25rem; margin: 0 0 6px; }
+.co-spkmic { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.co-spkmic .sp-mic.sm { width: 56px; height: 56px; font-size: 1.6rem; border-radius: 50%; border: 0; background: #3d7bff; color: #fff; cursor: pointer; touch-action: manipulation; }
+.co-spkrow.on .sp-mic.sm { background: #e5484d; }
+.co-spklv { width: 70px; height: 6px; border-radius: 3px; background: rgba(0,0,0,.1); overflow: hidden; }
+.co-spklv i { display: block; height: 100%; width: 0; background: #16a34a; }
+.co-spkst { margin: 0; }
+.co-spkw { margin: 4px 0 0; font-weight: 700; }
+.co-spkw:empty { display: none; }
+.co-spkw span, .co-spkl b { padding: 0 2px; border-radius: 4px; }
+.co-spkl { margin: 4px 0; padding-left: 1.1rem; display: grid; gap: 4px; }
+.rc-raw { margin: 0 0 2px; font-size: 14px; color: var(--muted); }
+.rc-raw b { color: var(--ink, inherit); }

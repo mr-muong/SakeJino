@@ -109,6 +109,11 @@ export function openDb(dataDir) {
     CREATE INDEX IF NOT EXISTS audio_kid ON audio(kid_id, ref);
   `);
   addCol('audio', 'tries', 'INTEGER NOT NULL DEFAULT 1');   // takes of this sentence in this play (the best one is kept)
+  // a grown-up listens again (THIET-KE-BAI-NOI.md section 3): the sentence, the machine's verdict, the grown-up's mark
+  addCol('audio', 'say', 'TEXT');          // the sentence the child read
+  addCol('audio', 'pass', 'INTEGER');      // 1 = the machine heard enough, 0 = not, NULL = nobody could listen
+  addCol('audio', 'mark', 'INTEGER');      // the grown-up: 1 = good, 0 = again, NULL = not marked yet
+  addCol('audio', 'marked_at', 'INTEGER');
   // 2026-12 teacher – course – class – student (THIET-KE-GIAO-VIEN.md): a teacher account has several classes;
   // a class uses courses from the teacher's store; class_links.class_id stays the teacher's account id
   db.exec(`

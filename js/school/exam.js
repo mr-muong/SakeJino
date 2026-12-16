@@ -9,6 +9,9 @@
 //            result digit by digit under the line, ones first, as on paper)
 //            (match: true = "Nối": the labels on the left, the answers on the right; the child drags (or taps) one to
 //            the other and a line joins them; q.right lists the right-hand cards when there are more than the answers)
+//   speak  - read sentences aloud (🎤, THIET-KE-BAI-NOI.md step 4): each line is kept as 'p:<id>' (the machine heard it),
+//            'w:<id>' / 'w' (a grown-up listens), 's' (no microphone: said to a parent); all heard -> full points, else a
+//            parent marks it like a written answer (the recordings play in the marking screens)
 //   manual - written answers (word problems, sentences, a paragraph, dictation): done on paper, a parent marks them with
 //            the answer key after the test is handed in (full / half / not yet / skip). The child may photograph the
 //            paper answer (photos.js): the parent, or the teacher of a linked class, looks at it while marking
@@ -27,6 +30,7 @@ import { R } from '../adult/paths.js';
 import { dragDrop } from '../games/kit.js';
 import { shrink, addPhoto, removePhoto, newPhotoId, thumbsHtml } from './photos.js';
 import { solveHtml, bindSolve, workHtml, bindSayMarks, solvePoints, solveDone, solvePending } from './solve.js';
+import { canRecord, canSend, recordTake, sendTake, takeId, micClose } from '../mic.js';
 
 addText({
   examTitle: ['Lâu đài thi', 'Test castle'],
@@ -85,6 +89,12 @@ addText({
   examNext: ['Câu sau', 'Next'],
   examSubmit: ['Nộp bài', 'Hand in'],
   examLeft: ['Còn {n} câu chưa làm. Vẫn nộp bài?', '{n} questions are not answered. Hand in anyway?'],
+  examSpkTap: ['Chạm 🎤 rồi đọc', 'Touch 🎤 and read'], examSpkListen: ['Đang nghe… chạm 🎤 khi đọc xong', 'Listening… touch 🎤 when you finish'],
+  examSpkCheck: ['Máy đang nghe lại…', 'Checking…'], examSpkOk: ['⭐ Máy nghe rõ rồi!', '⭐ Heard it!'], examSpkLeft: ['Đọc lại cho rõ hơn (còn {n} lần)', 'Read it again, more clearly ({n} left)'],
+  examSpkWait: ['👂 Ba Mẹ sẽ nghe lại câu này', '👂 A parent will listen to this one'], examSpkSkip: ['Không nói được ở đây', 'Cannot speak here'],
+  examSpkSaid: ['👪 Con đọc cho Ba Mẹ nghe nhé', '👪 Read it to a parent'], examSpkNoMic: ['Máy chưa dùng được micro.', 'The microphone does not work here.'],
+  examSpkShort: ['Chưa nghe thấy gì, con chạm 🎤 rồi đọc to nhé', 'Nothing heard: touch 🎤 and read loudly'],
+  examSpkRaw: ['🎧 Máy nghe thành:', '🎧 The machine heard:'], examSpkHeard: ['máy nghe rõ', 'heard'], examSpkNot: ['chờ nghe', 'to listen'], examSpkNone: ['chưa đọc', 'not read'], examSpkLive: ['đọc trực tiếp cho Ba Mẹ', 'read to a parent'],
   examPaper: ['Con làm câu này ra giấy (hoặc nói cho Ba Mẹ nghe), rồi bấm "Câu sau".', 'Do this one on paper (or say it to a parent), then tap "Next".'],
   examParentKey: ['Dành cho Ba Mẹ: đáp án', 'For parents: the answer'],
   examMatchHelp: ['Kéo từ ô bên trái sang ô bên phải để nối (hoặc chạm ô trái rồi chạm ô phải). Nối lại để đổi, chạm ✕ để bỏ.', 'Drag from a card on the left to one on the right (or tap one, then the other). Join again to change, tap ✕ to undo.'],
@@ -136,6 +146,20 @@ const br = s => esc(s).replace(/\n/g, '<br>');
 const mmss = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 const num = x => (Math.round(x * 100) / 100).toLocaleString(state.lang === 'vi' ? 'vi-VN' : 'en-GB');
 const pts = q => q.points || 1;
+// a written answer or a spoken one: a parent marks it (full / half / not yet) unless the machine heard every line
+const isMan = q => q.type === 'manual' || q.type === 'speak';
+const spk = v => { const m = /^([pws])(?::([a-f0-9]{16,32}))?$/.exec(String(v || '')); return m ? { st: m[1], id: m[2] || '' } : null; };
+// the lines of a spoken answer: sentence, state, ▶ to hear the take
+const spkLines = (q, a) => `<ul class="co-spkl">${q.lines.map((l, j) => { const v = spk(a?.[j]);
+  return `<li>${l.emoji || ''} <b lang="en">${esc(l.s)}</b> <small class="muted">${!v ? t('examSpkNone') : v.st === 'p' ? '✅ ' + t('examSpkHeard') : v.st === 's' ? t('examSpkLive') : '👂 ' + t('examSpkNot')}</small>
+    ${v?.id ? `<button class="btn sm" data-rec="${v.id}" aria-label="▶">▶</button>` : ''}</li>`; }).join('')}</ul>`;
+// ▶ of a take, anywhere (test, marking screen, the marking window)
+let recAudio = null;
+if (typeof document !== 'undefined') document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-rec]');
+  if (!b) return;
+  ev.preventDefault(); recAudio = recAudio || new Audio(); recAudio.src = `/api/audio/${b.dataset.rec}`; recAudio.play().catch(() => {});
+});
 
 // ───── the class tests and the shared test library (loaded once per page) ─────
 // Library: tests the admin imported from paper (js/admin-import.js), from the server; none without the network.
@@ -204,7 +228,7 @@ export function autoPoints(q, a) {
   if (q.type === 'fields') return pts(q) * q.fields.filter((f, i) => fieldOk(f, a?.[i])).length / q.fields.length;
   return 0;
 }
-const answeredQ = (q, a) => q.type === 'manual' ? !!a : q.type === 'solve' ? solveDone(a) : q.type === 'choice' ? a != null : q.fields.every((_, i) => a?.[i] != null && a[i] !== '');
+const answeredQ = (q, a) => q.type === 'manual' ? !!a : q.type === 'speak' ? q.lines.every((_, j) => !!spk(a?.[j])) : q.type === 'solve' ? solveDone(a) : q.type === 'choice' ? a != null : q.fields.every((_, i) => a?.[i] != null && a[i] !== '');
 
 // ───── screens ─────
 let run = null;   // { id, e, test, i, ans: [], marks: {}, start, min, over, done, sec }
@@ -339,10 +363,11 @@ function viewTest(H, id) {
           return col ? ro(col) : `<p class="co-field"><span>${esc(f.label)}</span> <b class="co-keytext">${esc(f.answer)}</b></p>`;
         }).join('')}</div>`;
       }
+      if (q.type === 'speak') body = spkLines(q, []);
       const key = (q.type === 'manual' || q.type === 'solve') && q.answer ? `<p class="co-keytext small">✅ ${br(q.answer)}</p>` : '';
       return `<section class="card co-q co-view">
         <p class="co-meta muted small">${tr(['Câu', 'Question'])} ${k + 1} · ${q.tag ? esc(q.tag) + ' · ' : ''}${num(pts(q))} ${tr(['điểm', 'pt'])}</p>
-        <h2 class="co-prompt">${br(inlineBoxes(q) ? q.prompt.split('\n').filter(ln => !/[☐□]/.test(ln)).join('\n') : promptOf(q))}</h2>${pic}${body}${key}</section>`;
+        <h2 class="co-prompt">${br(inlineBoxes(q) ? q.prompt.split('\n').filter(ln => !/[☐□]/.test(ln)).join('\n') : promptOf(q))}</h2>${q.passage ? `<p class="co-passage-in" lang="en">📖 ${br(q.passage)}</p>` : ''}${pic}${body}${key}</section>`;
     };
     // a teacher or the admin opens it from the tests list: back to that list
     const back = isClass() ? (e.src?.kind === 'exam' || e.src?.mix ? R.exams : R.tests) : isAdmin() ? '#/quan-tri/thu-vien' : `#/thi/${id}`;
@@ -481,6 +506,15 @@ function question(H) {
         : `<input class="co-in" data-f="${k}" value="${esc(v)}" autocomplete="off" ${q.big && f.answer.length === 1 ? 'maxlength="1" autocapitalize="off" autocorrect="off" spellcheck="false"' : ''} ${/^[\d\s.,:/-]+$/.test(f.answer) ? 'inputmode="numeric"' : ''} aria-label="${esc(f.label)}">`;
       return `<label class="co-field"><span>${esc(f.label)}</span>${ctl}</label>`;
     }).join('')}</div>`;
+  } else if (q.type === 'speak') {
+    const tries = run.spk || (run.spk = {});
+    body = `<div class="co-spk">${q.lines.map((l, j) => { const v = spk(a?.[j]), n = tries[`${run.i}.${j}`] || 0;
+      return `<div class="co-spkrow ${v ? 'done' : ''}" data-line="${j}"><p class="co-spks"><span aria-hidden="true">${l.emoji || ''}</span> <b lang="en">${esc(l.s)}</b>
+        <button class="btn icon sm" data-spk="hear" aria-label="🔊">🔊</button></p>
+        ${v ? `<p class="co-spkst">${v.st === 'p' ? t('examSpkOk') : v.st === 's' ? t('examSpkSaid') : t('examSpkWait')}${v.id ? ` <button class="btn sm" data-rec="${v.id}">▶</button>` : ''}</p>`
+          : `<div class="co-spkmic"><button class="sp-mic sm" data-spk="mic" aria-label="🎤">🎤</button><span class="co-spkst">${canRecord() ? (n ? t('examSpkLeft', { n: 3 - n }) : t('examSpkTap')) : t('examSpkNoMic')}</span>
+            <span class="co-spklv"><i></i></span><button class="btn sm" data-spk="skip">${t('examSpkSkip')}</button></div>`}
+        <p class="co-spkw"></p></div>`; }).join('')}</div>`;
   } else if (q.type === 'solve') {
     if (solveUi.k !== run.i) solveUi = { k: run.i, s: (a?.st?.length || 0) - 1, i: null, pick: false };
     body = solveHtml(q, a, solveUi);
@@ -493,13 +527,15 @@ function question(H) {
         <p class="muted small">${t('examSnapNote')}</p>` : ''}
       ${q.answer ? `<button class="btn co-keybtn" data-act="key">🔒 👪 ${t('examParentKey')}</button><p class="co-keytext" hidden>${br(q.answer)}</p>` : ''}`;
   }
+  // the reading text: the test's own (Tiếng Việt), or an English question's own text (shown with that question only)
+  const P = q.passage ? { title: q.passageTitle, text: q.passage, en: q.passageLang === 'en' } : test.passage ? { title: test.passageTitle, text: test.passage } : null;
   const say = e.subject === 'ta' && q.speak ? `<button class="btn icon" data-act="say" aria-label="🔊">🔊</button>` : '';
   // (back leads out to the castle: the question page has the test's own address, a link to it would not move)
   H.app.innerHTML = `${H.topbar({ back: `#/thi/k${e.term}`, title: `🏰 ${t('examQ', { i: run.i + 1, n })}<span class="t-name"> · ${esc(e.title)}</span>` })}
   <main class="menu-page co-test" style="--sc:${s.color}">
     <nav class="co-dots">${test.questions.map((qq, k) => `<button class="co-dot ${k === run.i ? 'cur' : ''} ${answeredQ(qq, run.ans[k]) ? 'done' : ''}" data-go="${k}">${k + 1}</button>`).join('')}</nav>
-    ${test.passage ? `<details class="card co-passage" open><summary>📖 ${t('examReading')}: <b>${esc(test.passageTitle || '')}</b>
-      <button class="btn icon sm" data-act="read" aria-label="🔊">🔊</button></summary><p>${br(test.passage)}</p></details>` : ''}
+    ${P ? `<details class="card co-passage" open><summary>📖 ${t('examReading')}: <b>${esc(P.title || '')}</b>
+      <button class="btn icon sm" data-act="read" aria-label="🔊">🔊</button></summary><p ${P.en ? 'lang="en" class="co-en"' : ''}>${br(P.text)}</p></details>` : ''}
     <section class="card co-q">
       <p class="co-meta muted small">${q.tag ? esc(q.tag) + ' · ' : ''}${num(pts(q))} ${tr(['điểm', 'pt'])}</p>
       <h2 class="co-prompt">${br(promptOf(q))} ${say}</h2>
@@ -511,7 +547,7 @@ function question(H) {
     </div>
   </main>`;
   const back = $('.topbar > a.btn');
-  if (back) back.addEventListener('click', ev => { if (!confirm(t('examQuit'))) { ev.preventDefault(); ev.stopPropagation(); } else { run = null; stopTicker(); } }, { capture: true });
+  if (back) back.addEventListener('click', ev => { if (!confirm(t('examQuit'))) { ev.preventDefault(); ev.stopPropagation(); } else { run = null; stopTicker(); if (spkRec) { spkRec.take.stop(); spkRec = null; } micClose(); } }, { capture: true });
   const box = $('.top-right');
   if (box) box.insertAdjacentHTML('afterbegin', `<span class="pill exam-clock" aria-live="off">⏱ --:--</span>`);
   tick(H); stopTicker(); ticker = setInterval(() => tick(H), 1000);
@@ -550,6 +586,7 @@ function question(H) {
     const b = ev.target.closest('button');
     if (!b) return;
     if (b.dataset.unl != null) return;
+    if (b.dataset.spk) { spokenLine(H, q, b); return; }
     if (b.dataset.phx) { const k = run.i; run.ph[k] = (run.ph[k] || []).filter(x => x !== b.dataset.phx); removePhoto(b.dataset.phx); question(H); return; }
     if (b.dataset.k != null) { run.ans[run.i] = +b.dataset.k; sfx.pick(); $$('.co-opts .co-opt', main).forEach(x => x.classList.toggle('on', x === b)); markDot(); }
     else if (b.dataset.f != null) {
@@ -566,7 +603,7 @@ function question(H) {
       if (H.askParent) H.askParent(show); else show();
     }
     else if (b.dataset.act === 'say') speakEn(q.speak, { force: true });
-    else if (b.dataset.act === 'read') { ev.preventDefault(); speakVi(test.passage, { force: true }); }
+    else if (b.dataset.act === 'read') { ev.preventDefault(); if (P?.en) speakEn(P.text, { force: true }); else speakVi(P.text, { force: true }); }
   });
   main.addEventListener('input', ev => {
     const dg = ev.target.closest('.co-dg');
@@ -605,8 +642,40 @@ function tick(H) {
 }
 
 
+// one line of a spoken answer: 🔊 hear it, 🎤 read it (up to 3 takes), or say it to a parent instead
+let spkRec = null;
+async function spokenLine(H, q, b) {
+  const row = b.closest('[data-line]'), j = +row.dataset.line, k = run.i, ex = run, key = `${k}.${j}`;
+  const cur = () => ex.ans[k] || (ex.ans[k] = []);
+  const st = txt => { const el = row.querySelector('.co-spkst'); if (el) el.textContent = txt; };
+  const redraw = () => { if (run === ex && run.i === k) { const y = window.scrollY; question(H); window.scrollTo(0, y); } };
+  if (b.dataset.spk === 'hear') { speakEn(q.lines[j].s, { force: true }); return; }
+  if (b.dataset.spk === 'skip') { if (spkRec) return; cur()[j] = 's'; sfx.tap(); redraw(); return; }
+  if (spkRec) { if (spkRec.row === row) spkRec.take.stop(); return; }   // a second tap ends the take
+  if (!canRecord()) { st(t('examSpkNoMic')); return; }
+  const take = recordTake(v => { const i = row.querySelector('.co-spklv i'); if (i) i.style.width = `${Math.round(v * 100)}%`; });
+  spkRec = { row, take }; row.classList.add('on'); st(t('examSpkListen'));
+  let blob;
+  try { blob = await take.done; } catch (e) { spkRec = null; row.classList.remove('on'); st(`${t('examSpkNoMic')} (${e?.name || 'error'})`); return; }
+  spkRec = null; row.classList.remove('on');
+  if (blob.size < 1500) { st(t('examSpkShort')); return; }
+  const n = (ex.spk[key] = (ex.spk[key] || 0) + 1);
+  st(t('examSpkCheck'));
+  const id = takeId(), j2 = canSend() ? await sendTake({ id, blob, ref: ex.id, att: Math.floor(ex.start / 1000), q: k * 2 + j, say: q.lines[j].s }) : null;
+  const words = j2?.words, kept = j2 ? (j2.kept === false ? j2.id : id) : '';
+  if (j2 && j2.pass) { cur()[j] = `p:${kept}`; sfx.collect?.(); }
+  else if (!j2 || j2.score == null || n >= 3) cur()[j] = kept ? `w:${kept}` : 'w';
+  else { st(t('examSpkLeft', { n: 3 - n })); speakEn(q.lines[j].s, { force: true }); }
+  if (cur()[j]) redraw();
+  const w = run === ex && run.i === k && $(`[data-line="${j}"] .co-spkw`);
+  if (w && words) w.innerHTML = words.map(x => `<span class="${x.ok ? 'rc-ok' : 'rc-weak'}">${esc(x.w)}</span>`).join(' ')
+    + (j2.heard != null ? `<br><small class="muted">${t('examSpkRaw')} <b lang="en">"${esc(String(j2.heard).trim() || '…')}"</b></small>` : '');
+}
+
 function go(H, i) {
   if (!run || i < 0 || i >= run.test.questions.length) return;
+  if (spkRec) { spkRec.take.stop(); spkRec = null; }
+  micClose();
   run.i = i; sfx.tap(); question(H); window.scrollTo(0, 0);
 }
 
@@ -620,12 +689,16 @@ function handIn(H) {
   run.sec = Math.round((Date.now() - run.start) / 1000);
   run.done = true;
   // what a parent marks: written answers, and the lời giải of a solved problem ('' = the child wrote no step)
+  if (spkRec) { spkRec.take.stop(); spkRec = null; }
+  micClose();
   run.test.questions.forEach((q, k) => { if (q.type === 'solve' && !solvePending(run.ans[k])) run.marks[k] = ''; });
-  if (run.test.questions.some((q, k) => q.type === 'manual' || (q.type === 'solve' && run.marks[k] == null))) {
+  // a spoken answer the machine heard line by line has its full points; the rest waits for a parent
+  run.test.questions.forEach((q, k) => { if (q.type === 'speak' && q.lines.every((_, j) => spk(run.ans[k]?.[j])?.st === 'p')) run.marks[k] = '1'; });
+  if (run.test.questions.some((q, k) => (isMan(q) && run.marks[k] == null) || (q.type === 'solve' && run.marks[k] == null))) {
     // kept at once with the written answers waiting for a parent ('skip'): leaving the marking page (wrong password,
     // back) loses nothing, they are marked later in the Parents' Corner; marking now updates this same attempt
     const pend = { ...run.marks };
-    run.test.questions.forEach((q, k) => { if ((q.type === 'manual' || q.type === 'solve') && pend[k] == null) pend[k] = 'skip'; });
+    run.test.questions.forEach((q, k) => { if ((isMan(q) || q.type === 'solve') && pend[k] == null) pend[k] = 'skip'; });
     record(pend);
     markScreen(H);
   } else result(H);
@@ -642,10 +715,10 @@ function markScreen(H) {
       <div class="row exam-nav"><button class="btn" data-act="auto">${t('examMarkLater')}</button>
         <button class="btn primary" data-act="open">${t('examMarkOpen')} →</button></div></main>`;
     $('[data-act="open"]').onclick = () => H.askParent(() => markScreen(H));
-    $('[data-act="auto"]').onclick = () => { test.questions.forEach((q, k) => { if (q.type === 'manual' || (q.type === 'solve' && run.marks[k] == null)) run.marks[k] = 'skip'; }); result(H); };
+    $('[data-act="auto"]').onclick = () => { test.questions.forEach((q, k) => { if ((isMan(q) || q.type === 'solve') && run.marks[k] == null) run.marks[k] = 'skip'; }); result(H); };
     return;
   }
-  const man = test.questions.map((q, k) => ({ q, k })).filter(x => x.q.type === 'manual' || (x.q.type === 'solve' && run.marks[x.k] !== ''));
+  const man = test.questions.map((q, k) => ({ q, k })).filter(x => x.q.type === 'manual' || (x.q.type === 'speak' && run.marks[x.k] !== '1') || (x.q.type === 'solve' && run.marks[x.k] !== ''));
   const opts = [['1', 'examFull'], ['0.5', 'examHalf'], ['0', 'examZero'], ['skip', 'examSkip']];
   H.app.innerHTML = `${H.topbar({ back: `#/thi/k${e.term}`, title: `👪 ${t('examMark')}` })}
   <main class="menu-page co-test" style="--sc:${s.color}">
@@ -653,8 +726,8 @@ function markScreen(H) {
     ${man.map(({ q, k }) => `<section class="card co-q co-markq" data-k="${k}">
       <p class="co-meta muted small">${tr(['Câu', 'Question'])} ${q.number} · ${num(pts(q))} ${tr(['điểm', 'pt'])}${q.tag ? ' · ' + esc(q.tag) : ''}</p>
       <p><b>${br(q.prompt)}</b></p>
-      ${q.type === 'solve' ? `${workHtml(q, run.ans[k], { marks: true, say: String(run.marks[k] || '') })}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : `${photosLine(run.ph?.[k])}
-      <p class="co-keytext">✅ ${br(q.answer)}</p>
+      ${q.type === 'solve' ? `${workHtml(q, run.ans[k], { marks: true, say: String(run.marks[k] || '') })}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : `${q.type === 'speak' ? spkLines(q, run.ans[k]) : `${photosLine(run.ph?.[k])}
+      <p class="co-keytext">✅ ${br(q.answer)}</p>`}
       <div class="co-pick">${opts.map(([v, lab]) => `<button class="co-opt sm ${run.marks[k] === v ? 'on' : ''}" data-m="${v}">${t(lab)}</button>`).join('')}</div>`}
     </section>`).join('')}
     <div class="row exam-nav"><button class="btn" data-act="auto">${t('examMarkLater')}</button>
@@ -689,7 +762,7 @@ function scoreOf(test, ans, marks) {
   let got = 0, total = 0;
   const per = test.questions.map((q, k) => {
     if (q.type === 'solve') { total += pts(q); const p = solvePoints(q, ans?.[k], marks?.[k], pts(q)); got += p; return p; }
-    if (q.type === 'manual') {
+    if (isMan(q)) {
       const m = marks?.[k];
       if (m == null || m === 'skip') return null;
       total += pts(q); const p = pts(q) * +m; got += p; return p;
@@ -707,7 +780,7 @@ function reviewHtml(test, ans, per, ph = {}) {
     else if (q.type === 'fields') mine = q.fields.map((f, i) => `${esc(f.label)}${q.match ? ' →' : q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b class="${fieldOk(f, ans?.[k]?.[i]) ? 'ok' : 'bad'}">${esc(ans?.[k]?.[i] || '—')}</b>`).join(' · ');
     const keyTxt = q.type === 'choice' ? `${'ABCDEF'[q.correct]}. ${esc(q.options[q.correct])}${q.big && q.speak ? ` (🔊 ${esc(q.speak)})` : ''}` : q.type === 'fields' ? q.fields.map(f => `${esc(f.label)}${q.match ? ' →' : q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b>${esc(f.answer)}</b>`).join(' · ') : br(q.answer);
     return `<li value="${q.number}" class="${full ? 'ok' : ''}"><span class="co-mark">${mark}</span> ${br(inlineBoxes(q) ? q.prompt : promptOf(q))}${q.pic ? ` <span class="co-rpic">${q.pic}</span>` : ''}${q.img && !noPic(q) ? `<br><img class="co-rimg" src="${imgSrc(q.img)}" alt="" loading="lazy">` : ''}
-      ${q.type === 'solve' ? `${workHtml(q, ans?.[k], { marks: true })}<div class="small muted">${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}</div>` : q.type !== 'manual' ? `<div class="small">${t('examYour')}: ${mine}</div>` : `<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>${ph?.[k]?.length ? `<div class="co-photos">${thumbsHtml(ph[k])}</div>` : ''}`}
+      ${q.type === 'solve' ? `${workHtml(q, ans?.[k], { marks: true })}<div class="small muted">${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}</div>` : q.type === 'speak' ? `${spkLines(q, ans?.[k])}<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>` : q.type !== 'manual' ? `<div class="small">${t('examYour')}: ${mine}</div>` : `<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>${ph?.[k]?.length ? `<div class="co-photos">${thumbsHtml(ph[k])}</div>` : ''}`}
       ${!full ? `<div class="small co-keytext">${t('examKey')}: ${keyTxt}</div>` : ''}</li>`;
   }).join('')}</ol>`;
 }
@@ -819,11 +892,11 @@ export function bindExamParents(H, root = document, who = {}) {
     const test = !e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }, h.seed) : mixTest(e.src, h.seed);
     if (!test) { H.toast(t('examLoad')); return; }
     const marks = { ...(h.marks || {}) };
-    const man = test.questions.map((q, k) => ({ q, k })).filter(x => (x.q.type === 'manual' || x.q.type === 'solve') && marks[x.k] === 'skip');
+    const man = test.questions.map((q, k) => ({ q, k })).filter(x => (isMan(x.q) || x.q.type === 'solve') && marks[x.k] === 'skip');
     const opts = [['1', 'examFull'], ['0.5', 'examHalf'], ['0', 'examZero'], ['skip', 'examSkip']];
     const w = H.modal(`<div class="exam-work exam-markl"><h2>✍️ ${esc(r.name)}</h2><p class="muted small">${t('examMarkHint')}</p>
       ${man.map(({ q, k }) => `<section class="co-markq" data-k="${k}"><p class="co-meta muted small">${tr(['Câu', 'Question'])} ${q.number} · ${num(pts(q))} ${tr(['điểm', 'pt'])}</p>
-        <p><b>${br(q.prompt)}</b></p>${q.type === 'solve' ? `${workHtml(q, h.ans?.[k], { marks: true, say: '' })}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : `${photosLine(h.ph?.[k])}<p class="co-keytext">✅ ${br(q.answer)}</p>
+        <p><b>${br(q.prompt)}</b></p>${q.type === 'solve' ? `${workHtml(q, h.ans?.[k], { marks: true, say: '' })}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : `${q.type === 'speak' ? spkLines(q, h.ans?.[k]) : `${photosLine(h.ph?.[k])}<p class="co-keytext">✅ ${br(q.answer)}</p>`}
         <div class="co-pick">${opts.map(([v, lab]) => `<button class="co-opt sm ${v === 'skip' ? 'on' : ''}" data-m="${v}">${t(lab)}</button>`).join('')}</div>`}</section>`).join('')}
       <div class="row"><button class="btn" data-m2="close">${t('cancel')}</button><button class="btn primary" data-m2="save">${t('examMarkDone')}</button></div></div>`, { cls: 'exam-work-modal' });
     man.forEach(({ q, k }) => { if (q.type === 'solve') bindSayMarks(w.querySelector(`.co-markq[data-k="${k}"]`), h.ans?.[k]?.st?.length || 0, '', m => { marks[k] = m ?? 'skip'; }); });

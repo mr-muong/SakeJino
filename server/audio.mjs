@@ -17,13 +17,15 @@ export const KEEP_DAYS = 60;
 const TYPES = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav' };
 const MIME = { webm: 'audio/webm', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', mp3: 'audio/mpeg', wav: 'audio/wav' };
 
-export function createAudio({ db, dataDir, now, auth, fail, kidFor, canSee, quota, asr, passOf = () => ({ level: 2, pct: 60 }) }) {
+export function createAudio({ db, dataDir, now, auth, fail, kidFor, canSee, quota, asr, parent = () => {}, body, passOf = () => ({ level: 2, pct: 60 }) }) {
   const dir = join(dataDir, 'audio');
   mkdirSync(dir, { recursive: true });
   const st = sql => db.prepare(sql);
   const q = {
     one: st('SELECT * FROM audio WHERE id = ?'),
-    add: st('INSERT INTO audio (id, kid_id, family_id, ref, att, q, bytes, ext, heard, score, created, tries) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    add: st('INSERT INTO audio (id, kid_id, family_id, ref, att, q, bytes, ext, heard, score, created, tries, say, pass) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    ofKidAll: st('SELECT id, ref, att, q, say, heard, score, pass, mark, created, tries FROM audio WHERE kid_id = ? ORDER BY created DESC LIMIT 300'),
+    mark: st('UPDATE audio SET mark = ?, marked_at = ? WHERE id = ?'),
     tried: st('UPDATE audio SET tries = tries + 1 WHERE id = ?'),
     drop: st('DELETE FROM audio WHERE id = ?'),
     same: st('SELECT * FROM audio WHERE kid_id = ? AND ref = ? AND att = ? AND q = ?'),
@@ -48,6 +50,21 @@ export function createAudio({ db, dataDir, now, auth, fail, kidFor, canSee, quot
 
   // Returns { json }, { sent: true } or null (not an audio path)
   async function handle(req, res, url) {
+    // GET /api/audio?kid=<id>: a child's recordings, newest first, for the grown-up who listens again
+    if (url.pathname === '/api/audio' && req.method === 'GET') {
+      const s = auth(req); parent(s);
+      const k = kidFor(s, url.searchParams.get('kid'));
+      return { json: { list: q.ofKidAll.all(k.id).map(r => ({ ...r, words: r.say && r.heard != null ? matchWords(r.say, r.heard).words : null })) } };
+    }
+    const mm = new RegExp(`^/api/audio/(${ID})/mark$`).exec(url.pathname);
+    if (mm && req.method === 'POST') {   // { mark: 1 | 0 | null }: the grown-up's mark replaces the machine's
+      const s = auth(req); parent(s);
+      const r = q.one.get(mm[1]);
+      if (!r || !canSee(s, r)) fail(404, 'not_found');
+      const b = await body(req), mk = b.mark === 1 || b.mark === 0 ? b.mark : null;
+      q.mark.run(mk, mk == null ? null : now(), r.id);
+      return { json: { ok: true, mark: mk } };
+    }
     const m = new RegExp(`^/api/audio/(${ID})$`).exec(url.pathname);
     if (!m) return null;
     const id = m[1], s = auth(req);
@@ -80,7 +97,8 @@ export function createAudio({ db, dataDir, now, auth, fail, kidFor, canSee, quot
       if (old && old.score != null && (score == null || old.score > score)) { kept = false; rmSync(file(id, keepExt), { force: true }); q.tried.run(old.id); }
       else {
         if (old) remove(old);
-        q.add.run(id, k.id, k.family_id, ref, att, qn, bytes, keepExt, heard, score, now(), (old?.tries || 0) + 1);
+        const lv0 = passOf(k.id);
+        q.add.run(id, k.id, k.family_id, ref, att, qn, bytes, keepExt, heard, score, now(), (old?.tries || 0) + 1, say, score == null ? null : score >= lv0.pct / 100 - 1e-9 ? 1 : 0);
         for (const { att: a } of q.atts.all(k.id, ref).slice(KEEP_ATTEMPTS)) for (const x of q.ofAtt.all(k.id, ref, a)) remove(x);
       }
       // the child's speaking level decides how much must be heard (server/speak-level.mjs)

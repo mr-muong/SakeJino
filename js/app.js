@@ -797,7 +797,7 @@ function familyCorner(arg, parts) {
   if (arg === 'gia-dinh') { location.replace(parts[2] === 'lop' && cur != null ? `#/ba-me/be/${cur}` : '#/ba-me/tai-khoan'); return; }
   const want = arg === 'be' ? +parts[2] : cur;
   if (arg === 'be' && !acct.kids.some(k => k.id === want)) { location.replace('#/ba-me'); return; }
-  if (['', undefined, 'tien-do', 'thi', 'on-them', 'be'].includes(arg) && want != null && acct.kidId !== want && cornerTried !== want) {
+  if (['', undefined, 'tien-do', 'thi', 'on-them', 'noi', 'be'].includes(arg) && want != null && acct.kidId !== want && cornerTried !== want) {
     cornerTried = want;
     app.innerHTML = '<div class="ppage"><p class="pempty">…</p></div>';
     switchKidAsParent(want).finally(() => { if (acct.kidId === want) cornerTried = null; else route(); });

@@ -56,8 +56,8 @@
    Ghi chú: faster-whisper 1.2 cần gói `av` dưới bản 16 (bản 19 bỏ tham số metadata_errors).
 2. Lượt `speak` trong bài học + gắn vào các Unit Tiếng Anh lớp 2–3. — XONG trên máy dev (js/games/speak.js; phần 3 của mỗi bài "Mẫu câu", lớp 2 Unit 1–16, lớp 3 Starter + Unit 1–20).
    Bản ghi lúc mất mạng chưa được giữ lại để gửi sau (khác ảnh bài làm): câu đó chuyển "chờ người lớn nghe".
-3. Chấm lại ở Góc Ba Mẹ và trang cô.
-4. Dạng câu `speak` trong đề thi và hoạt động "Luyện nói" cho chương trình cô tạo.
+3. Chấm lại ở Góc Ba Mẹ và trang cô. — Góc Ba Mẹ XONG trên máy dev (2026-12-16: Góc Ba Mẹ → "Bài nói tiếng Anh" `#/ba-me/noi`, lọc Chờ nghe / Tất cả, ▶ nghe, ✅ Đạt / 🔁 Nói lại, xoá bản ghi đã chấm; API `GET /api/audio?kid=`, `POST /api/audio/<id>/mark`; cột audio.say / pass / mark). Trang cô: chờ (phần giáo viên tạm dừng). Điểm Ba Mẹ chấm chưa đổi số sao của bài luyện.
+4. Dạng câu `speak` trong đề thi và hoạt động "Luyện nói" cho chương trình cô tạo. — Đề thi XONG trên máy dev (2026-12-16): câu Speaking cuối đề tiếng Anh cuối kỳ (2 câu đọc to, js/mic.js, js/school/exam.js type 'speak'); máy nghe đạt cả 2 câu thì đủ điểm, còn lại Ba Mẹ chấm như câu tự luận (▶ nghe bản ghi); không có micro thì 'Không nói được ở đây' → bé đọc cho Ba Mẹ nghe. Chương trình cô tạo: chờ (phần giáo viên tạm dừng).
 
 ## 7. Mức luyện nói riêng cho từng bé (duyệt 2026-12-16)
 | Mức | Máy cần nghe rõ |

@@ -256,6 +256,10 @@ function checkQ(at, q) {
     if (!q.fields?.length || q.fields.some(f => !f.answer || (f.choices && (!f.choices.includes(f.answer) || new Set(f.choices).size !== f.choices.length)))) return bad(at, `ô điền hỏng: ${JSON.stringify(q.fields).slice(0, 160)}`);
     if (Math.abs(autoPoints(q, q.fields.map(f => f.answer)) - q.points) > 1e-9) return bad(at, 'chấm sai');
   } else if (q.type === 'manual') { if (!q.answer) return bad(at, 'thiếu đáp án cho Ba Mẹ'); }
+  else if (q.type === 'speak') {   // read aloud: sentences the speech check can take (letters, comma, apostrophe, end mark)
+    if (!q.lines?.length || q.lines.some(l => !/^[A-Za-z0-9 ,'’]+[.?!]$/.test(l.s))) return bad(at, `câu đọc to lạ: ${JSON.stringify(q.lines)}`);
+    if (autoPoints(q, q.lines.map(() => 'p:0000000000000000')) !== 0) return bad(at, 'câu nói phải chấm theo người lớn / máy, không tự chấm');
+  }
   else if (q.type === 'solve') {   // a 'Bài giải' problem: the key's own steps get full marks, nothing gets none
     const st = q.sol?.steps || [];
     if (!st.length || !q.answer || clauses(q.prompt).length < 1) return bad(at, 'bài giải thiếu bước');

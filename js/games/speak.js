@@ -43,7 +43,7 @@ function speak(def, lv, H) {
       <div class="sp-hear"><button class="btn" data-act="hear">🔊 ${t('spHear')}</button><button class="btn" data-act="slow">🐢 ${t('spSlow')}</button></div></div>
     <div class="sp-mid"><button class="sp-mic" data-act="mic" aria-label="${t('spMic')}">🎤</button>
       <p class="sp-state"></p><div class="sp-level"><i></i></div></div>
-    <div class="sp-heard" hidden><p class="sp-h1">${t('spHeard')}</p><p class="sp-words"></p>
+    <div class="sp-heard" hidden><p class="sp-h1">${t('spHeard')}</p><p class="sp-words"></p><p class="sp-raw" hidden></p>
       <div class="sp-hear"><button class="btn" data-act="mine">▶ ${t('spMine')}</button><button class="btn" data-act="hear2">🔊 ${t('spHear')}</button></div></div>
     <p class="sp-result"></p>
     <div class="row sp-acts"><button class="btn" data-act="again">🎤 ${t('spAgain')}</button><button class="btn primary" data-act="next"></button></div>
@@ -74,8 +74,11 @@ function speak(def, lv, H) {
   const hear = slow => { if (!gone) H.speakEn(cur().s, { force: true, ...(slow ? { rate: 0.55 } : {}) }); };
 
   // what the machine heard: the sentence's words, green (heard) or yellow (not clear)
-  function showHeard(words) {
+  // and, under it, exactly what the machine heard ("the bitcorn is yummy"), so the child sees which word went wrong
+  function showHeard(words, raw) {
     $('.sp-heard', game).hidden = false;
+    const rw = $('.sp-raw', game); rw.hidden = raw == null;
+    rw.innerHTML = raw == null ? '' : `🎧 ${t('spRaw')} <b lang="en">"${esc(String(raw).trim() || '…')}"</b>`;
     $('.sp-words', game).innerHTML = words ? words.map(w => `<span class="${w.ok ? 'sp-ok' : 'sp-weak'}">${esc(w.w)}</span>`).join(' ') : `<span class="muted">${t('spNoAsr')}</span>`;
   }
 
@@ -156,7 +159,7 @@ function speak(def, lv, H) {
       st.state = 'wait'; showHeard(null);
       say(sendOk && j ? t('spWait') : t('spSaved'), 'good', false); H.sfx.collect();
     } else {
-      showHeard(j.words);
+      showHeard(j.words, j.heard);
       const n = j.words.filter(w => w.ok).length, m = j.words.length;
       if (j.level) { lvl = j.level; lvlPct = j.pct; }
       // the child's level (set by parents / the teacher) decides; the server says pass or not
@@ -218,7 +221,7 @@ export const text = {
   spListening: ['Đang nghe… nói xong thì chạm 🎤 để dừng', 'Listening… touch 🎤 when you finish'],
   spChecking: ['Máy đang nghe lại…', 'Checking…'],
   spShort: ['Máy chưa nghe thấy gì. Chạm 🎤 rồi nói to hơn nhé!', 'Nothing heard. Touch 🎤 and speak louder!'],
-  spHeard: ['Máy nghe được:', 'The machine heard:'], spMine: ['Nghe lại con nói', 'Hear yourself'],
+  spHeard: ['So với câu mẫu (xanh: rõ, vàng: chưa rõ):', 'Against the sentence (green: clear, yellow: not yet):'], spRaw: ['Máy nghe thành:', 'The machine heard:'], spMine: ['Nghe lại con nói', 'Hear yourself'],
   spAgain: ['Nói lại', 'Say it again'], spNext: ['Câu sau', 'Next'], spDone: ['Xong', 'Finish'],
   spGood: ['⭐ Máy nghe rõ {n}/{m} từ. Giỏi lắm!', '⭐ The machine heard {n}/{m} words clearly. Great!'],
   spAlmost: ['Máy nghe rõ {n}/{m} từ. Nghe mẫu rồi nói lại nhé, chậm và to!', 'The machine heard {n}/{m} words clearly. Listen again and say it slowly and loudly!'],
@@ -253,6 +256,8 @@ export const css = `
 .sp-level i { display: block; height: 100%; width: 0; background: #16a34a; transition: width .08s; }
 .sp-heard { text-align: center; padding: .5rem; border-radius: 12px; border: 2px dashed rgba(0,0,0,.15); }
 .sp-h1 { margin: 0 0 .3rem; font-size: .9rem; color: var(--muted, #666); }
+.sp-raw { margin: 0 0 .5rem; font-size: 1.05rem; color: var(--muted, #555); }
+.sp-raw b { color: var(--ink, #222); }
 .sp-words { font-size: 1.4rem; font-weight: 800; margin: 0 0 .5rem; }
 .sp-words span { padding: 0 .25rem; border-radius: 6px; }
 .sp-ok { background: #bbf7d0; color: #14532d; }

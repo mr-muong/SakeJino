@@ -5,7 +5,7 @@
 // account & app. A teacher's class account and a student's own account keep #/be/<id>, #/ba-me/cai-dat and #/ba-me/gia-dinh.
 import { ZONES, levelsOfZone } from './levels.js';
 import { state, save, totalStars, playToday, resetProgress } from './store.js';
-import { acct, changePassword, saveProfile, grownTitle, resetKidOnServer, isAdmin, isClass, adminLib, assign, classes, linked, speakLevels, parentPicked } from './account.js';
+import { acct, changePassword, saveProfile, grownTitle, resetKidOnServer, isAdmin, isClass, adminLib, assign, classes, linked, speakLevels, parentPicked, recordings } from './account.js';
 import { hintHtml, bindHints, pickerHtml, bindPickers, byLine } from './speak-ui.js';
 import { libraryHtml, bindLibrary, assignedHtml, renderImport, OWN_AT } from './admin-import.js';
 import { R } from './adult/paths.js';
@@ -19,7 +19,7 @@ import { examParentsHtml, bindExamParents, examPending } from './school/exam.js'
 import { renderCoursePages } from './course-edit.js';
 import { renderRoomPages, renderStudentsPage, roomRows } from './rooms.js';
 import { renderMyGrades } from './gradebook.js';
-import { gradeName } from './school/index.js';
+import { gradeName, lessonById } from './school/index.js';
 
 export const PARENT_TEXT = {
   pJoinHead: ['Lớp học của các bé', 'The kids\' classes'],
@@ -64,6 +64,13 @@ export const PARENT_TEXT = {
   pTests: ['Bài thi & chấm bài', 'Tests & marking'],
   pTestsSub: ['Điểm, 3 lần làm gần nhất, bài làm', 'Scores, last 3 attempts, the work'],
   pMiss: ['Cần ôn thêm', 'Needs more practice'],
+  pSpeak: ['Bài nói tiếng Anh', 'English speaking'], pSpeakSub: ['Nghe lại câu bé nói, chấm Đạt / Nói lại', 'Listen to what the child said, mark it'],
+  rcWait: ['Chờ nghe', 'To listen'], rcAll: ['Tất cả', 'All'], rcNone: ['Chưa có câu nào chờ nghe.', 'Nothing to listen to.'], rcNoneAll: ['Bé chưa có bản ghi nào (bản ghi giữ 60 ngày).', 'No recordings yet (kept for 60 days).'],
+  rcNote: ['Chữ xanh: máy nghe rõ. Chữ vàng: máy chưa nghe rõ. Ba Mẹ bấm ▶ nghe lại rồi chấm; điểm của Ba Mẹ thay cho máy.', 'Green: the machine heard it. Yellow: not clear. Press ▶ to listen, then mark; your mark replaces the machine\'s.'],
+  rcNoAsr: ['Máy chưa nghe được câu này', 'The machine could not listen to this one'],
+  rcRaw: ['Máy nghe thành:', 'The machine heard:'], rcGood: ['Đạt', 'Good'], rcAgain: ['Nói lại', 'Again'], rcMachine: ['Máy: {v}', 'Machine: {v}'], rcPass: ['đạt', 'passed'], rcNotPass: ['chưa đạt', 'not yet'],
+  rcClear: ['Xoá {n} bản ghi đã chấm', 'Delete {n} marked recordings'], rcClearAsk: ['Xoá các bản ghi đã chấm? Không lấy lại được.', 'Delete the marked recordings? This cannot be undone.'],
+  rcTries: ['{n} lần thử', '{n} tries'], rcErr: ['Không tải được bản ghi (cần mạng).', 'Could not load the recordings (needs the internet).'],
   pMissSub: ['Từ, phép tính, chính tả hay sai', 'Words, sums and spelling often wrong'],
   pSettings: ['Cài đặt cho bé', 'Settings for this child'],
   pProfile: ['Hồ sơ của bé', 'Child\'s profile'],
@@ -190,6 +197,7 @@ const ICON = {
   reload: '<path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/>',
   trophy: '<path d="M7 4h10v5a5 5 0 01-10 0zM12 14v4M8 20h8M7 6H4v2a3 3 0 003 3M17 6h3v2a3 3 0 01-3 3"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>',
 };
 export const icon = (name, size = 20) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">${ICON[name]}</svg>`;
 
@@ -272,7 +280,7 @@ export function teacherStartHtml(kids, online) {
 
 // H: helpers from app.js { app, toast, route, go, requireLogout, starRow, zoneStars, schoolH, lessonsDone, install, switchKid }
 export function renderParentPage(H, sub, arg) {
-  const pages = { 'tien-do': progressPage, thi: testsPage, 'on-them': missPage, 'cai-dat': settingsPage, 'gia-dinh': familyPage, 'tai-khoan': accountPage, de: ownTestsPage, lop: studentPage, 'chuong-trinh': (h, arg) => renderCoursePages(h, { head, row, group, icon }, arg),
+  const pages = { 'tien-do': progressPage, thi: testsPage, 'on-them': missPage, noi: speakPage, 'cai-dat': settingsPage, 'gia-dinh': familyPage, 'tai-khoan': accountPage, de: ownTestsPage, lop: studentPage, 'chuong-trinh': (h, arg) => renderCoursePages(h, { head, row, group, icon }, arg),
     'lop-hoc': (h, arg) => renderRoomPages(h, { head, row, group, icon }, arg), 'hoc-sinh': h => renderStudentsPage(h, { head, row, group, icon }), diem: h => renderMyGrades(h, { head, row, group, icon }) };
   (pages[sub] || hubPage)(H, arg);
   window.scrollTo(0, 0);
@@ -335,6 +343,7 @@ function hubPage(H) {
     row({ href: '#/ba-me/tien-do', ico: 'chart', tint: 'blue', title: t('pProgress'), sub: t('pProgressSub') }),
     row({ href: '#/ba-me/thi', ico: 'test', tint: 'orange', title: t('pTests'), sub: t('pTestsSub'), badge: pending || '' }),
     row({ href: '#/ba-me/on-them', ico: 'warn', tint: 'red', title: t('pMiss'), sub: t('pMissSub') }),
+    ...(isClass() ? [] : [row({ href: '#/ba-me/noi', ico: 'mic', tint: 'purple', title: t('pSpeak'), sub: t('pSpeakSub') })]),
     ...(fam ? [row({ href: `#/ba-me/be/${cur}`, ico: 'sliders', tint: 'green', title: t('kSetTitle', { name: kidName() }), sub: t('kSetSub') })]
       : [row({ href: '#/ba-me/cai-dat', ico: 'sliders', tint: 'green', title: t('pSettings'), sub: `${limitText()} · ${state.lang === 'vi' ? 'Tiếng Việt' : 'English'}` }),
         row({ href: `#/be/${cur}`, ico: 'user', tint: 'purple', title: t('pProfile'), sub: t('pProfileSub') })]),
@@ -410,6 +419,60 @@ function missPage(H) {
   H.app.innerHTML = `<div class="ppage">
   ${head({ back: '#/ba-me', title: t('pMiss'), sub: kidName() })}
   <section class="pgroup"><div class="plist pmiss">${H.mistakesHtml()}</div></section></div>`;
+}
+
+// ───── English recordings: listen again and mark (THIET-KE-BAI-NOI.md section 3) ─────
+// One row per sentence: the sentence with the words the machine heard (green) or not (yellow), ▶, Good / Again.
+// 'To listen' = not marked by a grown-up and not passed by the machine. Grouped by lesson and play, newest first.
+const waits = r => r.mark == null && r.pass !== 1;
+function speakPage(H, arg) {
+  const kid = acct.kidId, all = arg === 'tat-ca';
+  H.app.innerHTML = `<div class="ppage">
+  ${head({ back: '#/ba-me', title: t('pSpeak'), sub: kidName() })}
+  <div class="chips rc-tabs"><a class="chip ${all ? '' : 'on'}" href="#/ba-me/noi">${t('rcWait')}</a><a class="chip ${all ? 'on' : ''}" href="#/ba-me/noi/tat-ca">${t('rcAll')}</a></div>
+  <p class="pnote-s">${t('rcNote')}</p>
+  <div class="rc-list"><p class="pempty">…</p></div></div>`;
+  if (kid == null) return;
+  let list = [];
+  const audio = new Audio();
+  const draw = () => {
+    const show = list.filter(r => all || waits(r)), box = $('.rc-list');
+    if (!box) return;
+    if (!show.length) { box.innerHTML = `<p class="pempty">${t(all ? 'rcNoneAll' : 'rcNone')}</p>`; return; }
+    const groups = new Map();
+    for (const r of show) { const k = `${r.ref}|${r.att}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+    const marked = list.filter(r => r.mark != null).length;
+    box.innerHTML = [...groups.values()].map(rs => {
+      const l = lessonById(rs[0].ref.replace(/\.\d+$/, '')), ex = state.exams?.[rs[0].ref];
+      const day = new Date(rs[0].created).toLocaleDateString(state.lang === 'vi' ? 'vi-VN' : 'en-GB', { day: 'numeric', month: 'numeric' });
+      return group(`${esc(l ? tr(l.title) : ex?.name ? `🏰 ${ex.name}` : rs[0].ref)} · ${day}`, rs.sort((a, b) => a.q - b.q).map(r => `<div class="rc-row" data-id="${r.id}">
+        <p class="rc-say">${r.words ? r.words.map(w => `<span class="${w.ok ? 'rc-ok' : 'rc-weak'}">${esc(w.w)}</span>`).join(' ') : esc(r.say || '')}</p>
+        ${r.heard != null ? `<p class="rc-raw">🎧 ${t('rcRaw')} <b lang="en">"${esc(String(r.heard).trim() || '…')}"</b></p>` : ''}
+        <small class="rc-meta">${r.words ? t('rcMachine', { v: t(r.pass ? 'rcPass' : 'rcNotPass') }) : t('rcNoAsr')}${r.tries > 1 ? ` · ${t('rcTries', { n: r.tries })}` : ''}</small>
+        <div class="rc-acts"><button class="pbtn" data-play="${r.id}" aria-label="▶">▶</button>
+          <button class="pbtn ${r.mark === 1 ? 'primary' : ''}" data-mark="1">✅ ${t('rcGood')}</button>
+          <button class="pbtn ${r.mark === 0 ? 'primary' : ''}" data-mark="0">🔁 ${t('rcAgain')}</button></div></div>`).join(''));
+    }).join('') + (marked ? `<button class="pbtn rc-clear" data-act="clear">${t('rcClear', { n: marked })}</button>` : '');
+  };
+  recordings.list(kid).then(r => { list = r.list || []; draw(); })
+    .catch(() => { const box = $('.rc-list'); if (box) box.innerHTML = `<p class="pempty">${t('rcErr')}</p>`; });
+  H.app.onclick = async e => {
+    const p = e.target.closest('[data-play]');
+    if (p) { sfx.tap(); audio.src = `/api/audio/${p.dataset.play}`; audio.play().catch(() => {}); return; }
+    const m = e.target.closest('[data-mark]');
+    if (m) {
+      const r = list.find(x => x.id === m.closest('.rc-row').dataset.id); if (!r) return;
+      const want = r.mark === +m.dataset.mark ? null : +m.dataset.mark;   // a second tap takes the mark back
+      sfx.tap();
+      try { await recordings.mark(r.id, want); r.mark = want; draw(); } catch (err) { H.toast(H.errText ? H.errText(err) : t('rcErr')); }
+      return;
+    }
+    if (e.target.closest('[data-act="clear"]')) {
+      if (!confirm(t('rcClearAsk'))) return;
+      for (const r of list.filter(x => x.mark != null)) { try { await recordings.drop(r.id); list = list.filter(x => x !== r); } catch { /* kept for next time */ } }
+      draw();
+    }
+  };
 }
 
 // ───── C. settings ─────

@@ -756,7 +756,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   // recordings of English speaking practice (THIET-KE-BAI-NOI.md): same rights and size limit as the photos
   // speaking level of each child (parents, the class's teacher, the site default)
   const speakLevels = createSpeakLevels({ db, now, auth, fail, body, setting, classes });
-  const audio = dataDir ? createAudio({ db, dataDir, now, auth, fail, kidFor, quota: () => photos.usage().quota, passOf: speakLevels.passOf,
+  const audio = dataDir ? createAudio({ db, dataDir, now, auth, fail, kidFor, parent, body, quota: () => photos.usage().quota, passOf: speakLevels.passOf,
     canSee: (s, p) => p.family_id === s.family_id || (s.role === 'class' && classes.teaches(s.family_id, p.kid_id)),
     asr: asr || { hear: async () => ({ ok: false, error: 'off' }) } })
     : Object.assign(async () => null, { cleanup() {}, dropKid() {}, listOf: () => [], usage: () => ({ n: 0, bytes: 0, byFamily: new Map() }) });

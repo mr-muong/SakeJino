@@ -303,6 +303,12 @@ export const speakLevels = {
   dismiss: kid => api('POST', '/speak', { kid, dismiss: true }),
   setRoom: (room, level, pct) => api('POST', '/speak', { room, level, pct }),
 };
+// a child's English recordings, for the grown-up who listens again (THIET-KE-BAI-NOI.md section 3)
+export const recordings = {
+  list: kid => api('GET', `/audio?kid=${kid}`),
+  mark: (id, mark) => api('POST', `/audio/${id}/mark`, { mark }),
+  drop: id => api('DELETE', `/audio/${id}`),
+};
 export const rooms = {
   list: () => api('GET', '/rooms'),
   add: (name, grade) => api('POST', '/rooms', { name, grade }),

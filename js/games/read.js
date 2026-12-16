@@ -21,10 +21,13 @@ function namedSentences(unit, words) {
   }).filter(Boolean);
 }
 // a sentence about a picture, true or with its word swapped for another word of the unit
+// (only statements; 'a' / 'an' follows the new word; not after 'some' or before 'are', where a swap could read wrong)
+const canSwap = it => /\.$/.test(it.s) && !new RegExp(`\\bsome ${it.w.en}\\b|\\b${it.w.en} are\\b`, 'i').test(it.s);
 function yesNo(r, it, words) {
-  const truth = r() < 0.5, other = r.pick(words.filter(w => w.en !== it.w.en));
-  const s = truth || !other ? it.s : it.s.replace(new RegExp(`\\b${it.w.en}\\b`, 'i'), other.en);
-  return { type: 'tf', s, emoji: it.w.emoji, answer: truth || !other ? 'yes' : 'no' };
+  const other = r.pick(words.filter(w => w.en !== it.w.en && w.emoji !== it.w.emoji && w.en !== 'number'));
+  const truth = r() < 0.5 || !other;
+  const s = truth ? it.s : it.s.replace(new RegExp(`\\b(an? )?${it.w.en}\\b`, 'i'), (m, art) => (art ? (/^[aeiou]/.test(other.en) ? 'an ' : 'a ') : '') + other.en);
+  return { type: 'tf', s, emoji: it.w.emoji, answer: truth ? 'yes' : 'no' };
 }
 
 // ───────── gen ─────────
@@ -40,11 +43,11 @@ function genRead(def, r, opts) {
     if (tx) text = { lines: tx.text, vi: tx.vi, q: tx.q.map(([q, right, ...rest]) => ({ q, answer: right, choices: r.shuffle([right, ...rest]) })) };
     else {   // no text written yet: the pattern sentences, and Yes / No about them
       const named = namedSentences(unitN, words);
-      text = { lines: named.map(x => x.s), vi: named.map(x => x.vi).join(' '), q: r.shuffle(named).slice(0, 3).map(it => { const y = yesNo(r, it, words); return { q: y.s, answer: y.answer === 'yes' ? 'Yes' : 'No', choices: ['Yes', 'No'], tf: true }; }) };
+      text = { lines: named.map(x => x.s), vi: named.map(x => x.vi).join(' '), q: r.shuffle(named.filter(canSwap)).slice(0, 3).map(it => { const y = yesNo(r, it, words); return { q: y.s, answer: y.answer === 'yes' ? 'Yes' : 'No', choices: ['Yes', 'No'], tf: true }; }) };
     }
   } else if (mode === 'sentence') {
     const named = r.shuffle(namedSentences(unitN, words));
-    rounds = named.slice(0, n).map((it, k) => (k % 2 === 0
+    rounds = named.slice(0, n).map((it, k) => (k % 2 === 0 || !canSwap(it)
       ? { type: 'pic', s: it.s, answer: it.w.emoji, choices: r.shuffle([it.w.emoji, ...others(it.w, 2).map(w => w.emoji)]) }
       : yesNo(r, it, words)));
   }

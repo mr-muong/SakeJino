@@ -11,6 +11,7 @@ import { rng } from '../gen.js';
 import { subjectOf, gradeById } from './index.js';
 import { UNITS, UNITS3 } from '../words.js';
 import { UNIT_SENTENCES } from '../games/order.js';
+import { READ_TEXTS } from '../games/read-texts.js';
 import { WORD_KINDS, PATTERNS } from '../games/vsort.js';
 import { SPELL, spellOptions } from '../games/vspell.js';
 import { MODES as M3 } from '../games/math3.js';
@@ -628,6 +629,41 @@ const EN_KINDS = {
     }
     return null;
   },
+  // Reading: a short text of one unit (READ_TEXTS) and its questions; the text shows on this question only
+  read(r, c) {
+    const us = r.shuffle(c.units.filter(u => READ_TEXTS[u.n]));
+    if (!us.length) return null;
+    const u = us[0], tx = READ_TEXTS[u.n];
+    const fields = tx.q.map(([q, right, ...rest]) => ({ label: q, answer: right, choices: r.shuffle([right, ...rest]) }));
+    return { type: 'fields', points: 1, tag: `Reading · ${unitName(u.n)}`, prompt: 'Đọc đoạn văn rồi chọn câu trả lời đúng:', fields,
+      passageTitle: unitName(u.n), passage: tx.text.join(' '), passageLang: 'en', answer: fields.map(f => `${f.label} ${f.answer}`).join('; ') };
+  },
+  // Writing: look at the picture, write the missing word of a sentence of the unit (the whole word)
+  write(r, c) {
+    const out = [];
+    for (const { s: [en], unit } of r.shuffle(c.sent.slice())) {
+      if (out.length >= 3) break;
+      const toks = en.split(' '), idx = toks.findIndex(x => c.vocab.has(x.replace(/,$/, '').toLowerCase()) && /^[a-z]+,?$/.test(x));
+      if (idx < 0) continue;
+      const w = toks[idx].replace(/,$/, ''), word = c.words.find(x => x.en === w);
+      if (!word || out.some(f => f.answer === w || f.emoji === word.emoji)) continue;
+      out.push({ label: `${word.emoji} ${toks.map((x, i) => (i === idx ? '______' + (x.endsWith(',') ? ',' : '') : x)).join(' ')}${Q_START.test(en) ? '?' : '.'}`, answer: w, emoji: word.emoji, unit });
+    }
+    if (out.length < 2) return null;
+    const fields = out.map(({ label, answer }) => ({ label, answer }));
+    return { type: 'fields', points: 1, tag: 'Writing · Viết từ', prompt: 'Nhìn tranh, viết từ còn thiếu vào câu:', big: true, fields, answer: fields.map(f => f.answer).join('; ') };
+  },
+  // Speaking: read two short sentences of the units aloud (🎤); the machine hears them, else a parent marks it
+  speak(r, c) {
+    const lines = [];
+    for (const { s: [en, emoji, vi] } of r.shuffle(c.sent.slice())) {
+      const n = en.split(' ').length;
+      if (lines.length >= 2 || n < 3 || n > 7 || !/^[A-Za-z ,']+$/.test(en) || lines.some(x => x.s.startsWith(en.split(' ')[0] + ' '))) continue;
+      lines.push({ s: en + ((/[?!]$/.exec(String(vi).trim()) || ['.'])[0]), emoji });
+    }
+    if (lines.length < 2) return null;
+    return { type: 'speak', points: 1, tag: 'Speaking · Đọc to', prompt: 'Đọc to hai câu này: chạm 🎤 rồi đọc từng câu.', lines, answer: lines.map(x => x.s).join(' / ') };
+  },
   // put the words in order
   order(r, c) {
     while (c.sent.length) {
@@ -655,8 +691,9 @@ const EN_KINDS = {
 };
 // mid-term 10 questions, end of term 12; the order goes from easy (pictures) to harder (sentences)
 const EN_PLAN = {
-  mid: ['listen', 'listen', 'pic', 'pic', 'letters', 'join', 'yesno', 'first', 'gap', 'order'],
-  end: ['listen', 'listen', 'pic', 'pic', 'letters', 'join', 'yesno', 'odd', 'gap', 'gap', 'order', 'qa'],
+  // Listening, then Reading (pictures, yes / no, a short text), then Writing (letters, words, sentences); end of term: Speaking last
+  mid: ['listen', 'listen', 'pic', 'join', 'yesno', 'read', 'letters', 'write', 'gap', 'order'],
+  end: ['listen', 'listen', 'pic', 'join', 'yesno', 'read', 'letters', 'write', 'gap', 'order', 'qa', 'speak'],
 };
 const EN_SPARE = ['pic', 'gap', 'listen', 'first', 'odd'];
 function enTest(r, ctx) {

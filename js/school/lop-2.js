@@ -402,6 +402,9 @@ export const grade = {
           L('u1a', 'Unit 1 · Từ mới: pasta, popcorn, pizza', 'Unit 1 · New words: pasta, popcorn, pizza', [{ kind: 'listen', rounds: 4, choices: 4 }, { kind: 'guess', mode: 'scramble', len: [3, 8] }], { unit: -1 }),
           L('u1b', 'Unit 1 · Mẫu câu: The popcorn is yummy.', 'Unit 1 · Sentence: The popcorn is yummy.', [{ kind: 'order', what: 'sentence', pool: 1 }, { kind: 'order', what: 'sentence', pool: 1 }, { kind: 'speak', rounds: 4, pool: 1 }], { unit: -1 }),
           L('u1c', 'Unit 1 · Âm p', 'Unit 1 · The sound p', [{ kind: 'guess', mode: 'fill', len: [3, 8], hide: 1, decoys: 2 }, { kind: 'listen', rounds: 3, choices: 4 }], { unit: -1 }),
+          // reading and writing (THIET-KE-DOC-VIET.md): tried on unit 1 first
+          L('u1d', 'Unit 1 · Đọc', 'Unit 1 · Reading', [{ kind: 'read', mode: 'word', rounds: 4 }, { kind: 'read', mode: 'sentence', rounds: 4, pool: 1 }, { kind: 'read', mode: 'text', pool: 1 }, { kind: 'speak', read: true, pool: 1 }], { unit: -1 }),
+          L('u1e', 'Unit 1 · Viết', 'Unit 1 · Writing', [{ kind: 'write', mode: 'word', rounds: 4, hide: 2 }, { kind: 'write', mode: 'sentence', rounds: 3, pool: 1 }, { kind: 'write', mode: 'free', rounds: 2 }], { unit: -1 }),
           L('u2a', 'Unit 2 · Từ mới: kite, bike, kitten', 'Unit 2 · New words: kite, bike, kitten', [{ kind: 'listen', rounds: 4, choices: 4 }, { kind: 'guess', mode: 'scramble', len: [3, 8] }], { unit: -2 }),
           L('u2b', 'Unit 2 · Mẫu câu: Is she flying a kite?', 'Unit 2 · Sentence: Is she flying a kite?', [{ kind: 'order', what: 'sentence', pool: 2 }, { kind: 'order', what: 'sentence', pool: 2 }, { kind: 'speak', rounds: 4, pool: 2 }], { unit: -2 }),
           L('u2c', 'Unit 2 · Âm k', 'Unit 2 · The sound k', [{ kind: 'guess', mode: 'fill', len: [3, 8], hide: 1, decoys: 2 }, { kind: 'listen', rounds: 3, choices: 4 }], { unit: -2 }),

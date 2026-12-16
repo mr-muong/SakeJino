@@ -6,6 +6,7 @@
 // One file per game: generator (gen, pure: same seed -> same puzzle), screen, check, own text and CSS. Registered in index.js.
 import { $, frame, pair, esc } from './kit.js';
 import { UNIT_SENTENCES, SENTENCES } from './order.js';
+import { READ_TEXTS } from './read-texts.js';
 import { acct } from '../account.js';
 import { stopSpeaking, micSession } from '../sound.js';
 
@@ -16,6 +17,12 @@ const withMark = (s, vi) => (/[.?!]$/.test(s) ? s : s + ((/[?!]$/.exec(String(vi
 // ───────── gen ─────────
 function genSpeak(def, r, opts) {
   const unit = def.gen.pool || Math.abs(opts.unit || 0);
+  // gen.read: read the unit's text aloud, sentence by sentence, in order (THIET-KE-DOC-VIET.md)
+  if (def.gen.read && READ_TEXTS[unit]) {
+    return { kind: 'speak', rounds: READ_TEXTS[unit].text.map(s => ({ s, emoji: '📖', vi: '' })),
+      say: pair('Đọc to đoạn văn, từng câu một: chạm 🎤 rồi đọc câu trên. Bấm 🔊 nếu muốn nghe mẫu.', 'Read the text aloud, one sentence at a time: touch 🎤 and read. Press 🔊 to hear it first.'),
+      hints: [pair('Đọc chậm, to, rõ từng từ.', 'Read slowly, loudly and clearly.'), pair('Từ màu vàng là từ máy chưa nghe rõ.', 'Yellow words were not clear.')] };
+  }
   const pool = (UNIT_SENTENCES[unit] || SENTENCES).filter(x => x[0].split(' ').length >= (def.gen.min || 2));
   const n = Math.min(def.gen.rounds || 4, pool.length);
   const rounds = r.shuffle(pool).slice(0, n).map(([s, emoji, vi]) => ({ s: withMark(s, vi), emoji, vi }));

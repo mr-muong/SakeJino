@@ -1,194 +1,255 @@
-// The 'Bài giải' frame of a maths word problem (THIET-KE-BAI-GIAI.md). The child works as at school:
-//   ＋ Thêm bước giải → picks a sentence of the problem → taps words to cross them out and adds words, so the
-//   sentence becomes the step's lời giải; then the calculation [a] [op] [b] = [r] (unit); at the end Đáp số.
-// The child decides how many steps. The page marks the calculations and the answer (q.sol, read from the key by
-// exam-gen.js solOf); a parent marks each step's lời giải (marks[k] = one '1' / '0' per step, 'skip' = waiting).
-// Answer of a question: { st: [{ w: [words], a, op, b, r }], f }  — a word '~x' is crossed out, '+x' was added.
+// The 'Bài giải' frame of a maths word problem (THIET-KE-BAI-GIAI.md, bản 2). The solution is lines, as in the book:
+//   💬 a lời giải line: a sentence of the problem with words crossed out and added (or typed), or reasoning;
+//   🔢 a calculation line: one expression, '=' as often as needed: (5 + 3) × 4 = 8 × 4 = 32, written on the frame's own
+//      keypad (no phone keyboard), the problem's numbers one tap away;
+//   🏁 Đáp số: one box per part a) b).
+// The page marks calculations and answers line by line (expr.js gradeSolve); a grown-up marks the lời giải lines of a
+// part whose answer is right. Answer: { v: 2, ln: [...], f: { part: '24' } } (expr.js asLines reads bản 1 answers too).
 import { t, addText } from '../i18n.js';
 import { sfx } from '../sound.js';
+import { asLines, sayOf, gradeSolve, pretty, numsIn } from './expr.js';
+
+export { solvePending, solveHasWork, solveDone } from './expr.js';
 
 addText({
   svTitle: ['Bài giải', 'Solution'],
-  svHow: ['Bấm "Thêm bước giải", chọn câu trong đề, chạm vào chữ để gạch bỏ, thêm chữ để thành lời giải, rồi viết phép tính (chạm ô ? để chọn dấu + − × :).',
-    'Press "Add a step", pick a sentence of the problem, tap words to cross them out, add words to make the answer sentence, then write the sum (tap ? to choose + − × :).'],
-  svAdd: ['Thêm bước giải', 'Add a step'],
-  svPick: ['Chọn câu trong đề để làm lời giải:', 'Pick a sentence of the problem for the answer sentence:'],
-  svStep: ['Bước {n}', 'Step {n}'],
-  svUp: ['Đưa bước này lên trên', 'Move this step up'],
-  svDel: ['Xoá bước này', 'Delete this step'],
-  svDelAsk: ['Xoá bước {n}?', 'Delete step {n}?'],
+  svHow: ['Viết bài giải từng dòng như trong vở: 💬 dòng lời giải (chọn câu trong đề, chạm chữ để gạch, thêm chữ cho đủ ý), 🔢 dòng phép tính (bàn phím hiện ra ở dưới), rồi ghi đáp số.',
+    'Write the solution line by line as in your book: 💬 a sentence (pick one of the problem, tap words to cross them out, add words), 🔢 a calculation (the keypad opens below), then the answer.'],
+  svAddSay: ['Dòng lời', 'Sentence'],
+  svAddCalc: ['Phép tính', 'Calculation'],
+  svPick: ['Chọn câu trong đề để sửa thành lời giải:', 'Pick a sentence of the problem to turn into the answer sentence:'],
+  svOwn: ['Tự viết', 'Write my own'],
+  svOwnAsk: ['Viết dòng lời giải:', 'Write the sentence:'],
+  svCancel: ['Thôi', 'Cancel'],
+  svUp: ['Đưa dòng này lên', 'Move this line up'],
+  svDown: ['Đưa dòng này xuống', 'Move this line down'],
+  svDel: ['Xoá dòng này', 'Delete this line'],
+  svDelAsk: ['Xoá dòng này?', 'Delete this line?'],
   svOther: ['Chữ khác', 'Other word'],
   svOtherAsk: ['Gõ chữ cần thêm:', 'Type the word to add:'],
-  svOp: ['Đổi dấu phép tính', 'Change the sign'],
-  svNum: ['Số', 'Number'],
-  svRes: ['Kết quả', 'Result'],
   svAns: ['Đáp số', 'Answer'],
-  svNone: ['Con chưa làm bước nào.', 'No steps yet.'],
-  svCalcOk: ['phép tính đúng', 'sum right'], svCalcBad: ['phép tính chưa đúng', 'sum not right'],
-  svSay: ['Lời giải', 'Answer sentence'],
+  svNone: ['Con chưa viết dòng nào.', 'No lines yet.'],
+  svDone: ['Xong', 'Done'],
+  svFromQ: ['Số trong đề:', 'Numbers in the problem:'],
+  svEmpty: ['chạm để viết phép tính', 'tap to write the calculation'],
+  svCalcPt: ['phép tính đúng, được điểm', 'right, counted'],
+  svCalcOk: ['phép tính đúng nhưng không dẫn tới đáp số', 'right, but not a step to the answer'],
+  svCalcBad: ['phép tính chưa đúng', 'not right'],
+  svGuess: ['ghi kết quả mà không có phép tính', 'a result with no calculation'],
   svSayOk: ['Lời giải đúng', 'Sentence right'], svSayBad: ['Lời giải chưa đúng', 'Sentence not right'],
-  svKey: ['Bài giải mẫu', 'Model solution'],
+  svSayZero: ['đáp số sai: 0', 'wrong answer: 0'],
 });
 
-const QUICK = ['số', 'là:', 'có', 'tất cả', 'còn lại'];
-const OPS = ['+', '−', '×', ':'];
+const QUICK = ['số', 'là:', 'có', 'tất cả', 'còn lại', 'vẫn', 'vì', 'hơn', 'kém'];
+const MAX_LINES = 14, MAX_X = 40;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const cleanNum = v => String(v ?? '').replace(/[\s. ]/g, '');
 
 // The sentences / clauses of a problem, each split into words with the punctuation as words of their own
 export function clauses(prompt) {
-  return (String(prompt).replace(/ /g, ' ').match(/[^.,?!;:\n]+[.,?!;:]?/g) || []).map(c => c.trim().replace(/,$/, '')).filter(c => /\S/.test(c) && !/^[.,?!;:]$/.test(c));
+  return (String(prompt).replace(/ /g, ' ').replace(/(^|\s)[a-e]\)\s+/g, '$1').match(/[^.,?!;:\n]+[.,?!;:]?/g) || []).map(c => c.trim().replace(/,$/, '')).filter(c => /\S/.test(c) && !/^[.,?!;:]$/.test(c));
 }
 const words = clause => clause.split(/ +/).flatMap(w => { const m = /^(.*?)([.,?!;:]*)$/.exec(w); return [m[1], ...m[2].split('')].filter(Boolean); });
-// the step's sentence as it reads in the exercise book (crossed-out words left out)
-export const sayText = st => (st.w || []).filter(w => w[0] !== '~').map(w => (w[0] === '+' ? w.slice(1) : w)).join(' ').replace(/ ([.,?!;:])/g, '$1');
-const unitOf = (q, i) => q.sol?.steps[i]?.u || q.sol?.u || '';
+const partsOf = q => q.key?.parts || [{ id: '', unit: '', lines: [] }];
+const unitOf = (q, p) => (partsOf(q).find(x => x.id === (p || '')) || {}).unit || '';
+const multi = q => partsOf(q).length > 1;
+// the problem's numbers as written (59 243 → 59243), each once
+const qNums = q => { const out = []; numsIn(q.prompt).forEach(n => { if (out.indexOf(n) < 0 && n.indexOf('/') < 0) out.push(n); }); return out; };
 
-// ───── marking ─────
-// The points of a solved problem: calculations and the answer by the page, lời giải by a parent ('1' per right step)
-// One step: lời giải 25 %, calculation 50 %, answer 25 %. More steps: each step an equal part, half lời giải, half sum.
-export function solvePoints(q, a, mark, P) {
-  const exp = q.sol?.steps || [], n = exp.length || 1, mine = a?.st || [];
-  const L = n === 1 ? 0.25 * P : P / (2 * n), C = n === 1 ? 0.5 * P : P / (2 * n), D = n === 1 ? 0.25 * P : 0;
-  const right = matchSteps(q, mine);
-  const sayOk = typeof mark === 'string' && mark !== 'skip' ? [...mark].filter(c => c === '1').length : 0;
-  const ansOk = D && cleanNum(a?.f) !== '' && +cleanNum(a?.f) === q.sol?.r;
-  return Math.min(right.filter(Boolean).length, n) * C + Math.min(sayOk, n) * L + (ansOk ? D : 0);
-}
-// which of the child's steps match a step of the key (each key step used once; a + b and a × b either way round)
-export function matchSteps(q, mine) {
-  const used = new Set();
-  return mine.map(s => {
-    const a = +cleanNum(s.a), b = +cleanNum(s.b), r = +cleanNum(s.r);
-    if ([s.a, s.b, s.r].some(v => cleanNum(v) === '')) return false;
-    const i = (q.sol?.steps || []).findIndex((x, j) => !used.has(j) && x.op === s.op && x.r === r
-      && ((x.a === a && x.b === b) || ((x.op === '+' || x.op === '×') && x.a === b && x.b === a)));
-    if (i < 0) return false;
-    used.add(i); return true;
-  });
-}
-export const solveDone = a => !!a?.st?.some(s => cleanNum(s.r) !== '') || cleanNum(a?.f) !== '';
-// the child's final answer (the answer line, else the last step's result) is the key's
-export const solveRight = (q, a) => {
-  const f = cleanNum(a?.f) !== '' ? a.f : a?.st?.[a.st.length - 1]?.r;
-  return cleanNum(f) !== '' && +cleanNum(f) === q.sol?.r;
-};
-// what waits for a parent: the lời giải of each step, only when the answer is right; a wrong or empty answer is
-// marked by the page alone (its right calculations keep their points, the lời giải none) ('' = nothing to mark)
-export const solvePending = (q, a) => (a?.st?.length && solveRight(q, a) ? 'skip' : '');
+// ───── points ─────
+export function solvePoints(q, a, mark, P) { return gradeSolve(q, a, mark, P).pts; }
 
 // ───── the frame on the test page ─────
-// ui: { pick: show the sentence list, s / i: the step and the place where added words go }
+// ui: { l: the line being written, i: where added words go, pick: the part whose sentence list is open, kp: the keypad
+//       ({ l } a calculation line, { f } an answer box), grade }
 export function solveHtml(q, a, ui) {
-  const st = a?.st || [];
-  const cl = clauses(q.prompt);
-  const stepHtml = (s, si) => {
-    const w = s.w || [], here = ui.s === si ? (ui.i ?? w.length) : -1;
-    const gap = i => `<button class="sv-gap ${here === i ? 'on' : ''}" data-gap="${i}" aria-label="‸"></button>`;
-    return `<div class="sv-step ${ui.s === si ? 'cur' : ''}" data-s="${si}">
-      <div class="sv-head"><b>${t('svStep', { n: si + 1 })}</b>
-        ${si ? `<button class="btn icon sm" data-sv="up" aria-label="${t('svUp')}">↑</button>` : ''}
-        <button class="btn icon sm" data-sv="del" aria-label="${t('svDel')}">🗑️</button></div>
-      <div class="sv-say" aria-label="${t('svSay')}">${gap(0)}${w.map((x, i) => `<button class="sv-w ${x[0] === '~' ? 'x' : x[0] === '+' ? 'add' : ''}" data-w="${i}">${esc(x[0] === '~' || x[0] === '+' ? x.slice(1) : x)}</button>${gap(i + 1)}`).join('')}</div>
-      ${ui.s === si ? `<div class="sv-quick">${QUICK.map(x => `<button class="chip sm" data-q="${esc(x)}">＋ ${esc(x)}</button>`).join('')}
-        <button class="chip sm" data-q="">✏️ ${t('svOther')}</button></div>` : ''}
-      <div class="sv-calc">
-        <input class="co-in sv-n" data-k="a" value="${esc(s.a ?? '')}" inputmode="numeric" autocomplete="off" aria-label="${t('svNum')}">
-        <button class="btn sv-op ${s.op ? '' : 'empty'}" data-sv="op" aria-label="${t('svOp')}">${esc(s.op || '?')}</button>
-        <input class="co-in sv-n" data-k="b" value="${esc(s.b ?? '')}" inputmode="numeric" autocomplete="off" aria-label="${t('svNum')}">
-        <span>=</span>
-        <input class="co-in sv-n" data-k="r" value="${esc(s.r ?? '')}" inputmode="numeric" autocomplete="off" aria-label="${t('svRes')}">
-        ${unitOf(q, si) ? `<span class="sv-u">(${esc(unitOf(q, si))})</span>` : ''}
-      </div></div>`;
+  const A = asLines(a), cl = clauses(q.prompt), many = multi(q);
+  const tools = i => (ui.l === i && !ui.kp ? `<span class="sv-tools">
+      <button class="btn icon sm" data-sv="up" aria-label="${t('svUp')}">↑</button>
+      <button class="btn icon sm" data-sv="down" aria-label="${t('svDown')}">↓</button>
+      <button class="btn icon sm" data-sv="del" aria-label="${t('svDel')}">🗑️</button></span>` : '');
+  const lineHtml = (l, i) => {
+    const cur = ui.l === i;
+    if (l.k === 'calc') {
+      const on = ui.kp && ui.kp.l === i;
+      return `<div class="sv-line sv-lcalc ${cur ? 'cur' : ''}" data-l="${i}"><span class="sv-ic" aria-hidden="true">🔢</span>
+        <button class="sv-expr ${on ? 'on' : ''} ${l.x ? '' : 'empty'}" data-kp="l">${l.x ? esc(pretty(l.x)) : t('svEmpty')}</button>
+        ${unitOf(q, l.p) && /=/.test(l.x || '') ? `<span class="sv-u">(${esc(unitOf(q, l.p))})</span>` : ''}${tools(i)}</div>`;
+    }
+    if (l.t != null) return `<div class="sv-line sv-lsay ${cur ? 'cur' : ''}" data-l="${i}"><span class="sv-ic" aria-hidden="true">💬</span>
+      <button class="sv-text" data-sv="edit">${esc(l.t) || '…'}</button>${tools(i)}</div>`;
+    const w = l.w || [], here = cur ? (ui.i ?? w.length) : -1;
+    const gap = k => `<button class="sv-gap ${here === k ? 'on' : ''}" data-gap="${k}" aria-label="‸"></button>`;
+    return `<div class="sv-line sv-lsay ${cur ? 'cur' : ''}" data-l="${i}"><span class="sv-ic" aria-hidden="true">💬</span>
+      <div class="sv-say">${gap(0)}${w.map((x, k) => `<button class="sv-w ${x[0] === '~' ? 'x' : x[0] === '+' ? 'add' : ''}" data-w="${k}">${esc(x[0] === '~' || x[0] === '+' ? x.slice(1) : x)}</button>${gap(k + 1)}`).join('')}</div>${tools(i)}
+      ${cur && !ui.kp ? `<div class="sv-quick">${QUICK.map(x => `<button class="chip sm" data-q="${esc(x)}">＋ ${esc(x)}</button>`).join('')}
+        <button class="chip sm" data-q="">✏️ ${t('svOther')}</button></div>` : ''}</div>`;
   };
+  const own = `<button class="sv-cl own" data-sv="own">✏️ ${t('svOwn')}</button>`;
+  const partHtml = P => {
+    const mine = A.ln.map((l, i) => ({ l, i })).filter(x => (x.l.p || '') === P.id);
+    return `<div class="sv-part" data-p="${esc(P.id)}">${many ? `<div class="sv-ph">${esc(P.id)})</div>` : ''}
+      ${mine.map(x => lineHtml(x.l, x.i)).join('')}
+      ${ui.pick === P.id ? `<div class="sv-pick"><p class="small">${t('svPick')}</p>${(ui.grade || 2) >= 3 ? own : ''}
+          ${cl.map((c, i) => `<button class="sv-cl" data-cl="${i}">${esc(c)}</button>`).join('')}${(ui.grade || 2) >= 3 ? '' : own}
+          <button class="btn sm" data-sv="nopick">${t('svCancel')}</button></div>`
+        : A.ln.length < MAX_LINES ? `<div class="sv-adds"><button class="btn sv-add" data-sv="say">＋ 💬 ${t('svAddSay')}</button>
+          <button class="btn sv-add" data-sv="calc">＋ 🔢 ${t('svAddCalc')}</button></div>` : ''}</div>`;
+  };
+  const fin = partsOf(q).map(P => `<span class="sv-fpart">${many ? `${esc(P.id)}) ` : ''}<button class="sv-box ${ui.kp && ui.kp.f === P.id ? 'on' : ''}" data-f="${esc(P.id)}">${esc(A.f[P.id] || '') || '&nbsp;'}</button>${P.unit ? ` <span class="sv-u">${esc(P.unit)}</span>` : ''}</span>`).join('');
   return `<div class="sv" data-solve>
     <p class="muted small">✍️ ${t('svHow')}</p>
     <h3 class="sv-title">${t('svTitle')}</h3>
-    ${st.map(stepHtml).join('')}
-    ${ui.pick ? `<div class="sv-pick"><p class="small">${t('svPick')}</p>${cl.map((c, i) => `<button class="sv-cl" data-cl="${i}">${esc(c)}</button>`).join('')}</div>`
-      : `<button class="btn sv-add" data-sv="add">＋ ${t('svAdd')}</button>`}
-    <div class="sv-calc sv-final"><b>${t('svAns')}:</b>
-      <input class="co-in sv-n" data-k="f" value="${esc(a?.f ?? '')}" inputmode="numeric" autocomplete="off" aria-label="${t('svAns')}">
-      ${q.sol?.u ? `<span class="sv-u">${esc(q.sol.u)}</span>` : ''}</div>
+    ${partsOf(q).map(partHtml).join('')}
+    <div class="sv-final"><b>🏁 ${t('svAns')}:</b> ${fin}</div>
+    ${ui.kp ? `<div class="sv-kpspace"></div>${keypadHtml(q, A, ui)}` : ''}
+  </div>`;
+}
+
+// The keypad of the frame: the line it writes in, the problem's numbers, the keys of the grade
+function keypadHtml(q, A, ui) {
+  const isF = ui.kp.f != null, x = isF ? (A.f[ui.kp.f] || '') : (A.ln[ui.kp.l]?.x || '');
+  const k = v => `<button class="sv-key ${/^[+−×:=()]$/.test(v) ? 'op' : ''}" data-key="${esc(v)}">${esc(v)}</button>`;
+  const rows = isF ? [['7', '8', '9'], ['4', '5', '6'], ['1', '2', '3'], ['0', '⌫']]
+    : [['7', '8', '9', '(', ')'], ['4', '5', '6', '×', ':'], ['1', '2', '3', '+', '−'], ['0', '=', ...(q.key?.rem ? ['dư'] : []), '⌫']];
+  return `<div class="sv-kp" role="dialog" aria-label="${t('svAddCalc')}">
+    <div class="sv-kpshow"><span class="sv-kpx">${esc(isF ? x : pretty(x))}</span><span class="sv-caret"></span></div>
+    <div class="sv-kpnums"><span class="small muted">${t('svFromQ')}</span>${qNums(q).map(n => `<button class="chip sm" data-key="${esc(n)}" data-num="1">${esc(n)}</button>`).join('')}</div>
+    <div class="sv-kpkeys ${isF ? 'f' : ''}">${rows.map(r => `<div class="sv-kprow">${r.map(k).join('')}</div>`).join('')}</div>
+    <button class="btn primary sv-kpdone" data-sv="kpdone">${t('svDone')}</button>
   </div>`;
 }
 
 // Wire the frame. get() / set(a) read and keep the answer; redraw() draws the question again (ui is kept by the caller)
 export function bindSolve(root, q, ui, get, set, redraw) {
-  const cur = () => { const a = get() || { st: [], f: '' }; if (!a.st) a.st = []; return a; };
-  const stepOf = el => +el.closest('.sv-step')?.dataset.s;
+  const cur = () => asLines(get());
+  const keep = A => { const out = { v: 2, ln: A.ln, f: A.f }; set(out); return out; };
+  // a new line goes after the part's last line (the lines stay grouped by part, in the parts' order)
+  const insertAt = (A, p) => {
+    const order = partsOf(q).map(x => x.id), pi = order.indexOf(p);
+    for (let i = A.ln.length - 1; i >= 0; i--) if (order.indexOf(A.ln[i].p || '') <= pi) return i + 1;
+    return 0;
+  };
+  const lineOf = el => { const d = el.closest('.sv-line'); return d ? +d.dataset.l : -1; };
+  const partOf = el => { const d = el.closest('.sv-part'); return d ? d.dataset.p : ''; };
+  const showKp = () => { const el = root.querySelector('.sv-expr.on, .sv-box.on'); if (el) el.scrollIntoView({ block: 'center' }); };
   root.addEventListener('click', ev => {
     const b = ev.target.closest('button');
-    if (!b || !root.contains(b)) return;
-    const a = cur();
-    if (b.dataset.sv === 'add') { ui.pick = true; sfx.tap(); redraw(); return; }
-    if (b.dataset.cl != null) {   // a sentence becomes a new step
-      const c = clauses(q.prompt)[+b.dataset.cl];
-      a.st.push({ w: words(c), a: '', op: '', b: '', r: '' });   // no sign yet: the child chooses it (+ − × :)
-      ui.pick = false; ui.s = a.st.length - 1; ui.i = null; set(a); sfx.pick(); redraw(); return;
+    if (!b || !root.contains(b)) {   // a tap on a line makes it the one being written
+      const li = ev.target.closest('.sv-line');
+      if (li && root.contains(li) && ui.l !== +li.dataset.l && !ui.kp) { ui.l = +li.dataset.l; ui.i = null; redraw(); }
+      return;
     }
-    const si = stepOf(b);
-    if (Number.isNaN(si)) return;
-    const s = a.st[si];
+    const A = cur();
+    const sv = b.dataset.sv;
+    // the keypad
+    if (b.dataset.key != null) { typeKey(A, b.dataset.key, !!b.dataset.num); return; }
+    if (sv === 'kpdone') { ui.kp = null; sfx.tap(); redraw(); return; }
+    if (b.dataset.f != null) { ui.kp = { f: b.dataset.f }; ui.pick = null; sfx.tap(); redraw(); showKp(); return; }
+    if (b.dataset.kp === 'l') { const i = lineOf(b); ui.l = i; ui.kp = { l: i }; ui.pick = null; sfx.tap(); redraw(); showKp(); return; }
+    if (ui.kp) { ui.kp = null; redraw(); return; }
+    // new lines
+    if (sv === 'say') { ui.pick = partOf(b); sfx.tap(); redraw(); return; }
+    if (sv === 'nopick') { ui.pick = null; sfx.tap(); redraw(); return; }
+    if (sv === 'calc') {
+      const p = partOf(b), at = insertAt(A, p);
+      A.ln.splice(at, 0, { p, k: 'calc', x: '' });
+      ui.l = at; ui.kp = { l: at }; keep(A); sfx.pick(); redraw(); showKp(); return;
+    }
+    if (b.dataset.cl != null || sv === 'own') {
+      const p = ui.pick || '', at = insertAt(A, p);
+      let line;
+      if (sv === 'own') {
+        const txt = (window.prompt(t('svOwnAsk')) || '').trim().replace(/\s+/g, ' ').slice(0, 160);
+        if (!txt) return;
+        line = { p, k: 'say', t: txt };
+      } else line = { p, k: 'say', w: words(clauses(q.prompt)[+b.dataset.cl]) };
+      A.ln.splice(at, 0, line);
+      ui.pick = null; ui.l = at; ui.i = null; keep(A); sfx.pick(); redraw(); return;
+    }
+    const li = lineOf(b);
+    if (li < 0 || !A.ln[li]) return;
+    const l = A.ln[li];
+    if (sv === 'edit') {
+      const txt = window.prompt(t('svOwnAsk'), l.t || '');
+      if (txt == null) { ui.l = li; redraw(); return; }
+      l.t = txt.trim().replace(/\s+/g, ' ').slice(0, 160); ui.l = li; keep(A); redraw(); return;
+    }
     if (b.dataset.w != null) {   // cross out / bring back a word; an added word is taken away
-      const i = +b.dataset.w, w = s.w[i];
-      if (w[0] === '+') { s.w.splice(i, 1); if (ui.s === si && ui.i != null && ui.i > i) ui.i--; }
-      else s.w[i] = w[0] === '~' ? w.slice(1) : '~' + w;
-      ui.s = si; set(a); sfx.tap(); redraw(); return;
+      const i = +b.dataset.w, w = l.w[i];
+      if (ui.l !== li) ui.i = null;
+      if (w[0] === '+') { l.w.splice(i, 1); if (ui.i != null && ui.i > i) ui.i--; }
+      else l.w[i] = w[0] === '~' ? w.slice(1) : '~' + w;
+      ui.l = li; keep(A); sfx.tap(); redraw(); return;
     }
-    if (b.dataset.gap != null) { ui.s = si; ui.i = +b.dataset.gap; sfx.tap(); redraw(); return; }
+    if (b.dataset.gap != null) { ui.l = li; ui.i = +b.dataset.gap; sfx.tap(); redraw(); return; }
     if (b.dataset.q != null) {
       let word = b.dataset.q;
       if (!word) word = (window.prompt(t('svOtherAsk')) || '').trim().replace(/\s+/g, ' ').slice(0, 30);
       if (!word) return;
-      const at = ui.s === si && ui.i != null ? ui.i : s.w.length;
+      const at = ui.l === li && ui.i != null ? ui.i : l.w.length;
       const add = word.split(' ').map(x => '+' + x);
-      s.w.splice(at, 0, ...add); ui.s = si; ui.i = at + add.length;
-      set(a); sfx.pick(); redraw(); return;
+      l.w.splice(at, 0, ...add); ui.l = li; ui.i = at + add.length;
+      keep(A); sfx.pick(); redraw(); return;
     }
-    if (b.dataset.sv === 'op') { s.op = OPS[(OPS.indexOf(s.op || '') + 1) % OPS.length]; b.textContent = s.op; b.classList.remove('empty'); set(a); sfx.tap(); return; }
-    if (b.dataset.sv === 'up' && si > 0) { a.st.splice(si - 1, 0, a.st.splice(si, 1)[0]); ui.s = si - 1; set(a); sfx.tap(); redraw(); return; }
-    if (b.dataset.sv === 'del') {
-      if (!confirm(t('svDelAsk', { n: si + 1 }))) return;
-      a.st.splice(si, 1); ui.s = Math.min(si, a.st.length - 1); ui.i = null; set(a); redraw();
+    if (sv === 'up' || sv === 'down') {   // within its own part
+      const j = li + (sv === 'up' ? -1 : 1);
+      if (!A.ln[j] || (A.ln[j].p || '') !== (l.p || '')) return;
+      A.ln[li] = A.ln[j]; A.ln[j] = l; ui.l = j; keep(A); sfx.tap(); redraw(); return;
+    }
+    if (sv === 'del') {
+      if (!confirm(t('svDelAsk'))) return;
+      A.ln.splice(li, 1); ui.l = -1; ui.i = null; keep(A); redraw();
     }
   });
-  root.addEventListener('input', ev => {
-    const inp = ev.target.closest('.sv-n');
-    if (!inp) return;
-    const a = cur(), v = inp.value.replace(/[^\d.\s]/g, '').slice(0, 9);
-    if (v !== inp.value) inp.value = v;
-    if (inp.dataset.k === 'f') a.f = v;
-    else { const si = stepOf(inp); if (a.st[si]) a.st[si][inp.dataset.k] = v; }
-    set(a);
-  });
-  root.addEventListener('focusin', ev => {   // the step being written in is the one the quick words go to
-    const si = stepOf(ev.target);
-    if (!Number.isNaN(si) && ui.s !== si && ev.target.closest('.sv-n')) { ui.s = si; ui.i = null; }
-  });
+  // a key of the keypad: the line (or answer box) changes in place, without drawing the page again
+  function typeKey(A, k, whole) {
+    const isF = ui.kp.f != null;
+    let x = isF ? String(A.f[ui.kp.f] || '') : String(A.ln[ui.kp.l]?.x || '');
+    if (k === '⌫') x = /dư$/.test(x) ? x.slice(0, -2) : x.slice(0, -1);
+    else if (isF) { if (/^\d+$/.test(k) && (x + k).length <= 9) x = whole ? k : x + k; }
+    else if (x.length + k.length <= MAX_X) x += k;
+    if (isF) A.f[ui.kp.f] = x; else if (A.ln[ui.kp.l]) A.ln[ui.kp.l].x = x;
+    keep(A); sfx.tap();
+    const show = root.querySelector('.sv-kpx');
+    if (show) show.textContent = isF ? x : pretty(x);
+    const el = root.querySelector(isF ? '.sv-box.on' : '.sv-expr.on');
+    if (el) { if (isF) el.innerHTML = esc(x) || '&nbsp;'; else { el.textContent = x ? pretty(x) : t('svEmpty'); el.classList.toggle('empty', !x); } }
+  }
 }
 
 // ───── the child's solution as in the exercise book (results, marking, the answer key) ─────
-// marks: show the page's ✓ / ✗ for each calculation; say: per-step lời giải buttons for the parent (mark string)
+// marks: show the page's ✓ / ✗; say: the grown-up's ✅ / ❌ on the lời giải lines that wait (the mark string so far)
 export function workHtml(q, a, { marks = false, say = null } = {}) {
-  const st = a?.st || [];
-  if (!st.length && !a?.f) return `<p class="muted small">${t('svNone')}</p>`;
-  const ok = marks ? matchSteps(q, st) : [];
+  const A = asLines(a);
+  if (!A.ln.length && !Object.keys(A.f).some(k => A.f[k])) return `<p class="muted small">${t('svNone')}</p>`;
+  const g = gradeSolve(q, a, typeof say === 'string' ? say : 'skip', 1), many = multi(q);
+  const icon = st => (st === 'pt' ? `<span class="sv-ok" title="${t('svCalcPt')}" aria-label="${t('svCalcPt')}">✔️</span>`
+    : st === 'ok' ? `<span class="sv-ok" title="${t('svCalcOk')}" aria-label="${t('svCalcOk')}">➖</span>`
+      : `<span class="sv-ok" title="${t('svCalcBad')}" aria-label="${t('svCalcBad')}">✖️</span>`);
+  const line = (l, i) => {
+    const G = g.lines[i];
+    if (l.k === 'calc') return `<div class="sv-wl">${esc(pretty(l.x)) || '…'}${unitOf(q, l.p) ? ` (${esc(unitOf(q, l.p))})` : ''}${marks ? icon(G.st) : ''}${marks && G.err === 'guess' ? ` <small class="muted">${t('svGuess')}</small>` : ''}</div>`;
+    const btns = say != null && G.waits ? `<span class="co-pick sv-saymark">
+        <button class="co-opt sm ${say[G.si] === '1' ? 'on' : ''}" data-say="1" aria-label="${t('svSayOk')}">✅</button>
+        <button class="co-opt sm ${say[G.si] === '0' ? 'on' : ''}" data-say="0" aria-label="${t('svSayBad')}">❌</button></span>` : '';
+    return `<div class="sv-wl sv-wsay" data-si="${G.si}">💬 ${esc(sayOf(l)) || '—'}${btns}${marks && !G.waits && !(g.parts.find(x => x.id === (l.p || '')) || {}).ansOk ? ` <small class="muted">(${t('svSayZero')})</small>` : ''}</div>`;
+  };
   return `<div class="sv-work"><b>${t('svTitle')}</b>
-    ${st.map((s, i) => `<div class="sv-wstep" data-s="${i}">
-      <div>${esc(sayText(s)) || '—'}${say != null ? `<span class="co-pick sv-saymark">
-        <button class="co-opt sm ${say[i] === '1' ? 'on' : ''}" data-say="1" aria-label="${t('svSayOk')}">✅</button>
-        <button class="co-opt sm ${say[i] === '0' ? 'on' : ''}" data-say="0" aria-label="${t('svSayBad')}">❌</button></span>` : ''}</div>
-      <div>${esc(s.a || '…')} ${esc(s.op || '?')} ${esc(s.b || '…')} = ${esc(s.r || '…')}${unitOf(q, i) ? ` (${esc(unitOf(q, i))})` : ''}
-        ${marks ? `<span class="sv-ok" aria-label="${ok[i] ? t('svCalcOk') : t('svCalcBad')}">${ok[i] ? '✔️' : '✖️'}</span>` : ''}</div></div>`).join('')}
-    <div>${t('svAns')}: ${esc(a?.f || '…')} ${esc(q.sol?.u || '')}${marks && q.sol?.steps.length === 1 ? ` <span class="sv-ok">${+cleanNum(a?.f) === q.sol.r && cleanNum(a?.f) !== '' ? '✔️' : '✖️'}</span>` : ''}</div></div>`;
+    ${partsOf(q).map(P => `${many ? `<div class="sv-ph">${esc(P.id)})</div>` : ''}${A.ln.map((l, i) => ((l.p || '') === P.id ? line(l, i) : '')).join('')}`).join('')}
+    <div>🏁 ${t('svAns')}: ${partsOf(q).map((P, j) => `${many ? `${esc(P.id)}) ` : ''}${esc(A.f[P.id] || '…')} ${esc(P.unit)}${marks ? ` <span class="sv-ok">${g.parts[j].ansOk ? '✔️' : '✖️'}</span>` : ''}`).join('; ')}</div></div>`;
 }
-// the per-step lời giải buttons of a work block: returns the mark string as the parent taps
-export function bindSayMarks(box, n, mark, onChange) {
-  const m = (typeof mark === 'string' && mark !== 'skip' && mark.length === n ? mark : '').split('');
-  box.querySelectorAll('.sv-wstep').forEach(row => row.querySelectorAll('[data-say]').forEach(x => x.onclick = () => {
-    m[+row.dataset.s] = x.dataset.say; sfx.pick();
+// The ✅ / ❌ of a work block: the mark string as the grown-up taps (null while a waiting line is not marked yet);
+// a line of a part with a wrong answer is '-' (the page's 0)
+export function bindSayMarks(box, q, a, mark, onChange) {
+  const g = gradeSolve(q, a, 'skip', 1), n = g.sayCount;
+  const waits = [];
+  g.lines.forEach(L => { if (L.si != null) waits[L.si] = !!L.waits; });
+  const m = Array.from({ length: n }, (_, i) => (waits[i] ? (typeof mark === 'string' && mark !== 'skip' && /^[01]$/.test(mark[i] || '') ? mark[i] : '') : '-'));
+  const out = () => (m.every(Boolean) ? m.join('') : null);
+  box.querySelectorAll('.sv-wl.sv-wsay').forEach(row => row.querySelectorAll('[data-say]').forEach(x => x.onclick = () => {
+    m[+row.dataset.si] = x.dataset.say; sfx.pick();
     row.querySelectorAll('[data-say]').forEach(y => y.classList.toggle('on', y === x));
-    onChange(Array.from({ length: n }, (_, i) => m[i] || '').every(Boolean) ? Array.from({ length: n }, (_, i) => m[i]).join('') : null);
+    onChange(out());
   }));
+  return out();
 }

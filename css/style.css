@@ -2405,3 +2405,37 @@ html[data-adult] .pset > input:not([type="checkbox"]):not([type="radio"]):not([t
 .tv-tptools .pbtn.sm, .xl-bar .pbtn.sm { min-height: 32px; padding: 0 10px; font-size: 13px; }
 .tv-lbtns { display: flex; gap: 6px; flex: none; }
 .ce-vtests .chip { margin: 2px 4px 0 0; }
+
+/* Bài giải bản 2: lines, parts, the frame's keypad (THIET-KE-BAI-GIAI.md) */
+.sv-part { margin: .3rem 0 .6rem; }
+.sv-ph { font-weight: 800; font-size: 1.15rem; margin: .5rem 0 .2rem; border-bottom: 2px solid var(--line); }
+.sv-line { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; border: 2px solid var(--line); border-radius: 14px; padding: .4rem .6rem; margin: .4rem 0; background: var(--card); }
+.sv-line.cur { border-color: var(--sc, #1e66d0); }
+.sv-line .sv-say { flex: 1 1 12rem; }
+.sv-ic { font-size: 1.1rem; }
+.sv-tools { display: inline-flex; gap: .25rem; margin-left: auto; }
+.sv-line .sv-quick { flex-basis: 100%; }
+.sv-expr, .sv-text { flex: 1 1 10rem; text-align: left; font: inherit; font-size: 1.3rem; color: inherit; background: none; border: 2px dashed transparent; border-radius: 10px; padding: .25rem .45rem; cursor: pointer; min-height: 2.2em; }
+.sv-expr { font-variant-numeric: tabular-nums; font-weight: 700; }
+.sv-expr.empty { color: #8a96ab; font-weight: 400; font-size: 1rem; border-color: var(--line); }
+.sv-expr.on, .sv-box.on { border: 2px solid var(--sc, #1e66d0); background: color-mix(in srgb, var(--sc, #1e66d0) 8%, transparent); }
+.sv-text { font-size: 1.15rem; }
+.sv-adds { display: flex; gap: .4rem; }
+.sv-adds .sv-add { flex: 1 1 0; min-width: 0; margin: .2rem 0; padding-left: .4rem; padding-right: .4rem; white-space: nowrap; }
+.sv-cl.own { border-style: solid; font-weight: 700; }
+.sv-final { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; font-size: 1.15rem; }
+.sv-fpart { display: inline-flex; align-items: center; gap: .3rem; }
+.sv-box { min-width: 4.2em; min-height: 2.2em; font: inherit; font-weight: 700; color: inherit; background: var(--card); border: 2px solid var(--line); border-radius: 12px; cursor: pointer; padding: .2rem .5rem; }
+.sv-kpspace { height: 330px; }
+.sv-kp { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: var(--card); border-top: 2px solid var(--line); padding: .5rem .6rem calc(.6rem + env(safe-area-inset-bottom)); max-width: 640px; margin: 0 auto; border-radius: 16px 16px 0 0; }
+.sv-kpshow { font-size: 1.4rem; font-weight: 700; min-height: 1.8em; padding: .2rem .5rem; border: 2px solid var(--line); border-radius: 10px; margin-bottom: .35rem; overflow-x: auto; white-space: nowrap; }
+.sv-caret { display: inline-block; width: 2px; height: 1.1em; background: var(--sc, #1e66d0); vertical-align: middle; margin-left: 2px; animation: svBlink 1s steps(1) infinite; }
+@keyframes svBlink { 50% { opacity: 0; } }
+.sv-kpnums { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin-bottom: .35rem; }
+.sv-kpnums .chip { padding: .2rem .6rem; min-height: 0; font-weight: 700; }
+.sv-kprow { display: flex; gap: .3rem; margin-bottom: .3rem; }
+.sv-key { flex: 1 1 0; min-height: 2.6rem; font: inherit; font-size: 1.35rem; font-weight: 700; color: inherit; background: color-mix(in srgb, var(--line) 30%, var(--card)); border: 0; border-radius: 10px; cursor: pointer; }
+.sv-key.op { color: var(--sc, #1e66d0); }
+.sv-kpkeys.f .sv-kprow { max-width: 320px; margin-left: auto; margin-right: auto; }
+.sv-kpdone { width: 100%; }
+.sv-wl { margin: .15rem 0; }

@@ -29,7 +29,7 @@ import { acct, getBoard, isClass, isAdmin } from '../account.js';
 import { R } from '../adult/paths.js';
 import { dragDrop } from '../games/kit.js';
 import { shrink, addPhoto, removePhoto, newPhotoId, thumbsHtml } from './photos.js';
-import { solveHtml, bindSolve, workHtml, bindSayMarks, solvePoints, solveDone, solvePending } from './solve.js';
+import { solveHtml, bindSolve, workHtml, bindSayMarks, solvePoints, solveDone, solvePending, solveHasWork } from './solve.js';
 import { canRecord, canSend, recordTake, sendTake, takeId, micClose } from '../mic.js';
 
 addText({
@@ -519,7 +519,7 @@ function question(H) {
             <span class="co-spklv"><i></i></span><button class="btn sm" data-spk="skip">${t('examSpkSkip')}</button></div>`}
         <p class="co-spkw"></p></div>`; }).join('')}</div>`;
   } else if (q.type === 'solve') {
-    if (solveUi.k !== run.i) solveUi = { k: run.i, s: (a?.st?.length || 0) - 1, i: null, pick: false };
+    if (solveUi.k !== run.i) solveUi = { k: run.i, l: -1, i: null, pick: null, kp: null, grade: e.grade };
     body = solveHtml(q, a, solveUi);
   } else {
     // photos only for a kid on a signed-in account (they go to the server)
@@ -755,7 +755,7 @@ function markScreen(H) {
   man.forEach(({ q, k }) => {   // a solved problem: ✅ / ❌ for the lời giải of each step
     if (q.type !== 'solve') return;
     if (run.marks[k] === 'skip') delete run.marks[k];
-    bindSayMarks($(`.co-markq[data-k="${k}"]`, main), run.ans[k]?.st?.length || 0, run.marks[k], m => { if (m == null) delete run.marks[k]; else run.marks[k] = m; });
+    bindSayMarks($(`.co-markq[data-k="${k}"]`, main), q, run.ans[k], run.marks[k], m => { if (m == null) delete run.marks[k]; else run.marks[k] = m; });
   });
   main.addEventListener('click', ev => {
     const b = ev.target.closest('button');
@@ -882,6 +882,9 @@ const when = at => { const d = new Date(at), p = x => String(x).padStart(2, '0')
 
 // The parents' page calls this after drawing: "see the work" opens one attempt again.
 // who (a teacher and a linked student): { exams, grade, onMark(id, { at, marks, score }) } — the marks go to the server
+// An older attempt made when a word problem was still answered on paper (its answer is 1 / true, not the frame's): it
+// stays a written answer there, marked as it was
+const asTaken = (test, ans) => (test ? { ...test, questions: test.questions.map((q, k) => (q.type === 'solve' && ans?.[k] != null && typeof ans[k] !== 'object' ? { ...q, type: 'manual' } : q)) } : test);
 export function bindExamParents(H, root = document, who = {}) {
   const recOf = id => (who.exams || state.exams || {})[id], grade = who.grade ?? +(state.grade ?? 2);
   root.querySelectorAll('[data-exam-review]').forEach(b => b.onclick = async () => {
@@ -890,7 +893,7 @@ export function bindExamParents(H, root = document, who = {}) {
     if (!h) return;
     await loadClassTests().catch(() => null);
     const e = examById(grade, id);
-    const test = !e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }, h.seed) : mixTest(e.src, h.seed);
+    const test = asTaken(!e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }, h.seed) : mixTest(e.src, h.seed), h.ans);
     if (!test) { H.toast(t('examLoad')); return; }
     const { per, got, total } = scoreOf(test, h.ans, h.marks);
     H.modal(`<div class="exam-work"><h2>${esc(r.name)}</h2>
@@ -907,7 +910,7 @@ export function bindExamParents(H, root = document, who = {}) {
     if (!h) return;
     await loadClassTests().catch(() => null);
     const e = examById(grade, id);
-    const test = !e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }, h.seed) : mixTest(e.src, h.seed);
+    const test = asTaken(!e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }, h.seed) : mixTest(e.src, h.seed), h.ans);
     if (!test) { H.toast(t('examLoad')); return; }
     const marks = { ...(h.marks || {}) };
     const man = test.questions.map((q, k) => ({ q, k })).filter(x => (isMan(x.q) || x.q.type === 'solve') && marks[x.k] === 'skip');
@@ -917,10 +920,10 @@ export function bindExamParents(H, root = document, who = {}) {
     const opts = [['1', 'examFull'], ['0.5', 'examHalf'], ['0', 'examZero'], ['skip', 'examSkip']];
     const w = H.modal(`<div class="exam-work exam-markl"><h2>✍️ ${esc(r.name)}</h2><p class="muted small">${t('examMarkHint')}</p>
       ${man.map(({ q, k }) => `<section class="co-markq" data-k="${k}"><p class="co-meta muted small">${tr(['Câu', 'Question'])} ${q.number} · ${num(pts(q))} ${tr(['điểm', 'pt'])}</p>
-        <p><b>${br(q.prompt)}</b></p>${q.type === 'solve' ? `${workHtml(q, h.ans?.[k], { marks: true, say: blank({ q, k }) ? null : '' })}${blank({ q, k }) ? `<p class="small"><b>${t(h.ans?.[k]?.st?.length ? 'examWrongAns' : 'examNoWork')}</b></p>` : ''}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : `${q.type === 'speak' ? spkLines(q, h.ans?.[k]) : `${photosLine(h.ph?.[k])}<p class="co-keytext">✅ ${br(q.answer)}</p>`}
+        <p><b>${br(q.prompt)}</b></p>${q.type === 'solve' ? `${workHtml(q, h.ans?.[k], { marks: true, say: blank({ q, k }) ? null : '' })}${blank({ q, k }) ? `<p class="small"><b>${t(solveHasWork(h.ans?.[k]) ? 'examWrongAns' : 'examNoWork')}</b></p>` : ''}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : `${q.type === 'speak' ? spkLines(q, h.ans?.[k]) : `${photosLine(h.ph?.[k])}<p class="co-keytext">✅ ${br(q.answer)}</p>`}
         <div class="co-pick">${opts.map(([v, lab]) => `<button class="co-opt sm ${v === 'skip' ? 'on' : ''}" data-m="${v}">${t(lab)}</button>`).join('')}</div>`}</section>`).join('')}
       <div class="row"><button class="btn" data-m2="close">${t('cancel')}</button><button class="btn primary" data-m2="save">${t('examMarkDone')}</button></div></div>`, { cls: 'exam-work-modal' });
-    man.forEach(({ q, k }) => { if (q.type === 'solve') bindSayMarks(w.querySelector(`.co-markq[data-k="${k}"]`), h.ans?.[k]?.st?.length || 0, '', m => { marks[k] = m ?? 'skip'; }); });
+    man.forEach(({ q, k }) => { if (q.type === 'solve') bindSayMarks(w.querySelector(`.co-markq[data-k="${k}"]`), q, h.ans?.[k], '', m => { marks[k] = m ?? 'skip'; }); });
     w.querySelectorAll('.co-markq').forEach(sec => sec.querySelectorAll('[data-m]').forEach(x => x.onclick = () => {
       marks[+sec.dataset.k] = x.dataset.m; sfx.pick();
       sec.querySelectorAll('[data-m]').forEach(y => y.classList.toggle('on', y === x));

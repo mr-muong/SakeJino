@@ -238,7 +238,7 @@ export function createClasses({ db, now, auth, parent, fail, body, pause, maxKid
       const score = Number(b.score);
       if (!Number.isFinite(score) || score < 0 || score > 10 || !b.marks || typeof b.marks !== 'object') fail(400, 'bad_mark');
       const marks = {};
-      for (const [i, v] of Object.entries(b.marks).slice(0, 60)) if (/^\d{1,2}$/.test(i) && (MARKS.has(String(v)) || /^[01]{1,9}$/.test(String(v)))) marks[i] = String(v);   // (a 'Bài giải': one 1 / 0 per step)
+      for (const [i, v] of Object.entries(b.marks).slice(0, 60)) if (/^\d{1,2}$/.test(i) && (MARKS.has(String(v)) || /^[01-]{1,20}$/.test(String(v)))) marks[i] = String(v);   // (a 'Bài giải': one 1 / 0 per step)
       Object.assign(h, { marks, score: Math.round(score * 2) / 2, markedAt: now() });   // markedAt: the newest marking wins a sync
       if (r.hist[0] === h) r.last = h.score;
       if (h.score > (Number(r.best) || 0)) { r.best = h.score; r.bestSec = h.sec; }

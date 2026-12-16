@@ -261,10 +261,12 @@ function checkQ(at, q) {
     if (autoPoints(q, q.lines.map(() => 'p:0000000000000000')) !== 0) return bad(at, 'câu nói phải chấm theo người lớn / máy, không tự chấm');
   }
   else if (q.type === 'solve') {   // a 'Bài giải' problem: the key's own steps get full marks, nothing gets none
-    const st = q.sol?.steps || [];
-    if (!st.length || !q.answer || clauses(q.prompt).length < 1) return bad(at, 'bài giải thiếu bước');
-    const key = { st: st.map(x => ({ w: ['x'], a: String(x.a), op: x.op, b: String(x.b), r: String(x.r) })), f: String(q.sol.r) };
-    if (Math.abs(solvePoints(q, key, '1'.repeat(st.length), q.points || 1) - (q.points || 1)) > 1e-9) return bad(at, 'bài giải chấm sai');
+    const parts = q.key?.parts || [];
+    if (!parts.length || !q.answer || clauses(q.prompt).length < 1) return bad(at, 'bài giải thiếu bước');
+    const ln = [], f = {};
+    parts.forEach(p => { f[p.id] = p.ans; p.lines.forEach(l => ln.push(l.say ? { p: p.id, k: 'say', t: l.say } : { p: p.id, k: 'calc', x: l.calc })); });
+    const key = { v: 2, ln, f };
+    if (Math.abs(solvePoints(q, key, '1'.repeat(ln.length), q.points || 1) - (q.points || 1)) > 1e-9) return bad(at, 'bài giải chấm sai');
     if (solvePoints(q, { st: [], f: '' }, '', q.points || 1) !== 0) return bad(at, 'bài giải trống mà có điểm');
   }
   else return bad(at, `dạng câu lạ ${q.type}`);

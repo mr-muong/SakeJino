@@ -72,15 +72,23 @@ function speak(def, lv, H) {
     $('.sp-words', game).innerHTML = words ? words.map(w => `<span class="${w.ok ? 'sp-ok' : 'sp-weak'}">${esc(w.w)}</span>`).join(' ') : `<span class="muted">${t('spNoAsr')}</span>`;
   }
 
+  // the microphone: with clean-up settings, else plainly (some devices refuse the settings, not the microphone)
+  async function getMic() {
+    try { return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); }
+    catch (e) { if (e?.name === 'NotAllowedError' || e?.name === 'SecurityError') throw e; return navigator.mediaDevices.getUserMedia({ audio: true }); }
+  }
   async function micOn() {
     if (busy || gone) return;
     if (!canRecord) { state(t('spNoMic')); return; }
     stopSpeaking();
     busy = true;
     try {
-      stream = stream || await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
-    } catch {
-      busy = false; state(t('spDenied')); $('.sp-skip', game).hidden = false; return;
+      stream = stream || await getMic();
+    } catch (e) {
+      // the reason in small print (NotAllowedError = refused by the browser or the site setting), and where to allow it
+      const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      busy = false; $('.sp-state', game).innerHTML = (`${t('spDenied')}${ios ? `<br><small>${t('spDeniedIos')}</small>` : ''}<br><small class="muted">(${esc(e?.name || 'error')})</small>`);
+      $('.sp-skip', game).hidden = false; return;
     }
     if (gone) { stopStream(); return; }
     const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(x => MediaRecorder.isTypeSupported?.(x)) || '';
@@ -210,6 +218,7 @@ export const text = {
   spSaved: ['👂 Đã ghi lại. Con nghe lại mình nói rồi đi tiếp nhé!', '👂 Recorded. Listen to yourself, then go on!'],
   spNoAsr: ['(máy chưa nghe được lúc này)', '(no listening right now)'],
   spNoMic: ['Máy này chưa ghi âm được. Con bỏ qua phần nói nhé.', 'This device cannot record. Skip the speaking part.'],
+  spDeniedIos: ['iPhone / iPad: chạm biểu tượng ⓘ hoặc aA cạnh địa chỉ trang → Micrô → Cho phép. Hoặc Cài đặt → Chrome / Safari → Micrô.', 'iPhone / iPad: tap ⓘ or aA next to the address → Microphone → Allow. Or Settings → Chrome / Safari → Microphone.'],
   spDenied: ['Máy chưa cho dùng micro. Nhờ Ba Mẹ bấm "Cho phép" rồi chạm 🎤 lại.', 'The microphone is not allowed. Ask a grown-up to allow it, then touch 🎤 again.'],
   spSkip: ['Bỏ qua phần nói', 'Skip speaking'], spSkipped: ['Lần sau mình luyện nói nhé!', 'Let us practise speaking next time!'],
   spAllDone: ['Con nói tiếng Anh giỏi quá!', 'Great English speaking!'],

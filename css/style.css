@@ -598,6 +598,19 @@ main { padding-bottom: env(safe-area-inset-bottom); }
 .setup-card .tabs { justify-content: center; }
 .setup-card form { display: grid; gap: .6rem; text-align: left; }
 .auth-err:empty, .kid-err:empty { display: none; }
+/* sign-in card: signing in first; the two ways to make an account under "No account yet?"; VI · EN small at the bottom */
+.auth-h { margin: .2rem 0 .4rem; font-size: 1.3rem; }
+.auth-pw { position: relative; display: block; }
+.auth-pw input { width: 100%; padding-right: 3rem; }
+.auth-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--muted); padding: 6px; cursor: pointer; display: grid; place-items: center; }
+.auth-or { display: flex; align-items: center; gap: .6rem; margin: 1rem 0 .6rem; color: var(--muted); font-size: .95rem; }
+.auth-or::before, .auth-or::after { content: ""; flex: 1; height: 0; border-top: 2px dashed var(--line); opacity: .35; }
+.auth-alt { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; }
+.auth-alt .btn { flex: 1 1 10rem; }
+.auth-back { margin-top: .6rem; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.auth-lang { display: flex; justify-content: center; align-items: center; gap: .3rem; margin: 1rem 0 0; color: var(--muted); }
+.auth-lang button { border: 0; background: none; font: inherit; font-weight: 700; color: var(--muted); padding: .3rem .5rem; border-radius: 8px; cursor: pointer; }
+.auth-lang button.on { color: var(--ink); text-decoration: underline; }
 .who .hero-cards { margin: 1rem 0; }
 .who-foot { margin-top: 1rem; }
 .linkish { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
@@ -1144,6 +1157,8 @@ html[data-place="school"] body {
 .school-bip { width: 4.5rem; }
 .school-bip svg { width: 100%; height: auto; }
 .term-tabs { display: flex; gap: .5rem; flex-wrap: wrap; }
+.castle-subj .chip.on { background: var(--sc); border-color: var(--sc); color: #fff; }
+.castle-page .term-tabs + .term-tabs { margin-top: -.3rem; }
 .subject-page > .term-tabs { justify-content: center; }
 .subjects { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; }
 .subject-card {
@@ -1167,6 +1182,16 @@ html[data-place="school"] body {
 .exam-btn { display: grid; justify-items: center; gap: .15rem; padding: .8rem; border: 3px solid var(--line); border-radius: 18px; background: #fff; color: inherit; text-decoration: none; text-align: center; }
 .exam-btn.passed { border-color: #f5b301; background: #fffbea; }
 .exam-medal { font-size: 2.2rem; }
+/* the castle lists its tests as rows (medal | name, level | best score), not big boxes */
+.castle-page .exam-row { display: flex; flex-direction: column; gap: .45rem; }
+.castle-page .exam-btn { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "m t s" "m l s"; justify-items: start; align-items: center;
+  column-gap: .75rem; row-gap: 0; padding: .55rem .85rem; border-width: 2px; border-radius: 14px; text-align: left; }
+.castle-page .exam-btn .exam-medal { grid-area: m; font-size: 1.4rem; }
+.castle-page .exam-subj { padding: .7rem; }
+.castle-page .exam-btn b { grid-area: t; line-height: 1.2; font-size: .92rem; }
+.castle-page .exam-btn small { font-size: .8rem; }
+.castle-page .exam-btn small.muted { grid-area: l; }
+.castle-page .exam-btn small:last-child { grid-area: s; justify-self: end; text-align: right; font-weight: 700; white-space: nowrap; }
 .exam-intro .card { max-width: 34rem; margin: 0 auto; }
 .exam-castle { font-size: 4rem; }
 .exam-topics > small { display: block; }

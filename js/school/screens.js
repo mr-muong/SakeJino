@@ -34,6 +34,7 @@ addText({
   review: ['Ôn tập', 'Review'],
   reviewDone: ['Đã ôn xong', 'Reviewed'],
   examTitle: ['Lâu đài thi', 'Test castle'],
+  noMedalYet: ['Chưa có huy chương', 'No medals yet'],
   topicSoon: ['Sắp có bài', 'Lessons coming soon'],
   nextLesson: ['Bài tiếp', 'Next lesson'],
   toReview: ['Ôn tập chủ đề', 'Review the topic'],
@@ -124,7 +125,11 @@ export function renderSchool(H, gid) {
       <div><h2>${t('schoolOf', { grade: tr(g.name) })}</h2>${termTabs()}</div>
       <div class="school-bip" aria-hidden="true">${art.hero('idle')}</div>
     </section>
-    <div class="subjects">${g.subjects.map(s => {
+    <div class="subjects">
+    <a class="subject-card castle" href="#/thi/k${tm}" style="--sc:#e0a100">
+      <span class="sub-ico">🏰</span><b>${t('examTitle')}</b>
+      <small>${medalBoard(g.id) || t('noMedalYet')}</small></a>
+    ${g.subjects.map(s => {
       const tps = topicsOf(g.id, s.id, tm), ls = lessonsOf(tps);
       const ready = tps.filter(tp => !tp.soon);
       return `<a class="subject-card" href="#/hoc/${g.id}/${s.id}" style="--sc:${s.color}">
@@ -133,11 +138,6 @@ export function renderSchool(H, gid) {
         ${bar(doneCount(ls), ls.length)}
       </a>`;
     }).join('')}</div>
-    <a class="exam-card card" href="#/thi/k${tm}">
-      <span class="castle" aria-hidden="true">🏰</span>
-      <div><h3>${t('examTitle')}</h3><p class="muted small">${t(g.id === 2 ? 'examSub' : 'examSubAny')}</p></div>
-      <span class="medals" aria-hidden="true">${medalBoard(g.id) || '🥉🥈🥇'}</span>
-    </a>
   </main>`;
   bindTerms(H);
 }

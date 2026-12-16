@@ -32,15 +32,12 @@ addText({
   hmNext: ['Tiếp: {name}', 'Next: {name}'],
   hmAllDone: ['Xong hết rồi! Ôn lại nhé', 'All done! Time to review'],
   hmSoon: ['Đang soạn bài', 'Lessons coming'],
-  hmCodeSub: ['Vùng {n} · {name}', 'Zone {n} · {name}'],
-  hmCodeAll: ['Xong cả đảo rồi!', 'The whole island is done!'],
   hmCastle: ['Lâu đài thi', 'Test castle'],
-  hmCastleSub: ['Thi giữa kì, cuối kì · {n} huy chương', 'Mid and end of term tests · {n} medals'],
-  hmGradeSoon: ['{grade} đang được soạn. Trong lúc chờ, mình luyện lập trình nhé!', '{grade} is being prepared. Meanwhile, let\'s practise coding!'],
+  hmGradeSoon: ['{grade} đang được soạn. Trong lúc chờ, mình qua tab 🚀 Năng khiếu chơi lập trình nhé!', '{grade} is being prepared. Meanwhile, try coding in the 🚀 Talents tab!'],
+  hmMedals: ['{n} huy chương', '{n} medals'],
   hmContinue: ['Tiếp tục học', 'Continue learning'],
   hmToday: ['Hôm nay', 'Today'],
   hmGoal: ['Mục tiêu hôm nay: {n}/{m} bài', 'Today\'s goal: {n}/{m} lessons'],
-  hmChallenge: ['Năng khiếu', 'Talents'],
   hmPlay: ['Chơi tiếp', 'Continue'],
   rwTitle: ['Phần thưởng', 'Rewards'],
   rwStars: ['Tổng số sao', 'All stars'],
@@ -111,11 +108,6 @@ function nextLesson(g, s, term) {
   for (const tp of tps) { const l = tp.lessons.find(x => !stars(x.id)); if (l) return l; }
   return null;
 }
-// The coding zone to go on with: the first open zone not yet passed
-function codeNext(H) {
-  const z = ZONES.find(zn => zn.ready && H.zoneOpen(zn.id) && !levelsOfZone(zn.id).every(l => H.passed(l.id)));
-  return z ? { href: `#/vung/${z.id}`, sub: t('hmCodeSub', { n: z.id, name: tr(z.name) }) } : { href: '#/lap-trinh', sub: t('hmCodeAll') };
-}
 const lessonsOfSubject = s => s.topics.filter(tp => !tp.soon).flatMap(tp => tp.lessons);
 const SUBJ_MARK = { toan: '1+2', tv: 'Aă', ta: 'Hi!' };
 
@@ -125,7 +117,6 @@ export function renderKidHome(H) {
   const name = esc(state.name || '');
   const wins = winsToday(), done = wins >= MISSION;
   const subjects = g.soon ? [] : g.subjects;
-  const code = codeNext(H);
   const hasTests = !g.soon && g.subjects.some(s => [1, 2].some(tm => examsOf(g.id, s.id, tm).length));
   const medals = allMedals(g.id).length;
   const dots = Array.from({ length: MISSION }, (_, i) => `<span class="hm-dot ${i < wins ? 'on' : ''}">${i < wins ? ico('check', 16) : i + 1}</span>`).join('');
@@ -137,11 +128,14 @@ export function renderKidHome(H) {
       <span class="hm-mark">${SUBJ_MARK[s.id] || s.icon}</span><b>${tr(s.name)}</b><small>${esc(sub)}</small>
       <span class="hm-bar" aria-hidden="true"><i style="width:${pct(d, all.length)}%"></i></span></a>`;
   };
-  const codeTile = `<a class="hm-tile code" href="${code.href}" style="--sc:#3cc68a">
-      <span class="hm-mark">${ico('code', 28)}</span><b>${t('tCoding')}</b><small>${esc(code.sub)}</small>
-      <span class="hm-bar" aria-hidden="true"><i style="width:${pct(codeStars(), ZONES.filter(z => z.ready).reduce((a, z) => a + levelsOfZone(z.id).length * 3, 0))}%"></i></span></a>`;
-  const castle = hasTests ? `<a class="hm-castle" href="#/thi"><span class="hm-castle-ico" aria-hidden="true">🏰</span>
-      <span><b>${t('hmCastle')}</b><small>${t('hmCastleSub', { n: medals })}</small></span><span class="hm-go" aria-hidden="true">›</span></a>` : '';
+  // the test castle: the first tile (row) of the learning door, like a subject; coding lives in the Talents tab only
+  const nTests = hasTests ? g.subjects.reduce((a, s) => a + examsOf(g.id, s.id, 1).length + examsOf(g.id, s.id, 2).length, 0) : 0;
+  const castleTile = hasTests ? `<a class="hm-tile castle" href="#/thi" style="--sc:#e0a100">
+      <span class="hm-mark">🏰</span><b>${t('hmCastle')}</b><small>${t('hmMedals', { n: medals })}</small>
+      <span class="hm-bar" aria-hidden="true"><i style="width:${pct(medals, nTests)}%"></i></span></a>` : '';
+  const castleRow = hasTests ? `<a class="hm-row castle" href="#/thi" style="--sc:#e0a100"><span class="hm-mark">🏰</span>
+      <span class="hm-row-main"><b>${t('hmCastle')}</b><span class="hm-bar" aria-hidden="true"><i style="width:${pct(medals, nTests)}%"></i></span></span>
+      <span class="hm-pct">🏅 ${medals}</span></a>` : '';
   const soon = g.soon ? `<p class="hm-soon">${t('hmGradeSoon', { grade: tr(gradeName(g.id)) })}</p>` : '';
   let body;
   if (level === 'primary') {
@@ -154,8 +148,7 @@ export function renderKidHome(H) {
         ${chest(done)}
       </section>
       <h2 class="hm-h">${t('hmPick')}</h2>${soon}
-      <div class="hm-tiles">${subjects.map(subjTile).join('')}${courseTiles('primary')}${codeTile}</div>
-      ${castle}`;
+      <div class="hm-tiles">${castleTile}${subjects.map(subjTile).join('')}${courseTiles('primary')}</div>`;
   } else {
     const rows = subjects.map(s => {
       const all = lessonsOfSubject(s), d = all.filter(l => stars(l.id)).length, nx = nextLesson(g, s, term);
@@ -171,11 +164,7 @@ export function renderKidHome(H) {
           <small>${done ? t('hmMissionDone') : t('hmMissionSub', { n: MISSION })}</small></div>
       </section>
       <div class="hm-head"><h2 class="hm-h">${t('hmContinue')}</h2></div>${soon}
-      <div class="hm-rows">${rows}${courseTiles(level)}</div>
-      ${castle}
-      <h2 class="hm-h">${t('hmChallenge')}</h2>
-      <a class="hm-talent" href="${code.href}"><span class="hm-t-ico">${ico('code', 30)}</span>
-        <span><b>${t('tCoding')}</b><small>${esc(code.sub)} · ★ ${codeStars()}</small></span><span class="hm-play" aria-hidden="true">${ico('play', 20)}</span></a>`;
+      <div class="hm-rows">${castleRow}${rows}${courseTiles(level)}</div>`;
   }
   H.app.innerHTML = `${H.topbar()}<main class="home-page" data-level="${level}">${body}</main>`;
   // the teacher's courses may have changed on the server: draw again once they are in (still on the home page)

@@ -399,28 +399,33 @@ function renderAuth() {
     <div class="setup-card auth">
       <div class="setup-bip">${art.hero('wave')}</div>
       <h1>${t('appName')}</h1>
-      <p class="muted">${t('authLead')}</p>
-      ${langChips()}
-      <div class="chips tabs">
-        <button class="chip ${reg || byCode ? '' : 'on'}" data-mode="login">${t('login')}</button>
-        <button class="chip ${reg ? 'on' : ''}" data-mode="register">${t('register')}</button>
-        <button class="chip ${byCode ? 'on' : ''}" data-mode="code">${t('regByCode')}</button>
-      </div>
+      ${reg || byCode ? '' : `<p class="muted">${t('authLead')}</p>`}
+      ${reg || byCode ? `<h2 class="auth-h">${t(reg ? 'register' : 'regByCode')}</h2>` : ''}
       <form id="auth-form" autocomplete="on">
         ${reg ? `<label class="field"><span>${t('invite')}</span><input id="invite" autocomplete="off" inputmode="email" lang="en" autocorrect="off" autocapitalize="off" spellcheck="false" required></label>` : ''}
         ${byCode ? `<label class="field"><span>${t('regCode')}</span><input id="ccode" autocomplete="off" inputmode="email" lang="en" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="abcd-1234" required></label>
         <label class="field"><span>${t('regName')}</span><input id="cname" maxlength="24" autocomplete="name" required></label>` : ''}
         <label class="field"><span>${t('username')}</span><input id="user" autocomplete="username" inputmode="email" lang="en" autocorrect="off" autocapitalize="off" spellcheck="false" required></label>
-        <label class="field"><span>${t('password')}</span><input id="pass" type="password" autocomplete="${reg || byCode ? 'new-password' : 'current-password'}" required></label>
+        <label class="field"><span>${t('password')}</span><span class="auth-pw"><input id="pass" type="password" autocomplete="${reg || byCode ? 'new-password' : 'current-password'}" required>
+          <button type="button" class="auth-eye" aria-label="${t('gateShow')}" aria-pressed="false">${icon('eye')}</button></span></label>
         ${reg || byCode ? `<label class="field"><span>${t('password2')}</span><input id="pass2" type="password" autocomplete="new-password" required></label>` : ''}
-        <button class="btn primary big">${reg || byCode ? t('register') : t('login')} →</button>
+        <button class="btn primary big">${byCode ? t('regMake') : reg ? t('register') : t('login')} →</button>
         <p class="auth-err feedback bad" aria-live="polite"></p>
       </form>
       <p class="muted small">${byCode ? t('regCodeNote') : reg ? t('inviteNote') : t('loginNote')}</p>
+      ${reg || byCode ? `<button type="button" class="auth-back" data-mode="login">← ${t('haveAccount')}</button>`
+        : `<p class="auth-or"><span>${t('noAccount')}</span></p>
+      <div class="auth-alt"><button type="button" class="btn" data-mode="register">${t('register')}</button><button type="button" class="btn" data-mode="code">${t('regByCode')}</button></div>`}
+      <p class="auth-lang">${[['vi', 'VI'], ['en', 'EN']].map(([v, l]) => `<button type="button" class="${state.lang === v ? 'on' : ''}" data-lang="${v}" aria-pressed="${state.lang === v}">${l}</button>`).join('<span aria-hidden="true">·</span>')}</p>
     </div>
   </main>`;
-  $$('[data-group="lang"] button').forEach(b => b.onclick = () => { state.lang = b.dataset.val; save(); sfx.tap(); route(); });
-  $$('.chip[data-mode]').forEach(b => b.onclick = () => { authMode = b.dataset.mode; sfx.tap(); route(); });
+  $$('.auth-lang [data-lang]').forEach(b => b.onclick = () => { state.lang = b.dataset.lang; save(); sfx.tap(); route(); });
+  $$('.auth [data-mode]').forEach(b => b.onclick = () => { authMode = b.dataset.mode; sfx.tap(); route(); window.scrollTo(0, 0); });
+  const eye = $('.auth-eye');
+  eye.onclick = () => {
+    const inp = $('#pass'), show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password'; eye.innerHTML = icon(show ? 'eyeOff' : 'eye'); eye.setAttribute('aria-pressed', show);
+  };
   const err = $('.auth-err');
   $('#auth-form').onsubmit = async e => {
     e.preventDefault();

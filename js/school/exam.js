@@ -30,9 +30,9 @@ import { solveHtml, bindSolve, workHtml, bindSayMarks, solvePoints, solveDone, s
 
 addText({
   examTitle: ['Lâu đài thi', 'Test castle'],
-  examSubAny: ['Đề thi giữa kì, cuối kì: mở khi đã soạn xong cả học kì. Câu tự luận con làm ra giấy, Ba Mẹ chấm theo đáp án. Từ 5 điểm là đạt.', 'Mid-term and end-of-term tests: they open once the whole term is ready. Written answers go on paper and a parent marks them. 5 points or more is a pass.'],
+  examSubAny: ['Đề thi giữa kì, cuối kì: mở khi đã soạn xong cả học kì. Toán có lời văn con làm trong khung Bài giải, câu viết Tiếng Việt làm ra giấy; Ba Mẹ chấm phần lời. Từ 5 điểm là đạt.', 'Mid-term and end-of-term tests: they open once the whole term is ready. Word problems go in the solution frame, Vietnamese writing on paper; a parent marks the words. 5 points or more is a pass.'],
   examNotYet: ['Đề mở khi soạn xong các bài của học kì này.', 'Tests open once this term\'s lessons are ready.'],
-  examSub: ['Đề thi giữa kì, cuối kì và đề ôn của lớp 2C6. Câu tự luận con làm ra giấy, Ba Mẹ chấm theo đáp án. Từ 5 điểm là đạt.', 'Mid-term, end-of-term and class 2C6 practice tests. Written answers go on paper and a parent marks them. 5 points or more is a pass.'],
+  examSub: ['Đề thi giữa kì, cuối kì và đề ôn của lớp 2C6. Toán có lời văn con làm trong khung Bài giải, câu viết Tiếng Việt làm ra giấy; Ba Mẹ chấm phần lời. Từ 5 điểm là đạt.', 'Mid-term, end-of-term and class 2C6 practice tests. Word problems go in the solution frame, Vietnamese writing on paper; a parent marks the words. 5 points or more is a pass.'],
   examMid: ['Thi giữa kì {n}', 'Mid-term test {n}'],
   examEnd: ['Thi cuối kì {n}', 'End-of-term test {n}'],
   examNew: ['Đề mới mỗi lần', 'A new test every time'],
@@ -225,22 +225,33 @@ function withClassTests(H, fn) {
   loadClassTests().catch(() => null).then(() => { if (location.hash === hash) fn(); });
 }
 
-// The castle: every test of the grade for one term, and the gold board of medals
+// The subject the castle shows: the one picked last on this device (opening a test picks its subject too),
+// so a kid back from an English test lands on the English tests again
+const CASTLE_SUBJ = 'dkp-castle-subj';
+const keepSubj = id => { try { localStorage.setItem(CASTLE_SUBJ, id); } catch (e) { /* private mode */ } };
+function castleSubj(g) {
+  let id = null;
+  try { id = localStorage.getItem(CASTLE_SUBJ); } catch (e) { /* private mode */ }
+  return g.subjects.find(s => s.id === id) || g.subjects[0];
+}
+
+// The castle: the gold board of medals, the tests given, then one subject's tests for one term (subject and term tabs)
 export function renderCastle(H, gid, term) {
   stopTicker(); run = null;
   withClassTests(H, () => {
-    const g = gradeById(gid), medals = allMedals(gid);
-    H.app.innerHTML = `${H.topbar({ back: `#/hoc/${gid}`, title: `🏰 ${t('examTitle')}<span class="t-name"> · ${tr(g.name)}</span>` })}
+    const g = gradeById(gid), medals = allMedals(gid), cur = castleSubj(g), list = cur ? examsOf(gid, cur.id, term) : [];
+    H.app.innerHTML = `${H.topbar({ back: '#/', title: `🏰 ${t('examTitle')}<span class="t-name"> · ${tr(g.name)}</span>` })}
     <main class="menu-page castle-page">
       <section class="card gold-board"><h2>🏆 ${t('examBoard')}</h2>
         <p class="gold-medals">${medals.length ? medals.join(' ') : '<span class="muted">—</span>'}</p>
         <p class="muted small">${medals.length === 1 ? t('examMedal1') : t('examMedals', { n: medals.length })} · ${t(gid === 2 ? 'examSub' : 'examSubAny')}</p>
         <a class="btn primary" href="#/thi/bang">🏅 ${t('boardTitle')} →</a></section>
       ${givenHtml(gid)}
+      <div class="term-tabs castle-subj" role="tablist">${g.subjects.map(s => `<button class="chip ${s === cur ? 'on' : ''}" data-subj="${s.id}" role="tab" aria-selected="${s === cur}" style="--sc:${s.color}">${s.icon} ${tr(s.name)}</button>`).join('')}</div>
       <div class="term-tabs" role="tablist">${[1, 2].map(n => `<a class="chip ${term === n ? 'on' : ''}" href="#/thi/k${n}" role="tab" aria-selected="${term === n}">${t('term' + n)}</a>`).join('')}</div>
-      <div class="exam-list">${g.subjects.map(s => `<section class="exam-subj card" style="--sc:${s.color}">
-        <h3>${s.icon} ${tr(s.name)}</h3>
-        <div class="exam-row">${examsOf(gid, s.id, term).length ? '' : `<p class="muted small">${t('examNotYet')}</p>`}${examsOf(gid, s.id, term).map(e => {
+      <div class="exam-list">${[cur].filter(Boolean).map(s => `<section class="exam-subj card" style="--sc:${s.color}">
+        <h3>${s.icon} ${tr(s.name)} · ${t('term' + term)}</h3>
+        <div class="exam-row">${list.length ? '' : `<p class="muted small">${t('examNotYet')}</p>`}${list.map(e => {
           const best = examRec(e.id)?.best;
           return `<a class="exam-btn ${best >= 5 ? 'passed' : ''}" href="#/thi/${e.id}">
             <span class="exam-medal">${best != null ? (medalOf(best) || '📝') : e.made ? (e.end ? '🏆' : '🏰') : '📝'}</span>
@@ -248,6 +259,7 @@ export function renderCastle(H, gid, term) {
             <small>${best != null ? t('examBest', { s: num(best) }) : t('examNone')}</small></a>`;
         }).join('')}</div></section>`).join('')}</div>
     </main>`;
+    H.app.querySelectorAll('[data-subj]').forEach(b => b.onclick = () => { keepSubj(b.dataset.subj); renderCastle(H, gid, term); });
   });
 }
 
@@ -274,6 +286,7 @@ export function renderExam(H, id, view) {
     const e = examById(gid, id);
     if (!e) { H.app.innerHTML = `${H.topbar({ back: '#/thi', title: `🏰 ${t('examTitle')}` })}<main class="menu-page"><p class="center">${t('examLoad')}</p></main>`; return; }
     const s = subjOf(e), rec = examRec(id), min = MINUTES[e.subject] || 40;
+    keepSubj(e.subject);
     const test = e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }) : mixTest(e.src);
     const total = test.questions.reduce((a, q) => a + pts(q), 0), manual = test.questions.filter(q => q.type === 'manual').length;
     const todo = e.made ? e.topics.filter(tp => tp.lessons.some(l => !state.stars[l.id])) : [];

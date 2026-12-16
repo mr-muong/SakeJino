@@ -260,7 +260,8 @@ function idle(id) {
   if (busy !== id) return;
   busy = 0; clearTimeout(busyTimer);
   const w = waiting; waiting = null;
-  if (w) setTimeout(() => { if (!busy) chain(w); else waiting = waiting || w; }, 300);
+  const p = pageNo;   // a new page in the meantime drops it (a sentence of the last lesson read over the next one)
+  if (w) setTimeout(() => { if (p !== pageNo) return; if (!busy) chain(w); else waiting = waiting || w; }, 300);
 }
 // The kid's own taps: only a reading asked for right after a tap / key (a 🔊 button) cuts in. Games also pass
 // force for words they read by themselves (to read them even with the voice setting off): those wait their turn.
@@ -344,6 +345,56 @@ export function speakEn(text, { force = false, rate = 0.8 } = {}) {   // (rate: 
   return read([part(text, 'en', rate)], force);
 }
 
+// Pieces in a known language, one after another: [{ text, lang }] ('vi' | 'en'; no lang = guessed from the text)
+// (a teacher's pairs: "college, trường cao đẳng" is two voices)
+export function speakEach(items, { force = false } = {}) {
+  if (!state.voice && !force) return false;
+  const parts = items.map(x => (typeof x === 'string' ? { text: x } : x)).filter(x => /[A-Za-zÀ-ỹ0-9]/.test(x.text || ''))
+    .map(x => { const lang = x.lang || textLang(x.text, hint || state.lang); return part(x.text, lang, lang === 'vi' ? 0.95 : 0.9, lang === 'vi' ? 1.1 : 1); });
+  return parts.length ? read(parts, force) : false;
+}
+// A long text (a passage, a dialogue): line by line, sentence by sentence, each piece in its own language; speakers'
+// names ("Mai:"), marks (▸ • + →) and notes in brackets [noun / nationality] are not read. Pieces stay short, so the
+// server voice starts soon and never refuses a piece (600 characters).
+export function textParts(text, lang) {
+  const out = [];
+  const add = (s, l) => {
+    s = s.replace(/_{2,}/g, ' … ').replace(/\s+/g, ' ').replace(/ ([.,!?;:])/g, '$1').trim();
+    if (!/[A-Za-zÀ-ỹ0-9]/.test(s)) return;
+    const p = out[out.length - 1];
+    if (p && p.lang === l && p.text.length + s.length < 220 && out.length > 1) p.text += ` ${s}`; else out.push({ text: s, lang: l });
+  };
+  for (let line of String(text || '').split(/\n+/)) {
+    line = line.replace(/^\s*[A-Z][\w.'’ -]{0,20}:\s+/, '').replace(/\[[^\]]*\]/g, ' ').replace(/[▸•▪►→←↑↓+=*#|]/g, ' ');
+    // (a translation in brackets) is read in its own language
+    for (const seg of line.split(/(\([^)]*\))/)) {
+      const s = seg.replace(/^\(|\)$/g, '');
+      const l = textLang(s, lang);
+      for (const sent of s.match(/[^.!?]+[.!?]*/g) || []) {
+        if (sent.length <= 300) { add(sent, l); continue; }
+        for (let k = 0; k < sent.length; k += 280) add(sent.slice(k, k + 280), l);
+      }
+    }
+  }
+  return out;
+}
+export function speakText(text, { lang = state.lang, force = false } = {}) {
+  if (!state.voice && !force) return false;
+  const parts = textParts(text, lang);
+  return parts.length ? read(parts.map(p => part(p.text, p.lang, p.lang === 'vi' ? 0.95 : 0.85, p.lang === 'vi' ? 1.1 : 1)), force) : false;
+}
+// Run fn once nothing is being read nor planned (later()), after at least min ms and at most max ms; dropped when the
+// page changed meanwhile. Moving to a lesson's next part waits for the praise / the sentence to be read to the end.
+export function whenQuiet(fn, { min = 900, max = 7000 } = {}) {
+  const p = pageNo, t0 = Date.now();
+  const tick = () => {
+    if (p !== pageNo) return;
+    const dt = Date.now() - t0;
+    if (dt >= max || (dt >= min && !busy && !waiting && !pending)) fn(); else setTimeout(tick, 150);
+  };
+  setTimeout(tick, Math.min(min, 150));
+}
+
 // Read Vietnamese with a Vietnamese voice, whatever the UI language (Vietnamese lessons).
 export function speakVi(text, { force = false } = {}) {
   if (!state.voice && !force) return false;
@@ -382,5 +433,6 @@ export function warmSpeech(list) {
 export function stopSpeaking() { partsId++; busy = 0; waiting = null; clearTimeout(busyTimer); stopServer(); if (synth) synth.cancel(); }
 // A new page opens: stop reading, and drop what the old page planned to read a moment later (later())
 let pageNo = 0;
-export function leavePage() { pageNo++; tapAt = 0; stopSpeaking(); }   // the tap that opened the page asked for no reading
-export function later(fn, ms) { const p = pageNo; return setTimeout(() => { if (p === pageNo) fn(); }, ms); }
+export function leavePage() { pageNo++; tapAt = 0; pending = 0; stopSpeaking(); }   // the tap that opened the page asked for no reading
+let pending = 0;   // later() calls still to come on this page
+export function later(fn, ms) { const p = pageNo; pending++; return setTimeout(() => { if (p === pageNo) { pending--; fn(); } }, ms); }

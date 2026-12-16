@@ -1,10 +1,15 @@
 // Mini-game 'pairs': match words with the same ('same') or opposite ('opp') meaning. gen.book: 3 uses the grade-3 word lists.
 // One file per game: generator (gen, pure: same seed -> same puzzle), screen, check, own text and CSS. Registered in index.js.
 import { $, dragDrop, frame, starsFrom, esc, rounds, pair } from './kit.js';
+import { speakEach, mainLang } from '../sound.js';
 
 // ───────── Same / opposite meaning ─────────
 export function pairs(def, lv, H) {
   let mistakes = 0, left = 0;
+  // a teacher's pairs: each side in its own language (English words on one side, Vietnamese meanings on the other)
+  const own = lv.rounds.some(x => x.mode === 'own');
+  const side = own ? [mainLang(lv.rounds.flatMap(x => x.left).join(' ')), mainLang(lv.rounds.flatMap(x => x.right).join(' '))] : ['vi', 'vi'];
+  const vi = H.tr(['vi', 'en']) === 'vi';
   const { game, say, nope } = frame(def, lv, H, `<h2 class="center pr-title"></h2><div class="pr-board"></div><p class="center muted round-n"></p>`);
   const R = rounds(H, game, say, lv.rounds.length, i => draw(i), () => H.win(def, starsFrom(mistakes), mistakes, `<p class="equation">${esc(lv.expr)}</p>`, H.tr(['Nối đúng hết rồi!', 'All matched!'])));
   function draw(i) {
@@ -24,11 +29,17 @@ export function pairs(def, lv, H) {
     if (host == null || $('.pr-slot', tgt).textContent) return;
     if (rd.match[host] !== word) {
       mistakes++; nope(el); H.logResult('v', `${host} – ${rd.match[host]}`, false);
+      if (rd.mode === 'own' && vi) {
+        say(`"${esc(word)}" chưa hợp với "${esc(host)}", thử thẻ khác nhé.`, 'bad', false);
+        speakEach([{ text: word, lang: side[1] }, { text: 'chưa hợp với', lang: 'vi' }, { text: host, lang: side[0] }, { text: 'thử thẻ khác nhé.', lang: 'vi' }]);
+        return;
+      }
       say(H.tr(rd.mode === 'own' ? [`"${word}" chưa hợp với "${host}", thử thẻ khác nhé.`, `"${word}" does not go with "${host}". Try another card.`] : rd.mode === 'opp' ? [`"${word}" không trái nghĩa với "${host}".`, `"${word}" is not the opposite of "${host}".`] : [`"${word}" không cùng nghĩa với "${host}".`, `"${word}" does not mean the same as "${host}".`]));
       return;
     }
     H.logResult('v', `${host} – ${word}`, true); H.sfx.collect(); say('', 'good', false);
-    $('.pr-slot', tgt).textContent = word; tgt.classList.add('ok'); el.remove(); H.speakVi(`${host}, ${word}`);
+    $('.pr-slot', tgt).textContent = word; tgt.classList.add('ok'); el.remove();
+    if (own) speakEach([{ text: host, lang: side[0] }, { text: word, lang: side[1] }]); else H.speakVi(`${host}, ${word}`);
     if (--left === 0) R.next(900);
   });
 }

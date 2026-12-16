@@ -8,7 +8,7 @@ import { t, tr, addText } from '../i18n.js';
 import { materialize } from '../gen.js';
 import { renderGame } from '../games/index.js';
 import * as art from '../art.js';
-import { sfx, speak, mainLang, setSpeechLang } from '../sound.js';
+import { sfx, speak, mainLang, setSpeechLang, whenQuiet } from '../sound.js';
 import { courseLesson, courseLessonId } from './course-kit.js';
 
 addText({
@@ -144,7 +144,8 @@ export function playCourseLesson(H, c, lid, { back = `#/lop-co/${c?.id}`, previe
   const helpers = { ...H.gameHelpers(), win: (d, st0, m, html) => {
     H.resetSeed(partId);
     run.stars.push(st0);
-    if (k < n - 1) { run.i++; sfx.collect(); H.toast(t('partDone', { i: k + 1 })); setTimeout(() => H.route(), 900); return; }
+    // the next part once the praise / the sentence of this one has been read (it used to cut it off)
+    if (k < n - 1) { run.i++; sfx.collect(); H.toast(t('partDone', { i: k + 1 })); whenQuiet(() => H.route()); return; }
     const st = Math.max(1, Math.round(run.stars.reduce((a, b) => a + b, 0) / run.stars.length));
     run = null;
     if (!preview) recordWin(l.id, st, 0);

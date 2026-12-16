@@ -97,12 +97,16 @@ export function frame(def, lv, H, body, { hintCount = 2, dragHelp = true } = {})
     $('[data-m="close"]', w).onclick = H.closeModal;
     const more = $('[data-m="more"]', w); if (more) more.onclick = () => { H.closeModal(); $('[data-act="hint"]').click(); };
   };
-  H.later(() => H.speak(H.tr(lv.say)), 400);
+  // the instruction once: the next part of a lesson with the same kind of game (three ordering parts) does not repeat it
+  const sayNow = H.tr(lv.say);
+  if (sayNow !== lastSay.text || Date.now() - lastSay.at > 180000) H.later(() => H.speak(sayNow), 400);
+  lastSay = { text: sayNow, at: Date.now() };
   const game = $('.game');
   const say = (text, cls = 'bad', voice = true) => { fb.className = `feedback ${cls}`; fb.innerHTML = text; if (voice) H.speak(fb.textContent); };
   const nope = el => { H.sfx.oops(); el?.classList.remove('nope'); void el?.offsetWidth; el?.classList.add('nope'); };
   return { game, fb, say, nope };
 }
+let lastSay = { text: '', at: 0 };
 export const starsFrom = mistakes => Math.max(1, 3 - mistakes);
 
 export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -148,7 +152,9 @@ export function quizScreen(picture, winText, { logKind = 'm' } = {}) {
       $('.qz-ask', game).innerHTML = H.tr(rd.ask);
       $('.qz-opts', game).innerHTML = rd.options.map((o, k) => `<button class="btn big qz-opt" data-o="${k}">${esc(txt(o))}</button>`).join('');
       $('.round-n', game).textContent = `${i + 1} / ${lv.rounds.length}`;
+      // a teacher's questions: the first one too, after the instruction (it waits for it); a round already answered is not read
       if (i > 0) H.speak($('.qz-ask', game).textContent);
+      else if (lv.kind === 'own') H.later(() => { if (R.i === 0) H.speak($('.qz-ask', game).textContent); }, 450);
       busy = false;
     }
     draw(0);

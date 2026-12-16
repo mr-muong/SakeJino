@@ -20,7 +20,8 @@ function genOwn(def, r) {
     if (!qs.length) return null;
     const rounds = r.shuffle(qs).slice(0, Math.max(1, Math.min(a.n || 5, qs.length))).map(q => {
       const right = clean(q.a[0]), options = r.shuffle(uniq(q.a));
-      return { ask: [esc(q.q), esc(q.q)], pic: clean(q.pic), options, answer: options.indexOf(right), log: `${clean(q.q)} → ${right}` };
+      return { ask: [esc(q.q), esc(q.q)], pic: clean(q.pic), options, answer: options.indexOf(right), log: `${clean(q.q)} → ${right}`,
+        ...(clean(q.pic) ? {} : { why: pair('Chưa đúng, đọc kỹ câu hỏi rồi thử lại nhé.', 'Not quite. Read the question again and try once more.') }) };
     });
     return { kind: 'own', rounds, expr: rounds.map(x => x.log).join(' | '),
       say: pair('Đọc câu hỏi rồi chọn đáp án đúng nhé.', 'Read the question and pick the right answer.'),
@@ -41,16 +42,19 @@ function genOwn(def, r) {
     const steps = (a.list || []).map(clean).filter(Boolean).slice(0, 8);
     if (steps.length < 2) return null;
     const cards = steps.map((s, i) => ({ id: i, big: esc(s), vi: '', en: '' }));
-    return { kind: 'order', cards, start: null, steps: true, title2: ['🪜 Xếp các bước theo đúng thứ tự', '🪜 Put the steps in order'],
-      say: pair('Kéo các thẻ vào ô theo đúng thứ tự, từ việc làm trước đến việc làm sau.', 'Drag the cards into the boxes in order, from first to last.'),
-      hints: [pair('Việc nào phải làm trước tiên?', 'What must be done first?'), pair('Thẻ đầu tiên là "[first]".', 'The first card is "[first]".', { first: esc(steps[0]) })] };
+    // a teacher's steps may be a dialogue or a story: no talk of 'steps' or computers
+    return { kind: 'order', cards, start: null, steps: true, title2: ['🪜 Xếp theo đúng thứ tự', '🪜 Put them in order'],
+      winText: pair('Đúng thứ tự rồi!', 'Right order!'),
+      say: pair('Kéo các thẻ vào ô theo đúng thứ tự, từ đầu đến cuối.', 'Drag the cards into the boxes in order, from first to last.'),
+      hints: [pair('Thẻ nào đứng đầu tiên?', 'Which card comes first?'), pair('Thẻ đầu tiên là "[first]".', 'The first card is "[first]".', { first: esc(steps[0]) })] };
   }
   if (a.t === 'order') {
-    const list = (a.list || []).map(s => clean(s).replace(/[.!?…]+$/, '')).filter(s => s.split(/\s+/).length >= 2);
+    const list = (a.list || []).map(clean).filter(s => s.replace(/[.!?…]+$/, '').split(/\s+/).length >= 2);
     if (!list.length) return null;
-    const words = r.pick(list).split(/\s+/).map(esc);
+    const one = r.pick(list), mark = (/[.!?…]+$/.exec(one) || ['.'])[0];   // the sentence's own end mark (a question keeps its ?)
+    const words = one.replace(/[.!?…]+$/, '').split(/\s+/).map(esc);
     const cards = words.map((w, i) => ({ id: i, big: w, vi: '', en: '' }));
-    return { kind: 'order', cards, start: null, words: true, vi: a.lang !== 'en', sentence: words.join(' '), alts: [],
+    return { kind: 'order', cards, start: null, words: true, vi: a.lang !== 'en', sentence: words.join(' '), mark, alts: [], winText: pair('Đúng rồi, câu đã đúng thứ tự!', 'Right, the sentence is in order!'),
       title2: ['🧩 Xếp các thẻ thành câu đúng', '🧩 Make the right sentence'],
       say: pair('Kéo các thẻ từ vào ô để thành một câu đúng.', 'Drag the word cards into the boxes to make a right sentence.'),
       hints: [pair('Câu thường bắt đầu bằng người hoặc vật, rồi tới việc làm.', 'A sentence usually starts with who or what, then what they do.'),

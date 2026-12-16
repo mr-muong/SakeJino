@@ -203,11 +203,13 @@ function order(def, lv, H) {
     if (fix && swaps > minSwaps(lv.start) + 1) stars = Math.min(stars, 2);
     if (lv.words) { // read the finished sentence aloud in English
       H.logResult(lv.vi ? 'v' : 'w', lv.sentence, true);
-      H.later(() => (lv.vi ? H.speakVi(built, { force: true }) : H.speakEn(lv.sentence, { force: true })), 1500);
-      H.win(def, stars, wrongChecks, `<p class="equation">${built}.</p><p>${H.tr(lv.title2)}</p>`, H.t('orderRight'));
+      const mark = lv.mark || '.';
+      H.later(() => (lv.vi ? H.speakVi(built + mark, { force: true }) : H.speakEn(lv.sentence + mark, { force: true })), 1500);
+      H.win(def, stars, wrongChecks, `<p class="equation">${built}${mark}</p><p>${H.tr(lv.title2)}</p>`, lv.winText ? H.tr(lv.winText) : H.t('orderRight'));
       return;
     }
-    H.win(def, stars, wrongChecks, `<p>${H.t('orderRight')}</p>`, H.t('orderRight'));
+    const right = lv.winText ? H.tr(lv.winText) : H.t('orderRight');
+    H.win(def, stars, wrongChecks, `<p>${right}</p>`, right);
   };
   return stop;
 }

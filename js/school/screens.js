@@ -8,7 +8,7 @@ import { t, tr, addText } from '../i18n.js';
 import { materialize } from '../gen.js';
 import { renderGame } from '../games/index.js';
 import * as art from '../art.js';
-import { sfx, speak, warmSpeech } from '../sound.js';
+import { sfx, speak, warmSpeech, whenQuiet } from '../sound.js';
 import { levelTexts } from '../speech-texts.js';
 import { renderTeach, hasTeach, teachSeen } from './teach.js';
 import { COVERS, tray, it } from './pics.js';
@@ -212,7 +212,7 @@ export function renderLesson(H, id) {
   play(H, def, (st0, html, sayText) => {
     H.resetSeed(part.id);
     lessonRun.stars.push(st0);
-    if (k < n - 1) { lessonRun.i++; sfx.collect(); H.toast(t('partDone', { i: k + 1 })); setTimeout(() => H.route(), 900); return; }
+    if (k < n - 1) { lessonRun.i++; sfx.collect(); H.toast(t('partDone', { i: k + 1 })); whenQuiet(() => H.route()); return; }
     const st = Math.max(1, Math.round(lessonRun.stars.reduce((a, b) => a + b, 0) / lessonRun.stars.length));
     lessonRun = null;
     recordWin(l.id, st, 0);
@@ -278,7 +278,7 @@ export function renderReview(H, tid) {
     run.stars.push(st);
     if (run.i < parts.length - 1) {
       run.i++; sfx.collect(); H.toast(t('partDone', { i: i + 1 }));
-      setTimeout(() => H.route(), 900);
+      whenQuiet(() => H.route());
       return;
     }
     const total = Math.max(1, Math.round(run.stars.reduce((a, b) => a + b, 0) / run.stars.length));

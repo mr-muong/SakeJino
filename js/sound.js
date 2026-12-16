@@ -5,6 +5,11 @@ import { state } from './store.js';
 // (sound effects, and with them the reading). This is a learning page the kid listens to, like a video: ask Safari
 // (16.4+) to treat it as 'playback', which the silent switch leaves on. Older Safari ignores it.
 try { if (typeof navigator !== 'undefined' && navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* not supported */ }
+// A 'playback' session cannot record (iPhone: getUserMedia fails with InvalidStateError): the speaking part asks for
+// 'play-and-record' while it uses the microphone, and gives 'playback' back when it ends.
+export function micSession(on) {
+  try { if (navigator.audioSession) navigator.audioSession.type = on ? 'play-and-record' : 'playback'; } catch { /* not supported */ }
+}
 
 let ctx = null;
 function audio() {

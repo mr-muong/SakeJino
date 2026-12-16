@@ -7,7 +7,7 @@
 import { $, frame, pair, esc } from './kit.js';
 import { UNIT_SENTENCES, SENTENCES } from './order.js';
 import { acct } from '../account.js';
-import { stopSpeaking } from '../sound.js';
+import { stopSpeaking, micSession } from '../sound.js';
 
 const PASS = 0.6, TRIES = 3, MAX_MS = 15000, QUIET_MS = 1300;
 // the sentence with its end mark (the lists keep sentences bare for the order cards); the Vietnamese line has the mark
@@ -74,6 +74,7 @@ function speak(def, lv, H) {
 
   // the microphone: with clean-up settings, else plainly (some devices refuse the settings, not the microphone)
   async function getMic() {
+    micSession(true);
     try { return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); }
     catch (e) { if (e?.name === 'NotAllowedError' || e?.name === 'SecurityError') throw e; return navigator.mediaDevices.getUserMedia({ audio: true }); }
   }
@@ -189,7 +190,7 @@ function speak(def, lv, H) {
   return () => {
     gone = true; clearTimeout(stopT);
     try { if (rec && rec.state === 'recording') rec.stop(); } catch { /* already stopped */ }
-    stopStream(); mine?.pause(); ctx?.close?.().catch(() => {});
+    stopStream(); mine?.pause(); ctx?.close?.().catch(() => {}); micSession(false);
     res.forEach(x => x.url && URL.revokeObjectURL(x.url));
   };
 }

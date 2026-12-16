@@ -155,6 +155,8 @@ function speak(def, lv, H) {
     const score = j && typeof j.score === 'number' ? j.score : null;
     // keep the best take on this device too, to hear it next to the model
     if (score == null || score >= st.best) { if (st.url) URL.revokeObjectURL(st.url); st.url = URL.createObjectURL(blob); st.best = score ?? st.best; }
+    // nothing understood (silence: the child had not started yet): not a try, touch 🎤 again
+    if (j && (score == null ? j.asr !== 'off' : !String(j.heard || '').trim())) { st.tries--; state(t('spShort')); return; }
     if (score == null) {   // nobody could listen now (no account, offline, no Whisper): a grown-up listens later
       st.state = 'wait'; showHeard(null);
       say(sendOk && j ? t('spWait') : t('spSaved'), 'good', false); H.sfx.collect();

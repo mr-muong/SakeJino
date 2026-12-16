@@ -94,7 +94,7 @@ addText({
   examSpkWait: ['👂 Ba Mẹ sẽ nghe lại câu này', '👂 A parent will listen to this one'], examSpkSkip: ['Không nói được ở đây', 'Cannot speak here'],
   examSpkSaid: ['👪 Con đọc cho Ba Mẹ nghe nhé', '👪 Read it to a parent'], examSpkNoMic: ['Máy chưa dùng được micro.', 'The microphone does not work here.'],
   examSpkShort: ['Chưa nghe thấy gì, con chạm 🎤 rồi đọc to nhé', 'Nothing heard: touch 🎤 and read loudly'],
-  examSpkRaw: ['🎧 Máy nghe thành:', '🎧 The machine heard:'], examSpkHeard: ['máy nghe rõ', 'heard'], examSpkNot: ['chờ nghe', 'to listen'], examSpkNone: ['chưa đọc', 'not read'], examSpkLive: ['đọc trực tiếp cho Ba Mẹ', 'read to a parent'],
+  examSpkRedo: ['Đọc lại', 'Read again'], examSpkRaw: ['🎧 Máy nghe thành:', '🎧 The machine heard:'], examSpkHeard: ['máy nghe rõ', 'heard'], examSpkNot: ['chờ nghe', 'to listen'], examSpkNone: ['chưa đọc', 'not read'], examSpkLive: ['đọc trực tiếp cho Ba Mẹ', 'read to a parent'],
   examPaper: ['Con làm câu này ra giấy (hoặc nói cho Ba Mẹ nghe), rồi bấm "Câu sau".', 'Do this one on paper (or say it to a parent), then tap "Next".'],
   examParentKey: ['Dành cho Ba Mẹ: đáp án', 'For parents: the answer'],
   examMatchHelp: ['Kéo từ ô bên trái sang ô bên phải để nối (hoặc chạm ô trái rồi chạm ô phải). Nối lại để đổi, chạm ✕ để bỏ.', 'Drag from a card on the left to one on the right (or tap one, then the other). Join again to change, tap ✕ to undo.'],
@@ -511,7 +511,8 @@ function question(H) {
     body = `<div class="co-spk">${q.lines.map((l, j) => { const v = spk(a?.[j]), n = tries[`${run.i}.${j}`] || 0;
       return `<div class="co-spkrow ${v ? 'done' : ''}" data-line="${j}"><p class="co-spks"><span aria-hidden="true">${l.emoji || ''}</span> <b lang="en">${esc(l.s)}</b>
         <button class="btn icon sm" data-spk="hear" aria-label="🔊">🔊</button></p>
-        ${v ? `<p class="co-spkst">${v.st === 'p' ? t('examSpkOk') : v.st === 's' ? t('examSpkSaid') : t('examSpkWait')}${v.id ? ` <button class="btn sm" data-rec="${v.id}">▶</button>` : ''}</p>`
+        ${v ? `<p class="co-spkst">${v.st === 'p' ? t('examSpkOk') : v.st === 's' ? t('examSpkSaid') : t('examSpkWait')}${v.id ? ` <button class="btn sm" data-rec="${v.id}">▶</button>` : ''}
+          ${v.st !== 'p' ? ` <button class="btn sm" data-spk="redo">🎤 ${t('examSpkRedo')}</button>` : ''}</p>`
           : `<div class="co-spkmic"><button class="sp-mic sm" data-spk="mic" aria-label="🎤">🎤</button><span class="co-spkst">${canRecord() ? (n ? t('examSpkLeft', { n: 3 - n }) : t('examSpkTap')) : t('examSpkNoMic')}</span>
             <span class="co-spklv"><i></i></span><button class="btn sm" data-spk="skip">${t('examSpkSkip')}</button></div>`}
         <p class="co-spkw"></p></div>`; }).join('')}</div>`;
@@ -651,6 +652,7 @@ async function spokenLine(H, q, b) {
   const redraw = () => { if (run === ex && run.i === k) { const y = window.scrollY; question(H); window.scrollTo(0, y); } };
   if (b.dataset.spk === 'hear') { speakEn(q.lines[j].s, { force: true }); return; }
   if (b.dataset.spk === 'skip') { if (spkRec) return; cur()[j] = 's'; sfx.tap(); redraw(); return; }
+  if (b.dataset.spk === 'redo') { if (spkRec) return; cur()[j] = ''; ex.spk[key] = 0; sfx.tap(); redraw(); return; }   // a tap by mistake, or one more try
   if (spkRec) { if (spkRec.row === row) spkRec.take.stop(); return; }   // a second tap ends the take
   if (!canRecord()) { st(t('examSpkNoMic')); return; }
   const take = recordTake(v => { const i = row.querySelector('.co-spklv i'); if (i) i.style.width = `${Math.round(v * 100)}%`; });
@@ -663,6 +665,9 @@ async function spokenLine(H, q, b) {
   st(t('examSpkCheck'));
   const id = takeId(), j2 = canSend() ? await sendTake({ id, blob, ref: ex.id, att: Math.floor(ex.start / 1000), q: k * 2 + j, say: q.lines[j].s }) : null;
   const words = j2?.words, kept = j2 ? (j2.kept === false ? j2.id : id) : '';
+  // nothing understood (silence: the child had not started) counts as no try while the machine can listen
+  const silent = j2 && (j2.score == null ? j2.asr !== 'off' : !String(j2.heard || '').trim());
+  if (silent && n <= 3) { ex.spk[key] = n - 1; st(t('examSpkShort')); return; }
   if (j2 && j2.pass) { cur()[j] = `p:${kept}`; sfx.collect?.(); }
   else if (!j2 || j2.score == null || n >= 3) cur()[j] = kept ? `w:${kept}` : 'w';
   else { st(t('examSpkLeft', { n: 3 - n })); speakEn(q.lines[j].s, { force: true }); }

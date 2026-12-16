@@ -21,8 +21,8 @@ export function micClose() { stream?.getTracks().forEach(x => x.stop()); stream 
 // Record one take. onLevel(0..1) for a level bar. Resolves with a Blob; rejects with the browser's error (no microphone).
 // The returned object's stop() ends the take early (a second tap on 🎤).
 export function recordTake(onLevel = () => {}) {
-  let rec = null, stopT = 0;
-  const stop = () => { if (rec && rec.state === 'recording') rec.stop(); };
+  let rec = null, stopT = 0, want = false;   // want: stop asked before the microphone was ready
+  const stop = () => { want = true; if (rec && rec.state === 'recording') rec.stop(); };
   const done = (async () => {
     stopSpeaking();
     stream = stream || await getMic();
@@ -34,6 +34,7 @@ export function recordTake(onLevel = () => {}) {
       rec.onstop = () => { clearTimeout(stopT); onLevel(0); res(new Blob(chunks, { type: (rec.mimeType || type || 'audio/webm').split(';')[0] })); };
     });
     rec.start();
+    if (want) { rec.stop(); return out; }
     stopT = setTimeout(stop, MAX_MS);
     try {   // the level bar, and stop by itself after the child spoke and then was quiet a moment
       const ctx = new (window.AudioContext || window.webkitAudioContext)();

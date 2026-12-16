@@ -54,7 +54,7 @@ const { readXlsx, writeXlsx } = await import('../js/xlsx.js');
 const { cleanCourse } = await import('../server/courses.mjs');
 const same = a => (a.t === 'game' ? { t: 'game', kind: a.kind, p: gameValues(CATALOG.find(c => c.kind === a.kind), a.p) }
   : a.t === 'read' ? { ...a, emoji: a.emoji || '📖', qs: a.qs.map(q => ({ ...q, pic: q.pic || '' })) }
-  : a.t === 'quiz' ? { ...a, qs: a.qs.map(q => ({ ...q, pic: q.pic || '' })) } : a.t === 'order' && a.mode === 'steps' ? { ...a, lang: 'vi' } : a);
+  : a.t === 'quiz' ? { ...a, qs: a.qs.map(q => ({ ...q, pic: q.pic || '' })) } : a);
 const shape = c => JSON.stringify({ n: c.name, i: c.icon, g: c.grade, t: c.topics.map(tp => [tp.id, tp.name, tp.icon, tp.tests, tp.lessons.map(l => [l.id, l.title, l.acts.map(same)])]) });
 let xn = 0;
 async function round(what, c) {
@@ -122,6 +122,34 @@ const { allTopics } = await import('../js/school/index.js');
   }
   for (let i = 0; i < copied.length; i += 30) await round(`chép chủ đề ${i + 1}–${Math.min(i + 30, copied.length)}`, { name: 'Chép', icon: '📚', grade: 2, color: '#5b7cfa', topics: copied.slice(i, i + 30).map(x => x.topic) });
   console.log(`Lấy bài có sẵn: ${cl} bài, ${ca} hoạt động, ${cs} phần chưa chép được.`);
+}
+// compressed file, a file of one topic into that topic / added at the end, a file of two topics into one topic
+{
+  const { packXlsx } = await import('../js/xlsx.js');
+  const { courseSheets, mergeTopics, diffCourse } = await import('../js/course-xlsx.js');
+  const a1 = courseTemplates()[0].course, small = courseToXlsx(a1).length;
+  const packed = await packXlsx(courseSheets(a1));
+  xn++;
+  if (packed.length > small / 3) fail('Excel nén', `${packed.length} byte (không nén ${small})`);
+  if (shape(cleanCourse(readCourse(await readXlsx(packed), a1).course)) !== shape(cleanCourse(a1))) fail('Excel nén', 'đọc lại khác');
+  const k = 3, tp = a1.topics[k];
+  const one = readCourse(await readXlsx(await packXlsx(courseSheets(a1, [tp.id]))));
+  xn++;
+  if (one.errors.length || one.course.topics.length !== 1) fail('Excel một chủ đề', one.errors.map(e => e.msg).join(' / ') || `${one.course.topics.length} chủ đề`);
+  else {
+    one.course.topics[0].lessons[0].title += ' (sửa)';
+    const m = mergeTopics({ ...a1, topics: a1.topics.map((x, i) => (i === k ? { ...x, tests: ['de-1'] } : x)) }, one.course, k);
+    const d = m.course && diffCourse(m.part.old, m.part.now);
+    if (m.error || m.course.topics.length !== a1.topics.length || m.course.topics[k].id !== tp.id || m.course.topics[k].tests[0] !== 'de-1' || d.change !== 1 || d.add || d.drop.length
+      || shape(cleanCourse({ ...m.course, topics: m.course.topics.filter((_, i) => i !== k) })) !== shape(cleanCourse({ ...a1, topics: a1.topics.filter((_, i) => i !== k) })))
+      fail('Excel nhập vào chủ đề', m.error || JSON.stringify(d));
+    const add = mergeTopics({ ...a1, topics: a1.topics.slice(0, 5) }, one.course);
+    const ids = add.course ? add.course.topics.flatMap(x => [x.id, ...x.lessons.map(l => l.id)]) : [];
+    if (add.error || add.course.topics.length !== 6 || new Set(ids).size !== ids.length) fail('Excel thêm chủ đề', add.error || 'mã trùng');
+    const two = readCourse(await readXlsx(courseToXlsx(a1, [a1.topics[1].id, a1.topics[2].id])));
+    if (!mergeTopics(a1, two.course, 0).error) fail('Excel nhập 2 chủ đề vào 1', 'không báo lỗi');
+    if (!mergeTopics(a1, a1, null).error) fail('Excel thêm quá 30 chủ đề', 'không báo lỗi');
+  }
 }
 console.log(`Excel: ${xn} lần thử.`);
 console.log(bad ? `${bad} lỗi / ${n} màn` : `Tất cả ${n} màn đều ổn: ${CATALOG.length} trò có sẵn, ${OWN.length} hoạt động mẫu, ${tl} bài của các chương trình mẫu.`);

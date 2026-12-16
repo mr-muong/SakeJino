@@ -11,7 +11,7 @@ import { t, tr, addText } from './i18n.js';
 import { gradeName, PRE, UNI } from './school/index.js';
 import { CATALOG, catalogOf, gameValues } from './school/course-kit.js';
 import { playCourseLesson, renderAsKidHome, renderAsKidCourse } from './school/course.js';
-import { excelHtml, importExcel, downloadCourse, downloadSample, takeLessons } from './course-excel.js';
+import { excelHtml, importExcel, downloadCourse, downloadTopic, downloadSample, takeLessons } from './course-excel.js';
 
 addText({
   ceTitle: ['Nội dung môn học', 'Course content'],
@@ -343,7 +343,7 @@ function coursePage(H, P, c) {
       ${c.topics.map((tp, i) => `<div class="plist pad ce-topic" data-tp="${i}">
         <div class="ce-tphead"><input class="ce-tpicon" data-tpf="icon" maxlength="8" value="${esc(tp.icon)}" aria-label="${t('ceIcon')}">
           <input data-tpf="name" maxlength="80" value="${esc(tp.name)}" placeholder="${t('ceTopicPh')}">
-          <span class="ce-tools"><button class="pbtn sq" data-tpm="-1" aria-label="↑">↑</button><button class="pbtn sq" data-tpm="1" aria-label="↓">↓</button><button class="pbtn sq danger" data-tpdel aria-label="✕">✕</button></span></div>
+          <span class="ce-tools"><button class="pbtn sm ce-tpxl" data-tpxl="down" title="${t('xlTpDown')}" aria-label="${t('xlTpDown')}">⬇ Excel</button><button class="pbtn sm ce-tpxl" data-tpxl="up" title="${t('xlTpUp')}" aria-label="${t('xlTpUp')}">⬆ Excel</button><button class="pbtn sq" data-tpm="-1" aria-label="↑">↑</button><button class="pbtn sq" data-tpm="1" aria-label="↓">↓</button><button class="pbtn sq danger" data-tpdel aria-label="✕">✕</button></span></div>
         <ol class="ce-lessons">${tp.lessons.map((l, k) => `<li data-ls="${k}"><a href="${R.courses}/${c.id}.${l.id}"><b>${esc(l.title || t('ceNewLesson'))}</b>
           <small>${l.acts.length ? t('ceActs', { n: l.acts.length }) : t('ceNoActs')}</small></a>
           <span class="ce-tools">${l.acts.some(actReady) ? `<button class="pbtn sq ce-play" data-lsplay title="${t('ceTry')}" aria-label="${t('ceTry')}">▶</button>` : ''}<button class="pbtn sq" data-lsm="-1" aria-label="↑">↑</button><button class="pbtn sq" data-lsm="1" aria-label="↓">↓</button><button class="pbtn sq danger" data-lsdel aria-label="✕">✕</button></span></li>`).join('')}</ol>
@@ -383,20 +383,25 @@ function coursePage(H, P, c) {
   root.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
-    if (d.xl) {   // Excel: download this subject / the form, or replace its content from a file
+    if (d.xl || d.tpxl) {   // Excel: download the subject / some topics / the form; a file replaces the subject or one topic, or adds topics
       try { await flush(H, c); } catch (err) { return H.toast(H.errText(err)); }
-      if (d.xl === 'down') downloadCourse(c);
+      const save = async nc => {
+        const r = await api.save(c.id, body({ ...c, name: nc.name, icon: nc.icon, grade: nc.grade, topics: nc.topics }));
+        Object.assign(c, { name: r.course.name, icon: r.course.icon, grade: r.course.grade, topics: r.course.topics, updated: r.course.updated });
+        draw();
+      };
+      const at = d.tpxl ? +b.closest('[data-tp]').dataset.tp : null;
+      if (d.tpxl === 'down') downloadTopic(c, c.topics[at]);
+      else if (d.tpxl === 'up') importExcel(H, { old: c, save, mode: 'topic', at });
+      else if (d.xl === 'down') downloadCourse(H, c);
+      else if (d.xl === 'add') importExcel(H, { old: c, save, mode: 'add' });
       else if (d.xl === 'sample') downloadSample();
       else if (d.xl === 'take') takeLessons(H, c, async tps => {
         const r = await api.save(c.id, body({ ...c, topics: [...c.topics, ...tps] }));
         Object.assign(c, { topics: r.course.topics, updated: r.course.updated });
         draw();
       });
-      else importExcel(H, { old: c, save: async nc => {
-        const r = await api.save(c.id, body({ ...c, name: nc.name, icon: nc.icon, grade: nc.grade, topics: nc.topics }));
-        Object.assign(c, { name: r.course.name, icon: r.course.icon, grade: r.course.grade, topics: r.course.topics, updated: r.course.updated });
-        draw();
-      } });
+      else importExcel(H, { old: c, save });
       return;
     }
     if (d.icon) { c.icon = d.icon; }

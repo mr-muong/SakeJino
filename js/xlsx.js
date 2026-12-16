@@ -9,21 +9,22 @@
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 const crc32 = b => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
 const enc = s => new TextEncoder().encode(s);
-function zip(files) {   // files: [[name, Uint8Array]] -> Uint8Array (stored, no compression)
+// files: [[name, Uint8Array, deflated?]] -> Uint8Array; an entry with its deflated bytes is stored compressed (method 8)
+function zip(files) {
   const parts = [], central = [];
   let off = 0;
-  for (const [name, data] of files) {
-    const nm = enc(name), crc = crc32(data);
+  for (const [name, data, packed] of files) {
+    const nm = enc(name), crc = crc32(data), body = packed || data, method = packed ? 8 : 0;
     const h = new DataView(new ArrayBuffer(30));
-    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
-    h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nm.length, true);
-    parts.push(new Uint8Array(h.buffer), nm, data);
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, method, true);
+    h.setUint32(14, crc, true); h.setUint32(18, body.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nm.length, true);
+    parts.push(new Uint8Array(h.buffer), nm, body);
     const c = new DataView(new ArrayBuffer(46));
-    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
-    c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nm.length, true);
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, method, true);
+    c.setUint32(16, crc, true); c.setUint32(20, body.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nm.length, true);
     c.setUint32(42, off, true);
     central.push(new Uint8Array(c.buffer), nm);
-    off += 30 + nm.length + data.length;
+    off += 30 + nm.length + body.length;
   }
   const size = central.reduce((a, b) => a + b.length, 0);
   const e = new DataView(new ArrayBuffer(22));
@@ -33,6 +34,10 @@ function zip(files) {   // files: [[name, Uint8Array]] -> Uint8Array (stored, no
   const out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
   let p = 0; for (const b of all) { out.set(b, p); p += b.length; }
   return out;
+}
+async function deflate(data) {
+  const s = new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
 }
 async function inflate(data) {
   if (typeof DecompressionStream === 'undefined') throw new Error('no_unzip');
@@ -100,7 +105,14 @@ function sheetXml(sh) {
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${freeze}${cols}<sheetData>${rows}</sheetData>${dv}</worksheet>`;
 }
 // sheets: [{ name, rows: [[value | { v, s }]], cols: [{ w, hidden }], hidden, freeze: first scrolling row, validations: [{ sqref, list, title, error }] }]
-export function writeXlsx(sheets) {
+export const writeXlsx = sheets => zip(parts(sheets));
+// the same file, compressed (about 1/6 of the size) where the browser can (CompressionStream); else as writeXlsx
+export async function packXlsx(sheets) {
+  const files = parts(sheets);
+  if (typeof CompressionStream === 'undefined') return zip(files);
+  return zip(await Promise.all(files.map(async ([n, d]) => [n, d, await deflate(d)])));
+}
+function parts(sheets) {
   const files = [
     ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>
@@ -115,7 +127,7 @@ ${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" Co
     ['xl/styles.xml', STYLES],
     ...sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s)]),
   ];
-  return zip(files.map(([n, x]) => [n, enc(x)]));
+  return files.map(([n, x]) => [n, enc(x)]);
 }
 
 // ───── read ─────

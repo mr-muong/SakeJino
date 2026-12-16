@@ -13,7 +13,7 @@ const WIDTH = [24, 26, 14, 52, 26, 18, 18, 18, 7, 30, 9, 46];
 // the kinds of activity as written in column C: [key, Vietnamese, English]
 const KINDS = [['quiz', 'Trắc nghiệm', 'Quiz'], ['read', 'Bài đọc', 'Reading'], ['words', 'Xếp câu', 'Sentences'], ['steps', 'Xếp bước', 'Steps'],
   ['pairs', 'Nối cặp', 'Pairs'], ['groups', 'Chia nhóm', 'Groups'], ['game', 'Trò có sẵn', 'Game']];
-const LIM = { topics: 30, lessons: 40, acts: 5, quiz: 40, readQs: 8, words: 20, steps: 8, pairs: 24, groups: 3, groupWords: 15, bytes: 300 * 1024 };
+const LIM = { topics: 30, lessons: 40, acts: 5, quiz: 40, readQs: 8, words: 20, steps: 8, pairs: 24, groups: 3, groupWords: 15, bytes: 800 * 1024 };
 const ID = /^[a-z0-9]{1,10}$/;
 const GRADES = [PRE, ...Array.from({ length: 12 }, (_, i) => i + 1), UNI];
 
@@ -50,7 +50,7 @@ function actRows(a) {
     case 'quiz': return (a.qs.length ? a.qs : [{ q: '', a: [] }]).map((q, i) => [...qRow(q), i ? '' : `Số câu mỗi lượt: ${a.n || 5}`]);
     case 'read': return [[a.text, '', '', '', '', a.emoji || '', j([a.title && `Tiêu đề: ${a.title}`, `Ngôn ngữ: ${a.lang === 'en' ? 'English' : 'Tiếng Việt'}`])],
       ...a.qs.map(q => [...qRow(q), ''])];
-    case 'order': return (a.list.length ? a.list : ['']).map((s, i) => [s, '', '', '', '', '', i || a.mode === 'steps' ? '' : `Ngôn ngữ: ${a.lang === 'en' ? 'English' : 'Tiếng Việt'}`]);
+    case 'order': return (a.list.length ? a.list : ['']).map((s, i) => [s, '', '', '', '', '', i ? '' : `Ngôn ngữ: ${a.lang === 'en' ? 'English' : 'Tiếng Việt'}`]);
     case 'pairs': return (a.pairs.length ? a.pairs : [['', '']]).map((p, i) => [p[0], p[1], '', '', '', '', i || !a.title ? '' : `Tiêu đề: ${a.title}`]);
     case 'groups': return a.groups.map(g => [g.name, g.words.join(', '), '', '', '', '', '']);
     case 'game': { const c = catalogOf(a.kind); return [[c ? c.name[0] : a.kind, '', '', '', '', '', c ? j(gameOpts(c, a.p)) : '']]; }
@@ -100,7 +100,8 @@ function helpSheet() {
   const B = (a, b) => [{ v: a, s: 'bold' }, { v: b, s: 'wrap' }];
   const rows = [
     [{ v: 'HƯỚNG DẪN ĐIỀN FILE CHƯƠNG TRÌNH MÔN HỌC', s: 'bold' }],
-    [{ v: `Sửa nội dung ở sheet "${SHEET}", rồi vào trang Chương trình của lớp bấm "Nhập Excel". Trang kiểm tra từng dòng và báo lỗi nếu có; chỉ lưu khi file không còn lỗi.`, s: 'wrap' }],
+    [{ v: `Sửa nội dung ở sheet "${SHEET}", rồi vào trang của môn bấm "Nhập Excel". Trang kiểm tra từng dòng và báo lỗi nếu có; chỉ lưu khi file không còn lỗi.`, s: 'wrap' }],
+    [{ v: 'File có thể là cả môn hoặc chỉ vài chủ đề. File một chủ đề: nút "⬆ Excel" ở chủ đề đó để thay nội dung chủ đề; "Thêm chủ đề từ Excel" để thêm chủ đề mới vào cuối môn. Sửa ít thì tải ít: file ngắn, AI đọc nhanh và ít nhầm.', s: 'wrap' }],
     [],
     H('Cách sắp xếp'),
     B('Trên cùng', 'Tên môn, Biểu tượng (một emoji), Lớp (Mầm non, Lớp 1 … Lớp 12, Sinh viên).'),
@@ -115,13 +116,13 @@ function helpSheet() {
     B('Trắc nghiệm', 'Mỗi dòng một câu hỏi. D: câu hỏi · E: đáp án đúng · F–H: 1 đến 3 đáp án sai · I: hình (emoji, không bắt buộc).\nJ: "Số câu mỗi lượt: 5" (mỗi lần chơi lấy ngẫu nhiên bấy nhiêu câu, 1–20).'),
     B('Bài đọc', 'Dòng đầu: D là cả đoạn văn (xuống dòng bằng Alt+Enter), I là hình. Các dòng sau: câu hỏi như Trắc nghiệm (D câu hỏi, E đúng, F–H sai), 1–8 câu.\nJ: "Tiêu đề: …" và "Ngôn ngữ: English" hoặc "Ngôn ngữ: Tiếng Việt" (English thì nút 🔊 đọc giọng tiếng Anh).'),
     B('Xếp câu', 'Mỗi dòng một câu ở cột D; học sinh xếp các từ thành câu. J: "Ngôn ngữ: English" hoặc "Tiếng Việt".'),
-    B('Xếp bước', 'Mỗi dòng một bước ở cột D, viết theo đúng thứ tự (2–8 bước); học sinh xếp lại.'),
+    B('Xếp bước', 'Mỗi dòng một bước ở cột D, viết theo đúng thứ tự (2–8 bước); học sinh xếp lại. J: "Ngôn ngữ: English" hoặc "Tiếng Việt".'),
     B('Nối cặp', 'Mỗi dòng một cặp: D vế trái, E vế phải (2–24 cặp). J: "Tiêu đề: …" (không bắt buộc).'),
     B('Chia nhóm', 'Mỗi dòng một nhóm (2–3 nhóm): D tên nhóm, E các từ cách nhau dấu phẩy (tối đa 15 từ).'),
     B('Trò có sẵn', 'Một dòng: D tên trò (danh sách bên dưới), J các tùy chọn của trò. Tùy chọn không ghi thì dùng giá trị mặc định. Chọn nhiều giá trị thì cách nhau dấu chấm phẩy ;'),
     [],
     H('Giới hạn'),
-    B('Cả môn', `Tối đa ${LIM.topics} chủ đề, ${LIM.lessons} bài mỗi chủ đề, ${LIM.acts} hoạt động mỗi bài, 300 KB.`),
+    B('Cả môn', `Tối đa ${LIM.topics} chủ đề, ${LIM.lessons} bài mỗi chủ đề, ${LIM.acts} hoạt động mỗi bài, 800 KB.`),
     B('Độ dài', 'Câu hỏi 300 ký tự (Bài đọc 200), đáp án 120, đoạn văn 3000, vế nối cặp 80, tên chủ đề 80, tên bài 120.'),
     [],
     H('Các trò có sẵn và tùy chọn'),
@@ -140,10 +141,16 @@ Mỗi bài 1–5 hoạt động. Trắc nghiệm luôn có 1 đáp án đúng (c
 Tự viết câu hỏi và đáp án dựa trên nội dung tài liệu; trả lại đúng file .xlsx này.`, s: 'wrap' }]);
   return { name: HELP, rows, cols: [{ w: 30 }, { w: 110 }] };
 }
-const idsSheet = c => ({ name: IDS, hidden: true, rows: [['Môn', c.id || ''], ['Xuất lúc', new Date().toISOString()], ['Mẫu', 'sakejino-course-1']] });
+const idsSheet = (c, part) => ({ name: IDS, hidden: true, rows: [['Môn', c.id || ''], ['Xuất lúc', new Date().toISOString()], ['Mẫu', 'sakejino-course-1'],
+  ...(part ? [['Chủ đề', c.topics.map(tp => tp.id).join(' ')]] : [])] });
 
-// The Excel file of a course (bytes)
-export const courseToXlsx = c => writeXlsx([programSheet(courseRows(c)), helpSheet(), idsSheet(c)]);
+// The sheets of a course's Excel file; ids: only these topics (a file of a few topics or of one)
+export function courseSheets(c, ids = null) {
+  const part = Array.isArray(ids) && ids.length < c.topics.length;
+  const cc = part ? { ...c, topics: c.topics.filter(tp => ids.includes(tp.id)) } : c;
+  return [programSheet(courseRows(cc)), helpSheet(), idsSheet(cc, part)];
+}
+export const courseToXlsx = (c, ids) => writeXlsx(courseSheets(c, ids));
 
 // A new empty form with one example lesson for every kind of activity (our own content)
 export const SAMPLE = {
@@ -164,6 +171,7 @@ export const SAMPLE = {
   }],
 };
 export const sampleXlsx = () => courseToXlsx(SAMPLE);
+export const sampleSheets = () => courseSheets(SAMPLE);
 
 // ───── rows -> course, with the errors ─────
 const say = {
@@ -282,7 +290,7 @@ export function readCourse(book, old = null) {
         return { t: 'read', title: o.title || '', emoji: first.c[8] || '📖', text: first.c[3], lang: LANG(o.lang || '') || 'vi', qs: qs.map(row => question(row, 200)) };
       }
       case 'words': case 'steps': {
-        const o = a.k === 'words' ? opts(first, [lang]) : opts(first, []);
+        const o = opts(first, [lang]);
         if (o.lang !== undefined && !LANG(o.lang)) bad(first.r, 'J', 'Ngôn ngữ là English hoặc Tiếng Việt.');
         rs.forEach(row => {
           empty(row, [4, 5, 6, 7, 8]);
@@ -372,7 +380,7 @@ export function readCourse(book, old = null) {
     }),
   };
   if (old?.origin) course.origin = old.origin;
-  if (JSON.stringify(course).length > LIM.bytes) bad(head, 'A', 'Cả môn lớn quá 300 KB: chia thành hai môn.');
+  if (JSON.stringify(course).length > LIM.bytes) bad(head, 'A', 'Cả môn lớn quá 800 KB: chia thành hai môn.');
   errors.sort((a, b) => a.r - b.r);
   return { course: errors.length ? null : course, draft: course, errors, sheet: sh.name, src };
 }
@@ -391,7 +399,8 @@ export function diffCourse(old, next) {
 }
 
 // The teacher's own file again with the wrong cells in red and a column L "Lỗi" (bytes)
-export function markErrors(book, errors) {
+export const markErrors = (book, errors) => writeXlsx(markedSheets(book, errors));
+export function markedSheets(book, errors) {
   const sh = book.sheets.find(s => key(s.name) === key(SHEET)) || book.sheets.find(s => !s.hidden) || book.sheets[0];
   const byRow = new Map();
   for (const e of errors) if (e.r) { const x = byRow.get(e.r) || { cols: new Set(), msgs: [] }; if (e.c) x.cols.add(e.c); x.msgs.push(e.msg); byRow.set(e.r, x); }
@@ -407,5 +416,23 @@ export function markErrors(book, errors) {
     return cells;
   });
   const ids = book.sheets.find(s => key(s.name) === key(IDS));
-  return writeXlsx([{ ...programSheet(rows, 12), cols: WIDTH.map((w, k) => ({ w, hidden: k === 10 })) }, helpSheet(), { name: IDS, hidden: true, rows: ids?.rows || [] }]);
+  return [{ ...programSheet(rows, 12), cols: WIDTH.map((w, k) => ({ w, hidden: k === 10 })) }, helpSheet(), { name: IDS, hidden: true, rows: ids?.rows || [] }];
+}
+
+// A file's topics into a course: at = index of the one topic it replaces, or null to add them at the end.
+// The replaced topic keeps its id and pinned tests; an id the rest of the course already uses gets a new one.
+// -> { course, part: { old, now } (the topics before / after, for diffCourse) } or { error }
+export function mergeTopics(old, file, at = null) {
+  const tps = file.topics;
+  if (at != null && tps.length !== 1) return { error: `File này có ${tps.length} chủ đề. Nhập vào một chủ đề thì file chỉ được có đúng 1 chủ đề; file nhiều chủ đề hãy dùng "Nhập Excel" của cả môn hoặc "Thêm chủ đề từ Excel".` };
+  if (at == null && old.topics.length + tps.length > LIM.topics) return { error: `Môn chỉ có tối đa ${LIM.topics} chủ đề (đang có ${old.topics.length}, file có ${tps.length}).` };
+  const into = at != null ? old.topics[at] : null;
+  const used = new Set(old.topics.filter(tp => tp !== into).flatMap(tp => [tp.id, ...tp.lessons.map(l => l.id)]));
+  if (into) used.add(into.id);
+  const fresh = (id, p) => { if (id && ID.test(id) && !used.has(id)) { used.add(id); return id; } let n; do n = p + Math.random().toString(36).slice(2, 7); while (used.has(n)); used.add(n); return n; };
+  const now = tps.map(tp => ({ ...tp, id: into ? into.id : fresh(tp.id, 't'), tests: into ? into.tests || [] : [], lessons: tp.lessons.map(l => ({ ...l, id: fresh(l.id, 'b') })) }));
+  const topics = into ? old.topics.map(tp => (tp === into ? now[0] : tp)) : [...old.topics, ...now];
+  const course = { ...old, topics };
+  if (JSON.stringify({ name: course.name, topics }).length > LIM.bytes) return { error: 'Cả môn sẽ lớn quá 800 KB: chia thành hai môn.' };
+  return { course, part: { old: { topics: into ? [into] : [] }, now: { topics: now } } };
 }

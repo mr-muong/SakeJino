@@ -143,10 +143,10 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   function setCookie(res, req, value, maxAgeMs) {
     res.setHeader('Set-Cookie', `dkp_s=${value}; Path=/api/; HttpOnly; SameSite=Strict; Max-Age=${Math.floor(maxAgeMs / 1000)}${secure(req) ? '; Secure' : ''}`);
   }
-  async function body(req) {
+  async function body(req, max = MAX_BODY) {
     if (!/^application\/json\b/.test(req.headers['content-type'] || '')) fail(415, 'json_only');
     const chunks = []; let size = 0;
-    for await (const c of req) { size += c.length; if (size > MAX_BODY) fail(413, 'too_big'); chunks.push(c); }
+    for await (const c of req) { size += c.length; if (size > max) fail(413, 'too_big'); chunks.push(c); }
     try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { fail(400, 'bad_json'); }
   }
   function startSession(res, req, familyId) {

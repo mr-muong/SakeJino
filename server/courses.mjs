@@ -24,7 +24,9 @@ function loadTemplates() {
   return templates;
 }
 
-const MAX_COURSES = 20, MAX_TOPICS = 30, MAX_LESSONS = 40, MAX_ACTS = 5, MAX_BYTES = 300 * 1024;
+const MAX_COURSES = 20, MAX_TOPICS = 30, MAX_LESSONS = 40, MAX_ACTS = 5, MAX_BYTES = 800 * 1024;
+// a course is sent whole: MAX_BYTES counts characters, UTF-8 needs up to 3 bytes for one (Vietnamese)
+const MAX_BODY = 3 * MAX_BYTES + 64 * 1024;
 const ID = /^[a-z0-9]{1,10}$/;
 const TEST_ID = /^[\w-]{1,64}$/;
 const COLOR = /^#[0-9a-f]{6}$/i;
@@ -136,7 +138,7 @@ export function createCourses({ db, now, auth, parent, fail, body, classes, shar
     if (p === '/api/courses/mine' && m === 'POST') {
       const s = auth(req); writer(s);
       if (q.count.get(s.family_id).n >= MAX_COURSES) fail(400, 'too_many_courses');
-      const b = await body(req);
+      const b = await body(req, MAX_BODY);
       const sh = b.template ? shared.get('course', String(b.template)) : null;
       if (b.template && !sh) fail(404, 'not_found');
       const tpl = sh ? { course: clean({ ...sh.data, name: sh.data.name || sh.name }) } : null;
@@ -156,7 +158,7 @@ export function createCourses({ db, now, auth, parent, fail, body, classes, shar
     if (mm && m === 'PUT') {
       const s = auth(req); writer(s);
       const r = own(s, mm[1]);
-      const c = clean((await body(req)).course);
+      const c = clean((await body(req, MAX_BODY)).course);
       q.save.run(c.grade, c.name, JSON.stringify(c), now(), r.id);
       return { json: { course: out(q.one.get(r.id)) } };
     }

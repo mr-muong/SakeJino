@@ -33,7 +33,7 @@ Ai thấy: học sinh của tài khoản lớp, và học sinh học ở nhà đ
   hidden, created, updated. Môn ẩn chứ không xóa (sao của học sinh vẫn trỏ vào).
 - `GET /api/courses`: các môn học sinh của tài khoản thấy (của lớp mình, của lớp mà bé đã nối).
 - `GET /api/courses/mine`, `POST`, `PUT /:id`, `PATCH /:id` (ẩn / hiện): chỉ tài khoản lớp (và Dev), cần mật khẩu.
-- Giới hạn: 20 môn mỗi lớp, 30 chủ đề mỗi môn, 40 bài mỗi chủ đề, 5 hoạt động mỗi bài, mỗi môn tối đa 300 KB.
+- Giới hạn: 20 môn mỗi lớp, 30 chủ đề mỗi môn, 40 bài mỗi chủ đề, 5 hoạt động mỗi bài, mỗi môn tối đa 800 KB (nâng từ 300 KB ngày 2026-12-16: môn A1 cả học kỳ thêm bài đọc viết đã vượt).
 
 ## Để sau (Đợt B, C)
 Bảng tiến độ cho cô, mở bài theo ngày, chép / chia sẻ chương trình, ảnh tải lên cho câu hỏi, đọc mẫu.

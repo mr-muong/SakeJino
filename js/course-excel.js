@@ -2,8 +2,8 @@
 // a file: every row is checked; with errors the teacher sees them by row and can download her file with the wrong
 // cells in red; without errors she sees the topics and lessons and what changes, then saves.
 import { t, addText } from './i18n.js';
-import { readXlsx, download } from './xlsx.js';
-import { courseToXlsx, sampleXlsx, readCourse, diffCourse, markErrors } from './course-xlsx.js';
+import { readXlsx, packXlsx, download } from './xlsx.js';
+import { courseSheets, sampleSheets, readCourse, diffCourse, markedSheets, mergeTopics } from './course-xlsx.js';
 import { topicToCourse } from './course-from-school.js';
 import { GRADES } from './school/index.js';
 
@@ -36,6 +36,17 @@ addText({
   xlCreate: ['Tạo môn', 'Create the subject'],
   xlCancel: ['Thôi', 'Cancel'],
   xlSaved: ['Đã lưu nội dung từ Excel', 'Saved from Excel'],
+  xlAdd: ['Thêm chủ đề từ Excel', 'Add topics from Excel'],
+  xlTpDown: ['Tải chủ đề này về Excel', 'Download this topic as Excel'],
+  xlTpUp: ['Nhập Excel vào chủ đề này', 'Import Excel into this topic'],
+  xlPickT: ['Tải về Excel', 'Download Excel'],
+  xlPickSub: ['Chọn chủ đề muốn tải. Sửa ít chủ đề thì tải ít: file ngắn, AI đọc nhanh và ít nhầm hơn.', 'Pick the topics to download. Fewer topics: a shorter file an AI reads faster and with fewer mistakes.'],
+  xlPickAll: ['Tất cả chủ đề', 'All topics'],
+  xlPickBtn: ['Tải về', 'Download'],
+  xlPickNone: ['Chọn ít nhất một chủ đề', 'Pick at least one topic'],
+  xlNoMerge: ['Chưa nhập được', 'Cannot import'],
+  xlIntoT: ['Thay nội dung chủ đề "{name}"', 'Replace the topic "{name}"'],
+  xlAddT: ['Thêm {n} chủ đề vào cuối môn', 'Add {n} topics at the end'],
   xlTake: ['Lấy bài có sẵn', 'Copy built-in lessons'],
   xlTakeSub: ['Chép các bài của trang (theo sách) vào môn này để sửa. Phần chữ (bài đọc, câu, từ) cô sửa được; phần trò máy tự ra đề thành "Trò có sẵn".',
     'Copy the site\'s own lessons (by the textbook) into this subject to edit. Texts (readings, sentences, words) become editable; generated games become ready-made games.'],
@@ -51,10 +62,31 @@ addText({
 });
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fileName = s => `${String(s || 'mon-hoc').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'mon-hoc'}.xlsx`;
+const fileName = s => `${String(s || 'mon-hoc').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'mon-hoc'}.xlsx`;
 
-export const downloadCourse = c => download(courseToXlsx(c), fileName(c.name));
-export const downloadSample = () => download(sampleXlsx(), 'mau-chuong-trinh.xlsx');
+export const downloadSample = async () => download(await packXlsx(sampleSheets()), 'mau-chuong-trinh.xlsx');
+// one topic, straight away
+export const downloadTopic = async (c, tp) => download(await packXlsx(courseSheets(c, [tp.id])), fileName(`${c.name} - ${tp.name}`));
+// the whole subject or some of its topics: the teacher ticks them
+export function downloadCourse(H, c) {
+  const w = H.modal(`<div class="pgate xl-modal"><div class="pg-head"><span class="pg-ico">⬇</span><div><h2>${t('xlPickT')}</h2><small>${esc(c.icon)} ${esc(c.name)}</small></div></div>
+    <small class="pg-note">${t('xlPickSub')}</small>
+    <label class="xl-tp"><input type="checkbox" data-x="all" checked> <b>${t('xlPickAll')}</b></label>
+    <div class="xl-tree xl-topics">${c.topics.map((tp, i) => `<label class="xl-tp"><input type="checkbox" value="${i}" checked> ${esc(tp.icon)} ${esc(tp.name)} <small class="muted">· ${t('xlLessons', { n: tp.lessons.length })}</small></label>`).join('')}</div>
+    <p class="feedback bad" data-x="err"></p>
+    <div class="pg-btns"><button class="pbtn" data-x="no">${t('xlCancel')}</button><button class="pbtn primary" data-x="ok">⬇ ${t('xlPickBtn')}</button></div></div>`, { cls: 'adult-modal' });
+  const boxes = [...w.querySelectorAll('.xl-topics input')], all = w.querySelector('[data-x="all"]');
+  all.onchange = () => boxes.forEach(b => { b.checked = all.checked; });
+  boxes.forEach(b => b.onchange = () => { all.checked = boxes.every(x => x.checked); });
+  w.querySelector('[data-x="no"]').onclick = () => H.closeModal();
+  w.querySelector('[data-x="ok"]').onclick = async () => {
+    const ids = boxes.filter(b => b.checked).map(b => c.topics[+b.value].id);
+    if (!ids.length) { w.querySelector('[data-x="err"]').textContent = t('xlPickNone'); return; }
+    const one = ids.length === 1 ? c.topics.find(tp => tp.id === ids[0]) : null;
+    download(await packXlsx(courseSheets(c, ids)), fileName(one ? `${c.name} - ${one.name}` : c.name));
+    H.closeModal();
+  };
+}
 
 // the buttons: on the list of subjects ('new') or on one subject ('course')
 export const excelHtml = where => (where === 'new'
@@ -62,7 +94,7 @@ export const excelHtml = where => (where === 'new'
       <button type="button" class="pbtn" data-xl="sample">📄 ${t('xlSample')}</button><button type="button" class="pbtn" data-xl="new">⬆ ${t('xlNew')}</button></div>`
   : `<section class="pgroup"><h2>${t('xlTitle')}</h2><div class="plist pad"><small>${t('xlNote')}</small>
       <div class="xl-btns"><button class="pbtn" data-xl="down">⬇ ${t('xlDown')}</button><button class="pbtn" data-xl="import">⬆ ${t('xlImport')}</button>
-      <button class="pbtn" data-xl="sample">📄 ${t('xlSample')}</button><button class="pbtn" data-xl="take">📚 ${t('xlTake')}</button></div></div></section>`);
+      <button class="pbtn" data-xl="add">⬆ ${t('xlAdd')}</button><button class="pbtn" data-xl="sample">📄 ${t('xlSample')}</button><button class="pbtn" data-xl="take">📚 ${t('xlTake')}</button></div></div></section>`);
 
 // "Lấy bài có sẵn": pick grade, subject and topics of the site's own lessons; add(topics, skipped) saves them
 export function takeLessons(H, c, add) {
@@ -99,20 +131,22 @@ export function takeLessons(H, c, add) {
   };
 }
 
-// Pick a file, check it, show the result. old: the course to replace (null: a new course).
-// save(course) stores it (and throws an API error to show); it runs only for a file without errors.
-export function importExcel(H, { old = null, save }) {
+// Pick a file, check it, show the result. old: the course to change (null: a new course). mode: 'course' the file is the
+// whole subject; 'topic' it replaces the topic at index `at`; 'add' its topics go at the end.
+// save(course) stores the new course (and throws an API error to show); it runs only for a file without errors.
+export function importExcel(H, opts) {
   const inp = document.createElement('input');
   inp.type = 'file'; inp.accept = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-  inp.onchange = () => { const f = inp.files[0]; if (f) check(H, f, old, save); };
+  inp.onchange = () => { const f = inp.files[0]; if (f) check(H, f, opts); };
   inp.click();
 }
-async function check(H, file, old, save) {
+async function check(H, file, opts) {
+  const { old = null, save, mode = 'course', at = null } = opts;
   H.toast(t('xlReading'));
   let book;
   try { book = await readXlsx(new Uint8Array(await file.arrayBuffer())); } catch (e) { H.toast(t(e.message === 'no_unzip' ? 'xlNoUnzip' : 'xlNotXlsx')); return; }
-  const r = readCourse(book, old);
-  const again = () => { H.closeModal(); importExcel(H, { old, save }); };
+  const r = readCourse(book, mode === 'course' ? old : null);
+  const again = () => { H.closeModal(); importExcel(H, opts); };
   if (r.errors.length) {
     const show = r.errors.slice(0, 40);
     const w = H.modal(`<div class="pgate xl-modal"><div class="pg-head"><span class="pg-ico">⚠️</span><div><h2>${t('xlBadT', { n: r.errors.length })}</h2><small>${esc(file.name)}</small></div></div>
@@ -121,19 +155,31 @@ async function check(H, file, old, save) {
       ${r.errors.length > show.length ? `<small class="muted">${t('xlMore', { n: r.errors.length - show.length })}</small>` : ''}
       <div class="pg-btns">${r.errors.some(e => e.r) ? `<button class="pbtn" data-x="marked">⬇ ${t('xlMarked')}</button>` : ''}
         <button class="pbtn" data-x="again">${t('xlOther')}</button><button class="pbtn primary" data-x="close">${t('xlClose')}</button></div></div>`, { cls: 'adult-modal' });
-    w.querySelector('[data-x="marked"]')?.addEventListener('click', () => download(markErrors(book, r.errors), file.name.replace(/(\.xlsx)?$/i, ' - loi.xlsx')));
+    w.querySelector('[data-x="marked"]')?.addEventListener('click', async () => download(await packXlsx(markedSheets(book, r.errors)), file.name.replace(/(\.xlsx)?$/i, ' - loi.xlsx')));
     w.querySelector('[data-x="again"]').onclick = again;
     w.querySelector('[data-x="close"]').onclick = () => H.closeModal();
     return;
   }
-  const c = r.course;
-  const n = { t: c.topics.length, l: c.topics.reduce((a, tp) => a + tp.lessons.length, 0), a: c.topics.reduce((a, tp) => a + tp.lessons.reduce((b, l) => b + l.acts.length, 0), 0) };
-  const d = old ? diffCourse(old, c) : null;
+  // a topic file: into one topic, or added at the end
+  let c = r.course, shown = c, d = old ? diffCourse(old, c) : null;
+  if (mode !== 'course') {
+    const m = mergeTopics(old, r.course, mode === 'topic' ? at : null);
+    if (m.error) {
+      const w = H.modal(`<div class="pgate xl-modal"><div class="pg-head"><span class="pg-ico">⚠️</span><div><h2>${t('xlNoMerge')}</h2><small>${esc(file.name)}</small></div></div>
+        <p>${esc(m.error)}</p><div class="pg-btns"><button class="pbtn" data-x="again">${t('xlOther')}</button><button class="pbtn primary" data-x="close">${t('xlClose')}</button></div></div>`, { cls: 'adult-modal' });
+      w.querySelector('[data-x="again"]').onclick = again;
+      w.querySelector('[data-x="close"]').onclick = () => H.closeModal();
+      return;
+    }
+    c = m.course; shown = m.part.now; d = diffCourse(m.part.old, m.part.now);
+  }
+  const n = { t: shown.topics.length, l: shown.topics.reduce((a, tp) => a + tp.lessons.length, 0), a: shown.topics.reduce((a, tp) => a + tp.lessons.reduce((b, l) => b + l.acts.length, 0), 0) };
+  const what = mode === 'topic' ? t('xlIntoT', { name: esc(old.topics[at].name) }) : mode === 'add' ? t('xlAddT', { n: shown.topics.length }) : `${esc(c.icon)} ${esc(c.name)}`;
   const w = H.modal(`<div class="pgate xl-modal"><div class="pg-head"><span class="pg-ico">✅</span><div><h2>${t('xlOkT')}</h2><small>${esc(file.name)}</small></div></div>
-    <p><b>${esc(c.icon)} ${esc(c.name)}</b><br><small>${t('xlSum', n)}</small></p>
-    ${d ? `<small class="pg-note">${t('xlDiff', d)}${d.drop.length ? `<br><b>${t('xlDrop', { n: d.drop.length, list: esc(d.drop.slice(0, 8).join(', ')) + (d.drop.length > 8 ? '…' : '') })}</b>` : ''}</small>` : ''}
-    ${old && r.src && r.src !== old.id ? `<small class="pg-note warn">${t('xlOtherSrc')}</small>` : ''}
-    <div class="xl-tree">${c.topics.map(tp => `<details><summary>${esc(tp.icon)} ${esc(tp.name)} <small class="muted">· ${tp.lessons.length}</small></summary>
+    <p><b>${what}</b><br><small>${t('xlSum', n)}</small></p>
+    ${d && mode !== 'add' ? `<small class="pg-note">${t('xlDiff', d)}${d.drop.length ? `<br><b>${t('xlDrop', { n: d.drop.length, list: esc(d.drop.slice(0, 8).join(', ')) + (d.drop.length > 8 ? '…' : '') })}</b>` : ''}</small>` : ''}
+    ${mode === 'course' && old && r.src && r.src !== old.id ? `<small class="pg-note warn">${t('xlOtherSrc')}</small>` : ''}
+    <div class="xl-tree">${shown.topics.map(tp => `<details><summary>${esc(tp.icon)} ${esc(tp.name)} <small class="muted">· ${tp.lessons.length}</small></summary>
       <ol>${tp.lessons.map(l => `<li>${esc(l.title)} <small class="muted">· ${t('xlActs', { n: l.acts.length })}</small></li>`).join('')}</ol></details>`).join('')}</div>
     <p class="feedback bad" data-x="err"></p>
     <div class="pg-btns"><button class="pbtn" data-x="no">${t('xlCancel')}</button><button class="pbtn primary" data-x="ok">${t(old ? 'xlSave' : 'xlCreate')}</button></div></div>`, { cls: 'adult-modal' });

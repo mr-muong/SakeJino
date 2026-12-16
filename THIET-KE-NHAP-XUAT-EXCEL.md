@@ -56,7 +56,7 @@ Mỗi loại dùng các cột theo quy tắc cố định:
 | Trò có sẵn | 1 trò | tên trò (theo danh sách ở sheet Hướng dẫn) | | | | tùy chọn của trò: `Bảng: 3, 4 · Dạng: nhân, chia · Số lượt: 5` |
 
 Giới hạn (như máy chủ đang có): 30 chủ đề, 40 bài mỗi chủ đề, 5 hoạt động mỗi bài, trắc nghiệm tối đa 3 đáp án sai,
-đoạn văn tối đa 3000 ký tự, cả môn tối đa 300 KB; tối đa 20 môn mỗi lớp.
+đoạn văn tối đa 3000 ký tự, cả môn tối đa 800 KB; tối đa 20 môn mỗi lớp.
 
 ### Sheet "Hướng dẫn"
 - Các bước dùng file; bảng quy tắc cột ở trên với ví dụ cho từng loại.
@@ -125,3 +125,13 @@ Bài mới (cô thêm, không có mã) được cấp mã mới khi nhập. Cô 
   bài không chép được phần nào thì bỏ). Cả 441 bài: 428 bài, 828 hoạt động, 64 phần chưa chép được.
 - Bài đọc của cô cho phép câu hỏi 2 đáp án (Yes / No) cả ở phần kiểm tra (`own: true` trong `vread`).
 - `tools/kiem-tra-chuong-trinh.mjs`: xuất → nhập lại mọi khung mẫu, mọi trò, mọi chủ đề chép từ bài gốc ra đúng như cũ; 12 file lỗi cố ý báo đúng dòng / cột.
+
+## Đợt 2 (2026-12-16): theo chủ đề, nén file, 800 KB
+Sau lần thử thật (thêm bài "7. Reading & Writing" cho 12 unit của môn A1 qua Excel):
+- **Theo chủ đề**: mỗi chủ đề có nút **⬇ Excel** (tải riêng chủ đề) và **⬆ Excel** (file đúng 1 chủ đề thay nội dung chủ đề đó,
+  giữ mã chủ đề và đề đã gắn; mã bài trùng với chủ đề khác thì cấp mã mới). Mục "Soạn bằng Excel" thêm **⬆ Thêm chủ đề từ Excel**
+  (thêm vào cuối môn); **⬇ Tải về Excel** cho tick cả môn hoặc vài chủ đề. Cùng một form; sheet Mã ghi thêm dòng "Chủ đề" khi file chỉ có một phần môn.
+  Lý do: AI của cô đọc cả môn ~70–80 nghìn token, một chủ đề ~5–8 nghìn.
+- **Nén**: file tải về nén deflate bằng `CompressionStream` (`packXlsx`): cả môn A1 1,1 MB → 145 KB, một chủ đề 16 KB. Trình duyệt không có thì tải không nén.
+- **Giới hạn mỗi môn 300 → 800 KB** (môn A1 sau khi thêm đã 317 KB); máy chủ nhận gói môn học tới 3 × 800 KB (`body(req, max)`), các API khác vẫn 256 KB.
+- Xếp bước giữ ngôn ngữ (cột J "Ngôn ngữ") khi xuất / nhập.

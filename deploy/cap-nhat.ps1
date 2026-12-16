@@ -9,6 +9,7 @@ param(
   [string]$Root = 'C:\DaoKhamPha',
   [string]$Branch = 'main',
   [string]$WebTask = 'DaoKhamPha-Web',
+  [string]$DevTask = 'DaoKhamPha-Dev',
   [switch]$Force
 )
 
@@ -132,6 +133,13 @@ try {
       Start-Sleep -Seconds 1
       Start-ScheduledTask -TaskName $WebTask
       Write-Log 'Đã khởi động lại máy chủ web (mã máy chủ thay đổi).'
+    }
+    # ... and the test copy (dev.sakejino.com, cai-ban-thu.ps1): same code, its own data
+    if (Get-ScheduledTask -TaskName $DevTask -ErrorAction SilentlyContinue) {
+      Stop-ScheduledTask -TaskName $DevTask -ErrorAction SilentlyContinue
+      Start-Sleep -Seconds 1
+      Start-ScheduledTask -TaskName $DevTask
+      Write-Log 'Đã khởi động lại bản thử.'
     }
   }
 

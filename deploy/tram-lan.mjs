@@ -61,7 +61,7 @@ async function handle(req, url) {
     try { const s = statfsSync(ROOT); disk = Math.round(s.bavail * s.bsize / 1e9) + ' GB trống'; } catch { /* old Node */ }
     const deployed = existsSync(join(ROOT, 'deployed.txt')) ? readFileSync(join(ROOT, 'deployed.txt'), 'utf8').trim() : '';
     return {
-      may: process.env.COMPUTERNAME, banDangChay: deployed.slice(0, 12), web: await taskState('DaoKhamPha-Web'),
+      may: process.env.COMPUTERNAME, banDangChay: deployed.slice(0, 12), web: await taskState('DaoKhamPha-Web'), banThu: await taskState('DaoKhamPha-Dev'),
       capNhat: await taskState('DaoKhamPha-CapNhat'), taoGiong: (await voiceRunning()) ? 'đang chạy' : 'không chạy',
       taoGiongCuoi: tail(join(LOGS, 'tao-giong.log'), 1), capNhatCuoi: tail(join(LOGS, 'cap-nhat.log'), 3), dia: disk,
     };

@@ -244,3 +244,24 @@ bản trạm mới trên GitHub được `cap-nhat.ps1` chép sang `C:\DaoKhamPh
 | `node tools/may-chu.mjs khoi-dong-lai` | khởi động lại máy chủ web |
 | `node tools/may-chu.mjs tao-giong` / `dung-tao-giong` | bật / tắt việc tạo sẵn giọng đọc |
 
+
+## Bản thử dev.sakejino.com (dữ liệu riêng), tùy chọn
+
+Bản thử chạy cùng mã với sakejino.com nhưng có dữ liệu riêng (`C:\DaoKhamPha\data-test`): tạo tài khoản, bé, làm bài
+thử ở đó không đụng tới các gia đình thật. Claude và phiên Tester tự tạo và dùng tài khoản thử trên bản này.
+
+1. Cloudflare: tunnel `mini-pc` → **Routes** → **Add route** → **Published application**: Subdomain `dev`,
+   Domain `sakejino.com`, Service URL **`http://localhost:8081`** (http, không phải https).
+2. Trên mini PC, PowerShell "Run as administrator":
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass -Force
+C:\DaoKhamPha\repo\deploy\cai-ban-thu.ps1
+```
+
+   Script tạo thư mục dữ liệu, tác vụ `DaoKhamPha-Dev` (cổng 8081, tự chạy khi bật máy) rồi hỏi mật khẩu cho tài
+   khoản quản trị `dev-admin` của bản thử (gõ 2 lần; chỉ có trên bản thử).
+3. Mở https://dev.sakejino.com, đăng nhập `dev-admin`, tạo mã mời gia đình / lớp cho người thử.
+
+Tự cập nhật đưa mã mới lên cả hai bản và khởi động lại cả bản thử khi mã máy chủ đổi. `node tools/may-chu.mjs trang-thai`
+cho biết tác vụ bản thử (`banThu`). Gỡ bản thử: xóa tác vụ `DaoKhamPha-Dev` trong Task Scheduler và thư mục `data-test`.

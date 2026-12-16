@@ -47,5 +47,82 @@ for (const tpl of courseTemplates()) for (const tp of tpl.course.topics) for (co
   l.acts.forEach((a, i) => play(`${tpl.id} · ${tp.name} · ${l.title} #${i + 1}`, a));
 }
 if (!courseTemplates().length) fail('mẫu', 'không đọc được mẫu nào trong server/mau');
+
+// Excel (THIET-KE-NHAP-XUAT-EXCEL.md): every course goes out to a file and back in unchanged; broken files say where
+const { courseToXlsx, readCourse, markErrors, SAMPLE } = await import('../js/course-xlsx.js');
+const { readXlsx, writeXlsx } = await import('../js/xlsx.js');
+const { cleanCourse } = await import('../server/courses.mjs');
+const same = a => (a.t === 'game' ? { t: 'game', kind: a.kind, p: gameValues(CATALOG.find(c => c.kind === a.kind), a.p) }
+  : a.t === 'read' ? { ...a, emoji: a.emoji || '📖', qs: a.qs.map(q => ({ ...q, pic: q.pic || '' })) }
+  : a.t === 'quiz' ? { ...a, qs: a.qs.map(q => ({ ...q, pic: q.pic || '' })) } : a.t === 'order' && a.mode === 'steps' ? { ...a, lang: 'vi' } : a);
+const shape = c => JSON.stringify({ n: c.name, i: c.icon, g: c.grade, t: c.topics.map(tp => [tp.id, tp.name, tp.icon, tp.tests, tp.lessons.map(l => [l.id, l.title, l.acts.map(same)])]) });
+let xn = 0;
+async function round(what, c) {
+  xn++;
+  const r = readCourse(await readXlsx(courseToXlsx(c)), c);
+  if (r.errors.length) return fail(`Excel ${what}`, r.errors.slice(0, 3).map(e => `dòng ${e.r} ${e.c}: ${e.msg}`).join(' / '));
+  const want = shape(cleanCourse(c)), got = shape(cleanCourse(r.course));
+  if (want !== got) { let k = 0; while (want[k] === got[k]) k++; fail(`Excel ${what}`, `khác sau khi nhập lại: …${want.slice(k - 40, k + 60)} ≠ …${got.slice(k - 40, k + 60)}`); }
+}
+for (const tpl of courseTemplates()) await round(tpl.id, tpl.course);
+const every = { name: 'Mọi trò', icon: '🧪', grade: 3, color: '#5b7cfa', topics: [{ id: 't1', name: 'Trò có sẵn', icon: '🎮', tests: [], lessons: CATALOG.flatMap(c =>
+  [{ id: `g${c.kind}`, title: c.name[0], acts: [{ t: 'game', kind: c.kind, p: {} }] },
+    ...c.fields.filter(f => f.type === 'multi').map(f => ({ id: `m${c.kind}`.slice(0, 10), title: `${c.name[0]} nhiều`, acts: [{ t: 'game', kind: c.kind, p: { [f.key]: f.opts.map(o => o[0]) } }] }))]).slice(0, 40) },
+  { id: 't2', name: 'Của cô', icon: '✍️', tests: ['de-1'], lessons: OWN.map((a, i) => ({ id: `o${i}`, title: `Bài ${i}`, acts: [a] })) }] };
+const seen = new Set(); every.topics[0].lessons = every.topics[0].lessons.filter(l => !seen.has(l.id) && seen.add(l.id));
+await round('mọi loại hoạt động', every);
+const sample = readCourse(await readXlsx(courseToXlsx(SAMPLE)));
+if (sample.errors.length) fail('Excel file mẫu', sample.errors.map(e => `dòng ${e.r} ${e.c}: ${e.msg}`).join(' / '));
+// broken files: each must give an error on the right row and column
+const H = ['Chủ đề', 'Bài', 'Hoạt động', 'Nội dung', 'Đúng / Vế phải', 'Sai 1', 'Sai 2', 'Sai 3', 'Hình', 'Tùy chọn', 'Mã'];
+const top = [[''], ['Tên môn', 'Thử'], ['Biểu tượng', '🧪'], ['Lớp', 'Lớp 2'], [], H];
+const BROKEN = [
+  ['đáp án đúng trống', [['Chủ đề 1', 'Bài 1', 'Trắc nghiệm', 'Câu?', '', 'sai']], 7, 'E'],
+  ['loại sai', [['Chủ đề 1', 'Bài 1', 'Trac nghiemm', 'Câu?', 'a', 'b']], 7, 'C'],
+  ['thiếu đáp án sai', [['Chủ đề 1', 'Bài 1', 'Trắc nghiệm', 'Câu?', 'a']], 7, 'F'],
+  ['bài chưa có chủ đề', [['', 'Bài 1', 'Nối cặp', 'a', 'b'], ['', '', '', 'c', 'd']], 7, 'A'],
+  ['dòng không thuộc hoạt động', [['Chủ đề 1', 'Bài 1'], ['', '', '', 'lạc', 'x']], 8, 'C'],
+  ['6 hoạt động', [['Chủ đề 1', 'Bài 1', 'Xếp câu', 'Em đi học.'], ...Array.from({ length: 5 }, () => ['', '', 'Xếp câu', 'Em đi học.'])], 7, 'B'],
+  ['cột thừa ở nối cặp', [['Chủ đề 1', 'Bài 1', 'Nối cặp', 'a', 'b', 'c'], ['', '', '', 'd', 'e']], 7, 'F'],
+  ['tùy chọn trò sai', [['Chủ đề 1', 'Bài 1', 'Trò có sẵn', 'Bảng nhân, bảng chia', '', '', '', '', '', 'Bảng: 13']], 7, 'J'],
+  ['tên trò sai', [['Chủ đề 1', 'Bài 1', 'Trò có sẵn', 'Bảng cửu chương']], 7, 'D'],
+  ['bài đọc không có câu hỏi', [['Chủ đề 1', 'Bài 1', 'Bài đọc', 'Một đoạn văn.']], 7, 'D'],
+  ['chia nhóm một nhóm', [['Chủ đề 1', 'Bài 1', 'Chia nhóm', 'Nhóm', 'a, b']], 7, 'D'],
+  ['lớp sai', [['Chủ đề 1', 'Bài 1', 'Xếp câu', 'Em đi học.']], 4, 'B', r => { r[3] = ['Lớp', 'Lớp 15']; }],
+];
+for (const [what, body, row, col, edit] of BROKEN) {
+  xn++;
+  const rows = [...top.map(r => [...r]), ...body];
+  if (edit) edit(rows);
+  const book = await readXlsx(writeXlsx([{ name: 'Chương trình', rows }]));
+  const r = readCourse(book);
+  if (r.course || !r.errors.some(e => e.r === row && e.c === col)) fail(`Excel lỗi "${what}"`, `cần lỗi ở dòng ${row} cột ${col}, có: ${r.errors.map(e => `${e.r}${e.c} ${e.msg}`).join(' / ') || 'không lỗi'}`);
+  const marked = await readXlsx(markErrors(book, r.errors));
+  if (!marked.sheets[0].rows[row - 1]?.[11]) fail(`Excel lỗi "${what}"`, 'file đánh dấu lỗi không có cột Lỗi');
+}
+// a good file in another layout: Google Sheets / a hand-made file with only the sheet and no ids
+{
+  xn++;
+  const rows = [...top, ['👋 Chào hỏi', 'Bài 1', 'Trắc nghiệm', 'Hello là gì?', 'xin chào', 'tạm biệt', '', '', '👋', 'Số câu: 1'],
+    ['', 'Bài 2', 'Trò có sẵn', 'Bảng nhân, bảng chia', '', '', '', '', '', 'Bảng: 3, 4 | Dạng bài: nhân'], ['', '', 'bai doc', 'Hi.\nI am Tom.', '', '', '', '', '', 'English'], ['', '', '', 'Who?', 'Tom', 'Ann']];
+  const r = readCourse(await readXlsx(writeXlsx([{ name: 'Sheet1', rows }])));
+  if (r.errors.length) fail('Excel file tự làm', r.errors.map(e => `dòng ${e.r} ${e.c}: ${e.msg}`).join(' / '));
+  else if (r.course.topics[0].icon !== '👋' || r.course.topics[0].lessons[1].acts[1].lang !== 'en' || r.course.topics[0].lessons[1].acts[0].p.tables?.join() !== '3,4') fail('Excel file tự làm', JSON.stringify(r.course.topics[0]).slice(0, 300));
+}
+// "Lấy bài có sẵn": every school topic copied into a course plays, and goes through Excel unchanged
+const { topicToCourse } = await import('../js/course-from-school.js');
+const { allTopics } = await import('../js/school/index.js');
+{
+  const used = new Set(), nid = p => { let i; do i = p + Math.random().toString(36).slice(2, 7); while (used.has(i)); used.add(i); return i; };
+  const copied = allTopics().map(tp => ({ tp, ...topicToCourse(tp, nid) }));
+  let cl = 0, ca = 0, cs = 0;
+  for (const { tp, topic, skipped } of copied) {
+    cs += skipped;
+    for (const l of topic.lessons) { cl++; l.acts.forEach((a, i) => { ca++; play(`chép ${tp.id} · ${l.title} #${i + 1}`, a); }); }
+  }
+  for (let i = 0; i < copied.length; i += 30) await round(`chép chủ đề ${i + 1}–${Math.min(i + 30, copied.length)}`, { name: 'Chép', icon: '📚', grade: 2, color: '#5b7cfa', topics: copied.slice(i, i + 30).map(x => x.topic) });
+  console.log(`Lấy bài có sẵn: ${cl} bài, ${ca} hoạt động, ${cs} phần chưa chép được.`);
+}
+console.log(`Excel: ${xn} lần thử.`);
 console.log(bad ? `${bad} lỗi / ${n} màn` : `Tất cả ${n} màn đều ổn: ${CATALOG.length} trò có sẵn, ${OWN.length} hoạt động mẫu, ${tl} bài của các chương trình mẫu.`);
 process.exit(bad ? 1 : 0);

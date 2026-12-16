@@ -11,6 +11,7 @@ import { t, tr, addText } from './i18n.js';
 import { gradeName, PRE, UNI } from './school/index.js';
 import { CATALOG, catalogOf, gameValues } from './school/course-kit.js';
 import { playCourseLesson, renderAsKidHome, renderAsKidCourse } from './school/course.js';
+import { excelHtml, importExcel, downloadCourse, downloadSample, takeLessons } from './course-excel.js';
 
 addText({
   ceTitle: ['Nội dung môn học', 'Course content'],
@@ -252,7 +253,7 @@ function listPage(H, P) {
       ${mine.list.length ? `<optgroup label="${t('ceFrameMine')}">${mine.list.map(c => `<option value="c:${esc(c.id)}" ${pickFrame === `c:${c.id}` ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</optgroup>` : ''}</select>
     <label for="ce-name"><b>${t('ceName')}</b></label>
     <div class="pw-line"><input id="ce-name" maxlength="60" placeholder="${t('ceNewPh')}" autocomplete="off"></div>
-    <div class="pw-line"><small class="muted grow">${t('ceNewSub')}</small><button class="pbtn primary">${t('ceCreate')}</button></div></form></section>
+    <div class="pw-line"><small class="muted grow">${t('ceNewSub')}</small><button class="pbtn primary">${t('ceCreate')}</button></div>${excelHtml('new')}</form></section>
   ${isClass() ? '' : P.group('', P.row({ href: R.courseFrames, ico: 'book', tint: 'blue', title: t('ceFramesRow'), sub: t('ceFramesRowSub', { n: tpls?.length || 0 }) }))}
   </div>`;
   if (pickFrame) { pickFrame = ''; setTimeout(() => $('#ce-name')?.focus(), 50); }
@@ -266,6 +267,13 @@ function listPage(H, P) {
     api.templates().then(r => { const had = tpls; tpls = r.templates; if ((had == null || tpls.length !== had.length) && location.hash === R.courses) listPage(H, P); })
       .catch(() => { tpls = tpls || []; });
   }
+  // Excel: the empty form, or a whole new subject from a file
+  $('[data-xl="sample"]').onclick = () => downloadSample();
+  $('[data-xl="new"]').onclick = () => importExcel(H, { save: async c => {
+    const r = await api.add({ ...c, origin: { kind: 'own', id: '', name: '' }, color: COLORS[mine.list.length % COLORS.length] });
+    mine.list.push(r.course);
+    H.go(`${R.courses}/${r.course.id}`);
+  } });
   $('.ce-new').onsubmit = async e => {
     e.preventDefault();
     const name = $('#ce-name').value.trim();
@@ -330,6 +338,7 @@ function coursePage(H, P, c) {
       <div><b>${t('ceColor')}</b><div class="ce-chips">${COLORS.map(x => `<button class="ce-sw ${x === c.color ? 'on' : ''}" data-color="${x}" style="background:${x}" aria-label="${x}"></button>`).join('')}</div></div>
       <label><b>${t('ceGrade')}</b><select data-f="grade">${grades.map(g => `<option value="${g}" ${g === c.grade ? 'selected' : ''}>${esc(tr(gradeName(g)))}</option>`).join('')}</select></label>
     </div></section>
+    ${excelHtml('course')}
     <section class="pgroup"><h2>${t('ceTopics')}</h2>
       ${c.topics.map((tp, i) => `<div class="plist pad ce-topic" data-tp="${i}">
         <div class="ce-tphead"><input class="ce-tpicon" data-tpf="icon" maxlength="8" value="${esc(tp.icon)}" aria-label="${t('ceIcon')}">
@@ -374,6 +383,22 @@ function coursePage(H, P, c) {
   root.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
+    if (d.xl) {   // Excel: download this subject / the form, or replace its content from a file
+      try { await flush(H, c); } catch (err) { return H.toast(H.errText(err)); }
+      if (d.xl === 'down') downloadCourse(c);
+      else if (d.xl === 'sample') downloadSample();
+      else if (d.xl === 'take') takeLessons(H, c, async tps => {
+        const r = await api.save(c.id, body({ ...c, topics: [...c.topics, ...tps] }));
+        Object.assign(c, { topics: r.course.topics, updated: r.course.updated });
+        draw();
+      });
+      else importExcel(H, { old: c, save: async nc => {
+        const r = await api.save(c.id, body({ ...c, name: nc.name, icon: nc.icon, grade: nc.grade, topics: nc.topics }));
+        Object.assign(c, { name: r.course.name, icon: r.course.icon, grade: r.course.grade, topics: r.course.topics, updated: r.course.updated });
+        draw();
+      } });
+      return;
+    }
     if (d.icon) { c.icon = d.icon; }
     else if (d.color) { c.color = d.color; }
     else if (d.addtp != null) c.topics.push({ id: newId(c, 't'), name: t('ceNewTopic'), icon: '📗', lessons: [], tests: [] });

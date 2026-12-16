@@ -31,7 +31,7 @@ function genOwn(def, r) {
       .map(q => ({ q: clean(q.q), answer: clean(q.a[0]), options: r.shuffle(uniq(q.a)) }));
     if (!clean(a.text) || !qs.length) return null;
     const emoji = esc(clean(a.emoji) || '📖');
-    return { kind: 'vread', title2: clean(a.title) || '📖', emoji, scene: [emoji], text: clean(a.text), qs, expr: clean(a.title), en: a.lang === 'en',
+    return { kind: 'vread', title2: clean(a.title) || '📖', emoji, scene: [emoji], text: clean(a.text), qs, own: true, expr: clean(a.title), en: a.lang === 'en',
       say: pair('Đọc đoạn văn (bấm 🔊 để nghe), rồi trả lời từng câu hỏi bên dưới.', 'Read the passage (press 🔊 to hear it), then answer each question below.'),
       hints: [pair('Câu trả lời có trong đoạn văn. Tìm câu có từ giống trong câu hỏi.', 'The answer is in the passage. Find the sentence with the same words as the question.'),
         pair('Đọc lại chậm từng câu, lấy ngón tay dò theo dòng chữ.', 'Read each sentence again slowly, following the line with your finger.')] };

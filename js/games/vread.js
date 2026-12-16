@@ -100,7 +100,7 @@ function genVread(def, r) {
 
 // Check for tools/kiem-tra-man.mjs: returns a one-line summary, or bad(id, message).
 export function check(lv, id, bad) {
-  for (const q of lv.qs) if (q.options.filter(o => o === q.answer).length !== 1 || new Set(q.options).size !== q.options.length || q.options.length < 3) return bad(id, `câu hỏi sai: ${q.q}`);
+  for (const q of lv.qs) if (q.options.filter(o => o === q.answer).length !== 1 || new Set(q.options).size !== q.options.length || q.options.length < (lv.own ? 2 : 3)) return bad(id, `câu hỏi sai: ${q.q}`);
   return `đọc hiểu "${lv.title2}": ${lv.qs.map(q => q.q).join(' / ')}`;
 }
 

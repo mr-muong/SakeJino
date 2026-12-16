@@ -7,7 +7,7 @@ import { shared } from './account.js';
 import { t, tr, addText } from './i18n.js';
 import { icon } from './parents.js';
 import { gradeName } from './school/index.js';
-import { catalogOf, gameValues } from './school/course-kit.js';
+import { topicsHtml, courseSize } from './course-view.js';
 import { actReady } from './course-edit.js';
 import { playCourseLesson } from './school/course.js';
 import { shName, shWho, tplHash, noteModal } from './shared-tpl.js';
@@ -38,15 +38,7 @@ addText({
   tvTopWeights: ['Trọng số các mục chính cộng lại {w}%, không phải 100%', 'Top-level weights add up to {w}%, not 100%'],
   tvEmptyGroup: ['Nhóm "{n}" chưa có cột nào', 'Group "{n}" has no columns'],
   tvBadMax: ['Cột "{n}" có điểm tối đa không hợp lệ', 'Column "{n}" has a bad top mark'],
-  tvSize: ['{t} chủ đề · {l} bài · {a} hoạt động', '{t} topics · {l} lessons · {a} activities'],
-  tvTopic: ['Chủ đề {i}', 'Topic {i}'],
   tvColLesson: ['Bài', 'Lesson'], tvColWhat: ['Nội dung', 'Content'],
-  tvPlay: ['Chơi thử', 'Try'],
-  tvNoAct: ['(chưa có hoạt động)', '(no activity)'],
-  tvQuiz: ['Trắc nghiệm: {n} câu mỗi lượt, có {m} câu', 'Quiz: {n} a round, {m} questions'],
-  tvRead: ['Đọc hiểu', 'Reading'], tvReadQs: ['{n} câu hỏi', '{n} questions'],
-  tvOrderW: ['Sắp xếp từ thành câu', 'Put words in order'], tvOrderS: ['Sắp xếp các bước', 'Put steps in order'],
-  tvPairs: ['Nối cặp: {n} cặp', 'Pairs: {n}'], tvGroups: ['Phân nhóm', 'Sort into groups'],
   tvShow: ['xem', 'show'],
   tvColName: ['Tên', 'Name'], tvColKind: ['Loại', 'Kind'], tvColW: ['Trọng số', 'Weight'], tvColMax: ['Điểm tối đa', 'Top mark'],
   tvGroup: ['Nhóm', 'Group'], tvCol: ['Cột điểm', 'Column'],
@@ -133,36 +125,11 @@ function courseChecks(d) {
   if (bad) out.push(t('tvBadAct', { n: bad }));
   return out;
 }
-function actHtml(a) {
-  const more = (label, body) => `<details class="tv-more"><summary>${label}</summary>${body}</details>`;
-  const qs = list => `<ol class="tv-qs">${(list || []).map(q => `<li>${q.pic ? `${esc(q.pic)} ` : ''}${esc(q.q)}<br>${(q.a || []).map((w, i) => `<span class="tv-a ${i ? '' : 'ok'}">${i ? '' : '✓ '}${esc(w)}</span>`).join(' ')}</li>`).join('')}</ol>`;
-  switch (a.t) {
-    case 'game': {
-      const c = catalogOf(a.kind);
-      if (!c) return `🎮 ${esc(a.kind)}`;
-      const v = gameValues(c, a.p);
-      const vals = c.fields.map(f => { const x = v[f.key], pick = Array.isArray(x) ? x : [x]; return `${tr(f.label)}: ${pick.map(k => tr(f.opts.find(o => o[0] === k)?.[1] || [String(k), String(k)])).join(', ')}`; }).join(' · ');
-      return `${esc(c.icon)} ${esc(tr(c.name))}${vals ? `<small class="muted"> · ${esc(vals)}</small>` : ''}`;
-    }
-    case 'quiz': return more(`📝 ${t('tvQuiz', { n: a.n, m: (a.qs || []).length })}`, qs(a.qs));
-    case 'read': return more(`📖 ${t('tvRead')}: ${esc(a.emoji)} ${esc(a.title)} · ${t('tvReadQs', { n: (a.qs || []).length })}`,
-      `<p class="tv-text">${esc(a.text).replace(/\n/g, '<br>')}</p>${qs(a.qs)}`);
-    case 'order': return more(`🔢 ${t(a.mode === 'steps' ? 'tvOrderS' : 'tvOrderW')} (${(a.list || []).length})`, `<ol class="tv-qs">${(a.list || []).map(x => `<li>${esc(x)}</li>`).join('')}</ol>`);
-    case 'pairs': return more(`🔗 ${t('tvPairs', { n: (a.pairs || []).length })}${a.title ? ` · ${esc(a.title)}` : ''}`, `<ul class="tv-qs">${(a.pairs || []).map(p => `<li>${esc(p[0])} ↔ ${esc(p[1])}</li>`).join('')}</ul>`);
-    case 'groups': return more(`🗂 ${t('tvGroups')}: ${(a.groups || []).map(g => esc(g.name)).join(', ')}`, `<ul class="tv-qs">${(a.groups || []).map(g => `<li><b>${esc(g.name)}</b>: ${g.words.map(esc).join(', ')}</li>`).join('')}</ul>`);
-    default: return esc(a.t);
-  }
-}
 function courseHtml(x, kind, id, own) {
   const d = x.data || {}, topics = d.topics || [];
-  const nL = topics.reduce((n, tp) => n + (tp.lessons || []).length, 0), nA = topics.reduce((n, tp) => n + (tp.lessons || []).reduce((m, l) => m + (l.acts || []).length, 0), 0);
   const play = l => `#/quan-tri/choi/${kind}~${encodeURIComponent(id)}~${own ? 'own' : x.status === 'ask' ? 'ask' : 'x'}~${l.id}`;
-  return `<p class="pnote-s">${d.grade != null ? `${esc(tr(gradeName(+d.grade)))} · ` : ''}${t('tvSize', { t: topics.length, l: nL, a: nA })}</p>
-    ${topics.map((tp, i) => `<section class="pgroup"><h2 class="split">${esc(tp.icon)} ${t('tvTopic', { i: i + 1 })}: ${esc(tp.name)}<span>${(tp.lessons || []).length}</span></h2>
-      <div class="plist">${(tp.lessons || []).map((l, k) => `<div class="tv-lesson">
-        <div class="tv-lhead"><b>${k + 1}. ${esc(l.title)}</b>${(l.acts || []).length ? `<a class="pbtn" href="${play(l)}">▶ ${t('tvPlay')}</a>` : ''}</div>
-        ${(l.acts || []).length ? (l.acts || []).map(a => `<div class="tv-act">${actHtml(a)}</div>`).join('') : `<span class="a-bad">${t('tvNoAct')}</span>`}</div>`).join('')
-        || `<p class="pempty">—</p>`}</div></section>`).join('')}`;
+  return `<p class="pnote-s">${d.grade != null ? `${esc(tr(gradeName(+d.grade)))} · ` : ''}${t('tvSize', courseSize(topics))}</p>
+    ${topicsHtml(topics, { play })}`;
 }
 
 // ── a grade-book frame: checks and its tree of groups and columns ──

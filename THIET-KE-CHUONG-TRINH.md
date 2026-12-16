@@ -55,3 +55,9 @@ Bảng tiến độ cho cô, mở bài theo ngày, chép / chia sẻ chương tr
 - Trang đầu của tài khoản lớp theo kiểu Góc Ba Mẹ: lời chào, "Công việc của giáo viên" (chương trình, đề, lớp và học sinh, Góc Giáo viên), "Học sinh học trên máy này", đăng xuất.
 - Thông tin người lớn (cột `families.display_name`, `families.gender`, PUT `/api/profile`): tên và xưng hô (cô / thầy cho lớp, mẹ / ba cho gia đình);
   lời chào "Chào cô Lan!", "Chào mẹ Hoa!"; chưa có tên thì "Chào thầy cô!" / "Chào ba mẹ!". Sửa ở Góc Ba Mẹ → Gia đình / Lớp học → "Thông tin của bạn".
+
+## Trang tổng quan môn của giáo viên (2026-12-16)
+Bấm vào một môn trong kho mở **trang tổng quan** (cùng cách hiển thị với trang xem khung của Quản trị, module chung `js/course-view.js`):
+mọi chủ đề, bài và hoạt động (bấm để xem câu hỏi), đề gắn kèm. Trên cùng: 👁 Xem như học sinh, ✏️ Sửa cả giáo trình, hàng nút Excel.
+Mỗi chủ đề: ✏️ Sửa (trang soạn chỉ chủ đề đó, `#/co/kho/mon/<môn>.@<chủ đề>`), ⬇ Excel, ⬆ Excel. Mỗi bài: ✏️ Sửa, ▶ Chơi thử.
+Sửa cả giáo trình (`<môn>.~sua`) là trang soạn cũ (tên, biểu tượng, màu, lớp, mọi chủ đề, ẩn / xóa / nhân bản / đề xuất).

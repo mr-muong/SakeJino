@@ -88,8 +88,11 @@ export function downloadCourse(H, c) {
   };
 }
 
-// the buttons: on the list of subjects ('new') or on one subject ('course')
-export const excelHtml = where => (where === 'new'
+// the buttons: on the list of subjects ('new') or on a subject's overview ('bar')
+export const excelHtml = where => (where === 'bar'
+  ? `<div class="xl-bar"><b title="${t('xlNote')}">Excel</b><button class="pbtn sm" data-xl="down">⬇ ${t('xlDown')}</button><button class="pbtn sm" data-xl="import">⬆ ${t('xlImport')}</button>
+      <button class="pbtn sm" data-xl="add">⬆ ${t('xlAdd')}</button><button class="pbtn sm" data-xl="sample">📄 ${t('xlSample')}</button><button class="pbtn sm" data-xl="take">📚 ${t('xlTake')}</button></div>`
+  : where === 'new'
   ? `<div class="pw-line xl-line"><small class="muted grow">${t('xlNewNote')}</small>
       <button type="button" class="pbtn" data-xl="sample">📄 ${t('xlSample')}</button><button type="button" class="pbtn" data-xl="new">⬆ ${t('xlNew')}</button></div>`
   : `<section class="pgroup"><h2>${t('xlTitle')}</h2><div class="plist pad"><small>${t('xlNote')}</small>

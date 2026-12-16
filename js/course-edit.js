@@ -1,6 +1,8 @@
 // The teacher's course editor in the Teacher's Corner (THIET-KE-CHUONG-TRINH.md), #/ba-me/chuong-trinh[/<where>]:
 //   (none)            the class's courses, make a new one
-//   <course>          one course: name, icon, colour, grade; its topics, their lessons and pinned tests
+//   <course>          one course at a glance: every topic, lesson and activity; Excel; edit the whole or one topic
+//   <course>.~sua     edit the whole course: name, icon, colour, grade; its topics, their lessons and pinned tests
+//   <course>.@<topic> edit one topic: its name, lessons and pinned tests
 //   <course>.<lesson> one lesson: title and its activities (ready-made games or the teacher's own content)
 //   <course>.<lesson>.thu  try the lesson as a kid would (nothing saved)
 // Every change is saved by itself a moment later (PUT /api/courses/mine/<id>); the server cleans what it keeps.
@@ -11,6 +13,7 @@ import { t, tr, addText } from './i18n.js';
 import { gradeName, PRE, UNI } from './school/index.js';
 import { CATALOG, catalogOf, gameValues } from './school/course-kit.js';
 import { playCourseLesson, renderAsKidHome, renderAsKidCourse } from './school/course.js';
+import { topicsHtml, courseSize } from './course-view.js';
 import { excelHtml, importExcel, downloadCourse, downloadTopic, downloadSample, takeLessons } from './course-excel.js';
 
 addText({
@@ -55,6 +58,9 @@ addText({
   cePropose: ['Gửi đề xuất', 'Propose'],
   ceTplCount: ['{t} chủ đề · {l} bài', '{t} topics · {l} lessons'],
   ceHidden: ['đang ẩn', 'hidden'],
+  ceEditAll: ['Sửa cả giáo trình', 'Edit the whole course'],
+  ceEdit: ['Sửa', 'Edit'],
+  ceTopic1: ['Chủ đề này', 'This topic'],
   ceCount: ['{t} chủ đề · {l} bài', '{t} topics · {l} lessons'],
   ceName: ['Tên môn', 'Subject name'],
   ceIcon: ['Biểu tượng', 'Icon'],
@@ -218,10 +224,13 @@ export function renderCoursePages(H, P, where = '') {
     }
     const c = findCourse(cid);
     if (!c) { H.go(R.courses); return; }
-    if (!lid) return coursePage(H, P, c);
+    if (!lid) return overviewPage(H, P, c);
+    if (lid === '~sua') return coursePage(H, P, c);
+    if (lid[0] === '@') { const tp = c.topics.find(x => x.id === lid.slice(1)); if (!tp) { H.go(`${R.courses}/${cid}`); return; } return coursePage(H, P, c, tp.id); }
     const tp = c.topics.find(x => x.lessons.some(l => l.id === lid)), l = tp?.lessons.find(x => x.id === lid);
     if (!l) { H.go(`${R.courses}/${cid}`); return; }
     if (mode === 'hs') return playCourseLesson(H.schoolH(), { ...c, cls: acct.user.username }, lid, { back: `${R.courses}/~hs.${cid}`, preview: true });
+    if (mode === 'xem') return playCourseLesson(H.schoolH(), { ...c, cls: acct.user.username }, lid, { back: `${R.courses}/${cid}`, preview: true });
     if (mode === 'thu') return playCourseLesson(H.schoolH(), { ...c, cls: acct.user.username }, lid, { back: `${R.courses}/${cid}.${lid}`, preview: true });
     lessonPage(H, P, c, tp, l);
   });
@@ -323,27 +332,70 @@ function framesPage(H, P) {
   $$('[data-prop]').forEach(b => b.onclick = () => proposeModal(H, 'course', b.dataset.prop, b.dataset.name, () => { props = null; framesPage(H, P); }));
 }
 
-// ───── one course ─────
-function coursePage(H, P, c) {
+// ───── one course at a glance ─────
+// Excel and 'take lessons' (THIET-KE-NHAP-XUAT-EXCEL.md) on a course: d = the button's data, at = the topic's index or null
+async function excelAct(H, c, d, at, redraw) {
+  try { await flush(H, c); } catch (err) { return H.toast(H.errText(err)); }
+  const save = async nc => {
+    const r = await api.save(c.id, body({ ...c, name: nc.name, icon: nc.icon, grade: nc.grade, topics: nc.topics }));
+    Object.assign(c, { name: r.course.name, icon: r.course.icon, grade: r.course.grade, topics: r.course.topics, updated: r.course.updated });
+    redraw();
+  };
+  if (d.tpxl === 'down') downloadTopic(c, c.topics[at]);
+  else if (d.tpxl === 'up') importExcel(H, { old: c, save, mode: 'topic', at });
+  else if (d.xl === 'down') downloadCourse(H, c);
+  else if (d.xl === 'add') importExcel(H, { old: c, save, mode: 'add' });
+  else if (d.xl === 'sample') downloadSample();
+  else if (d.xl === 'take') takeLessons(H, c, tps => save({ ...c, topics: [...c.topics, ...tps] }));
+  else if (d.xl === 'import') importExcel(H, { old: c, save });
+}
+function overviewPage(H, P, c) {
+  const here = location.hash;
+  const testName = id => { const x = (lib?.tests || []).find(e => e.id === id); return x ? `${tr(SUBJ[x.subject] || ['', ''])} · ${x.title}` : id; };
+  const draw = () => {
+    if (location.hash !== here) return;
+    H.app.innerHTML = `<div class="ppage tv-page ce-view">
+    ${P.head({ back: R.courses, title: `${esc(c.icon)} ${esc(c.name)}`, sub: `${esc(tr(gradeName(c.grade)))} · ${t('tvSize', courseSize(c.topics))}${c.hidden ? ` · 🙈 ${t('ceHidden')}` : ''}` })}
+    <div class="ce-vbar"><a class="pbtn primary" href="${R.courses}/~hs.${c.id}">👁 ${t('ceAsKid1')}</a><a class="pbtn" href="${R.courses}/${c.id}.~sua">✏️ ${t('ceEditAll')}</a></div>
+    ${excelHtml('bar')}
+    ${c.topics.length ? topicsHtml(c.topics, {
+      play: l => `${R.courses}/${c.id}.${l.id}.xem`,
+      tools: tp => `<a class="pbtn sm" href="${R.courses}/${c.id}.@${tp.id}">✏️ ${t('ceEdit')}</a><button class="pbtn sm" data-tpxl="down" title="${t('xlTpDown')}">⬇ Excel</button><button class="pbtn sm" data-tpxl="up" title="${t('xlTpUp')}">⬆ Excel</button>`,
+      lessonTools: l => `<a class="pbtn" href="${R.courses}/${c.id}.${l.id}">✏️ ${t('ceEdit')}</a>`,
+      after: tp => ((tp.tests || []).length ? `<div class="tv-lesson ce-vtests"><small><b>${t('ceTests')}</b></small> ${tp.tests.map(id => `<span class="chip on">📝 ${esc(testName(id))}</span>`).join(' ')}</div>` : ''),
+    }) : `<div class="plist"><p class="pempty">${t('tvNoTopics')}</p></div>`}
+    </div>`;
+  };
+  draw();
+  if (!lib) adminLib.list(true).then(r => { lib = r; if (c.topics.some(tp => (tp.tests || []).length)) draw(); }).catch(() => { lib = { tests: [] }; });
+  H.app.onclick = e => {
+    const b = e.target.closest('button[data-xl], button[data-tpxl]'); if (!b) return;
+    excelAct(H, c, b.dataset, b.dataset.tpxl ? +b.closest('[data-tp]').dataset.tp : null, draw);
+  };
+  H.app.oninput = null; H.app.onchange = null;
+}
+
+// ───── edit one course (only: a topic's id = edit just that topic) ─────
+function coursePage(H, P, c, only = null) {
+  const here = location.hash, one = only && c.topics.find(x => x.id === only);
   const grades = [PRE, ...Array.from({ length: 12 }, (_, i) => i + 1), UNI];
   const libOpts = () => (lib?.tests || []).filter(x => !x.hidden);
   const testName = id => { const x = (lib?.tests || []).find(e => e.id === id); return x ? `${tr(SUBJ[x.subject] || ['', ''])} · ${x.title}` : id; };
   const draw = () => {
     H.app.innerHTML = `<div class="ppage ce-page">
-    ${P.head({ back: R.courses, title: `${esc(c.icon)} ${esc(c.name)}`, sub: `<span class="ce-save"></span>` })}
-    <a class="pbtn primary ce-askid" href="${R.courses}/~hs.${c.id}">👁 ${t('ceAsKid1')}</a>
-    <section class="pgroup"><div class="plist pad ce-form">
+    ${P.head({ back: `${R.courses}/${c.id}`, title: one ? `${esc(one.icon)} ${esc(one.name)}` : `✏️ ${esc(c.icon)} ${esc(c.name)}`,
+      sub: `${one ? `${esc(c.icon)} ${esc(c.name)} · ` : ''}<span class="ce-save"></span>` })}
+    ${one ? '' : `<section class="pgroup"><div class="plist pad ce-form">
       <label><b>${t('ceName')}</b><input data-f="name" maxlength="60" value="${esc(c.name)}"></label>
       <div><b>${t('ceIcon')}</b><div class="ce-chips">${ICONS.map(i => `<button class="chip ${i === c.icon ? 'on' : ''}" data-icon="${i}">${i}</button>`).join('')}</div></div>
       <div><b>${t('ceColor')}</b><div class="ce-chips">${COLORS.map(x => `<button class="ce-sw ${x === c.color ? 'on' : ''}" data-color="${x}" style="background:${x}" aria-label="${x}"></button>`).join('')}</div></div>
       <label><b>${t('ceGrade')}</b><select data-f="grade">${grades.map(g => `<option value="${g}" ${g === c.grade ? 'selected' : ''}>${esc(tr(gradeName(g)))}</option>`).join('')}</select></label>
-    </div></section>
-    ${excelHtml('course')}
-    <section class="pgroup"><h2>${t('ceTopics')}</h2>
-      ${c.topics.map((tp, i) => `<div class="plist pad ce-topic" data-tp="${i}">
+    </div></section>`}
+    <section class="pgroup"><h2>${one ? t('ceTopic1') : t('ceTopics')}</h2>
+      ${c.topics.map((tp, i) => (one && tp !== one ? '' : `<div class="plist pad ce-topic" data-tp="${i}">
         <div class="ce-tphead"><input class="ce-tpicon" data-tpf="icon" maxlength="8" value="${esc(tp.icon)}" aria-label="${t('ceIcon')}">
           <input data-tpf="name" maxlength="80" value="${esc(tp.name)}" placeholder="${t('ceTopicPh')}">
-          <span class="ce-tools"><button class="pbtn sm ce-tpxl" data-tpxl="down" title="${t('xlTpDown')}" aria-label="${t('xlTpDown')}">⬇ Excel</button><button class="pbtn sm ce-tpxl" data-tpxl="up" title="${t('xlTpUp')}" aria-label="${t('xlTpUp')}">⬆ Excel</button><button class="pbtn sq" data-tpm="-1" aria-label="↑">↑</button><button class="pbtn sq" data-tpm="1" aria-label="↓">↓</button><button class="pbtn sq danger" data-tpdel aria-label="✕">✕</button></span></div>
+          ${one ? '' : `<span class="ce-tools"><button class="pbtn sq" data-tpm="-1" aria-label="↑">↑</button><button class="pbtn sq" data-tpm="1" aria-label="↓">↓</button><button class="pbtn sq danger" data-tpdel aria-label="✕">✕</button></span>`}</div>
         <ol class="ce-lessons">${tp.lessons.map((l, k) => `<li data-ls="${k}"><a href="${R.courses}/${c.id}.${l.id}"><b>${esc(l.title || t('ceNewLesson'))}</b>
           <small>${l.acts.length ? t('ceActs', { n: l.acts.length }) : t('ceNoActs')}</small></a>
           <span class="ce-tools">${l.acts.some(actReady) ? `<button class="pbtn sq ce-play" data-lsplay title="${t('ceTry')}" aria-label="${t('ceTry')}">▶</button>` : ''}<button class="pbtn sq" data-lsm="-1" aria-label="↑">↑</button><button class="pbtn sq" data-lsm="1" aria-label="↓">↓</button><button class="pbtn sq danger" data-lsdel aria-label="✕">✕</button></span></li>`).join('')}</ol>
@@ -352,24 +404,24 @@ function coursePage(H, P, c) {
           ${(tp.tests || []).map(id => `<span class="chip on">📝 ${esc(testName(id))} <button class="ce-x" data-untest="${esc(id)}" aria-label="✕">✕</button></span>`).join('')}
           ${lib ? (libOpts().length ? `<select data-pin><option value="">${t('cePinTest')}</option>${libOpts().filter(x => !(tp.tests || []).includes(x.id)).map(x => `<option value="${esc(x.id)}">${esc(testName(x.id))}</option>`).join('')}</select>` : `<small class="muted">${t('ceNoLib')}</small>`) : ''}
         </div>
-      </div>`).join('')}
-      <button class="pbtn primary ce-addtp" data-addtp>＋ ${t('ceAddTopic')}</button>
+      </div>`)).join('')}
+      ${one ? '' : `<button class="pbtn primary ce-addtp" data-addtp>＋ ${t('ceAddTopic')}</button>`}
     </section>
-    ${usedBy ? `<section class="pgroup"><div class="plist pad"><small>${usedBy.length ? t('ceUsedBy', { list: usedBy.map(r => esc(r.name)).join(', ') }) : t('ceUsedNone')}</small>
+    ${one ? '' : `${usedBy ? `<section class="pgroup"><div class="plist pad"><small>${usedBy.length ? t('ceUsedBy', { list: usedBy.map(r => esc(r.name)).join(', ') }) : t('ceUsedNone')}</small>
       <button class="pbtn" data-copy>⧉ ${t('ceCopy')}</button></div></section>` : ''}
     ${isClass() ? `<section class="pgroup"><div class="plist pad"><small>${t('shProposeNote')}</small>
       <button class="pbtn" data-propose>📤 ${t('shPropose')}</button></div></section>` : ''}
     <section class="pgroup"><div class="plist pad"><small>${t('ceHideNote')}</small>
       <button class="pbtn ${c.hidden ? 'primary' : 'danger'}" data-hide>${c.hidden ? t('ceShow') : t('ceHide')}</button></div></section>
     <section class="pgroup danger"><h2>${t('ceDel')}</h2><div class="plist pad"><small>${t('ceDelNote')}</small>
-      <button class="pbtn danger" data-del>${t('ceDel')}</button></div></section>
+      <button class="pbtn danger" data-del>${t('ceDel')}</button></div></section>`}
     </div>`;
   };
   // the teacher's classes that use this course (a class account; the admin has none)
   let usedBy = null;
-  if (isClass()) rooms.list().then(r => { usedBy = r.rooms.filter(x => x.courses.includes(c.id)); if (location.hash === `${R.courses}/${c.id}`) draw(); }).catch(() => {});
+  if (isClass() && !one) rooms.list().then(r => { usedBy = r.rooms.filter(x => x.courses.includes(c.id)); if (location.hash === here) draw(); }).catch(() => {});
   draw();
-  if (!lib) adminLib.list(true).then(r => { lib = r; if (location.hash === `${R.courses}/${c.id}`) draw(); }).catch(() => { lib = { tests: [] }; });
+  if (!lib) adminLib.list(true).then(r => { lib = r; if (location.hash === here) draw(); }).catch(() => { lib = { tests: [] }; });
   const root = H.app, tpOf = el => c.topics[+el.closest('[data-tp]').dataset.tp];
   root.oninput = e => {
     const f = e.target.dataset.f, tf = e.target.dataset.tpf;
@@ -383,27 +435,6 @@ function coursePage(H, P, c) {
   root.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
-    if (d.xl || d.tpxl) {   // Excel: download the subject / some topics / the form; a file replaces the subject or one topic, or adds topics
-      try { await flush(H, c); } catch (err) { return H.toast(H.errText(err)); }
-      const save = async nc => {
-        const r = await api.save(c.id, body({ ...c, name: nc.name, icon: nc.icon, grade: nc.grade, topics: nc.topics }));
-        Object.assign(c, { name: r.course.name, icon: r.course.icon, grade: r.course.grade, topics: r.course.topics, updated: r.course.updated });
-        draw();
-      };
-      const at = d.tpxl ? +b.closest('[data-tp]').dataset.tp : null;
-      if (d.tpxl === 'down') downloadTopic(c, c.topics[at]);
-      else if (d.tpxl === 'up') importExcel(H, { old: c, save, mode: 'topic', at });
-      else if (d.xl === 'down') downloadCourse(H, c);
-      else if (d.xl === 'add') importExcel(H, { old: c, save, mode: 'add' });
-      else if (d.xl === 'sample') downloadSample();
-      else if (d.xl === 'take') takeLessons(H, c, async tps => {
-        const r = await api.save(c.id, body({ ...c, topics: [...c.topics, ...tps] }));
-        Object.assign(c, { topics: r.course.topics, updated: r.course.updated });
-        draw();
-      });
-      else importExcel(H, { old: c, save });
-      return;
-    }
     if (d.icon) { c.icon = d.icon; }
     else if (d.color) { c.color = d.color; }
     else if (d.addtp != null) c.topics.push({ id: newId(c, 't'), name: t('ceNewTopic'), icon: '📗', lessons: [], tests: [] });

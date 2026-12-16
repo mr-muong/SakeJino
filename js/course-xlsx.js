@@ -12,8 +12,8 @@ const HEAD = ['Chủ đề', 'Bài', 'Hoạt động', 'Nội dung', 'Đúng / V
 const WIDTH = [24, 26, 14, 52, 26, 18, 18, 18, 7, 30, 9, 46];
 // the kinds of activity as written in column C: [key, Vietnamese, English]
 const KINDS = [['quiz', 'Trắc nghiệm', 'Quiz'], ['read', 'Bài đọc', 'Reading'], ['words', 'Xếp câu', 'Sentences'], ['steps', 'Xếp bước', 'Steps'],
-  ['pairs', 'Nối cặp', 'Pairs'], ['groups', 'Chia nhóm', 'Groups'], ['game', 'Trò có sẵn', 'Game']];
-const LIM = { topics: 30, lessons: 40, acts: 5, quiz: 40, readQs: 8, words: 20, steps: 8, pairs: 24, groups: 3, groupWords: 15, bytes: 800 * 1024 };
+  ['pairs', 'Nối cặp', 'Pairs'], ['groups', 'Chia nhóm', 'Groups'], ['speak', 'Luyện nói', 'Speaking'], ['game', 'Trò có sẵn', 'Game']];
+const LIM = { topics: 30, lessons: 40, acts: 5, quiz: 40, readQs: 8, words: 20, steps: 8, pairs: 24, groups: 3, groupWords: 15, speak: 12, bytes: 800 * 1024 };
 const ID = /^[a-z0-9]{1,10}$/;
 const GRADES = [PRE, ...Array.from({ length: 12 }, (_, i) => i + 1), UNI];
 
@@ -53,6 +53,8 @@ function actRows(a) {
     case 'order': return (a.list.length ? a.list : ['']).map((s, i) => [s, '', '', '', '', '', i ? '' : `Ngôn ngữ: ${a.lang === 'en' ? 'English' : 'Tiếng Việt'}`]);
     case 'pairs': return (a.pairs.length ? a.pairs : [['', '']]).map((p, i) => [p[0], p[1], '', '', '', '', i || !a.title ? '' : `Tiêu đề: ${a.title}`]);
     case 'groups': return a.groups.map(g => [g.name, g.words.join(', '), '', '', '', '', '']);
+    case 'speak': return (a.lines.length ? a.lines : [{ s: '' }]).map((x, i) => [x.s, x.vi || '', '', '', '', x.pic || '',
+      i ? '' : j([`Cách: ${a.mode === 'read' ? 'Đọc to' : 'Nói theo'}`, a.title && `Tiêu đề: ${a.title}`])]);
     case 'game': { const c = catalogOf(a.kind); return [[c ? c.name[0] : a.kind, '', '', '', '', '', c ? j(gameOpts(c, a.p)) : '']]; }
     default: return [];
   }
@@ -119,11 +121,12 @@ function helpSheet() {
     B('Xếp bước', 'Mỗi dòng một bước ở cột D, viết theo đúng thứ tự (2–8 bước); học sinh xếp lại. J: "Ngôn ngữ: English" hoặc "Tiếng Việt".'),
     B('Nối cặp', 'Mỗi dòng một cặp: D vế trái, E vế phải (2–24 cặp). J: "Tiêu đề: …" (không bắt buộc).'),
     B('Chia nhóm', 'Mỗi dòng một nhóm (2–3 nhóm): D tên nhóm, E các từ cách nhau dấu phẩy (tối đa 15 từ).'),
+    B('Luyện nói', 'Tiếng Anh. Mỗi dòng một câu (1–12 câu): D câu tiếng Anh, E nghĩa tiếng Việt (không bắt buộc), I hình (emoji, không bắt buộc).\nJ: "Cách: Nói theo" (nghe câu mẫu rồi nhấn giữ 🎤 nói theo) hoặc "Cách: Đọc to" (đọc to lần lượt từng câu, chạm 🎤 một lần, tự dừng khi im lặng; hợp với câu dài); "Tiêu đề: …" (không bắt buộc). Máy tô xanh từ nghe rõ; bản ghi gửi cho phụ huynh / cô nghe.'),
     B('Trò có sẵn', 'Một dòng: D tên trò (danh sách bên dưới), J các tùy chọn của trò. Tùy chọn không ghi thì dùng giá trị mặc định. Chọn nhiều giá trị thì cách nhau dấu chấm phẩy ;'),
     [],
     H('Giới hạn'),
     B('Cả môn', `Tối đa ${LIM.topics} chủ đề, ${LIM.lessons} bài mỗi chủ đề, ${LIM.acts} hoạt động mỗi bài, 800 KB.`),
-    B('Độ dài', 'Câu hỏi 300 ký tự (Bài đọc 200), đáp án 120, đoạn văn 3000, vế nối cặp 80, tên chủ đề 80, tên bài 120.'),
+    B('Độ dài', 'Câu hỏi 300 ký tự (Bài đọc 200), đáp án 120, đoạn văn 3000, vế nối cặp 80, câu luyện nói 300 (nghĩa 200), tên chủ đề 80, tên bài 120.'),
     [],
     H('Các trò có sẵn và tùy chọn'),
   ];
@@ -166,7 +169,8 @@ export const SAMPLE = {
       { id: '', title: 'Bài 3. Xếp bước và chia nhóm', acts: [
         { t: 'order', mode: 'steps', lang: 'vi', list: ['Rửa sạch bát của cún.', 'Đổ thức ăn vào bát.', 'Đặt bát xuống cho cún ăn.'] },
         { t: 'groups', groups: [{ name: 'Sống dưới nước', words: ['cá', 'tôm', 'cua'] }, { name: 'Sống trên cạn', words: ['mèo', 'chó', 'gà'] }] }] },
-      { id: '', title: 'Bài 4. Trò có sẵn', acts: [{ t: 'game', kind: 'mtable', p: {} }, { t: 'quiz', n: 1, qs: [{ q: 'In English, "con mèo" is …', pic: '🐱', a: ['cat', 'dog'] }] }] },
+      { id: '', title: 'Bài 4. Trò có sẵn và luyện nói', acts: [{ t: 'game', kind: 'mtable', p: {} }, { t: 'quiz', n: 1, qs: [{ q: 'In English, "con mèo" is …', pic: '🐱', a: ['cat', 'dog'] }] },
+        { t: 'speak', mode: 'say', title: '', lines: [{ s: 'I have a cat.', vi: 'Tôi có một con mèo.', pic: '🐱' }, { s: 'The dog is big.', vi: 'Con chó to.', pic: '🐶' }] }] },
     ], tests: [],
   }],
 };
@@ -330,6 +334,26 @@ export function readCourse(book, old = null) {
         });
         if (rs.length < 2 || rs.length > LIM.groups) bad(a.r, 'D', 'Chia nhóm cần 2 hoặc 3 nhóm (mỗi nhóm một dòng).');
         return { t: 'groups', groups };
+      }
+      case 'speak': {
+        const o = opts(first, [{ id: 'mode', keys: ['Cách', 'Cách luyện', 'How', 'Mode'] }, title]);
+        let mode = 'say';
+        if (o.mode !== undefined) {
+          const m = key(o.mode);
+          if (/^(doc to|doc|read|read aloud)$/.test(m)) mode = 'read';
+          else if (!/^(noi theo|nghe roi noi theo|say|repeat)$/.test(m)) bad(first.r, 'J', 'Cách là "Nói theo" hoặc "Đọc to".');
+        }
+        if ((o.title || '').length > 120) bad(first.r, 'J', 'Tiêu đề dài quá 120 ký tự.');
+        rs.forEach(row => {
+          empty(row, [5, 6, 7]);
+          if (!row.c[3]) bad(row.r, 'D', 'Chưa có câu (cột D).');
+          else if (!/[A-Za-z]/.test(row.c[3])) bad(row.r, 'D', 'Luyện nói dùng câu tiếng Anh.');
+          long(row, 3, 300, 'Câu'); long(row, 4, 200, 'Nghĩa');
+          if (row.c[8].length > 16) bad(row.r, 'I', 'Hình chỉ một emoji.');
+        });
+        if (!rs.length) bad(a.r, 'D', 'Luyện nói chưa có câu nào.');
+        if (rs.length > LIM.speak) bad(rs[LIM.speak].r, 'D', `Luyện nói tối đa ${LIM.speak} câu.`);
+        return { t: 'speak', mode, title: o.title || '', lines: rs.map(row => ({ s: row.c[3], vi: row.c[4], pic: row.c[8] })) };
       }
       case 'game': {
         if (!first) { bad(a.r, 'D', 'Chưa có tên trò (cột D).'); return null; }

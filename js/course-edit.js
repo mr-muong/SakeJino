@@ -115,6 +115,12 @@ addText({
   cePairsHelp: ['Mỗi dòng một cặp: bên trái = bên phải. Ví dụ: apple = quả táo', 'One pair per line: left = right. e.g. apple = quả táo'],
   ceGroupName: ['Tên nhóm {n}', 'Group {n} name'],
   ceGroupWords: ['Các thẻ (mỗi dòng một thẻ)', 'Cards (one per line)'],
+  ceSpeakMode: ['Cách luyện', 'How'],
+  ceSpeakSay: ['Nghe rồi nói theo', 'Hear, then say it'],
+  ceSpeakRead: ['Đọc to đoạn văn', 'Read aloud'],
+  ceSpeakTitle: ['Tên (không bắt buộc)', 'Title (optional)'],
+  ceSpeakHelp: ['Mỗi dòng một câu tiếng Anh (1–12 câu). Muốn thêm nghĩa và hình: Câu | nghĩa tiếng Việt | hình. Ví dụ: I like pizza. | Tôi thích pizza. | 🍕',
+    'One English sentence per line (1–12). To add a meaning and a picture: Sentence | meaning | picture. E.g. I like pizza. | Tôi thích pizza. | 🍕'],
   ceGroupHelp: ['2 hoặc 3 nhóm; nhóm 3 để trống nếu không dùng.', '2 or 3 groups; leave group 3 empty if not used.'],
 });
 
@@ -126,6 +132,7 @@ const KINDS = [
   ['order', '🧩', ['Xếp thứ tự', 'Put in order'], ['Từ thành câu, hoặc các bước', 'Words into a sentence, or steps']],
   ['pairs', '🔗', ['Nối cặp', 'Match pairs'], ['Từ – nghĩa, câu hỏi – trả lời…', 'Word – meaning, question – answer…']],
   ['groups', '🧺', ['Chia nhóm', 'Sort into groups'], ['Kéo thẻ vào đúng giỏ', 'Drag cards into baskets']],
+  ['speak', '🎤', ['Luyện nói', 'Speaking'], ['Nói theo câu mẫu, đọc to (tiếng Anh)', 'Say it after the model, read aloud (English)']],
 ];
 const ICONS = ['📘', '📗', '📙', '📕', '🇬🇧', '🗣️', '🔢', '✏️', '🔬', '🌏', '🎵', '🎨', '💻', '⚽', '🧠', '⭐'];
 const COLORS = ['#5b7cfa', '#ff8a3d', '#22b07d', '#e5484d', '#9b5de5', '#0ea5e9', '#d4a017', '#64748b'];
@@ -165,11 +172,13 @@ export function actReady(a) {
     case 'order': return a.mode === 'steps' ? (a.list || []).length >= 2 : (a.list || []).some(s => s.trim().split(/\s+/).length >= 2);
     case 'pairs': return (a.pairs || []).length >= 2;
     case 'groups': return (a.groups || []).filter(g => g.name && g.words?.length).length >= 2;
+    case 'speak': return (a.lines || []).some(x => /[A-Za-z]/.test(x.s || ''));
     default: return false;
   }
 }
 const blank = kind => ({ game: { t: 'game', kind: 'mtable', p: {} }, quiz: { t: 'quiz', n: 5, qs: [] }, read: { t: 'read', title: '', emoji: '📖', text: '', qs: [] },
-  order: { t: 'order', mode: 'words', lang: 'vi', list: [] }, pairs: { t: 'pairs', title: '', pairs: [] }, groups: { t: 'groups', groups: [{ name: '', words: [] }, { name: '', words: [] }] } }[kind]);
+  order: { t: 'order', mode: 'words', lang: 'vi', list: [] }, pairs: { t: 'pairs', title: '', pairs: [] }, groups: { t: 'groups', groups: [{ name: '', words: [] }, { name: '', words: [] }] },
+  speak: { t: 'speak', mode: 'say', title: '', lines: [] } }[kind]);
 
 // ───── state of this page ─────
 let mine = null;        // { user, list } of the teacher's courses
@@ -475,7 +484,7 @@ function lessonPage(H, P, c, tp, l) {
   const catOpts = cur => ['toan', 'tv', 'ta'].map(s => `<optgroup label="${esc(tr(SUBJ[s]))}">${CATALOG.filter(x => x.s === s).map(x => `<option value="${x.kind}" ${x.kind === cur ? 'selected' : ''}>${x.icon} ${esc(tr(x.name))}</option>`).join('')}</optgroup>`).join('');
   const status = a => {
     const ok = actReady(a);
-    const n = a.t === 'quiz' || a.t === 'read' ? okQs(a.qs || []) : a.t === 'order' ? (a.list || []).length : a.t === 'pairs' ? (a.pairs || []).length : a.t === 'groups' ? (a.groups || []).reduce((s, g) => s + (g.words || []).length, 0) : 0;
+    const n = a.t === 'quiz' || a.t === 'read' ? okQs(a.qs || []) : a.t === 'order' ? (a.list || []).length : a.t === 'pairs' ? (a.pairs || []).length : a.t === 'groups' ? (a.groups || []).reduce((s, g) => s + (g.words || []).length, 0) : a.t === 'speak' ? (a.lines || []).length : 0;
     if (a.t === 'game') return '';
     return `<small class="ce-ok ${ok ? 'yes' : 'no'}">${ok ? (a.t === 'quiz' || a.t === 'read' ? t('ceOk', { n }) : t('ceOkItems', { n })) : t('ceNotOk')}</small>`;
   };
@@ -502,6 +511,9 @@ function lessonPage(H, P, c, tp, l) {
         <label>${status(a)}<small class="muted">${t(a.mode === 'steps' ? 'ceOrderHelpS' : 'ceOrderHelpW')}</small><textarea data-a="list" rows="6">${esc((a.list || []).join('\n'))}</textarea></label>`;
       case 'pairs': return `<label><b>${t('cePairsTitle')}</b><input data-a="title" maxlength="80" value="${esc(a.title)}" placeholder="${t('cePairsPh')}"></label>
         <label>${status(a)}<small class="muted">${t('cePairsHelp')}</small><textarea data-a="pairs" rows="7">${esc((a.pairs || []).map(p => `${p[0]} = ${p[1]}`).join('\n'))}</textarea></label>`;
+      case 'speak': return `<div><b>${t('ceSpeakMode')}</b><div class="ce-chips"><button class="chip ${a.mode !== 'read' ? 'on' : ''}" data-mode="say">🗣️ ${t('ceSpeakSay')}</button><button class="chip ${a.mode === 'read' ? 'on' : ''}" data-mode="read">📖 ${t('ceSpeakRead')}</button></div></div>
+        <label><b>${t('ceSpeakTitle')}</b><input data-a="title" maxlength="120" value="${esc(a.title)}"></label>
+        <label>${status(a)}<small class="muted">${t('ceSpeakHelp')}</small><textarea data-a="lines" rows="7">${esc((a.lines || []).map(x => [x.s, x.vi, x.pic].join(' | ').replace(/( \| )+$/, '')).join('\n'))}</textarea></label>`;
       default: return `<small class="muted">${t('ceGroupHelp')}</small> ${status(a)}<div class="ce-groups">${[0, 1, 2].map(k => { const g = a.groups[k] || { name: '', words: [] };
         return `<div><label><b>${t('ceGroupName', { n: k + 1 })}</b><input data-g="${k}" data-gf="name" maxlength="60" value="${esc(g.name)}"></label>
           <label><small>${t('ceGroupWords')}</small><textarea data-g="${k}" data-gf="words" rows="5">${esc(g.words.join('\n'))}</textarea></label></div>`; }).join('')}</div>`;
@@ -535,6 +547,7 @@ function lessonPage(H, P, c, tp, l) {
     if (d.a === 'qs') a.qs = parseQs(el.value);
     else if (d.a === 'list') a.list = lines(el.value);
     else if (d.a === 'pairs') a.pairs = pairsOf(el.value);
+    else if (d.a === 'lines') a.lines = lines(el.value).slice(0, 12).map(x => { const [s, vi = '', pic = ''] = x.split('|').map(y => y.trim()); return { s, vi, pic }; }).filter(x => x.s);
     else if (d.a === 'title' || d.a === 'emoji' || d.a === 'text') a[d.a] = el.value;
     else if (d.g != null) { while (a.groups.length <= +d.g) a.groups.push({ name: '', words: [] }); a.groups[+d.g][d.gf] = d.gf === 'words' ? lines(el.value) : el.value; }
     else return;

@@ -5,6 +5,7 @@
 //   order  { mode: 'words' | 'steps', lang, list }          -> the 'order' cards (one sentence, or the steps in order)
 //   pairs  { title, pairs: [[a, b]] }                       -> the 'pairs' matching screen, rounds of up to 5
 //   groups { groups: [{ name, words }] }                    -> the 'vsort' baskets
+//   speak  { mode: 'say' | 'read', title, lines: [{ s, vi, pic }] } -> the 'speak' screen (English; read: tap to start, in order)
 // The teacher's text is escaped wherever a screen prints it as HTML.
 import { quizScreen, pair, esc } from './kit.js';
 import { quizProblem } from './shared.js';
@@ -72,6 +73,16 @@ function genOwn(def, r) {
       say: pair('Kéo mỗi thẻ ở dưới vào ô trống cạnh đúng bạn của nó ở trên.', 'Drag each card below into the empty box next to its partner above.'),
       hints: [pair('Làm cặp chắc chắn trước, các cặp còn lại sẽ dễ hơn.', 'Do the pairs you are sure of first; the rest get easier.'),
         pair('Đọc to từng cặp xem có hợp không.', 'Say each pair aloud to hear whether it fits.')] };
+  }
+  if (a.t === 'speak') {
+    const lines = (a.lines || []).map(x => ({ s: clean(x?.s), vi: clean(x?.vi), emoji: clean(x?.pic) || (a.mode === 'read' ? '📖' : '🗣️') })).filter(x => x.s).slice(0, 12);
+    if (!lines.length) return null;
+    const read = a.mode === 'read';
+    return { kind: 'speak', own: true, tap: read, rounds: lines, expr: clean(a.title) || lines.map(x => x.s).join(' | '),
+      say: read ? pair('Đọc to từng câu: chạm 🎤 rồi đọc, máy tự dừng khi bé im lặng. Bấm 🔊 nếu muốn nghe mẫu.', 'Read each sentence aloud: tap 🎤 and read; it stops when you are quiet. Press 🔊 to hear it first.')
+        : pair('Bấm 🔊 nghe câu mẫu, rồi nhấn giữ 🎤 trong lúc nói theo. Máy sẽ tô xanh những từ nghe rõ!', 'Press 🔊 to hear the sentence, then hold 🎤 while you say it. The words the machine hears clearly turn green!'),
+      hints: [pair('Nói to, rõ từng từ, không cần nhanh. Bấm 🐢 để nghe chậm.', 'Speak loudly and clearly, one word at a time. Press 🐢 to hear it slowly.'),
+        pair('Từ màu vàng là từ máy chưa nghe rõ: nghe mẫu lại rồi nói thêm lần nữa.', 'Yellow words were not clear: listen again, then say it once more.')] };
   }
   if (a.t === 'groups') {
     const gs = (a.groups || []).map(g => ({ name: clean(g.name), words: uniq(g.words || []) })).filter(g => g.name && g.words.length).slice(0, 3);

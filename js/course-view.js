@@ -13,6 +13,7 @@ addText({
   tvRead: ['Đọc hiểu', 'Reading'], tvReadQs: ['{n} câu hỏi', '{n} questions'],
   tvOrderW: ['Sắp xếp từ thành câu', 'Put words in order'], tvOrderS: ['Sắp xếp các bước', 'Put steps in order'],
   tvPairs: ['Nối cặp: {n} cặp', 'Pairs: {n}'], tvGroups: ['Phân nhóm', 'Sort into groups'],
+  tvSpeakSay: ['Luyện nói: nghe rồi nói theo ({n} câu)', 'Speaking: hear and say ({n})'], tvSpeakRead: ['Luyện nói: đọc to ({n} câu)', 'Speaking: read aloud ({n})'],
 });
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -35,6 +36,8 @@ export function actHtml(a) {
     case 'order': return more(`🔢 ${t(a.mode === 'steps' ? 'tvOrderS' : 'tvOrderW')} (${(a.list || []).length})`, `<ol class="tv-qs">${(a.list || []).map(x => `<li>${esc(x)}</li>`).join('')}</ol>`);
     case 'pairs': return more(`🔗 ${t('tvPairs', { n: (a.pairs || []).length })}${a.title ? ` · ${esc(a.title)}` : ''}`, `<ul class="tv-qs">${(a.pairs || []).map(p => `<li>${esc(p[0])} ↔ ${esc(p[1])}</li>`).join('')}</ul>`);
     case 'groups': return more(`🗂 ${t('tvGroups')}: ${(a.groups || []).map(g => esc(g.name)).join(', ')}`, `<ul class="tv-qs">${(a.groups || []).map(g => `<li><b>${esc(g.name)}</b>: ${g.words.map(esc).join(', ')}</li>`).join('')}</ul>`);
+    case 'speak': return more(`🎤 ${t(a.mode === 'read' ? 'tvSpeakRead' : 'tvSpeakSay', { n: (a.lines || []).length })}${a.title ? ` · ${esc(a.title)}` : ''}`,
+      `<ol class="tv-qs">${(a.lines || []).map(x => `<li>${x.pic ? `${esc(x.pic)} ` : ''}<span lang="en">${esc(x.s)}</span>${x.vi ? ` <small class="muted">— ${esc(x.vi)}</small>` : ''}</li>`).join('')}</ol>`);
     default: return esc(a.t);
   }
 }

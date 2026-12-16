@@ -1,5 +1,5 @@
 // Đợt A (THIET-KE-CHUONG-TRINH.md): a class account writes its own subjects -> topics -> lessons (each lesson 1-5
-// activities: a ready-made game with a few settings, or the teacher's own questions, reading, ordering, pairs, groups)
+// activities: a ready-made game with a few settings, or the teacher's own questions, reading, ordering, pairs, groups, speaking)
 // and pins tests of its library to a topic. The class's own kids and the kids linked to the class (đợt 3) play them.
 // A course is hidden or deleted (hidden = 2: gone from the teacher's store and every class), never erased: the kids' stars point at its lessons.
 import { randomBytes } from 'node:crypto';
@@ -30,7 +30,7 @@ const MAX_BODY = 3 * MAX_BYTES + 64 * 1024;
 const ID = /^[a-z0-9]{1,10}$/;
 const TEST_ID = /^[\w-]{1,64}$/;
 const COLOR = /^#[0-9a-f]{6}$/i;
-const KINDS = new Set(['game', 'quiz', 'read', 'order', 'pairs', 'groups']);
+const KINDS = new Set(['game', 'quiz', 'read', 'order', 'pairs', 'groups', 'speak']);
 
 // text the teacher typed: a string, trimmed, at most n characters
 const str = (v, n = 120) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, n);
@@ -59,6 +59,9 @@ function act(a) {
     case 'read': return { t: 'read', title: str(a.title, 120), emoji: str(a.emoji, 16), text: str(a.text, 3000), lang: a.lang === 'en' ? 'en' : 'vi',
       qs: list(a.qs, 8).map(q => choiceQ(q, 200)).filter(q => q.q && q.a.length >= 2) };
     case 'order': return { t: 'order', mode: a.mode === 'steps' ? 'steps' : 'words', lang: a.lang === 'en' ? 'en' : 'vi', list: strs(a.list, 20, 200) };
+    // speaking (English): say: hear each line then say it; read: read the lines aloud in order (a tap starts, a quiet stops)
+    case 'speak': return { t: 'speak', mode: a.mode === 'read' ? 'read' : 'say', title: str(a.title, 120),
+      lines: list(a.lines, 12).map(x => ({ s: str(x?.s, 300), vi: str(x?.vi, 200), pic: str(x?.pic, 16) })).filter(x => x.s) };
     case 'pairs': return { t: 'pairs', title: str(a.title, 80), pairs: list(a.pairs, 24).map(p => strs(p, 2, 80)).filter(p => p.length === 2) };
     default: return { t: 'groups', groups: list(a.groups, 3).map(g => ({ name: str(g?.name, 60), words: strs(g?.words, 15, 80) })).filter(g => g.name && g.words.length) };
   }

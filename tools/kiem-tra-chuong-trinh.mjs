@@ -36,6 +36,8 @@ const OWN = [
   { t: 'order', mode: 'steps', list: ['Đánh răng', 'Rửa mặt', 'Ăn sáng', 'Đi học'] },
   { t: 'pairs', title: 'Nối phép tính', pairs: [['2 + 3', '5'], ['4 + 4', '8'], ['10 - 1', '9'], ['6 + 1', '7'], ['3 × 3', 'chín'], ['1 + 1', '2'], ['5 + 5', '10']] },
   { t: 'groups', groups: [{ name: 'Con vật', words: ['mèo', 'chó', 'gà', 'vịt'] }, { name: 'Đồ vật', words: ['bàn', 'ghế', 'bút'] }] },
+  { t: 'speak', mode: 'say', title: 'Greetings', lines: [{ s: 'Mai: Hello, I\'m Mai!', vi: 'Xin chào', pic: '👋' }, { s: 'Nice to meet you.', vi: '', pic: '' }] },
+  { t: 'speak', mode: 'read', title: '', lines: [{ s: 'My name is Linh. I am a student at the university, and I study English every day.', vi: '', pic: '' }] },
 ];
 OWN.forEach((a, i) => play(`của cô #${i + 1} ${a.t}`, a));
 // the ready-made courses for classes (server/mau): every activity of every lesson

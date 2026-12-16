@@ -61,3 +61,8 @@ Bấm vào một môn trong kho mở **trang tổng quan** (cùng cách hiển t
 mọi chủ đề, bài và hoạt động (bấm để xem câu hỏi), đề gắn kèm. Trên cùng: 👁 Xem như học sinh, ✏️ Sửa cả giáo trình, hàng nút Excel.
 Mỗi chủ đề: ✏️ Sửa (trang soạn chỉ chủ đề đó, `#/co/kho/mon/<môn>.@<chủ đề>`), ⬇ Excel, ⬆ Excel. Mỗi bài: ✏️ Sửa, ▶ Chơi thử.
 Sửa cả giáo trình (`<môn>.~sua`) là trang soạn cũ (tên, biểu tượng, màu, lớp, mọi chủ đề, ẩn / xóa / nhân bản / đề xuất).
+
+## Hoạt động Luyện nói (2026-12-16)
+`{ t: 'speak', mode: 'say' | 'read', title, lines: [{ s, vi, pic }] }` (1–12 câu tiếng Anh, câu 300 / nghĩa 200 ký tự). Chơi bằng màn nói
+có sẵn (js/games/speak.js): `say` nghe mẫu rồi nhấn giữ 🎤; `read` đọc to lần lượt, chạm 🎤 một lần, tự dừng khi im lặng. Bản ghi gửi như
+trò nói lớp 2. Trình soạn: mỗi dòng "Câu | nghĩa | hình". Excel: C "Luyện nói", D câu, E nghĩa, I hình, J "Cách: Nói theo / Đọc to", "Tiêu đề: …".

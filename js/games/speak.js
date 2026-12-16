@@ -223,7 +223,8 @@ function speak(def, lv, H) {
 // Check for tools/kiem-tra-man.mjs: returns a one-line summary, or bad(id, message).
 export function check(lv, id, bad) {
   if (!lv.rounds.length) return bad(id, 'không có câu nói');
-  for (const r of lv.rounds) if (!/^[A-Za-z0-9 ,'’]+[.?!]$/.test(r.s)) return bad(id, `câu nói lạ: ${r.s}`);
+  // the teacher's own lines (lv.own) may have any punctuation; ours are plain sentences
+  for (const r of lv.rounds) if (!(lv.own ? /[A-Za-z]/.test(r.s) : /^[A-Za-z0-9 ,'’]+[.?!]$/.test(r.s))) return bad(id, `câu nói lạ: ${r.s}`);
   if (new Set(lv.rounds.map(r => r.s)).size !== lv.rounds.length) return bad(id, 'câu nói trùng');
   return `nói: ${lv.rounds.map(r => r.s).join(' | ')}`;
 }

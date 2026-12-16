@@ -632,7 +632,7 @@ function question(H) {
       markDot(); return;
     }
     const inp = ev.target.closest('.co-in');
-    if (!inp) return;
+    if (!inp || inp.closest('[data-solve]')) return;   // the Bài giải frame keeps its own answer (solve.js)
     (run.ans[run.i] || (run.ans[run.i] = []))[+inp.dataset.f] = inp.value.trim(); markDot();
   });
   main.addEventListener('focusin', ev => { const dg = ev.target.closest('.co-dg'); if (dg) dg.select(); });   // a new digit replaces the old

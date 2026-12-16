@@ -9,8 +9,8 @@ import { sfx } from '../sound.js';
 
 addText({
   svTitle: ['Bài giải', 'Solution'],
-  svHow: ['Bấm "Thêm bước giải", chọn câu trong đề, chạm vào chữ để gạch bỏ, thêm chữ để thành lời giải, rồi viết phép tính.',
-    'Press "Add a step", pick a sentence of the problem, tap words to cross them out, add words to make the answer sentence, then write the sum.'],
+  svHow: ['Bấm "Thêm bước giải", chọn câu trong đề, chạm vào chữ để gạch bỏ, thêm chữ để thành lời giải, rồi viết phép tính (chạm ô ? để chọn dấu + − × :).',
+    'Press "Add a step", pick a sentence of the problem, tap words to cross them out, add words to make the answer sentence, then write the sum (tap ? to choose + − × :).'],
   svAdd: ['Thêm bước giải', 'Add a step'],
   svPick: ['Chọn câu trong đề để làm lời giải:', 'Pick a sentence of the problem for the answer sentence:'],
   svStep: ['Bước {n}', 'Step {n}'],
@@ -94,7 +94,7 @@ export function solveHtml(q, a, ui) {
         <button class="chip sm" data-q="">✏️ ${t('svOther')}</button></div>` : ''}
       <div class="sv-calc">
         <input class="co-in sv-n" data-k="a" value="${esc(s.a ?? '')}" inputmode="numeric" autocomplete="off" aria-label="${t('svNum')}">
-        <button class="btn sv-op" data-sv="op" aria-label="${t('svOp')}">${esc(s.op || '+')}</button>
+        <button class="btn sv-op ${s.op ? '' : 'empty'}" data-sv="op" aria-label="${t('svOp')}">${esc(s.op || '?')}</button>
         <input class="co-in sv-n" data-k="b" value="${esc(s.b ?? '')}" inputmode="numeric" autocomplete="off" aria-label="${t('svNum')}">
         <span>=</span>
         <input class="co-in sv-n" data-k="r" value="${esc(s.r ?? '')}" inputmode="numeric" autocomplete="off" aria-label="${t('svRes')}">
@@ -124,7 +124,7 @@ export function bindSolve(root, q, ui, get, set, redraw) {
     if (b.dataset.sv === 'add') { ui.pick = true; sfx.tap(); redraw(); return; }
     if (b.dataset.cl != null) {   // a sentence becomes a new step
       const c = clauses(q.prompt)[+b.dataset.cl];
-      a.st.push({ w: words(c), a: '', op: '+', b: '', r: '' });
+      a.st.push({ w: words(c), a: '', op: '', b: '', r: '' });   // no sign yet: the child chooses it (+ − × :)
       ui.pick = false; ui.s = a.st.length - 1; ui.i = null; set(a); sfx.pick(); redraw(); return;
     }
     const si = stepOf(b);
@@ -146,7 +146,7 @@ export function bindSolve(root, q, ui, get, set, redraw) {
       s.w.splice(at, 0, ...add); ui.s = si; ui.i = at + add.length;
       set(a); sfx.pick(); redraw(); return;
     }
-    if (b.dataset.sv === 'op') { s.op = OPS[(OPS.indexOf(s.op || '+') + 1) % OPS.length]; b.textContent = s.op; set(a); sfx.tap(); return; }
+    if (b.dataset.sv === 'op') { s.op = OPS[(OPS.indexOf(s.op || '') + 1) % OPS.length]; b.textContent = s.op; b.classList.remove('empty'); set(a); sfx.tap(); return; }
     if (b.dataset.sv === 'up' && si > 0) { a.st.splice(si - 1, 0, a.st.splice(si, 1)[0]); ui.s = si - 1; set(a); sfx.tap(); redraw(); return; }
     if (b.dataset.sv === 'del') {
       if (!confirm(t('svDelAsk', { n: si + 1 }))) return;
@@ -179,7 +179,7 @@ export function workHtml(q, a, { marks = false, say = null } = {}) {
       <div>${esc(sayText(s)) || '—'}${say != null ? `<span class="co-pick sv-saymark">
         <button class="co-opt sm ${say[i] === '1' ? 'on' : ''}" data-say="1" aria-label="${t('svSayOk')}">✅</button>
         <button class="co-opt sm ${say[i] === '0' ? 'on' : ''}" data-say="0" aria-label="${t('svSayBad')}">❌</button></span>` : ''}</div>
-      <div>${esc(s.a || '…')} ${esc(s.op || '+')} ${esc(s.b || '…')} = ${esc(s.r || '…')}${unitOf(q, i) ? ` (${esc(unitOf(q, i))})` : ''}
+      <div>${esc(s.a || '…')} ${esc(s.op || '?')} ${esc(s.b || '…')} = ${esc(s.r || '…')}${unitOf(q, i) ? ` (${esc(unitOf(q, i))})` : ''}
         ${marks ? `<span class="sv-ok" aria-label="${ok[i] ? t('svCalcOk') : t('svCalcBad')}">${ok[i] ? '✔️' : '✖️'}</span>` : ''}</div></div>`).join('')}
     <div>${t('svAns')}: ${esc(a?.f || '…')} ${esc(q.sol?.u || '')}${marks && q.sol?.steps.length === 1 ? ` <span class="sv-ok">${+cleanNum(a?.f) === q.sol.r && cleanNum(a?.f) !== '' ? '✔️' : '✖️'}</span>` : ''}</div></div>`;
 }

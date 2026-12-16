@@ -1918,6 +1918,7 @@ html[data-adult] .kid-form .pgroup.danger { margin-top: 24px; }
 .sv-calc { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .45rem; font-size: 1.15rem; }
 .sv-calc .sv-n { width: 4.6em; text-align: center; font-size: 1.15rem; }
 .sv-op { min-width: 2.6em; font-size: 1.3rem; font-weight: 800; padding: .2rem .5rem; }
+.sv-op.empty { color: #8a96ab; border-style: dashed; }
 .sv-u { color: var(--muted, #607089); }
 .sv-final { margin-top: .8rem; }
 .sv-pick { display: flex; flex-direction: column; gap: .4rem; margin: .5rem 0; }

@@ -68,8 +68,14 @@ export function matchSteps(q, mine) {
   });
 }
 export const solveDone = a => !!a?.st?.some(s => cleanNum(s.r) !== '') || cleanNum(a?.f) !== '';
-// what waits for a parent: the lời giải of each step ('' = nothing to mark)
-export const solvePending = a => (a?.st?.length ? 'skip' : '');
+// the child's final answer (the answer line, else the last step's result) is the key's
+export const solveRight = (q, a) => {
+  const f = cleanNum(a?.f) !== '' ? a.f : a?.st?.[a.st.length - 1]?.r;
+  return cleanNum(f) !== '' && +cleanNum(f) === q.sol?.r;
+};
+// what waits for a parent: the lời giải of each step, only when the answer is right; a wrong or empty answer is
+// marked by the page alone (its right calculations keep their points, the lời giải none) ('' = nothing to mark)
+export const solvePending = (q, a) => (a?.st?.length && solveRight(q, a) ? 'skip' : '');
 
 // ───── the frame on the test page ─────
 // ui: { pick: show the sentence list, s / i: the step and the place where added words go }

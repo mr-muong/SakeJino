@@ -1,7 +1,7 @@
 // Mini-game 'vread': read a short passage, answer three questions.
 // One file per game: generator (gen, pure: same seed -> same puzzle), screen, check, own text and CSS. Registered in index.js.
 import { $, frame, starsFrom, esc, pair } from './kit.js';
-import { speakText } from '../sound.js';
+import { toggleRead } from '../sound.js';
 
 // ───────── Reading ─────────
 export function vread(def, lv, H) {
@@ -12,7 +12,7 @@ export function vread(def, lv, H) {
     <article class="vr-text"><h2>${lv.emoji} ${esc(lv.title2)} <button class="btn icon" data-act="readvi" aria-label="${H.t('listen')}">🔊</button></h2><p>${esc(lv.text)}</p></article>
     <div class="vr-q"></div>`);
   // read in short pieces, each in its own language (a teacher's passage: a dialogue, notes, translations in brackets)
-  $('[data-act="readvi"]', game).onclick = () => { if (!speakText(`${lv.title2}.\n${lv.text}`, { lang: lv.en ? 'en' : 'vi', force: true })) H.toast(H.t('noVoice')); };
+  $('[data-act="readvi"]', game).onclick = e => { if (!toggleRead(e.currentTarget, `${lv.title2}.\n${lv.text}`, { lang: lv.en ? 'en' : 'vi' })) H.toast(H.t('noVoice')); };
   const draw = () => {
     const it = lv.qs[q];
     $('.vr-q', game).innerHTML = `<p class="vr-ask"><span class="pill">${q + 1}/${lv.qs.length}</span> ${esc(it.q)}</p>

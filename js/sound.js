@@ -420,6 +420,18 @@ export function speakText(text, { lang = state.lang, force = false } = {}) {
   if (parts.length > 2) warmItems(parts.slice(2).map(p => ({ lang: p.lang, text: p.text, speed: p.rate })));
   return parts.length ? read(parts, force) : false;
 }
+// A 🔊 button for a long text: a second tap stops the reading (a passage started by mistake); the button shows ⏹
+// while it reads and 🔊 again when it ends.
+export function toggleRead(btn, text, opts = {}) {
+  if (btn.dataset.reading) { stopSpeaking(); return true; }
+  if (!speakText(text, { ...opts, force: true })) return false;
+  const id = partsId, icon = btn.textContent;
+  btn.dataset.reading = '1'; btn.textContent = '⏹';
+  const end = () => { delete btn.dataset.reading; btn.textContent = icon; };
+  const tick = () => { if (!btn.isConnected) return; if (busy === id || (waiting && busy)) setTimeout(tick, 300); else end(); };
+  setTimeout(tick, 300);
+  return true;
+}
 // Run fn once nothing is being read nor planned (later()), after at least min ms and at most max ms; dropped when the
 // page changed meanwhile. Moving to a lesson's next part waits for the praise / the sentence to be read to the end.
 export function whenQuiet(fn, { min = 900, max = 7000 } = {}) {

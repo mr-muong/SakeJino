@@ -1,0 +1,246 @@
+// Mini-game 'speak': English speaking practice (THIET-KE-BAI-NOI.md). The child hears a sentence, says it, and the
+// mini PC (Whisper, server/asr.mjs) colours each word it heard: green = heard clearly, yellow = not clear yet; never red.
+// A sentence passes when the machine heard at least 60 % of its words; after 3 tries it waits for a grown-up instead.
+// The recording is sent to /api/audio (server/audio.mjs): the server keeps the best take for parents / the teacher.
+// No microphone (old iPad, refused) -> one line and a skip button; no server recognition -> the take waits for a grown-up.
+// One file per game: generator (gen, pure: same seed -> same puzzle), screen, check, own text and CSS. Registered in index.js.
+import { $, frame, pair, esc } from './kit.js';
+import { UNIT_SENTENCES, SENTENCES } from './order.js';
+import { acct } from '../account.js';
+import { stopSpeaking } from '../sound.js';
+
+const PASS = 0.6, TRIES = 3, MAX_MS = 15000, QUIET_MS = 1300;
+// the sentence with its end mark (the lists keep sentences bare for the order cards); the Vietnamese line has the mark
+const withMark = (s, vi) => (/[.?!]$/.test(s) ? s : s + ((/[?!]$/.exec(String(vi).trim()) || ['.'])[0]));
+
+// ───────── gen ─────────
+function genSpeak(def, r, opts) {
+  const unit = def.gen.pool || Math.abs(opts.unit || 0);
+  const pool = (UNIT_SENTENCES[unit] || SENTENCES).filter(x => x[0].split(' ').length >= (def.gen.min || 2));
+  const n = Math.min(def.gen.rounds || 4, pool.length);
+  const rounds = r.shuffle(pool).slice(0, n).map(([s, emoji, vi]) => ({ s: withMark(s, vi), emoji, vi }));
+  return {
+    kind: 'speak', rounds,
+    say: pair('Bấm 🔊 nghe câu mẫu, rồi chạm 🎤 và nói theo. Máy sẽ tô xanh những từ nghe rõ!',
+      'Press 🔊 to hear the sentence, then touch 🎤 and say it. The words the machine hears clearly turn green!'),
+    hints: [pair('Nói to, rõ từng từ, không cần nhanh. Bấm 🐢 để nghe chậm.', 'Speak loudly and clearly, one word at a time. Press 🐢 to hear it slowly.'),
+      pair('Từ màu vàng là từ máy chưa nghe rõ: nghe mẫu lại rồi nói thêm lần nữa nhé.', 'Yellow words were not clear: listen again, then say it once more.')],
+  };
+}
+
+// ───────── screen ─────────
+function speak(def, lv, H) {
+  const t = H.t;
+  const { game, say } = frame(def, lv, H, `
+    <div class="sp-card"><div class="sp-pic"></div><p class="sp-say"></p><p class="sp-vi"></p>
+      <div class="sp-hear"><button class="btn" data-act="hear">🔊 ${t('spHear')}</button><button class="btn" data-act="slow">🐢 ${t('spSlow')}</button></div></div>
+    <div class="sp-mid"><button class="sp-mic" data-act="mic" aria-label="${t('spMic')}">🎤</button>
+      <p class="sp-state"></p><div class="sp-level"><i></i></div></div>
+    <div class="sp-heard" hidden><p class="sp-h1">${t('spHeard')}</p><p class="sp-words"></p>
+      <div class="sp-hear"><button class="btn" data-act="mine">▶ ${t('spMine')}</button><button class="btn" data-act="hear2">🔊 ${t('spHear')}</button></div></div>
+    <p class="sp-result"></p>
+    <div class="row sp-acts"><button class="btn" data-act="again">🎤 ${t('spAgain')}</button><button class="btn primary" data-act="next"></button></div>
+    <p class="center muted sp-count"></p>`, { dragHelp: false });
+  const ref = String(def.id).replace(/[^\w.-]/g, '.').slice(0, 60);
+  const att = Math.floor(Date.now() / 1000);   // this play of the lesson: the server keeps the last 3
+  const sendOk = !!(acct.user && acct.kidId != null) && !sessionStorage.getItem('dkp.view');
+  const res = lv.rounds.map(() => ({ tries: 0, best: -1, url: '', state: '' }));   // state: '' | 'ok' | 'wait'
+  let lvl = 0, lvlPct = 0, i = 0, stream = null, rec = null, ctx = null, busy = false, gone = false, stopT = 0, mine = null;
+  const cur = () => lv.rounds[i];
+  const canRecord = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+
+  const draw = () => {
+    const r = cur(), st = res[i];
+    $('.sp-pic', game).textContent = r.emoji;
+    $('.sp-say', game).textContent = r.s;
+    $('.sp-vi', game).textContent = r.vi;
+    $('.sp-count', game).textContent = `${i + 1} / ${lv.rounds.length}`;
+    $('[data-act="next"]', game).textContent = i < lv.rounds.length - 1 ? `${t('spNext')} →` : `${t('spDone')} ✓`;
+    $('.sp-acts', game).hidden = !st.state;
+    $('[data-act="again"]', game).hidden = st.state !== 'ok' && st.tries >= TRIES;
+    $('.sp-mid', game).hidden = !!st.state;
+    if (!st.state) { $('.sp-heard', game).hidden = true; $('.sp-result', game).textContent = ''; }
+    state(canRecord ? t(st.tries ? 'spTryN' : 'spTap', { n: Math.min(st.tries + 1, TRIES), m: TRIES }) : t('spNoMic'));
+  };
+  const state = txt => { $('.sp-state', game).textContent = txt; };
+  const level = v => { $('.sp-level i', game).style.width = `${Math.round(Math.min(1, v) * 100)}%`; };
+  const hear = slow => { if (!gone) H.speakEn(cur().s, { force: true, ...(slow ? { rate: 0.55 } : {}) }); };
+
+  // what the machine heard: the sentence's words, green (heard) or yellow (not clear)
+  function showHeard(words) {
+    $('.sp-heard', game).hidden = false;
+    $('.sp-words', game).innerHTML = words ? words.map(w => `<span class="${w.ok ? 'sp-ok' : 'sp-weak'}">${esc(w.w)}</span>`).join(' ') : `<span class="muted">${t('spNoAsr')}</span>`;
+  }
+
+  async function micOn() {
+    if (busy || gone) return;
+    if (!canRecord) { state(t('spNoMic')); return; }
+    stopSpeaking();
+    busy = true;
+    try {
+      stream = stream || await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+    } catch {
+      busy = false; state(t('spDenied')); $('.sp-skip', game).hidden = false; return;
+    }
+    if (gone) { stopStream(); return; }
+    const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(x => MediaRecorder.isTypeSupported?.(x)) || '';
+    const chunks = [];
+    rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    rec.onstop = () => { level(0); game.classList.remove('sp-on'); clearTimeout(stopT); done(new Blob(chunks, { type: (rec.mimeType || type || 'audio/webm').split(';')[0] })); };
+    rec.start();
+    game.classList.add('sp-on'); state(t('spListening'));
+    stopT = setTimeout(micOff, MAX_MS);
+    // the level bar, and stop by itself after the child spoke and then was quiet a moment
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      ctx.resume?.();
+      const an = ctx.createAnalyser(); an.fftSize = 512;
+      const src = ctx.createMediaStreamSource(stream); src.connect(an);
+      const buf = new Uint8Array(an.fftSize), t0 = Date.now();
+      let spoke = false, quiet = 0;
+      const tick = () => {
+        if (!rec || rec.state !== 'recording') { src.disconnect(); return; }
+        an.getByteTimeDomainData(buf);
+        let sum = 0; for (let k = 0; k < buf.length; k++) { const v = (buf[k] - 128) / 128; sum += v * v; }
+        const rms = Math.sqrt(sum / buf.length);
+        level(rms * 6);
+        if (rms > 0.04) { spoke = true; quiet = Date.now(); }
+        else if (spoke && Date.now() - quiet > QUIET_MS && Date.now() - t0 > 1200) { micOff(); return; }
+        requestAnimationFrame(tick);
+      };
+      tick();
+    } catch { /* no level bar: the child taps to stop */ }
+  }
+  function micOff() { if (rec && rec.state === 'recording') rec.stop(); }
+  function stopStream() { stream?.getTracks().forEach(x => x.stop()); stream = null; }
+
+  // one take: send it, colour the words, decide
+  async function done(blob) {
+    const st = res[i], r = cur(), k = i;
+    if (gone) return;
+    if (blob.size < 1500) { busy = false; state(t('spShort')); return; }   // a tap, nothing said
+    st.tries++;
+    state(t('spChecking'));
+    let j = null;
+    if (sendOk) {
+      const id = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
+      const qs = new URLSearchParams({ kid: acct.kidId, ref, att, q: k, say: r.s });
+      try {
+        const resp = await fetch(`/api/audio/${id}?${qs}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': blob.type || 'audio/webm' }, body: blob });
+        j = resp.ok ? await resp.json() : null;
+      } catch { /* offline */ }
+    }
+    if (gone || k !== i) return;
+    busy = false;
+    const score = j && typeof j.score === 'number' ? j.score : null;
+    // keep the best take on this device too, to hear it next to the model
+    if (score == null || score >= st.best) { if (st.url) URL.revokeObjectURL(st.url); st.url = URL.createObjectURL(blob); st.best = score ?? st.best; }
+    if (score == null) {   // nobody could listen now (no account, offline, no Whisper): a grown-up listens later
+      st.state = 'wait'; showHeard(null);
+      say(sendOk && j ? t('spWait') : t('spSaved'), 'good', false); H.sfx.collect();
+    } else {
+      showHeard(j.words);
+      const n = j.words.filter(w => w.ok).length, m = j.words.length;
+      if (j.level) { lvl = j.level; lvlPct = j.pct; }
+      // the child's level (set by parents / the teacher) decides; the server says pass or not
+      if (typeof j.pass === 'boolean' ? j.pass : score >= PASS) { st.state = 'ok'; H.sfx.collect(); say(t('spGood', { n, m }), 'good'); }
+      else if (st.tries >= TRIES) { st.state = 'wait'; say(t('spWait'), 'good', false); }
+      else { say(t('spAlmost', { n, m }), 'bad', false); state(t('spTryN', { n: st.tries + 1, m: TRIES })); H.speakEn(r.s, { force: true }); return; }
+    }
+    draw(); $('.sp-heard', game).hidden = false;
+  }
+
+  function next() {
+    if (busy) return;
+    if (i < lv.rounds.length - 1) { i++; say('', 'good', false); draw(); setTimeout(() => hear(false), 300); return; }
+    finish();
+  }
+  function finish(skipped = false) {
+    const ok = res.filter(x => x.state === 'ok').length, wait = res.filter(x => x.state === 'wait').length;
+    // never 0 for trying: a sentence waiting for a grown-up counts as tried
+    const stars = skipped ? 0 : ok === lv.rounds.length ? 3 : ok + wait / 2 >= lv.rounds.length / 2 ? 2 : 1;
+    H.win(def, stars, 0, `<p class="big-emoji">${lv.rounds.map(x => x.emoji).join(' ')}</p>
+      <p>${t('spSum', { ok, n: lv.rounds.length })}${wait ? ` · ${t('spSumWait', { w: wait })}` : ''}</p>
+      ${lvl ? `<p class="muted">${t('spLevelIs', { l: `${t(`spLv${lvl}`)}${lvl === 5 ? ` ${lvlPct}%` : ''}` })}</p>` : ''}`, t(skipped ? 'spSkipped' : 'spAllDone'));
+  }
+
+  game.insertAdjacentHTML('beforeend', `<p class="center sp-skip" ${canRecord ? 'hidden' : ''}><button class="btn" data-act="skip">⏩ ${t('spSkip')}</button></p>`);
+  game.addEventListener('click', e => {
+    const a = e.target.closest('[data-act]')?.dataset.act;
+    if (a === 'hear' || a === 'hear2') hear(false);
+    else if (a === 'slow') hear(true);
+    else if (a === 'mic') (rec && rec.state === 'recording' ? micOff() : micOn());
+    else if (a === 'again') { res[i].state = ''; draw(); micOn(); }
+    else if (a === 'next') next();
+    else if (a === 'skip') finish(true);
+    else if (a === 'mine' && res[i].url) { stopSpeaking(); mine?.pause(); mine = new Audio(res[i].url); mine.play().catch(() => {}); }
+  });
+  draw();
+  H.later(() => hear(false), 2600);
+  return () => {
+    gone = true; clearTimeout(stopT);
+    try { if (rec && rec.state === 'recording') rec.stop(); } catch { /* already stopped */ }
+    stopStream(); mine?.pause(); ctx?.close?.().catch(() => {});
+    res.forEach(x => x.url && URL.revokeObjectURL(x.url));
+  };
+}
+
+// Check for tools/kiem-tra-man.mjs: returns a one-line summary, or bad(id, message).
+export function check(lv, id, bad) {
+  if (!lv.rounds.length) return bad(id, 'không có câu nói');
+  for (const r of lv.rounds) if (!/^[A-Za-z0-9 ,'’]+[.?!]$/.test(r.s)) return bad(id, `câu nói lạ: ${r.s}`);
+  if (new Set(lv.rounds.map(r => r.s)).size !== lv.rounds.length) return bad(id, 'câu nói trùng');
+  return `nói: ${lv.rounds.map(r => r.s).join(' | ')}`;
+}
+
+// Words on this game's screen, [Vietnamese, English] (added to i18n.js at start).
+export const text = {
+  spHear: ['Nghe mẫu', 'Listen'], spSlow: ['Nghe chậm', 'Slowly'], spMic: ['Nói', 'Speak'],
+  spTap: ['Chạm 🎤 rồi nói câu trên', 'Touch 🎤 and say the sentence'],
+  spTryN: ['Lần {n}/{m}: chạm 🎤 rồi nói', 'Try {n}/{m}: touch 🎤 and speak'],
+  spListening: ['Đang nghe… nói xong thì chạm 🎤 để dừng', 'Listening… touch 🎤 when you finish'],
+  spChecking: ['Máy đang nghe lại…', 'Checking…'],
+  spShort: ['Máy chưa nghe thấy gì. Chạm 🎤 rồi nói to hơn nhé!', 'Nothing heard. Touch 🎤 and speak louder!'],
+  spHeard: ['Máy nghe được:', 'The machine heard:'], spMine: ['Nghe lại con nói', 'Hear yourself'],
+  spAgain: ['Nói lại', 'Say it again'], spNext: ['Câu sau', 'Next'], spDone: ['Xong', 'Finish'],
+  spGood: ['⭐ Máy nghe rõ {n}/{m} từ. Giỏi lắm!', '⭐ The machine heard {n}/{m} words clearly. Great!'],
+  spAlmost: ['Máy nghe rõ {n}/{m} từ. Nghe mẫu rồi nói lại nhé, chậm và to!', 'The machine heard {n}/{m} words clearly. Listen again and say it slowly and loudly!'],
+  spWait: ['👂 Câu này chờ cô / Ba Mẹ nghe. Con đi tiếp nhé!', '👂 A grown-up will listen to this one. Go on!'],
+  spSaved: ['👂 Đã ghi lại. Con nghe lại mình nói rồi đi tiếp nhé!', '👂 Recorded. Listen to yourself, then go on!'],
+  spNoAsr: ['(máy chưa nghe được lúc này)', '(no listening right now)'],
+  spNoMic: ['Máy này chưa ghi âm được. Con bỏ qua phần nói nhé.', 'This device cannot record. Skip the speaking part.'],
+  spDenied: ['Máy chưa cho dùng micro. Nhờ Ba Mẹ bấm "Cho phép" rồi chạm 🎤 lại.', 'The microphone is not allowed. Ask a grown-up to allow it, then touch 🎤 again.'],
+  spSkip: ['Bỏ qua phần nói', 'Skip speaking'], spSkipped: ['Lần sau mình luyện nói nhé!', 'Let us practise speaking next time!'],
+  spAllDone: ['Con nói tiếng Anh giỏi quá!', 'Great English speaking!'],
+  spSum: ['Nói tốt {ok}/{n} câu', 'Said well: {ok}/{n}'],
+  spLevelIs: ['Mức luyện nói: {l}', 'Speaking level: {l}'], spSumWait: ['{w} câu chờ người lớn nghe', '{w} waiting for a grown-up'],
+};
+
+// Look of this game (added to the page once, after css/style.css).
+export const css = `
+.game-speak { display: grid; gap: .8rem; }
+.game-speak [hidden] { display: none !important; }
+.sp-card { text-align: center; padding: .6rem; border-radius: 16px; background: var(--card2, rgba(0,0,0,.03)); }
+.sp-pic { font-size: 3rem; line-height: 1.1; }
+.sp-say { font-size: 1.6rem; font-weight: 900; margin: .3rem 0; }
+.sp-vi { color: var(--muted, #666); margin: 0 0 .5rem; }
+.sp-hear { display: flex; gap: .5rem; justify-content: center; flex-wrap: wrap; }
+.sp-mid { display: grid; justify-items: center; gap: .4rem; }
+.sp-mic { width: 5.5rem; height: 5.5rem; border-radius: 50%; border: 0; font-size: 2.6rem; background: #3d7bff; color: #fff; cursor: pointer; touch-action: manipulation; }
+.sp-on .sp-mic { background: #e5484d; animation: sp-pulse 1s infinite; }
+@keyframes sp-pulse { 50% { transform: scale(1.08); } }
+.sp-state { margin: 0; text-align: center; font-weight: 700; }
+.sp-level { width: 10rem; height: .5rem; border-radius: 4px; background: rgba(0,0,0,.1); overflow: hidden; visibility: hidden; }
+.sp-on .sp-level { visibility: visible; }
+.sp-level i { display: block; height: 100%; width: 0; background: #16a34a; transition: width .08s; }
+.sp-heard { text-align: center; padding: .5rem; border-radius: 12px; border: 2px dashed rgba(0,0,0,.15); }
+.sp-h1 { margin: 0 0 .3rem; font-size: .9rem; color: var(--muted, #666); }
+.sp-words { font-size: 1.4rem; font-weight: 800; margin: 0 0 .5rem; }
+.sp-words span { padding: 0 .25rem; border-radius: 6px; }
+.sp-ok { background: #bbf7d0; color: #14532d; }
+.sp-weak { background: #fef08a; color: #713f12; }
+.sp-result:empty { display: none; }
+`;
+
+export default { kind: 'speak', icon: '🎤', gen: genSpeak, screen: speak, check, text, css };

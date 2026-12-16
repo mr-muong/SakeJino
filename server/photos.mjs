@@ -23,7 +23,7 @@ export function createPhotos({ db, dataDir, now, auth, fail, kidFor, canSee, set
     one: st('SELECT * FROM photos WHERE id = ?'),
     add: st('INSERT INTO photos (id, kid_id, family_id, exam_id, att, q, bytes, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
     drop: st('DELETE FROM photos WHERE id = ?'),
-    used: st('SELECT COALESCE(SUM(bytes), 0) AS n FROM photos WHERE family_id = ?'),
+    used: st('SELECT (SELECT COALESCE(SUM(bytes), 0) FROM photos WHERE family_id = ?1) + (SELECT COALESCE(SUM(bytes), 0) FROM audio WHERE family_id = ?1) AS n'),
     inAtt: st('SELECT COUNT(*) AS n FROM photos WHERE kid_id = ? AND exam_id = ? AND att = ?'),
     atts: st('SELECT DISTINCT att FROM photos WHERE kid_id = ? AND exam_id = ? ORDER BY att DESC'),
     ofAtt: st('SELECT id FROM photos WHERE kid_id = ? AND exam_id = ? AND att = ?'),

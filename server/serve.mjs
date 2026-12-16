@@ -12,6 +12,7 @@ import { gzipSync } from 'node:zlib';
 import { openDb, loadConfig, backupDaily } from './db.mjs';
 import { createApi } from './api.mjs';
 import { createTts } from './tts.mjs';
+import { createAsr } from './asr.mjs';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -25,7 +26,7 @@ const SECURITY = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()',
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'",
 };
 
@@ -42,10 +43,11 @@ export function start({ port = 5173, root, dataDir, host = '127.0.0.1', quiet = 
   const db = openDb(dataDir);
   const config = loadConfig(dataDir);
   const tts = createTts({ dataDir, config, quiet });
+  const asr = createAsr({ dataDir, quiet });
   // the site's version (sw.js VERSION, 'dkp-<commit>' on the mini PC) and when this server started, for the admin's System page
   const started = Date.now();
   const version = () => { try { return (/VERSION = '([^']+)'/.exec(readFileSync(join(root, 'sw.js'), 'utf8')) || [])[1] || ''; } catch { return ''; } };
-  const api = createApi({ db, config, dataDir, tts, status: () => ({ tts: tts.ok, version: version(), started }) });
+  const api = createApi({ db, config, dataDir, tts, asr, status: () => ({ tts: tts.ok, asr: asr.ok, version: version(), started }) });
   const backup = () => {
     try { backupDaily(db, dataDir); } catch (e) { console.error('Backup failed:', e.message); }
     try { api.cleanup(); } catch (e) { console.error('Photo clean-up failed:', e.message); }   // old answer photos
@@ -113,7 +115,7 @@ export function start({ port = 5173, root, dataDir, host = '127.0.0.1', quiet = 
     if (process.env.LOG) console.log(`${new Date().toISOString()} ${status} ${req.method} ${req.url} ${Date.now() - t0}ms`);
   }
   });
-  server.on('close', () => { clearInterval(timer); tts.stop(); db.close(); });
+  server.on('close', () => { clearInterval(timer); tts.stop(); asr.stop(); db.close(); });
   return new Promise(ok => server.listen(port, host, () => {
     if (!quiet) console.log(`Discovery Isle: http://${host === '0.0.0.0' ? 'localhost' : host}:${server.address().port}  (site: ${root}, data: ${resolve(dataDir)})`);
     ok(server);

@@ -438,6 +438,43 @@ try {
     for (const n of [2, 3, 4]) await p2('POST', phUrl(pid(10 + n), 1000 + n), jpg(n), JPG);
     ok((await p2('GET', `/api/photos/${pid(1)}`)).status === 404 && (await p2('GET', `/api/photos/${pid(14)}`)).status === 200, 'ảnh bài làm: mỗi đề chỉ giữ ảnh của 3 lần làm gần nhất');
     ok((await d('GET', '/api/admin')).json.server.photos === 3, 'ảnh bài làm: Dev thấy số ảnh trên máy chủ');
+    // speaking level of each child (server/speak-level.mjs): parents, the class's teacher, the site default; suggestions
+    {
+      const sp = async (who) => (await who('GET', `/api/speak?kids=${bid}`)).json;
+      let v = (await sp(p2)).kids[0];
+      ok(v && v.effective === 2 && v.from === 'site' && v.level === null, 'mức nói: bé chưa chỉnh thì theo mặc định (🌿 Vừa)');
+      ok((await sp(a)).kids.length === 0 && (await a('POST', '/api/speak', { kid: bid, level: 1 })).status === 404, 'mức nói: nhà khác không xem / đổi được');
+      const room = (await tc('GET', '/api/class')).json.students.find(x => x.id === bid)?.room ?? rmA.json.room.id;
+      ok((await tc('POST', '/api/speak', { room, level: 3 })).json.room.level === 3 && (await sp(p2)).kids[0].effective === 3 && (await sp(p2)).kids[0].from === 'room', 'mức nói: cô đặt mức chung cho lớp, bé chưa có mức riêng theo lớp');
+      ok((await p2('POST', '/api/speak', { room, level: 1 })).status === 404, 'mức nói: gia đình không đổi mức của lớp');
+      v = (await p2('POST', '/api/speak', { kid: bid, level: 1 })).json;
+      ok(v.effective === 1 && v.from === 'kid' && v.by.own, 'mức nói: Ba Mẹ đặt mức riêng cho bé, ghi là Ba Mẹ đổi');
+      v = (await tc('POST', '/api/speak', { kid: bid, level: 4 })).json;
+      ok(v.effective === 4 && !v.by.own && v.by.role === 'class' && (await sp(tc)).kids[0].effective === 4, 'mức nói: cô của lớp đổi được, ghi là cô đổi');
+      ok((await p2('POST', '/api/speak', { kid: bid, level: 7 })).status === 400, 'mức nói: mức lạ bị từ chối');
+      v = (await p2('POST', '/api/speak', { kid: bid, level: 5, pct: 72 })).json;
+      ok(v.effective === 5 && v.effectivePct === 70 && v.pct === 70, 'mức nói: mức tùy chỉnh lưu phần trăm riêng (làm tròn 5%)');
+      ok((await p2('POST', '/api/speak', { kid: bid, level: 5, pct: 3 })).json.effectivePct === 20, 'mức nói: tùy chỉnh thấp nhất 20%');
+      ok((await tc('POST', '/api/speak', { room, level: 5, pct: 55 })).json.room.pct === 55, 'mức nói: cô đặt mức tùy chỉnh cho lớp');
+      await d('POST', '/api/admin/settings', { speakLevel: 5, speakPct: 65 });
+      ok((await d('GET', '/api/admin')).json.settings.speakPct === 65, 'mức nói: Dev đặt mức mặc định tùy chỉnh');
+      await tc('POST', '/api/speak', { room, level: null });
+      await d('POST', '/api/admin/settings', { speakLevel: 3 });
+      ok((await d('GET', '/api/admin')).json.settings.speakLevel === 3 && (await p2('POST', '/api/speak', { kid: bid, level: null })).json.site.level === 3, 'mức nói: Dev đổi mức mặc định của trang');
+      await p2('POST', '/api/speak', { kid: bid, level: 2 });
+      // plays: 3 where every sentence was heard at the first try -> 'up'; said no -> gone; 2 hard plays -> 'down'
+      await new Promise(r => setTimeout(r, 5));
+      const sdb = openDb(dataDir), t0 = Date.now();
+      const addPlay = (att, score, tries, at) => { for (let qn = 0; qn < 4; qn++) sdb.prepare(`INSERT INTO audio (id, kid_id, family_id, ref, att, q, bytes, ext, heard, score, created, tries)
+        VALUES (?, ?, (SELECT family_id FROM kids WHERE id = ?), 'h2-ta-1u1b.3', ?, ?, 10, 'ogg', '', ?, ?, ?)`).run(`t${att}q${qn}`, bid, bid, att, qn, score, at, tries); };
+      addPlay(1, 1, 1, t0); addPlay(2, 0.95, 1, t0 + 1); ok((await sp(p2)).kids[0].hint === null, 'mức nói: 2 lượt tốt thì chưa gợi ý');
+      addPlay(3, 1, 1, t0 + 2); ok((await sp(p2)).kids[0].hint === 'up', 'mức nói: 3 lượt liền đạt ngay lần đầu thì gợi ý lên mức');
+      await new Promise(r => setTimeout(r, 20));
+      ok((await p2('POST', '/api/speak', { kid: bid, dismiss: true })).json.hint === null, 'mức nói: Ba Mẹ bấm Không thì gợi ý tắt');
+      addPlay(4, 0.2, 3, t0 + 10000); addPlay(5, 0.3, 3, t0 + 10001);
+      ok((await sp(p2)).kids[0].hint === 'down', 'mức nói: nhiều câu phải chờ người lớn nghe thì gợi ý hạ mức');
+      sdb.prepare("DELETE FROM audio WHERE id LIKE 't%q%'").run(); sdb.close();
+    }
     await d('POST', '/api/admin/settings', { photoMB: 10 });
     ok((await d('GET', '/api/admin')).json.settings.photoMB === 10, 'ảnh bài làm: Dev đổi chỗ lưu mỗi tài khoản');
     // the teacher marks the written answers of a linked kid

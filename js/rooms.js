@@ -2,7 +2,8 @@
 // #/ba-me/lop-hoc/<id> (one class: name and grade, class code and sign-up, the courses it uses, its students).
 // P: the corner's page parts from parents.js { head, row, group, icon }.
 import { R } from './adult/paths.js';
-import { acct, rooms, courses, classes, refreshMe, editKid, books, frames, shared, assign } from './account.js';
+import { acct, rooms, courses, classes, refreshMe, editKid, books, frames, shared, assign, speakLevels } from './account.js';
+import { pickerHtml, bindPickers, hintHtml, bindHints } from './speak-ui.js';
 import { renderBook, renderFrames } from './gradebook.js';
 import { shName } from './shared-tpl.js';
 import { forgetCourses } from './course-edit.js';
@@ -293,6 +294,19 @@ async function roomPage(H, P, id, all = false) {
     ...own.map(k => ({ key: `o${k.id}`, id: k.id, room: live.has(k.room) ? k.room : null, kind: 'old', name: k.name, fullName: k.fullName || '', username: '', fresh: false })),
   ].sort((a, b) => (a.fullName || a.name).split(' ').pop().localeCompare((b.fullName || b.name).split(' ').pop(), 'vi') || (a.fullName || a.name).localeCompare(b.fullName || b.name, 'vi'));
   };
+  // speaking level of each student (THIET-KE-BAI-NOI.md section 7): kid id -> view; the class's own level
+  const spk = new Map();
+  let spkRoom, spkSite = null;
+  const loadSpeak = () => {
+    const ids = [...new Set(lines().map(l => l.id))];
+    if (!ids.length && all) return;
+    speakLevels.get(ids, all ? 0 : id).then(r => {
+      spk.clear(); r.kids.forEach(v => spk.set(v.kid, v)); spkSite = r.site; if (!all) spkRoom = r.room;
+      if (here() && (all || tab === 'hs' || tab === 'cai-dat')) draw();
+    }).catch(() => {});
+  };
+  const slCell = l => { const v = spk.get(l.id); return `<td class="rg-sl">${v ? `${pickerHtml(l.id, v.level ? { level: v.level, pct: v.pct } : null, v.inherit)}${v.hint ? ` <span class="sl-up" title="${esc(t(v.hint === 'up' ? 'slHintUp' : 'slHintDown', { name: l.name, l: '' }))}">${v.hint === 'up' ? '🎉' : '🤗'}</span>` : ''}` : '…'}</td>`; };
+  const slHints = ls => [...new Map(ls.map(l => [l.id, l])).values()].map(l => hintHtml(spk.get(l.id), l.name)).join('');
   const editable = l => l.kind !== 'self';
   const val = (l, f) => edits.get(l.key)?.[f] ?? l[f];
   const pending = () => edits.size + news.filter(r => r.fullName.trim()).length;
@@ -308,6 +322,7 @@ async function roomPage(H, P, id, all = false) {
       <td>${editable(l) ? `<input data-e="name" maxlength="24" value="${esc(val(l, 'name'))}" aria-label="${t('saNick')}">` : esc(l.name)}</td>
       <td class="rg-u">${l.username ? `@${esc(l.username)}` : '—'}</td>
       ${all ? `<td class="rg-room">${l.room ? esc(roomOf(l.room)?.name || '') : `<span class="rg-b warn">${t('hsNone')}</span>`}</td>` : ''}
+      ${slCell(l)}
       <td>${badge(l)}</td>
       <td class="rg-a">
         ${l.kind === 'old' && !l.room ? `<button class="pbtn primary sm" data-one="move">${t('rgPlace')}</button>` : l.kind === 'old' ? `<button class="pbtn primary sm" data-one="give" title="${t('saGive')}">${t('saGive')}</button>` : `<a class="pbtn sm" href="${R.kid}/${l.id}" title="${t('pTests')}">${P.icon('chart', 14)}</a>`}
@@ -323,6 +338,7 @@ async function roomPage(H, P, id, all = false) {
       <td><input data-nf="name" maxlength="24" value="${esc(r.name)}" placeholder="${t('saNickPh')}" aria-label="${t('saNick')}"></td>
       <td class="rg-u"><input data-nf="username" maxlength="32" inputmode="email" lang="en" autocorrect="off" autocapitalize="off" spellcheck="false" value="${esc(r.username)}" placeholder="${r.fullName ? esc(t('saUserAuto', { u: userFrom(r.fullName) })) : ''}" aria-label="${t('saUser')}"></td>
       ${all ? `<td class="rg-room">${esc(addRoom()?.name || '')}</td>` : ''}
+      <td class="rg-sl"></td>
       <td>${r.error ? `<span class="rg-b bad">${esc(H.errText({ code: r.error }))}</span>` : r.fullName.trim() ? `<span class="rg-b">${t('rgNew')}</span>` : ''}</td>
       <td class="rg-a">${news.length > 1 || r.fullName ? `<button class="pbtn sm" data-delnew="${i}" aria-label="✕">${P.icon('close', 14)}</button>` : ''}</td></tr>`;
 
@@ -344,9 +360,10 @@ async function roomPage(H, P, id, all = false) {
       <button class="pbtn sm" data-bulk="move">${t('rgBulkMove', { n: picked.length })}</button>
       <button class="pbtn sm danger" data-bulk="remove">${t('rgBulkRemove', { n: picked.length })}</button>
       <span class="grow"></span><button class="pbtn sm" data-act="unpick">${t('rgUnpick')}</button></div>` : ''}
+    ${slHints(ls)}
     <div class="rg-wrap"><table class="rg">
       <thead><tr><th class="rg-c"><input type="checkbox" data-act="pickall" ${ls.length && picked.length === ls.length ? 'checked' : ''} aria-label="${t('rgPickAll')}"></th>
-        <th class="rg-n">#</th><th>${t('saFull')}</th><th>${t('saNick')}</th><th>${t('saUser')}</th>${all ? `<th>${t('saClass')}</th>` : ''}<th>${t('rgAccount')}</th><th></th></tr></thead>
+        <th class="rg-n">#</th><th>${t('saFull')}</th><th>${t('saNick')}</th><th>${t('saUser')}</th>${all ? `<th>${t('saClass')}</th>` : ''}<th>🎤 ${t('slCol')}</th><th>${t('rgAccount')}</th><th></th></tr></thead>
       <tbody>${ls.map(lineHtml).join('')}${addRoom() ? news.map(newHtml).join('') : ''}</tbody>
     </table></div>
     ${ls.length || all ? '' : `<p class="pnote-s">${t('rgEmpty')}</p>`}
@@ -404,6 +421,8 @@ async function roomPage(H, P, id, all = false) {
         <input type="checkbox" class="sw" id="rm-signup" ${room.signup ? 'checked' : ''} role="switch"></label>
       <label class="pset"><span class="prow-t"><b>${t('rmMax')}</b><small>${t('rmMaxSub')}</small></span>
         <input id="rm-max" type="number" min="0" max="200" value="${room.maxStudents}" class="rm-max"></label>`)}
+    ${P.group(`🎤 ${t('slRoom')}`, `<div class="pset col"><small class="muted">${t('slRoomNote')}</small>
+        ${spkRoom === undefined ? '<select disabled><option>…</option></select>' : pickerHtml('room', spkRoom, spkSite)}</div>`)}
     <section class="pgroup danger"><h2>${t('rmDelete')}</h2><div class="plist pad"><small>${t('rmDeleteNote')}</small>
       <button class="pbtn danger" data-act="delete">${t('rmDelete')}</button></div></section>`;
 
@@ -451,6 +470,12 @@ async function roomPage(H, P, id, all = false) {
     try { room = (await rooms.save(id, body)).room; refreshMe().catch(() => {}); H.toast(t('rmSaved')); draw(); } catch (e) { failTo(H)(e); }
   };
   draw();
+  loadSpeak();
+  bindHints(H.app, v => { spk.set(v.kid, v); H.toast(t('slSaved')); draw(); });
+  // a speaking level is saved at once (not with the names: it is not part of the line's edits)
+  bindPickers(H.app, (key, v) => (key === 'room'
+    ? speakLevels.setRoom(id, v.level, v.pct).then(() => { H.toast(t('slSaved')); loadSpeak(); }, failTo(H))
+    : speakLevels.set(+key, v.level, v.pct).then(r => { spk.set(r.kid, r); H.toast(t('slSaved')); }, failTo(H))));
 
   H.app.oninput = e => {
     const el = e.target;
@@ -482,7 +507,7 @@ async function roomPage(H, P, id, all = false) {
   };
   H.app.onchange = e => {
     const el = e.target;
-    if (el.id === 'hs-filt') { filt = el.value; sel.clear(); try { sessionStorage.setItem('hsFilt', filt); } catch { /* ignore */ } return draw(); }
+    if (el.id === 'hs-filt') { filt = el.value; sel.clear(); try { sessionStorage.setItem('hsFilt', filt); } catch { /* ignore */ } draw(); return loadSpeak(); }
     if (el.dataset.sel) { if (el.checked) sel.add(el.dataset.sel); else sel.delete(el.dataset.sel); return draw(); }
     if (el.dataset.act === 'pickall') { const ls = lines(); if (el.checked) ls.forEach(l => sel.add(l.key)); else sel.clear(); return draw(); }
     if (el.id === 'rm-signup') save({ signup: el.checked });

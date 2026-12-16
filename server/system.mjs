@@ -39,7 +39,7 @@ async function measure(dir, byExt = false) {
 const fileBytes = f => { try { return statSync(f).size; } catch { return 0; } };
 const VOICE_PS = "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -like '*tao-giong.mjs*' }";
 
-export function createSystem({ db, dataDir, now, auth, admin, fail, body, tts, status, scanStatus, photoUsage }) {
+export function createSystem({ db, dataDir, now, auth, admin, fail, body, tts, status, scanStatus, photoUsage, audioUsage, asr }) {
   const logs = existsSync(join(dataDir, '..', 'logs')) ? join(dataDir, '..', 'logs') : join(dataDir, 'logs');
   const tool = [join(dataDir, '..', 'repo', 'tools', 'tao-giong.mjs'), join(HERE, '..', 'tools', 'tao-giong.mjs')].find(existsSync) || '';
   let job = null;   // the voice job started from this page
@@ -108,12 +108,13 @@ export function createSystem({ db, dataDir, now, auth, admin, fail, body, tts, s
   async function info() {
     const st = status?.() || {};
     const voice = tts?.details ? tts.details() : { ok: !!st.tts };
-    const ph = photoUsage?.() || {};
+    const ph = photoUsage?.() || {}, au = audioUsage?.() || {};
     return {
       now: now(), version: st.version || '', started: st.started || 0, node: process.version, platform: process.platform,
       voice: { ...voice, job: { running: await voiceRunning(), canRun: !!tool, log: tail('tao-giong.log', 8), errors: tail('tao-giong-loi.log', 3) } },
       scan: scanStatus ? await scanStatus() : { configured: false },
-      data: { dbBytes: dbBytes(), photos: ph.n ?? null, photoBytes: ph.bytes ?? null, backups: backups() },
+      asr: { ok: !!asr?.ok, model: asr?.model || '', lastError: asr?.lastError?.() || '' },
+      data: { dbBytes: dbBytes(), photos: ph.n ?? null, photoBytes: ph.bytes ?? null, audio: au.n ?? null, audioBytes: au.bytes ?? null, backups: backups() },
       update: tail('cap-nhat.log', 15),
     };
   }

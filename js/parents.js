@@ -1,10 +1,12 @@
 // Parents' Corner (#/ba-me and its sub-pages). Always drawn in the adult look ('cay' theme, see app.js applyLook).
 // Pages: #/ba-me (hub), #/ba-me/tien-do[/nang-khieu], #/ba-me/thi, #/ba-me/on-them, #/ba-me/cai-dat,
 // #/ba-me/gia-dinh[/tai-khoan|/ung-dung], #/ba-me/de[/nhap|/<id>] (tests imported from paper, assigned tests).
-// The kid's profile is #/be/<id> (app.js renderKidForm). A teacher's class account sees the same pages with class words.
+// A family (THIET-KE-GOC-BA-ME.md): #/ba-me/be/<id>[/tab] the child's settings (app.js renderKidSettings), #/ba-me/tai-khoan
+// account & app. A teacher's class account and a student's own account keep #/be/<id>, #/ba-me/cai-dat and #/ba-me/gia-dinh.
 import { ZONES, levelsOfZone } from './levels.js';
 import { state, save, totalStars, playToday, resetProgress } from './store.js';
-import { acct, changePassword, saveProfile, grownTitle, resetKidOnServer, isAdmin, isClass, adminLib, assign, classes, linked } from './account.js';
+import { acct, changePassword, saveProfile, grownTitle, resetKidOnServer, isAdmin, isClass, adminLib, assign, classes, linked, speakLevels, parentPicked } from './account.js';
+import { hintHtml, bindHints, pickerHtml, bindPickers, byLine } from './speak-ui.js';
 import { libraryHtml, bindLibrary, assignedHtml, renderImport, OWN_AT } from './admin-import.js';
 import { R } from './adult/paths.js';
 import { t, tr, AGES, THEMES } from './i18n.js';
@@ -48,6 +50,15 @@ export const PARENT_TEXT = {
   pToMarkSub: ['Câu tự luận chưa chấm trong bài thi', 'Written test answers not marked yet'],
   pMarkNow: ['Chấm', 'Mark'],
   pAbout: ['Về {name}', 'About {name}'],
+  kSetTitle: ['Cài đặt của {name}', '{name}\'s settings'], kSetSub: ['Hồ sơ, giờ chơi, giọng đọc, mức nói', 'Profile, play time, voices, speaking level'],
+  kTabProfile: ['Hồ sơ', 'Profile'], kTabLearn: ['Học', 'Learning'], kTabSound: ['Âm thanh', 'Sound'], kTabLook: ['Giao diện', 'Look'],
+  kSaved: ['Đã lưu', 'Saved'], kSavePw: ['Lưu mật khẩu', 'Save password'], kGProfile: ['Hồ sơ của bé', 'Profile'],
+  kClassHead: ['Lớp học của cô', 'Teacher\'s class'],
+  pLetPlay: ['Cho bé chơi', 'Let a child play'], pAddKidChip: ['Thêm bé', 'Add'],
+  pAddFirst: ['Thêm bé đầu tiên', 'Add your first child'], pAddFirstSub: ['Tạo hồ sơ cho bé, rồi bấm "Cho bé chơi".', 'Make a profile for your child, then tap "Let a child play".'],
+  pFamilyGroup: ['Gia đình', 'Family'], pAcctApp: ['Tài khoản & ứng dụng', 'Account & app'],
+  pAcctAppSub: ['Tên, mật khẩu, ngôn ngữ, sáng / tối, cài app', 'Name, password, language, light / dark, install'],
+  pPickKid: ['Bấm tên một bé ở trên để xem.', 'Tap a child\'s name above.'],
   pProgress: ['Tiến độ học tập', 'Progress'],
   pProgressSub: ['Học mà chơi · Năng khiếu', 'Learn & play · Talents'],
   pTests: ['Bài thi & chấm bài', 'Tests & marking'],
@@ -261,7 +272,7 @@ export function teacherStartHtml(kids, online) {
 
 // H: helpers from app.js { app, toast, route, go, requireLogout, starRow, zoneStars, schoolH, lessonsDone, install, switchKid }
 export function renderParentPage(H, sub, arg) {
-  const pages = { 'tien-do': progressPage, thi: testsPage, 'on-them': missPage, 'cai-dat': settingsPage, 'gia-dinh': familyPage, de: ownTestsPage, lop: studentPage, 'chuong-trinh': (h, arg) => renderCoursePages(h, { head, row, group, icon }, arg),
+  const pages = { 'tien-do': progressPage, thi: testsPage, 'on-them': missPage, 'cai-dat': settingsPage, 'gia-dinh': familyPage, 'tai-khoan': accountPage, de: ownTestsPage, lop: studentPage, 'chuong-trinh': (h, arg) => renderCoursePages(h, { head, row, group, icon }, arg),
     'lop-hoc': (h, arg) => renderRoomPages(h, { head, row, group, icon }, arg), 'hoc-sinh': h => renderStudentsPage(h, { head, row, group, icon }), diem: h => renderMyGrades(h, { head, row, group, icon }) };
   (pages[sub] || hubPage)(H, arg);
   window.scrollTo(0, 0);
@@ -273,15 +284,42 @@ const testsRow = () => row({ href: '#/ba-me/de', ico: 'test', tint: 'orange', ti
 const adminGroup = () => (isAdmin() ? group(t('pAdmin'), row({ href: '#/quan-tri', ico: 'shield', tint: 'blue', title: t('pAdmin'), sub: t('pAdminSub') })) : '');
 
 // ───── A. main page ─────
+// a family's own corner (not a teacher's class account, not a student's own account)
+export const isFamily = () => !!acct.user && !isClass() && !acct.user.student;
+const hubRight = () => `${isFamily() && acct.kids.length ? `<a class="pbtn primary" href="#/ai-choi">🎮 ${t('pLetPlay')}</a>` : ''}<button class="pbtn lockb" data-act="plock">${icon('lock', 16)}${t('pLock')}</button>`;
+// the children to look at (not to play: 'Let a child play' does that), and adding one
+const kidChips = cur => `<div class="kid-chips" role="tablist">${acct.kids.map(k => `<button class="kid-chip ${k.id === cur ? 'on' : ''}" data-kid="${k.id}" role="tab" aria-selected="${k.id === cur}">
+    <span class="kc-av">${art.hero('mini', characterById(k.hero))}</span>${esc(k.name)}</button>`).join('')}
+    ${acct.user?.maxKids && acct.kids.length >= acct.user.maxKids ? '' : `<a class="kid-chip add" href="#/be-moi"><span class="kc-av">${icon('plus', 16)}</span>${t('pAddKidChip')}</a>`}</div>`;
+const familyGroup = () => group(t('pFamilyGroup'), testsRow()
+  + row({ href: '#/ba-me/tai-khoan', ico: 'key', tint: 'grey', title: t('pAcctApp'), sub: t('pAcctAppSub') }));
+function bindHub(H, cur) {
+  const plock = $('[data-act="plock"]'); if (plock) plock.onclick = () => { sfx.tap(); H.go('#/'); };
+  $$('.kid-chip[data-kid]').forEach(b => b.onclick = () => { if (+b.dataset.kid !== cur) H.switchKid(+b.dataset.kid); });
+}
+// a family's corner with no child loaded: none made yet, or the child could not be opened (offline)
+function familyHubEmpty(H) {
+  H.app.innerHTML = `<div class="ppage">
+  ${head({ title: t('parents'), right: hubRight() })}
+  ${acct.kids.length ? `${kidChips(null)}<p class="pempty">${t('pPickKid')}</p>`
+    : `<a class="pnote" href="#/be-moi"><span class="prow-ico tint-green">${icon('plus', 18)}</span>
+    <span class="prow-t"><b>${t('pAddFirst')}</b><small>${t('pAddFirstSub')}</small></span><span class="pnote-go">${t('pAddKidChip')}</span></a>`}
+  ${familyGroup()}
+  ${adminGroup()}
+  <p class="pfoot">${syncLine()} · ${offlineText()}</p></div>`;
+  bindHub(H, null);
+}
 function hubPage(H) {
   const played = Math.round(playToday().ms / 60000);
   const lim = state.limit ? state.limit + playToday().bonus : 0;
   const pending = examPending();
   const tests = Object.values(state.exams || {}).filter(r => r && r.name).length;
   const cur = acct.kidId;
+  const fam = isFamily();
+  if (fam && !state.setup) return familyHubEmpty(H);
   H.app.innerHTML = `<div class="ppage">
-  ${head({ back: '#/', title: isClass() ? t('pTeacher') : t('parents'), right: isClass() || acct.user?.student ? '' : `<button class="pbtn lockb" data-act="plock">${icon('lock', 16)}${t('pLock')}</button>` })}
-  ${acct.kids.length > 1 ? `<div class="kid-chips" role="tablist">${acct.kids.map(k => `<button class="kid-chip ${k.id === cur ? 'on' : ''}" data-kid="${k.id}" role="tab" aria-selected="${k.id === cur}">
+  ${head({ back: fam ? (parentPicked() ? '' : H.kidHash()) : '#/', title: isClass() ? t('pTeacher') : t('parents'), right: isClass() || acct.user?.student ? '' : hubRight() })}
+  ${fam ? kidChips(cur) : acct.kids.length > 1 ? `<div class="kid-chips" role="tablist">${acct.kids.map(k => `<button class="kid-chip ${k.id === cur ? 'on' : ''}" data-kid="${k.id}" role="tab" aria-selected="${k.id === cur}">
     <span class="kc-av">${art.hero('mini', characterById(k.hero))}</span>${esc(k.name)}</button>`).join('')}</div>` : ''}
   <section class="ptoday">
     <div class="pt-top"><span>${t('pToday', { name: kidName() })}</span><small>${tr(gradeName(state.grade ?? 2))} · ${ageLabel(state.age)} ${t('years')}</small></div>
@@ -297,20 +335,28 @@ function hubPage(H) {
     row({ href: '#/ba-me/tien-do', ico: 'chart', tint: 'blue', title: t('pProgress'), sub: t('pProgressSub') }),
     row({ href: '#/ba-me/thi', ico: 'test', tint: 'orange', title: t('pTests'), sub: t('pTestsSub'), badge: pending || '' }),
     row({ href: '#/ba-me/on-them', ico: 'warn', tint: 'red', title: t('pMiss'), sub: t('pMissSub') }),
-    row({ href: '#/ba-me/cai-dat', ico: 'sliders', tint: 'green', title: t('pSettings'), sub: `${limitText()} · ${state.lang === 'vi' ? 'Tiếng Việt' : 'English'}` }),
-    row({ href: `#/be/${cur}`, ico: 'user', tint: 'purple', title: t('pProfile'), sub: t('pProfileSub') }),
+    ...(fam ? [row({ href: `#/ba-me/be/${cur}`, ico: 'sliders', tint: 'green', title: t('kSetTitle', { name: kidName() }), sub: t('kSetSub') })]
+      : [row({ href: '#/ba-me/cai-dat', ico: 'sliders', tint: 'green', title: t('pSettings'), sub: `${limitText()} · ${state.lang === 'vi' ? 'Tiếng Việt' : 'English'}` }),
+        row({ href: `#/be/${cur}`, ico: 'user', tint: 'purple', title: t('pProfile'), sub: t('pProfileSub') })]),
   ].join(''))}
-  ${group(t(isClass() ? 'pClassHead' : 'pFamilyHead', { u: esc(acct.user.username) }), [
+  ${fam ? familyGroup() : `${group(t(isClass() ? 'pClassHead' : 'pFamilyHead', { u: esc(acct.user.username) }), [
     ...(acct.user?.student ? [] : [row({ href: isClass() ? '#/ba-me/hoc-sinh' : '#/ba-me/gia-dinh', ico: 'kids', tint: 'grey', title: t(isClass() ? 'pStudents' : 'pKids'), sub: t(isClass() ? 'pStudentsSub' : 'pKidsSub', { n: acct.kids.length }) })]),
     testsRow(),
     row({ href: '#/ba-me/gia-dinh/tai-khoan', ico: 'key', tint: 'grey', title: t('pAccount'), sub: t('pAccountSub') }),
     row({ href: '#/ba-me/gia-dinh/ung-dung', ico: 'phone', tint: 'grey', title: t('pApp'), sub: t('pAppSub') }),
-  ].join(''))}
+  ].join(''))}`}
   ${adminGroup()}
   <p class="pfoot">${syncLine()} · ${offlineText()}</p>
   </div>`;
-  const plock = $('[data-act="plock"]'); if (plock) plock.onclick = () => { sfx.tap(); H.go('#/'); };
-  $$('.kid-chip').forEach(b => b.onclick = () => { if (+b.dataset.kid !== cur) H.switchKid(+b.dataset.kid); });
+  bindHub(H, cur);
+  // the machine's suggestion for this child's speaking level (THIET-KE-BAI-NOI.md section 7), under the day's box
+  if (cur != null && !isClass() && !acct.user?.student) {
+    bindHints(H.app, () => H.toast(t('slSaved')));
+    speakLevels.get([cur]).then(r => {
+      const v = r.kids[0], box = $('.ptoday');
+      if (v?.hint && box && acct.kidId === cur) box.insertAdjacentHTML('afterend', hintHtml(v, kidName()));
+    }).catch(() => {});
+  }
 }
 
 // ───── B. progress ─────
@@ -367,28 +413,30 @@ function missPage(H) {
 }
 
 // ───── C. settings ─────
-function settingsPage(H) {
+// The child's settings in groups: 'hoc' (time, study, speaking level), 'am-thanh' (voices, sounds), 'giao-dien' (look).
+// They change the child loaded on this device (state): a family's corner loads the child it shows first.
+export function kidTabHtml(tab, { speak = true } = {}) {
   const played = Math.round(playToday().ms / 60000);
-  H.app.innerHTML = `<div class="ppage">
-  ${head({ back: '#/ba-me', title: t('pSettings'), sub: t('pOnlyFor', { name: kidName() }) })}
-  ${viewGroup()}
-  <section class="pgroup"><h2>${t('pGTime')}</h2><div class="plist pad">
+  if (tab === 'hoc') return `<section class="pgroup"><h2>${t('pGTime')}</h2><div class="plist pad">
     <div class="pset-h"><b>${t('dailyLimit')}</b><small>${t('pTodayMin', { m: played })}</small></div>
     <div class="plimit" role="radiogroup" aria-label="${t('dailyLimit')}">${[0, 15, 20, 30, 45, 60].map(m => `<button role="radio" aria-checked="${state.limit === m}" class="${state.limit === m ? 'on' : ''}" data-limit="${m}">${m ? m : t('pLimitOff')}</button>`).join('')}</div>
     <small class="pnote-s">${t('pLimitNote')}</small></div></section>
   ${group(t('pGStudy'), `<label class="pset col"><b>${t('enUnit')}</b>${sel('s-unit', [[0, t('allUnits')], ...UNITS.map(u => [u.n, `Unit ${u.n} · ${tr(u.topic)}`])], state.enUnit)}</label>
     ${swRow('s-examstop', state.examStop !== false, t('examStopSet'), t('pExamStopSub'))}
     ${swRow('s-unlock', state.unlockAll, t('unlockAll'), t('pUnlockSub'))}`)}
-  ${group(t('pGSound'), `${swRow('s-voice', state.voice, t('voiceOn'), hasVoice() ? '' : `<span class="warn-t">${t('noVoice')}</span>`)}${swRow('s-sound', state.sound, t('soundOn'))}
-    ${['vi', 'en'].map(voiceBox).join('')}<small class="pnote-s">${t('pVoiceNote')}</small>`)}
-  ${group(t('pGShow'), `<label class="pset col"><b>${t('look')}</b>${sel('s-theme', [['auto', t('lookAuto')], ...THEMES.map(th => [th.id, tr(th.name)])], state.theme)}</label>
+  ${speak ? `<section class="pgroup"><h2>🎤 ${t('slTitle')}</h2><div class="plist pad kset-speak"><p class="pempty">…</p></div></section>` : ''}`;
+  if (tab === 'am-thanh') return group(t('pGSound'), `${swRow('s-voice', state.voice, t('voiceOn'), hasVoice() ? '' : `<span class="warn-t">${t('noVoice')}</span>`)}${swRow('s-sound', state.sound, t('soundOn'))}
+    ${['vi', 'en'].map(voiceBox).join('')}<small class="pnote-s">${t('pVoiceNote')}</small>`);
+  if (tab === 'giao-dien') return group(t('pGShow'), `<label class="pset col"><b>${t('look')}</b>${sel('s-theme', [['auto', t('lookAuto')], ...THEMES.map(th => [th.id, tr(th.name)])], state.theme)}</label>
     <label class="pset col"><b>${t('modeLabel')}</b>${sel('s-mode', [['light', t('modeLight')], ['dark', t('modeDark')], ['auto', t('modeAuto')]], state.mode || 'light')}</label>
-    ${swRow('s-board', !state.boardOff, t('pBoard'), t('pBoardSub'))}`)}
-  </div>`;
-  // route() redraws through the router, so the language and look (page title, html lang) follow at once
-  const keepY = fn => { const y = window.scrollY; fn(); save(); H.route(); window.scrollTo(0, y); };
+    ${swRow('s-board', !state.boardOff, t('pBoard'), t('pBoardSub'))}`);
+  return '';
+}
+// saved at once; route() redraws through the router, so the look follows at once
+export function bindKidTab(H, kidId = null) {
+  const keepY = fn => { const y = window.scrollY; fn(); save(); H.toast(t('kSaved')); H.route(); window.scrollTo(0, y); };
   $$('[data-limit]').forEach(b => b.onclick = () => { sfx.tap(); keepY(() => { state.limit = +b.dataset.limit; }); });
-  const on = (id, fn) => { $('#' + id).onchange = e => keepY(() => fn(e.target)); };
+  const on = (id, fn) => { const el = $('#' + id); if (el) el.onchange = e => keepY(() => fn(e.target)); };
   on('s-unit', el => state.enUnit = +el.value);
   on('s-examstop', el => state.examStop = el.checked);
   on('s-unlock', el => state.unlockAll = el.checked);
@@ -397,8 +445,31 @@ function settingsPage(H) {
   on('s-theme', el => state.theme = el.value);
   on('s-mode', el => state.mode = el.value);
   on('s-board', el => state.boardOff = !el.checked);
+  if ($('.pvoice')) bindVoices(H);
+  const sp = $('.kset-speak');
+  if (sp && kidId != null) speakBox(H, sp, kidId);
+}
+// the child's speaking level (THIET-KE-BAI-NOI.md section 7): the level picker, saved at once, and the machine's suggestion
+function speakBox(H, box, kidId) {
+  const draw = v => {
+    if (!document.body.contains(box)) return;
+    box.innerHTML = `${pickerHtml('kid', v.level ? { level: v.level, pct: v.pct } : null, v.inherit)}
+      <small class="pnote-s">${t('slNote')}${byLine(v) ? ` ${byLine(v)}.` : ''}</small>${hintHtml(v, kidName())}`;
+  };
+  bindPickers(box, (k, lv) => speakLevels.set(kidId, lv.level, lv.pct).then(v => { draw(v); H.toast(t('slSaved')); }, e => H.toast(H.errText(e))));
+  bindHints(box, v => { draw(v); H.toast(t('slSaved')); });
+  speakLevels.get([kidId]).then(r => { if (r.kids[0]) draw(r.kids[0]); else box.innerHTML = `<p class="pempty">${t('slNoKid')}</p>`; })
+    .catch(e => { box.innerHTML = `<p class="pempty">${esc(H.errText(e))}</p>`; });
+}
+// a student's own account (and the old page): all the settings on one page
+function settingsPage(H) {
+  H.app.innerHTML = `<div class="ppage">
+  ${head({ back: '#/ba-me', title: t('pSettings'), sub: t('pOnlyFor', { name: kidName() }) })}
+  ${viewGroup()}
+  ${kidTabHtml('hoc', { speak: false })}${kidTabHtml('am-thanh')}${kidTabHtml('giao-dien')}
+  </div>`;
+  bindKidTab(H);
   bindView(H);
-  bindVoices(H);
 }
 
 // one language's voice: which voice, how fast, and a button to hear it
@@ -420,6 +491,7 @@ function voiceBox(lang) {
       <button type="button" class="pbtn pvoice-step" data-vstep="1" aria-label="${t('pRateFast')}">+</button>
       <button type="button" class="pbtn" data-vtry>▶ ${t('pVoiceTry')}</button></div></div>`;
 }
+const voicePage = () => /^#\/ba-me\/(cai-dat|be\/\d+\/am-thanh)$/.test(location.hash);
 function bindVoices(H) {
   $$('.pvoice').forEach(box => {
     const lang = box.dataset.lang, test = () => (lang === 'vi' ? speakVi(t('pVoiceTryVi'), { force: true }) : speakEn(t('pVoiceTryEn'), { force: true }));
@@ -434,10 +506,10 @@ function bindVoices(H) {
     $('[data-vtry]', box).onclick = () => { const none = !voiceList(lang).length && !serverVoice(); if (!test() || none) H.toast(t('pVoiceNone', { lang: t(lang === 'vi' ? 'pLangVi' : 'pLangEn') })); };
   });
   // the server's answer (natural voices or not) may come after the page is drawn
-  if (!onlineVoice('vi') && !serverVoice()) serverReady.then(() => { if (onlineVoice('vi') && location.hash === '#/ba-me/cai-dat') settingsPage(H); });
+  if (!onlineVoice('vi') && !serverVoice()) serverReady.then(() => { if (onlineVoice('vi') && voicePage()) H.route(); });
   // the voice list often arrives late (Safari, Chrome): draw again once it is there
   if (window.speechSynthesis && !voiceList('vi').length && !voiceList('en').length) {
-    const again = () => { window.speechSynthesis.removeEventListener?.('voiceschanged', again); if (location.hash === '#/ba-me/cai-dat') settingsPage(H); };
+    const again = () => { window.speechSynthesis.removeEventListener?.('voiceschanged', again); if (voicePage()) H.route(); };
     window.speechSynthesis.addEventListener?.('voiceschanged', again);
   }
 }
@@ -456,7 +528,24 @@ function familyPage(H) {
   <section class="pgroup" id="p-lop"><h2>${t(isClass() ? 'pLinkHead' : 'pJoinHead')}</h2><div class="plist ${isClass() ? '' : 'pad '}plinks"><p class="pempty">…</p></div></section>
   ${group(isClass() ? t('pClassTests') : t('pOwnTests'), testsRow() + (isClass() || isAdmin() ? row({ href: '#/ba-me/chuong-trinh', ico: 'test', tint: 'blue', title: t('ceTitle'), sub: t('ceRowSub') }) : ''))}
   ${adminGroup()}
-  <section class="pgroup" id="p-thong-tin"><h2>${t('pMeHead')}</h2><div class="plist">
+  ${accountSections(H)}
+  ${!state.setup ? '' : `<section class="pgroup danger"><h2>${t('pCareful')}</h2><div class="plist pad">
+    <small>${t('pResetNote', { name: kidName() })}</small>
+    <button class="pbtn danger" id="reset">${t('pResetBtn', { name: kidName() })}</button></div></section>`}
+  </div>`;
+  const rs = $('#reset');
+  if (rs) rs.onclick = async () => {
+    if (!confirm(t('resetConfirm', { name: state.name }))) return;
+    resetProgress();
+    try { await resetKidOnServer(); } catch (e) { H.toast(H.errText(e)); }
+    H.route();
+  };
+  bindAccount(H);
+  linksBox(H);
+}
+
+// the grown-up's name, the account (password, sign out) and the app: the family page and #/ba-me/tai-khoan
+const accountSections = H => `  <section class="pgroup" id="p-thong-tin"><h2>${t('pMeHead')}</h2><div class="plist">
     <form class="pset col me-form"><label for="me-name"><b>${t('pMeName')}</b></label>
       <div class="pw-line"><input id="me-name" maxlength="40" autocomplete="name" value="${esc(acct.user.name || '')}" placeholder="${t('pMeNamePh')}"></div>
       <b>${t('pMeGender')}</b>
@@ -464,7 +553,7 @@ function familyPage(H) {
         `<label class="me-gi"><input type="radio" name="me-g" value="${v}" ${(acct.user.gender || '') === v ? 'checked' : ''}><span>${t(k)}</span></label>`).join('')}</div>
       <div class="pw-line"><small class="muted grow me-prev"></small><button class="pbtn primary">${t('pSave')}</button></div></form></div></section>
   <section class="pgroup" id="p-tai-khoan"><h2>${t('pAccount')}</h2><div class="plist">
-    <div class="pset"><b class="grow">${t('pUser')}</b><span class="muted">${u}</span></div>
+    <div class="pset"><b class="grow">${t('pUser')}</b><span class="muted">${esc(acct.user.username)}</span></div>
     <div class="pset"><b class="grow">${t('pSync')}</b><span class="psync">${syncLine()}</span></div>
     <form class="pset col pw-form2"><label for="newpw"><b>${t('changePassword')}</b></label>
       <div class="pw-line"><input id="newpw" type="password" autocomplete="new-password" placeholder="${t('pPwHint')}">
@@ -473,19 +562,9 @@ function familyPage(H) {
   <section class="pgroup" id="p-ung-dung"><h2>${t('pApp')}</h2><div class="plist">
     <div class="pset"><b class="grow">${t('pOffline')}</b><span class="muted small">${offlineText()}</span></div>
     ${H.install() ? `<button class="prow plain accent" id="install"><b>📲 ${t('install')}</b></button>` : ''}
-    <details class="prow-d"><summary><b>${t('aboutTitle')}</b><span class="prow-go">${icon('down', 16)}</span></summary><p>${t('about')}</p></details></div></section>
-  ${!state.setup ? '' : `<section class="pgroup danger"><h2>${t('pCareful')}</h2><div class="plist pad">
-    <small>${t('pResetNote', { name: kidName() })}</small>
-    <button class="pbtn danger" id="reset">${t('pResetBtn', { name: kidName() })}</button></div></section>`}
-  </div>`;
+    <details class="prow-d"><summary><b>${t('aboutTitle')}</b><span class="prow-go">${icon('down', 16)}</span></summary><p>${t('about')}</p></details></div></section>`;
+function bindAccount(H) {
   const ins = $('#install'); if (ins) ins.onclick = () => H.install(true);
-  const rs = $('#reset');
-  if (rs) rs.onclick = async () => {
-    if (!confirm(t('resetConfirm', { name: state.name }))) return;
-    resetProgress();
-    try { await resetKidOnServer(); } catch (e) { H.toast(H.errText(e)); }
-    H.route();
-  };
   $('.pw-form2').onsubmit = async e => {
     e.preventDefault();
     const pw = $('#newpw').value;
@@ -503,14 +582,20 @@ function familyPage(H) {
     e.preventDefault();
     try { await saveProfile(...vals()); H.toast(t('pMeSaved')); } catch (err) { H.toast(H.errText(err)); }
   };
-  linksBox(H);
+}
+// #/ba-me/tai-khoan: a family's account & app (THIET-KE-GOC-BA-ME.md)
+function accountPage(H) {
+  H.app.innerHTML = `<div class="ppage">${head({ back: '#/ba-me', title: t('pAcctApp'), sub: esc(acct.user.username) })}
+  ${viewGroup()}${accountSections(H)}</div>`;
+  bindView(H); bindAccount(H);
 }
 
 // ───── đợt 3: classes ─────
 // The family: which class each kid is in, and a box to join one with the teacher's code.
 // The class: its code (for the parents) and the students linked from their families.
 const since = at => new Date(at).toLocaleDateString(state.lang === 'vi' ? 'vi-VN' : 'en-GB');
-async function linksBox(H) {
+export const kidLinksBox = (H, kid) => linksBox(H, kid);
+async function linksBox(H, onlyKid = null) {
   const box = $('.plinks');
   if (!box) return;
   const fail = e => (e.code === 'parent' ? H.route() : H.toast(H.errText(e)));
@@ -524,16 +609,17 @@ async function linksBox(H) {
     // a family: its children's classes, and joining one with a class code
     {
       const kidName = id => acct.kids.find(k => k.id === id)?.name || '?';
-      box.innerHTML = `${d.links.length ? row({ href: '#/ba-me/diem', ico: 'chart', tint: 'blue', title: t('gbMine'), sub: t('gbMineSub') }) : ''}${d.links.map(l => `<div class="prow"><span class="prow-t"><b>${esc(kidName(l.kid))}</b>
+      const links = onlyKid == null ? d.links : d.links.filter(l => l.kid === onlyKid);
+      box.innerHTML = `${links.length ? row({ href: '#/ba-me/diem', ico: 'chart', tint: 'blue', title: t('gbMine'), sub: t('gbMineSub') }) : ''}${links.map(l => `<div class="prow"><span class="prow-t"><b>${esc(kidName(l.kid))}</b>
           <small>🏫 ${esc(l.cls)} · ${esc(l.teacherName ? `${{ f: 'cô', m: 'thầy' }[l.teacherGender] || ''} ${l.teacherName}`.trim() : l.teacher || '')} · ${t('pSince', { d: since(l.since) })}</small></span>
           <button class="pbtn" data-l-end="${l.id}">${t('pLeaveClass')}</button></div>`).join('')}
         <form class="pset col pjoin"><b>${t('pJoin')}</b><small>${t('pJoinSub')}</small>
-          <div class="pw-line">${acct.kids.length > 1 ? sel('j-kid', acct.kids.map(k => [k.id, esc(k.name)]), acct.kidId ?? acct.kids[0]?.id) : ''}
+          <div class="pw-line">${acct.kids.length > 1 && onlyKid == null ? sel('j-kid', acct.kids.map(k => [k.id, esc(k.name)]), acct.kidId ?? acct.kids[0]?.id) : ''}
           <input id="j-code" autocomplete="off" placeholder="abcd-1234" maxlength="20" aria-label="${t('pClassCode')}">
           <button class="pbtn primary">${t('pJoinBtn')}</button></div></form>`;
       $('.pjoin', box).onsubmit = async e => {
         e.preventDefault();
-        const kid = +($('#j-kid', box)?.value ?? acct.kids[0]?.id), code = $('#j-code', box).value.trim();
+        const kid = onlyKid ?? +($('#j-kid', box)?.value ?? acct.kids[0]?.id), code = $('#j-code', box).value.trim();
         if (!code || !kid) return;
         try { draw(await classes.join(kid, code)); H.toast(t('pJoined')); } catch (er) { fail(er); }
       };
@@ -570,7 +656,7 @@ export function ownTestsPage(H, arg) {
   if (own && own.user !== acct.user.username) own = null;   // another account signed in on this device
   const draw = () => {
     H.app.innerHTML = `<div class="ppage admin-page">
-    ${head({ back: isClass() ? '' : state.setup ? '#/ba-me' : '#/ba-me/gia-dinh', title, sub: esc(acct.user.username) })}
+    ${head({ back: isClass() ? '' : state.setup || isFamily() ? '#/ba-me' : '#/ba-me/gia-dinh', title, sub: esc(acct.user.username) })}
     ${own ? `${libraryHtml(own.tests, OWN_AT, own)}${assignedHtml(own.assigned)}` : '<p class="pempty">…</p>'}
     </div>`;
     if (own) bindLibrary(H, load, own.tests);

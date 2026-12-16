@@ -58,6 +58,7 @@ import abc from './abc.js';
 import lines from './lines.js';
 import dayhours from './dayhours.js';
 import mtable from './mtable.js';
+import speak from './speak.js';
 import num100 from './num100.js';
 import sum3 from './sum3.js';
 import solids from './solids.js';
@@ -75,7 +76,7 @@ export const GAMES = [
   vspell, vsort, punct, pairs, vread, vorder,                                       // Vietnamese
   coord, gridword, fence, compass,                                                  // zone 10
   polyline, measure, calendar, chart, chance, shapes,                               // zone 11
-  wordprob, abc, lines, dayhours, mtable, sum3, solids, num100, findx, part, math3, own,                                                                    // school (door 1)
+  wordprob, abc, lines, dayhours, mtable, sum3, solids, num100, findx, part, math3, own, speak,                                                                    // school (door 1)
 ];
 
 const byKind = (key) => Object.fromEntries(GAMES.filter(g => g[key]).map(g => [g.kind, g[key]]));

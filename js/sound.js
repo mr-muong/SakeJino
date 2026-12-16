@@ -334,9 +334,9 @@ export function speak(text, { force = false } = {}) {
 }
 
 // Read an English word with an English voice, whatever the UI language.
-export function speakEn(text, { force = false } = {}) {
+export function speakEn(text, { force = false, rate = 0.8 } = {}) {   // (rate: slower for 'listen slowly')
   if (!state.voice && !force) return false;
-  return read([part(text, 'en', 0.8)], force);
+  return read([part(text, 'en', rate)], force);
 }
 
 // Read Vietnamese with a Vietnamese voice, whatever the UI language (Vietnamese lessons).

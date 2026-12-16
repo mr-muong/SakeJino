@@ -99,6 +99,21 @@ Câu nào đã đọc một lần được lưu ở `C:\DaoKhamPha\data\tts-cach
 Chưa cài bước này thì trang vẫn chạy như cũ, chỉ là máy không có giọng sẽ im lặng.
 Trên Windows, trang còn gợi ý một lần mở bằng Microsoft Edge (Edge có sẵn giọng tiếng Việt).
 
+### Nghe bài nói tiếng Anh (một lần, sau giọng đọc, khoảng 3 phút)
+
+Bé nói một câu tiếng Anh, mini PC nghe bằng **Whisper** (faster-whisper, miễn phí, chạy trong máy, không gửi giọng bé
+đi đâu) và tô các từ đã nghe rõ (THIET-KE-BAI-NOI.md). Cần làm bước giọng đọc ở trên trước. Mở PowerShell bằng "Run as administrator":
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass -Force
+C:\DaoKhamPha\repo\deploy\cai-nghe-noi.ps1
+```
+
+Script cài gói `faster-whisper` vào cùng `C:\DaoKhamPha\tts\.venv`, tải mô hình `base.en` (khoảng 150 MB) vào
+`C:\DaoKhamPha\tts\asr`, thử nghe một câu rồi khởi động lại máy chủ web. Bản ghi của bé ở `C:\DaoKhamPha\data\audio`
+(nén Opus, khoảng 2 KB/giây; giữ 60 ngày, chung giới hạn dung lượng với ảnh bài làm). Chưa cài bước này thì bé vẫn ghi âm
+được, câu nói chỉ chờ Ba Mẹ / cô nghe.
+
 ### Giọng tự nhiên HoaiMy / Jenny (cần Internet)
 
 **Giọng làm sẵn:** sau mỗi lần cập nhật, `cap-nhat.ps1` chạy nền `tools\tao-giong.mjs`. Script này tạo trước giọng

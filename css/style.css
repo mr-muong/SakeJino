@@ -1520,6 +1520,12 @@ html.viewing body { padding-top: 36px; }
 .ptabs { margin: 0 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: var(--p-soft); border-radius: 10px; padding: 4px; gap: 4px; }
 .ptabs a { min-height: 40px; display: grid; place-items: center; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--muted) !important; }
 .ptabs a.on { background: var(--card); color: var(--ink) !important; }
+/* the child's settings (THIET-KE-GOC-BA-ME.md): 4 tabs in one row; the add-a-child chip */
+.kset .ptabs { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 4px; }
+.kset .ptabs a { font-size: 13px; padding: 0 2px; text-align: center; }
+.kset .kid-chips { margin-bottom: 4px; }
+.kid-chip.add { color: var(--muted); border-style: dashed; }
+.kid-chip.add .kc-av { display: grid; place-items: center; }
 .pzone summary { display: grid; grid-template-columns: minmax(0, 1fr) 72px auto; gap: 10px; align-items: center; padding: 12px 14px; min-height: 56px; cursor: pointer; list-style: none; }
 .pzone summary::-webkit-details-marker { display: none; }
 .pzone .prow-t b { font-size: 14px; } .pzone .prow-t small { font-size: 12px; }

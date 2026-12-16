@@ -100,6 +100,15 @@ export function openDb(dataDir) {
     );
     CREATE INDEX IF NOT EXISTS photos_kid ON photos(kid_id, exam_id);
   `);
+  // 2026-12 English speaking practice (THIET-KE-BAI-NOI.md): recordings, kept like the photos
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS audio (
+      id TEXT PRIMARY KEY, kid_id INTEGER NOT NULL, family_id INTEGER NOT NULL, ref TEXT NOT NULL, att INTEGER NOT NULL,
+      q INTEGER NOT NULL, bytes INTEGER NOT NULL, ext TEXT NOT NULL, heard TEXT, score REAL, created INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS audio_kid ON audio(kid_id, ref);
+  `);
+  addCol('audio', 'tries', 'INTEGER NOT NULL DEFAULT 1');   // takes of this sentence in this play (the best one is kept)
   // 2026-12 teacher – course – class – student (THIET-KE-GIAO-VIEN.md): a teacher account has several classes;
   // a class uses courses from the teacher's store; class_links.class_id stays the teacher's account id
   db.exec(`
@@ -119,6 +128,14 @@ export function openDb(dataDir) {
   addCol('families', 'created_by', 'INTEGER');                      // the teacher who made this account (null = self-made)
   addCol('families', 'must_change', 'INTEGER NOT NULL DEFAULT 0');  // 1 = a temporary password: change it on first sign-in
   addCol('kids', 'full_name', "TEXT NOT NULL DEFAULT ''");          // full name (kids.name stays the display name / nickname)
+  // 2026-12-16 speaking level per child (THIET-KE-BAI-NOI.md section 7, server/speak-level.mjs): 1-4, null = the class's / site's
+  addCol('kids', 'speak_level', 'INTEGER');                         // 1-4 named, 5 = custom (speak_pct)
+  addCol('kids', 'speak_pct', 'INTEGER');
+  addCol('classrooms', 'speak_pct', 'INTEGER');
+  addCol('kids', 'speak_by', 'INTEGER');                            // the account that set it (parents or a teacher)
+  addCol('kids', 'speak_at', 'INTEGER');
+  addCol('kids', 'speak_hint_at', 'INTEGER');                       // the suggestion looks at plays after this (changed / said no)
+  addCol('classrooms', 'speak_level', 'INTEGER');                   // the class's level (the teacher's choice), null = the site's
   // 2026-12-15: a student's own account (given by a teacher, or signed up with a class code): no grown-up password inside
   if (!db.prepare('PRAGMA table_info(families)').all().some(c => c.name === 'student')) {
     db.exec("ALTER TABLE families ADD COLUMN student INTEGER NOT NULL DEFAULT 0");

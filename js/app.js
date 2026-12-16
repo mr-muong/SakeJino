@@ -5,7 +5,8 @@ import { MINI_KINDS, renderGame, GAME_ICONS, GAME_TEXT } from './games/index.js'
 import { UNITS } from './words.js';
 import { ZONES, LEVELS, ISLANDS, levelById, levelsOfZone, zoneById } from './levels.js';
 import { state, save, recordWin, skipLevel, bump, totalStars, setStarFilter, addPlay, minutesLeft, addBonus, playToday, resetProgress, logResult } from './store.js';
-import { acct, init, login, register, registerClass, logout, isParent, unlockParent, changePassword, addKid, editKid, deleteKid, enterKid, leaveKid, resetKidOnServer, refresh, lockParent, isAdmin, isClass, grownTitle, changeKidPassword, setPlace, viewing, endView } from './account.js';
+import { pickerHtml, readPicker, bindPickers, byLine, hintHtml, bindHints } from './speak-ui.js';
+import { acct, init, login, register, registerClass, logout, isParent, unlockParent, changePassword, addKid, editKid, deleteKid, enterKid, leaveKid, resetKidOnServer, refresh, lockParent, isAdmin, isClass, grownTitle, changeKidPassword, setPlace, viewing, endView, speakLevels, parentPicked, classes } from './account.js';
 import { renderAdmin, ADMIN_TEXT } from './admin.js';
 import { renderTeacher } from './teacher/index.js';
 import { R, setPaths, teacherHash, roomHash } from './adult/paths.js';
@@ -19,7 +20,7 @@ import { renderTalent, renderGrades, renderSchool, renderSubject, renderLesson, 
 import { renderCastle, renderExam, renderBoard, examsOf, examRunning } from './school/exam.js';
 import { renderCourse, renderCourseLesson, forgetCourses } from './school/course.js';
 import { gradeById, gradeName, UNI, PRE } from './school/index.js';
-import { PARENT_TEXT, renderParentPage, icon, teacherStartHtml, adultMode } from './parents.js';
+import { PARENT_TEXT, renderParentPage, icon, teacherStartHtml, adultMode, kidTabHtml, bindKidTab, kidLinksBox, isFamily, head as pHead, group as pGroup } from './parents.js';
 import { renderKidHome, renderRewards, tabbar, tabOf } from './home.js';
 
 addText(GAME_TEXT);
@@ -295,7 +296,10 @@ function renderPage() {
   if (page === 'ai-choi') { if (state.setup && !viewing) leaveKid(); return renderWho(); }
   if (isAdmin() && !viewing && !state.setup && !page) { location.replace('#/quan-tri'); return; }
   if (page === 'be-moi') return requireParent(() => renderKidForm(null));
+  if (page === 'be' && arg && isFamily()) { location.replace(`#/ba-me/be/${arg}`); return; }
   if (page === 'be' && arg) return requireParent(() => renderKidForm(+arg));
+  // a family's corner (THIET-KE-GOC-BA-ME.md): the pages about one child load the child the parent looks at
+  if (page === 'ba-me' && isFamily()) return requireParent(() => familyCorner(arg, parts));
   // no kid on this device yet: the corner still opens (family page: kids, their profiles and passwords, account)
   if (!state.setup && page === 'ba-me') return requireParent(() => renderParentPage(parentH(), ['de', 'lop', 'chuong-trinh', 'lop-hoc', 'diem', 'hoc-sinh'].includes(arg) ? arg : 'gia-dinh', parts[2]));
   if (!state.setup) return renderWho();
@@ -443,9 +447,10 @@ function renderAuth() {
         if (isClass()) { await unlockParent(pass).catch(() => {}); teacherFresh = true; }
       }
       // an account with one open profile (a student's own account): straight in, no 'who is playing?'
-      const only = acct.kids.length === 1 && !isClass() && !isAdmin() ? acct.kids[0] : null;
+      const only = acct.kids.length === 1 && !!acct.user?.student ? acct.kids[0] : null;
       if (only && only.lock === 'none' && !only.hasPin) { await enterKid(only.id, '').catch(() => {}); sfx.win(); go('#/'); return; }
-      sfx.win(); go(isAdmin() ? '#/quan-tri' : '#/ai-choi');
+      // a family opens on the Parents' Corner (THIET-KE-GOC-BA-ME.md): the parent sets things up, then lets a child play
+      sfx.win(); go(isAdmin() ? '#/quan-tri' : isFamily() ? '#/ba-me' : '#/ai-choi');
     } catch (ex) { err.textContent = errText(ex); sfx.oops(); }
   };
 }
@@ -562,7 +567,7 @@ function renderKidForm(id) {
   if (id && !kid) { go('#/ba-me'); return; }
   // a new kid when the family already has its most kids (set by the site admin): say so instead of a form
   if (!kid && acct.user?.maxKids && acct.kids.length >= acct.user.maxKids) {
-    const back = state.setup ? '#/ba-me/gia-dinh' : '#/ai-choi';
+    const back = isFamily() ? '#/ba-me' : state.setup ? '#/ba-me/gia-dinh' : '#/ai-choi';
     app.innerHTML = `${topbar({ back, title: t('addKid') })}<main class="setup"><div class="setup-card kid-form">
       <p class="feedback bad">${t('err.too_many')}</p><p class="muted">${t('kidsLimit', { n: acct.user.maxKids })}</p>
       <div class="row"><a class="btn primary" href="${back}">${t('back')}</a></div></div></main>`;
@@ -574,7 +579,12 @@ function renderKidForm(id) {
   acct.newRoom = null;
   const f = { name: kid?.name || '', age: kid?.age || 'choi', grade: kid?.grade ?? fromRoom?.grade ?? 2, gradeText: null, hero: kid?.hero || 'bip', lang: state.lang, pin: null,
     lock: kid?.lock || (kid?.hasPin ? 'pic' : 'none'), password: '', room: kid ? kid.room ?? '' : fromRoom?.id ?? rooms[0]?.id ?? '' };
-  const back = fromRoom ? roomHash(fromRoom.id) : isClass() ? R.students : kid ? (kid.id === acct.kidId ? '#/ba-me' : '#/ba-me/gia-dinh') : (state.setup ? '#/ba-me/gia-dinh' : '#/ai-choi');
+  // speaking level (server/speak-level.mjs): loaded after the page shows, saved with the profile
+  let sv = null, svErr = '';
+  let keepName = () => {};   // (set by draw: keeps what was typed before drawing again)
+  const ownLv = v => (v?.level ? { level: v.level, pct: v.pct } : null);
+  const speakOn = !!(kid && acct.user && !acct.user.student);
+  const back = fromRoom ? roomHash(fromRoom.id) : isClass() ? R.students : isFamily() ? '#/ba-me' : kid ? (kid.id === acct.kidId ? '#/ba-me' : '#/ba-me/gia-dinh') : (state.setup ? '#/ba-me/gia-dinh' : '#/ai-choi');
   const draw = () => {
     const hasPin = f.pin === null ? kid?.lock === 'pic' || (!!kid?.hasPin && !kid?.lock) : !!f.pin;
     app.innerHTML = `${topbar({ back, title: kid ? t('editKid') : t('addKid') })}
@@ -587,6 +597,10 @@ function renderKidForm(id) {
       <label class="field grade-field"><span>${t('kidGrade')}</span>
         <select id="kgrade">${Array.from({ length: UNI - PRE + 1 }, (_, i) => PRE + i).map(g => `<option value="${g}" ${f.grade === g ? 'selected' : ''}>${esc(tr(gradeName(g)))}</option>`).join('')}</select>
         <small class="muted">${t('kidGradeNote')}</small></label>
+      ${speakOn ? `<div class="field sl-field"><span>🎤 ${t('slTitle')}</span>
+        ${sv ? pickerHtml('kid', f.speak !== undefined ? f.speak : ownLv(sv), sv.inherit) : svErr ? `<small class="feedback bad">${esc(svErr)}</small>` : '<select disabled><option>…</option></select>'}
+        <small class="muted">${t('slNote')}${sv && byLine(sv) ? ` ${byLine(sv)}.` : ''}</small></div>
+        <div class="sl-box">${sv ? hintHtml(sv, f.name) : ''}</div>` : ''}
       <h2>${t('chooseHero')}</h2>
       ${heroCards(f.hero)}
       ${kid ? '' : `<h2>${t('chooseLang')}</h2>${langChips()}`}
@@ -605,7 +619,7 @@ function renderKidForm(id) {
         <small>${t('pDeleteKidNote', { name: esc(kid.name) })}</small>
         <button class="pbtn danger" data-act="delkid">${t('pDeleteKidBtn', { name: esc(kid.name) })}</button></div></section>` : ''}
     </div></main>`;
-    const keepName = () => { f.name = $('#kname').value; f.age = $('#kage').value; f.grade = +$('#kgrade').value; if ($('#kpw')) f.password = $('#kpw').value; if ($('#kroom')) f.room = $('#kroom').value; };
+    keepName = () => { f.name = $('#kname').value; f.age = $('#kage').value; f.grade = +$('#kgrade').value; if ($('#kpw')) f.password = $('#kpw').value; if ($('#kroom')) f.room = $('#kroom').value; const pk = $('.kid-form .sl-pick'); if (pk && sv) { const v = readPicker(pk); f.speak = v.level ? v : null; } };
     $$('[data-group="lock"] button').forEach(b => b.onclick = () => {
       keepName(); f.lock = b.dataset.val; sfx.tap();
       if (f.lock === 'pic' && !hasPin) { draw(); pinPad(t('pinChoose'), pin => { f.pin = pin; closeModal(); draw(); return true; }); return; }
@@ -634,16 +648,25 @@ function renderKidForm(id) {
       try {
         if (kid) {
           await editKid(kid.id, { name, age: f.age, grade: f.grade, hero: f.hero, ...lock, ...(rooms.length ? { room: f.room ? +f.room : null } : {}) });
+          if (sv && f.speak !== undefined && JSON.stringify(f.speak) !== JSON.stringify(ownLv(sv))) await speakLevels.set(kid.id, f.speak?.level ?? null, f.speak?.pct);
           sfx.collect(); go(back);
         } else {
           // (back to the list it came from: a parent / teacher often adds several in a row; the child then picks a name)
-          await addKid({ name, age: f.age, grade: f.grade, hero: f.hero, ...lock, lang: f.lang, room: f.room ? +f.room : null });
-          sfx.win(); toast(t('kidAdded', { name })); go(back);
+          const made = await addKid({ name, age: f.age, grade: f.grade, hero: f.hero, ...lock, lang: f.lang, room: f.room ? +f.room : null });
+          // a family: the new child's settings next (THIET-KE-GOC-BA-ME.md)
+          sfx.win(); toast(t('kidAdded', { name })); go(isFamily() && made?.id ? `#/ba-me/be/${made.id}` : back);
         }
       } catch (e) { $('.kid-err').textContent = errText(e); sfx.oops(); }
     };
   };
   draw();
+  if (speakOn) {
+    bindPickers(app, null);   // saved with the profile
+    bindHints(app, v => { keepName(); sv = v; f.speak = ownLv(v); draw(); toast(t('slSaved')); });
+    // (no answer for this kid, or an error: say so instead of waiting forever)
+    speakLevels.get([kid.id]).then(r => { if (!$('.kid-form')) return; keepName(); if (r.kids[0]) sv = r.kids[0]; else svErr = t('slNoKid'); draw(); })
+      .catch(e => { if ($('.kid-form')) { keepName(); svErr = errText(e); draw(); } });
+  }
 }
 
 // ───────────────────────── Bản đồ đảo ─────────────────────────
@@ -762,9 +785,102 @@ async function switchKidAsParent(id) {
   }
 }
 const adminH = () => ({ app, toast, route, go, errText, requireLogout, modal, closeModal, schoolH });
+
+// ───────────────────────── A family's corner (THIET-KE-GOC-BA-ME.md) ─────────────────────────
+// The pages about one child show the child loaded on this device: the one playing, else the one the parent looked at
+// last (else the first). Old addresses move to the new pages.
+const lastLooked = () => { let id = null; try { id = +localStorage.getItem('dkp.pview'); } catch { /* private mode */ } return acct.kids.some(k => k.id === id) ? id : acct.kids[0]?.id; };
+let cornerTried = null;   // a child that could not be opened (offline): the corner shows the names instead of trying again
+function familyCorner(arg, parts) {
+  const cur = acct.kidId ?? lastLooked();
+  if (arg === 'cai-dat') { location.replace(cur != null ? `#/ba-me/be/${cur}/hoc` : '#/ba-me'); return; }
+  if (arg === 'gia-dinh') { location.replace(parts[2] === 'lop' && cur != null ? `#/ba-me/be/${cur}` : '#/ba-me/tai-khoan'); return; }
+  const want = arg === 'be' ? +parts[2] : cur;
+  if (arg === 'be' && !acct.kids.some(k => k.id === want)) { location.replace('#/ba-me'); return; }
+  if (['', undefined, 'tien-do', 'thi', 'on-them', 'be'].includes(arg) && want != null && acct.kidId !== want && cornerTried !== want) {
+    cornerTried = want;
+    app.innerHTML = '<div class="ppage"><p class="pempty">…</p></div>';
+    switchKidAsParent(want).finally(() => { if (acct.kidId === want) cornerTried = null; else route(); });
+    return;
+  }
+  if (arg === 'be' && state.setup) return renderKidSettings(want, parts[3] || '');
+  if (arg === 'be') { location.replace('#/ba-me'); return; }
+  return renderParentPage(parentH(), arg, parts[2]);
+}
+
+// #/ba-me/be/<id>[/hoc|am-thanh|giao-dien]: the child's profile and settings in tabs, each saved at once
+const KID_TABS = [['', 'kTabProfile'], ['hoc', 'kTabLearn'], ['am-thanh', 'kTabSound'], ['giao-dien', 'kTabLook']];
+function renderKidSettings(id, tab, lockNow = null) {
+  const kid = acct.kids.find(k => k.id === id);
+  if (!kid) { go('#/ba-me'); return; }
+  if (!KID_TABS.some(([k]) => k === tab)) tab = '';
+  const base = `#/ba-me/be/${id}`;
+  let lock = lockNow || kid.lock || (kid.hasPin ? 'pic' : 'none');
+  const chips = acct.kids.length > 1 ? `<div class="kid-chips" role="tablist">${acct.kids.map(k => `<a class="kid-chip ${k.id === id ? 'on' : ''}" role="tab" aria-selected="${k.id === id}" href="#/ba-me/be/${k.id}${tab ? `/${tab}` : ''}">
+    <span class="kc-av">${art.hero('mini', characterById(k.hero))}</span>${esc(k.name)}</a>`).join('')}</div>` : '';
+  const profile = () => `${pGroup(t('kGProfile'), `<label class="pset col"><b>${t('kidName')}</b><input id="kname" maxlength="24" value="${esc(kid.name)}"></label>
+      <label class="pset col"><b>${t('chooseAge')}</b><select id="kage">${AGES.map(a => `<option value="${a.id}" ${kid.age === a.id ? 'selected' : ''}>${a.label} ${t('years')}</option>`).join('')}</select></label>
+      <label class="pset col"><b>${t('kidGrade')}</b><select id="kgrade">${Array.from({ length: UNI - PRE + 1 }, (_, i) => PRE + i).map(g => `<option value="${g}" ${(kid.grade ?? 2) === g ? 'selected' : ''}>${esc(tr(gradeName(g)))}</option>`).join('')}</select>
+        <small class="pnote-s">${t('kidGradeNote')}</small></label>`)}
+    <section class="pgroup"><h2>${t('chooseHero')}</h2><div class="plist pad kset-heroes">${heroCards(kid.hero)}</div></section>
+    <section class="pgroup"><h2>${t('lockTitle')}</h2><div class="plist pad">
+      <small class="pnote-s">${t('lockNote')}</small>
+      <div class="chips" data-group="lock">${['none', 'pic', 'text'].map(l => `<button class="chip ${lock === l ? 'on' : ''}" data-val="${l}">${l === 'text' ? '🔑 ' : l === 'pic' ? '🍎 ' : ''}${t(l === 'none' ? 'lockNone' : l === 'pic' ? 'lockPic' : 'lockText')}</button>`).join('')}</div>
+      ${lock === 'pic' ? `<div class="pw-line"><span class="pill">${kid.hasPin ? '🔒 ' + t('pinOn') : t('pinOff')}</span><button class="pbtn" data-act="setpin">${t('pinSet')}</button></div>` : ''}
+      ${lock === 'text' ? `<form class="pw-line kset-pw"><input id="kpw" type="password" autocomplete="new-password" maxlength="64" aria-label="${esc(t('kidPwNew'))}"
+        placeholder="${kid.lock === 'text' ? esc(t('kidPwKeep')) : esc(t('kidPwNew'))}"><button class="pbtn primary">${t('kSavePw')}</button></form>
+        ${kid.lock === 'text' ? `<small class="pnote-s">🔑 ${t('kidPwSet')}</small>` : ''}` : ''}</div></section>
+    <section class="pgroup" id="p-lop"><h2>${t('kClassHead')}</h2><div class="plist pad plinks"><p class="pempty">…</p></div></section>
+    <section class="pgroup danger"><h2>${t('pCareful')}</h2><div class="plist pad">
+      <small>${t('pResetNote', { name: esc(kid.name) })}</small>
+      <button class="pbtn danger" data-act="reset">${t('pResetBtn', { name: esc(kid.name) })}</button>
+      <small>${t('pDeleteKidNote', { name: esc(kid.name) })}</small>
+      <button class="pbtn danger" data-act="delkid">${t('pDeleteKidBtn', { name: esc(kid.name) })}</button></div></section>`;
+  app.innerHTML = `<div class="ppage kset">${pHead({ back: '#/ba-me', title: t('kSetTitle', { name: esc(kid.name) }) })}
+    ${chips}
+    <div class="ptabs" role="tablist">${KID_TABS.map(([k, l]) => `<a role="tab" aria-selected="${k === tab}" class="${k === tab ? 'on' : ''}" href="${base}${k ? `/${k}` : ''}">${t(l)}</a>`).join('')}</div>
+    ${tab ? kidTabHtml(tab) : profile()}</div>`;
+  if (tab) return bindKidTab(parentH(), id);
+  // the profile: each change goes to the server at once
+  const put = async (fields, redraw = false) => {
+    try { await editKid(id, fields); toast(t('kSaved')); if (redraw) route(); } catch (e) { toast(errText(e)); route(); }
+  };
+  $('#kname').onchange = e => { const name = e.target.value.trim(); if (!name) { e.target.value = kid.name; toast(t('err.bad_name')); return; } if (name !== kid.name) put({ name }, true); };
+  $('#kage').onchange = e => put({ age: e.target.value });
+  $('#kgrade').onchange = e => put({ grade: +e.target.value });
+  bindHeroCards($('.kset-heroes'), h => { sfx.tap(); put({ hero: h }, true); });
+  const pickPin = () => pinPad(t('pinChoose'), pin => { closeModal(); put({ pin }, true); return true; });
+  $$('[data-group="lock"] button').forEach(b => b.onclick = () => {
+    const l = b.dataset.val; sfx.tap();
+    if (l === lock) return;
+    if (l === 'none') return put({ pin: '' }, true);
+    if (l === 'pic') return pickPin();
+    lock = 'text'; $$('[data-group="lock"] button').forEach(x => x.classList.toggle('on', x === b));
+    renderKidSettings(id, tab, lock);
+  });
+  const sp = $('[data-act="setpin"]'); if (sp) sp.onclick = pickPin;
+  const pw = $('.kset-pw');
+  if (pw) pw.onsubmit = e => {
+    e.preventDefault();
+    const password = $('#kpw').value;
+    if (password.length < 6) { toast(t('err.bad_kidpw_len')); $('#kpw').focus(); return; }
+    put({ password }, true);
+  };
+  $('[data-act="reset"]').onclick = async () => {
+    if (!confirm(t('resetConfirm', { name: kid.name }))) return;
+    resetProgress();
+    try { await resetKidOnServer(); toast(t('kSaved')); } catch (e) { toast(errText(e)); }
+    route();
+  };
+  $('[data-act="delkid"]').onclick = async () => {
+    if (!confirm(t('deleteConfirm', { name: kid.name }))) return;
+    try { await deleteKid(kid.id); sfx.trash(); go('#/ba-me'); } catch (e) { toast(errText(e)); }
+  };
+  kidLinksBox(parentH(), id);
+}
 const parentH = () => ({
   app, toast, route, go, requireLogout, starRow, zoneStars, mistakesHtml, errText, modal, closeModal,
-  schoolH, switchKid: switchKidAsParent,
+  schoolH, switchKid: switchKidAsParent, kidHash: () => kidHash,
   // lessons of the kid's own grade (the card says that grade)
   lessonsDone: () => (gradeById(+(state.grade ?? 2))?.subjects || []).reduce((a, s) => a + s.topics.reduce((b, tp) => b + (tp.lessons || []).filter(l => state.stars[l.id]).length, 0), 0),
   install: (run = false) => { if (run && installEvt) { installEvt.prompt(); installEvt = null; route(); } return !!installEvt; },

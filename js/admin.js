@@ -5,6 +5,7 @@ import { makeDemo } from './teacher/demo.js';
 import { acct, admin, adminLib, shared, startView, changePassword } from './account.js';
 import { IMPORT_TEXT, libraryHtml, bindLibrary, renderImport, asksHtml } from './admin-import.js';
 import { t, tr } from './i18n.js';
+import { pickerHtml, bindPickers } from './speak-ui.js';
 import { gradeName } from './school/index.js';
 import { icon, head as pageHead, viewGroup, bindView } from './parents.js';
 import { sharedAdminHtml, bindSharedAdmin, tplFilterHtml, tplLibHtml } from './shared-tpl.js';
@@ -168,6 +169,7 @@ export const ADMIN_TEXT = {
   aVoiceOn: ['đang chạy', 'running'], aVoiceOff: ['chưa cài', 'not installed'],
   aDb: ['Dữ liệu', 'Data'],
   aPhotos: ['Ảnh bài làm', 'Answer photos'],
+  aAudio: ['Bản ghi bài nói', 'Speaking recordings'], aAsr: ['Nghe bài nói (Whisper)', 'Speech recognition (Whisper)'], aAsrOff: ['chưa cài', 'not installed'],
   aPhotoMB: ['Chỗ lưu ảnh bài làm mỗi tài khoản', 'Answer photo room per account'],
   aPhotoSub: ['Ảnh tự xóa sau 60 ngày; mỗi đề giữ ảnh của 3 lần làm gần nhất.', 'Photos go after 60 days; each test keeps the last 3 attempts.'],
   aBackups: ['Sao lưu', 'Backups'],
@@ -560,6 +562,7 @@ function systemHtml(tab) {
     return `${tabs}<section class="pgroup"><h2>${t('aDb')}</h2><div class="plist">
       ${row2(t('aDb'), size(dd.dbBytes))}
       ${row2(t('aPhotos'), dd.photos != null ? `${dd.photos} · ${size(dd.photoBytes)}` : '—')}
+      ${row2(t('aAudio'), dd.audio != null ? `${dd.audio} · ${size(dd.audioBytes)}` : '—')}
       ${row2(t('aDisk'), s.diskFree != null ? `${size(s.diskFree)} / ${size(s.diskSize)} · <a href="#/quan-tri/he-thong/dung-luong">${t('aDkSee')}</a>` : '—', s.diskFree != null && s.diskFree < 5e9 ? 'a-bad' : '')}</div></section>
     <section class="pgroup"><h2 class="split">${t('aBackups')}<span>${bk.length}</span></h2><p class="pnote-s">${t('aBackupSub')}</p>
       <div class="plist">${bk.map(b => `<div class="pset"><b class="grow">${esc(b.name)}${b.manual ? ` <small class="muted">· ${t('aBackupManual')}</small>` : ''}</b><span class="muted">${size(b.bytes)} · ${when(b.at)}</span></div>`).join('') || `<p class="pempty">${t('aBackupNone')}</p>`}</div>
@@ -572,6 +575,7 @@ function systemHtml(tab) {
       ${row2(t('aSrvNode'), `${esc(sys.node)} · ${esc(sys.platform)}`)}
       ${row2(t('aVoice'), v.ok ? (v.restUntil ? t('aVoResting', { t: new Date(v.restUntil).toLocaleTimeString('vi-VN') }) : t('aVoiceOn')) : t('aVoiceOff'), v.ok && !v.restUntil ? 'a-good' : 'a-bad')}
       ${row2(t('aScanSrv'), !sc.configured ? t('aScanNone') : sc.up ? t('aScanUp', { ms: sc.ms }) : t('aScanDown'), sc.configured && sc.up ? 'a-good' : 'a-bad')}
+      ${row2(t('aAsr'), sys.asr?.ok ? esc(sys.asr.model) : t('aAsrOff'), sys.asr?.ok ? 'a-good' : 'a-bad')}
       ${row2(t('aDisk'), s.diskFree != null ? `${size(s.diskFree)} / ${size(s.diskSize)} · <a href="#/quan-tri/he-thong/dung-luong">${t('aDkSee')}</a>` : '—')}
       ${row2(t('aTemplates'), s.templates ?? '—')}</div></section>
     <section class="pgroup"><h2>${t('aUpdLog')}</h2><p class="pnote-s">${t('aUpdSub')}</p>${logBox(sys.update?.lines || [])}</section>`;
@@ -617,7 +621,9 @@ function defaultsHtml() {
     <label class="pset"><span class="prow-t"><b>${t('aScanClass')}</b></span>
       <select data-a="scancls">${[0, 20, 30, 60, 100, 200].map(n => `<option ${n === d.settings.scanClass ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <label class="pset"><span class="prow-t"><b>${t('aPhotoMB')}</b><small>${t('aPhotoSub')}</small></span>
-      <select data-a="photomb">${[...new Set([50, 100, 200, 300, 500, 1000, d.settings.photoMB])].sort((a, b) => a - b).map(n => `<option value="${n}" ${n === d.settings.photoMB ? 'selected' : ''}>${n} MB</option>`).join('')}</select></label></div></section>`;
+      <select data-a="photomb">${[...new Set([50, 100, 200, 300, 500, 1000, d.settings.photoMB])].sort((a, b) => a - b).map(n => `<option value="${n}" ${n === d.settings.photoMB ? 'selected' : ''}>${n} MB</option>`).join('')}</select></label>
+    <div class="pset"><span class="prow-t"><b>🎤 ${t('slDefault')}</b><small>${t('slDefaultNote')}</small></span>
+      ${pickerHtml('site', { level: d.settings.speakLevel, pct: d.settings.speakPct }, null)}</div></div></section>`;
 }
 // the System page's own buttons; reload: draw again
 function bindSystem(H, reload) {
@@ -723,6 +729,7 @@ function bindAll(H, load, sub, arg) {
   on('scanfam', e => act(() => admin.settings({ scanFamily: +e.target.value }), t('aSaved')));
   on('scancls', e => act(() => admin.settings({ scanClass: +e.target.value }), t('aSaved')));
   on('photomb', e => act(() => admin.settings({ photoMB: +e.target.value }), t('aSaved')));
+  bindPickers(H.app, (k, v) => act(() => admin.settings({ speakLevel: v.level, ...(v.pct ? { speakPct: v.pct } : {}) }), t('aSaved')));
   if (sub === 'he-thong') bindSystem(H, () => { if (location.hash.startsWith('#/quan-tri/he-thong')) { $('.admin-main').innerHTML = head(sub, arg) + body(sub, arg); bindAll(H, load, sub, arg); } });
   // the library: filters redraw only the list
   const lb = $('[data-a="libbox"]');

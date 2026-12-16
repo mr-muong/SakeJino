@@ -5,7 +5,11 @@ import { state, useKid, noKid, kidData, adopt, localKid, storeKid, forgetKids, s
 
 const ACCT = 'dkp.acct';   // cached { user, kids, kidId } so the game opens without network
 // view: the parent looks at a kid with a text password from the Parents' Corner (ends when the corner locks)
-export const acct = { user: null, kids: [], kidId: null, parentUntil: 0, online: false, syncedAt: 0, pending: false, view: false };
+// playing: the kid picked on 'who is playing?'; kidId may be another kid the parent only looks at in the corner
+// (THIET-KE-GOC-BA-ME.md section 2)
+export const acct = { user: null, kids: [], kidId: null, playing: null, parentUntil: 0, online: false, syncedAt: 0, pending: false, view: false };
+// the parent picked this kid in the corner (to look at it, not to play)
+export const parentPicked = () => acct.kidId != null && (acct.view || acct.kidId !== acct.playing);
 
 // 'View as a kid' (admin page): the admin looks at any kid exactly as the kid sees it, read-only.
 // { token, kid, name, family } in sessionStorage (this tab only); every request carries the view token.
@@ -14,7 +18,7 @@ export const viewing = (() => { try { return JSON.parse(sessionStorage.getItem(V
 
 const read = () => { try { return JSON.parse(localStorage.getItem(ACCT)) || {}; } catch { return {}; } };
 // a parent's look at a password kid is never kept: after a reload the device is back at 'who is playing?'
-const keep = () => { if (viewing) return; try { localStorage.setItem(ACCT, JSON.stringify({ user: acct.user, kids: acct.kids, rooms: acct.rooms, kidId: acct.view ? null : acct.kidId })); } catch { /* ignore */ } };
+const keep = () => { if (viewing) return; try { localStorage.setItem(ACCT, JSON.stringify({ user: acct.user, kids: acct.kids, rooms: acct.rooms, kidId: parentPicked() ? null : acct.kidId })); } catch { /* ignore */ } };
 export const isAdmin = () => acct.user?.role === 'admin';
 // a teacher's class account (same pages as a family: its 'kids' are the students)
 export const isClass = () => acct.user?.role === 'class';
@@ -57,7 +61,7 @@ function applyMe(me) {
 }
 
 function signedOut() {
-  Object.assign(acct, { user: null, kids: [], kidId: null, parentUntil: 0 });
+  Object.assign(acct, { user: null, kids: [], kidId: null, playing: null, parentUntil: 0 });
   forgetKids(); keep(); noKid();
 }
 
@@ -67,6 +71,7 @@ const profiled = (data, kid) => ({ ...data, age: kid?.age || data?.age, grade: k
 
 export async function init() {
   Object.assign(acct, read());
+  acct.playing = acct.kidId;
   if (viewing) return initView();
   try {
     applyMe(await api('GET', '/me'));
@@ -78,7 +83,7 @@ export async function init() {
     const local = localKid(acct.kidId);
     const kid = acct.kids.find(k => k.id === acct.kidId);
     if (local && kid) { useKid(kid.id, profiled(local.data, kid), kid.name); sync(); }
-    else acct.kidId = null;
+    else acct.kidId = acct.playing = null;
   }
 }
 
@@ -90,7 +95,7 @@ async function initView() {
     applyMe(await api('GET', '/me'));
     const r = await api('POST', `/kids/${viewing.kid}/enter`, {});
     useKid(viewing.kid, profiled(r.data, r.kid), r.kid.name);
-    acct.kidId = viewing.kid;
+    acct.kidId = acct.playing = viewing.kid;
   } catch (e) {
     if (e.status === 0) return;   // offline: the page says so
     sessionStorage.removeItem(VIEW);   // the view is over (admin signed out, 2 hours passed): back to the admin page
@@ -139,10 +144,10 @@ export async function unlockParent(password) {
   acct.parentUntil = r.parentUntil;
 }
 export function lockParent() {
-  if (!acct.parentUntil && !acct.view) return;
+  if (!acct.parentUntil && !parentPicked()) return;
   acct.parentUntil = 0;
-  // the parent looked at a kid with a text password: close that kid on this device (progress sent first)
-  const sent = acct.view ? leaveKid() : null;
+  // the parent looked at a kid (a kid with a text password, or not the one playing): close it on this device (progress sent first)
+  const sent = parentPicked() ? leaveKid() : null;
   acct.view = false;
   Promise.resolve(sent).then(() => api('POST', '/parent/lock', {})).catch(() => { /* offline: server unlock ends by itself in 15 min */ });
 }
@@ -214,12 +219,15 @@ export async function enterKid(id, pin = '', { asParent = false, password } = {}
     useKid(id, profiled(local.data, kid), kid?.name);   // offline: play from the copy on this device
     acct.pending = !!local.dirty;
   }
-  acct.kidId = id; acct.parentUntil = keepParent; keep();
+  acct.kidId = id; acct.parentUntil = keepParent;
+  if (!keepParent) acct.playing = id;
+  keep();
+  try { localStorage.setItem('dkp.pview', String(id)); } catch { /* private mode */ }
 }
 
 export function leaveKid() {
   const sent = flush();
-  acct.kidId = null; acct.view = false; keep();
+  acct.kidId = acct.playing = null; acct.view = false; keep();
   noKid();
   return sent;
 }
@@ -288,6 +296,13 @@ export const classes = {
 // the teacher's linked students, kept from the last look (names in the assign box and in 'given tests')
 // Teachers' own courses (server/courses.mjs, THIET-KE-CHUONG-TRINH.md)
 // A teacher's classes (THIET-KE-GIAO-VIEN.md): each has its code, students and the courses it uses
+// Speaking level of each child (server/speak-level.mjs): parents, the class's teacher; a class's own level
+export const speakLevels = {
+  get: (kids, room) => api('GET', `/speak?kids=${kids.join(',')}${room ? `&room=${room}` : ''}`),
+  set: (kid, level, pct) => api('POST', '/speak', { kid, level, pct }),
+  dismiss: kid => api('POST', '/speak', { kid, dismiss: true }),
+  setRoom: (room, level, pct) => api('POST', '/speak', { room, level, pct }),
+};
 export const rooms = {
   list: () => api('GET', '/rooms'),
   add: (name, grade) => api('POST', '/rooms', { name, grade }),

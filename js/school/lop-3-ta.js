@@ -37,7 +37,7 @@ const unitLessons = ([n, words, sentence, sounds, not = []]) => {
     L(`u${n}a`, `Unit ${n} · Từ mới: ${words}`, `Unit ${n} · New words: ${words}`,
       [{ kind: 'listen', rounds: 4, choices: 4 }, { kind: 'guess', mode: 'scramble', len: [3, 8] }], { unit }),
     L(`u${n}b`, `Unit ${n} · Mẫu câu: ${sentence}`, `Unit ${n} · Sentence: ${sentence}`,
-      [{ kind: 'order', what: 'sentence', pool: 100 + n }, { kind: 'order', what: 'sentence', pool: 100 + n }], { unit }),
+      [{ kind: 'order', what: 'sentence', pool: 100 + n }, { kind: 'order', what: 'sentence', pool: 100 + n }, { kind: 'speak', rounds: 4, pool: 100 + n }], { unit }),
     L(`u${n}c`, `Unit ${n} · Âm ${sv}`, `Unit ${n} · The sound${sounds.length > 1 ? 's' : ''} ${se}`,
       [{ kind: 'guess', mode: 'fill', len: [3, 10], hide: 1, decoys: 2, sound: sounds, not }, { kind: 'listen', rounds: 3, choices: 4, sound: sounds, not }], { unit }),
   ];
@@ -51,7 +51,7 @@ const units = (from, to) => UNITS.filter(([n]) => n >= from && n <= to).flatMap(
 export const ta3Topics = [
   { n: 1, term: 1, icon: '👋', book: true, name: ['Unit 1–5: Chào hỏi, tên, bạn bè, cơ thể, sở thích', 'Units 1–5: Hello, names, friends, bodies, hobbies'], lessons: [
     L('s0', 'Starter · Số đếm: one … ten', 'Starter · Numbers: one … ten',
-      [{ kind: 'listen', rounds: 4, choices: 4 }, { kind: 'order', what: 'sentence', pool: 100 }], { unit: -100 }),
+      [{ kind: 'listen', rounds: 4, choices: 4 }, { kind: 'order', what: 'sentence', pool: 100 }, { kind: 'speak', rounds: 4, pool: 100 }], { unit: -100 }),
     ...units(1, 5), review(1, 1, 5),
   ] },
   { n: 2, term: 1, icon: '🏫', book: true, name: ['Unit 6–10: Trường học, đồ dùng, màu sắc, giờ ra chơi', 'Units 6–10: School, school things, colours, break time'], lessons: [

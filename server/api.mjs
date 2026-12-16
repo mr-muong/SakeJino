@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { mergeProgress } from './merge.mjs';
 import { createLibrary } from './library.mjs';
 import { createPhotos, PHOTO_MB } from './photos.mjs';
+import { createAudio } from './audio.mjs';
+import { createSpeakLevels, cleanPct } from './speak-level.mjs';
 import { createClasses } from './classes.mjs';
 import { createCourses, courseTemplates } from './courses.mjs';
 import { createGrades, builtinFrames } from './grades.mjs';
@@ -57,7 +59,7 @@ const DEFAULT_MAX_CLASS = 40;                     // students in a teacher's cla
 const SCAN_FAMILY = 10, SCAN_CLASS = 60;          // pages read from paper per day (the admin: no limit)
 const KID_PW_TRIES = 5, KID_PW_WAIT_MS = 60000;   // a kid's text password: 5 wrong tries, then wait a minute
 
-export function createApi({ db, config, dataDir = null, status = () => ({}), now = () => Date.now(), tts = null }) {
+export function createApi({ db, config, dataDir = null, status = () => ({}), now = () => Date.now(), tts = null, asr = null }) {
 
   const q = {
     familyByName: db.prepare('SELECT * FROM families WHERE username = ?'),
@@ -71,6 +73,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     setFullName: db.prepare('UPDATE kids SET full_name = ? WHERE id = ?'),
     moveKid: db.prepare('UPDATE kids SET family_id = ?, room_id = NULL WHERE id = ?'),
     movePhotos: db.prepare('UPDATE photos SET family_id = ? WHERE kid_id = ?'),
+    moveAudio: db.prepare('UPDATE audio SET family_id = ? WHERE kid_id = ?'),
     renameKid: db.prepare('UPDATE kids SET name = ?, updated = ? WHERE id = ?'),
     dropFamily: db.prepare('DELETE FROM families WHERE id = ?'),
     setProfile: db.prepare('UPDATE families SET display_name = ?, gender = ? WHERE id = ?'),
@@ -497,6 +500,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       settings: { defaultMaxKids: Number(setting('defaultMaxKids', DEFAULT_MAX_KIDS)), defaultMaxClass: Number(setting('defaultMaxClass', DEFAULT_MAX_CLASS)),
         scanFamily: Number(setting('scanFamily', SCAN_FAMILY)), scanClass: Number(setting('scanClass', SCAN_CLASS)),
         photoMB: Number(setting('photoMB', PHOTO_MB)),
+        speakLevel: speakLevels.site().level, speakPct: speakLevels.site().pct,
         legacyInvite: config.inviteCode ? setting('legacyInviteOff', '0') !== '1' : null },
       server: serverInfo(),
     };
@@ -512,6 +516,8 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       if (b.scanFamily !== undefined) q.setSetting.run('scanFamily', String(count(b.scanFamily, 0, 500)));
       if (b.scanClass !== undefined) q.setSetting.run('scanClass', String(count(b.scanClass, 0, 500)));
       if (b.photoMB !== undefined) q.setSetting.run('photoMB', String(count(b.photoMB, 10, 2000)));
+      if (b.speakLevel !== undefined) q.setSetting.run('speakLevel', String(count(b.speakLevel, 1, 5)));
+      if (b.speakPct !== undefined) q.setSetting.run('speakPct', String(cleanPct(b.speakPct)));
       if (b.legacyInvite !== undefined) q.setSetting.run('legacyInviteOff', b.legacyInvite ? '0' : '1');
       return overview();
     },
@@ -580,7 +586,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       board = null; // the name or grade on the board may have changed
       return kidView(q.kid.get(k.id, s.family_id));
     }
-    if (!action && m === 'DELETE') { parent(s); q.dropKid.run(k.id, s.family_id); photos.dropKid(k.id); classes.dropKid(k.id); return { ok: true }; }
+    if (!action && m === 'DELETE') { parent(s); q.dropKid.run(k.id, s.family_id); photos.dropKid(k.id); audio.dropKid(k.id); classes.dropKid(k.id); return { ok: true }; }
     if (action === 'enter' && m === 'POST') {
       const b = await body(req);
       // A parent who unlocked the corner (checked here, never trusted from the client) switches kids there:
@@ -701,7 +707,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       if (!fam) fail(404, 'no_kid');
       if (fam.created_by !== s.family_id) fail(403, 'not_managed');
       if (m === 'DELETE') {
-        photos.dropKid(l.kid_id); classes.dropKid(l.kid_id);
+        photos.dropKid(l.kid_id); audio.dropKid(l.kid_id); classes.dropKid(l.kid_id);
         q.dropFamily.run(fam.id);   // its kid profile and sessions go with it
         return { json: { ok: true } };
       }
@@ -737,7 +743,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       const pw = tempPassword();
       const fam = Number(q.addManaged.run(u, hashPassword(pw), now(), s.family_id).lastInsertRowid);
       q.moveKid.run(fam, k.id);
-      q.movePhotos.run(fam, k.id);
+      q.movePhotos.run(fam, k.id); q.moveAudio.run(fam, k.id);
       q.setFullName.run(full, k.id);
       classes.join(room, k.id, fam);
       return { json: slip(q.familyById.get(fam), q.kid.get(k.id, fam), pw) };
@@ -747,10 +753,17 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   const photos = dataDir ? createPhotos({ db, dataDir, now, auth, fail, kidFor, setting,
     canSee: (s, p) => p.family_id === s.family_id || (s.role === 'class' && classes.teaches(s.family_id, p.kid_id)) })
     : Object.assign(async () => null, { cleanup() {}, dropKid() {}, usage: () => ({ n: 0, bytes: 0, quota: PHOTO_MB * 1048576, byFamily: new Map() }) });
+  // recordings of English speaking practice (THIET-KE-BAI-NOI.md): same rights and size limit as the photos
+  // speaking level of each child (parents, the class's teacher, the site default)
+  const speakLevels = createSpeakLevels({ db, now, auth, fail, body, setting, classes });
+  const audio = dataDir ? createAudio({ db, dataDir, now, auth, fail, kidFor, quota: () => photos.usage().quota, passOf: speakLevels.passOf,
+    canSee: (s, p) => p.family_id === s.family_id || (s.role === 'class' && classes.teaches(s.family_id, p.kid_id)),
+    asr: asr || { hear: async () => ({ ok: false, error: 'off' }) } })
+    : Object.assign(async () => null, { cleanup() {}, dropKid() {}, listOf: () => [], usage: () => ({ n: 0, bytes: 0, byFamily: new Map() }) });
 
   // the admin account had test kids before THIET-KE-QUAN-TRI.md: they go (with their photos and class links)
   for (const k of db.prepare("SELECT k.id, k.family_id FROM kids k JOIN families f ON f.id = k.family_id WHERE f.role = 'admin'").all()) {
-    q.dropKid.run(k.id, k.family_id); photos.dropKid(k.id); classes.dropKid(k.id);
+    q.dropKid.run(k.id, k.family_id); photos.dropKid(k.id); audio.dropKid(k.id); classes.dropKid(k.id);
   }
 
   const courses = createCourses({ db, now, auth, parent, fail, body, classes, shared });
@@ -758,7 +771,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     : Object.assign(async () => null, { seenBy: () => true, requests: () => [], canAssign: id => !/lib-/.test(id) });
 
   // the admin's System page: voice, paper-test reader, backups, logs (server/system.mjs)
-  const system = dataDir ? createSystem({ db, dataDir, now, auth, admin, fail, body, tts, status, scanStatus: () => library.scanStatus(), photoUsage: () => photos.usage() })
+  const system = dataDir ? createSystem({ db, dataDir, now, auth, admin, fail, body, tts, status, scanStatus: () => library.scanStatus(), photoUsage: () => photos.usage(), audioUsage: () => audio.usage(), asr })
     : async () => null;
 
   // Returns true when the request was an /api/ request (handled here).
@@ -777,7 +790,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
         if (origin && new URL(origin).host !== req.headers.host) fail(403, 'origin');
       }
       if (req.headers['x-dkp-view'] && req.method !== 'GET' && !/^\/api\/(kids\/\d+\/enter|admin\/view\/end)$/.test(url.pathname)) fail(403, 'view_only');
-      for (const mod of [library, photos, classes, courses, studentAccounts, grades, shared, demoRoute, system]) {
+      for (const mod of [library, photos, audio, speakLevels, classes, courses, studentAccounts, grades, shared, demoRoute, system]) {
         const r = await mod(req, res, url);
         if (r) { if (!r.sent) send(200, r.json); return true; }
       }
@@ -797,6 +810,6 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   };
   // The signed-in family of a request, or null (used by the server voice, /api/tts in serve.mjs)
   handle.family = req => { try { return auth(req).family_id; } catch { return null; } };
-  handle.cleanup = () => photos.cleanup();   // old photos (serve.mjs, every few hours)
+  handle.cleanup = () => { photos.cleanup(); audio.cleanup(); };   // old photos and recordings (serve.mjs, every few hours)
   return handle;
 }

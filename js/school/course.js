@@ -112,7 +112,9 @@ function coursePath(c, link = { lesson: l => `#/lop-bai/${c.id}/${l.id}`, test: 
         <span class="st-ico">${esc(tp.icon)}</span>
         <div class="st-body"><small class="st-n">${t('crsTopic', { n: i + 1 })}</small><b>${esc(tp.name)}</b>
           <div class="lessons">${ls.map((l, k) => { const id = courseLessonId(c.id, l.id), st = stars(id);
-            return `<a class="lesson ${st ? 'done' : ''}" href="${link.lesson(l)}" title=""${esc(l.title)}"><span class="ls-n">${k + 1}</span><span class="ls-t">${esc(l.title)}</span><span class="ls-s">${st ? '★'.repeat(st) : '☆'}</span></a>`; }).join('')}
+            // a title that has its own number ("1. Vocabulary") shows that number once, in the circle
+            const m = /^(\d+)[.)]\s+(.+)$/.exec(l.title || '');
+            return `<a class="lesson ${st ? 'done' : ''}" href="${link.lesson(l)}" title="${esc(l.title)}"><span class="ls-n">${m ? m[1] : k + 1}</span><span class="ls-t">${esc(m ? m[2] : l.title)}</span><span class="ls-s">${st ? '★'.repeat(st) : '☆'}</span></a>`; }).join('')}
             ${(tp.tests || []).map(id => { const r = state.exams?.[id];
               const href = link.test(id);
               return `<a class="lesson chest ${r ? 'done' : ''}" ${href ? `href="${href}"` : 'aria-disabled="true"'}><span class="ls-n">📝</span><span class="ls-t">${t('crsTest')}</span><span class="ls-s">${r ? `${String(r.best).replace('.', ',')}/10` : '☆'}</span></a>`; }).join('')}

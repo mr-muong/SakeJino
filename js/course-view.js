@@ -11,7 +11,7 @@ addText({
   tvNoAct: ['(chưa có hoạt động)', '(no activity)'],
   tvQuiz: ['Trắc nghiệm: {n} câu mỗi lượt, có {m} câu', 'Quiz: {n} a round, {m} questions'],
   tvRead: ['Đọc hiểu', 'Reading'], tvReadQs: ['{n} câu hỏi', '{n} questions'],
-  tvOrderW: ['Sắp xếp từ thành câu', 'Put words in order'], tvOrderS: ['Sắp xếp các bước', 'Put steps in order'],
+  tvOrderW: ['Sắp xếp từ thành câu', 'Put words in order'], tvOrderS: ['Xếp theo đúng thứ tự', 'Put in the right order'],
   tvPairs: ['Nối cặp: {n} cặp', 'Pairs: {n}'], tvGroups: ['Phân nhóm', 'Sort into groups'],
   tvSpeakSay: ['Luyện nói: nghe rồi nói theo ({n} câu)', 'Speaking: hear and say ({n})'], tvSpeakRead: ['Luyện nói: đọc to ({n} câu)', 'Speaking: read aloud ({n})'],
 });
@@ -48,7 +48,7 @@ export function topicsHtml(topics, { play, tools = () => '', lessonTools = () =>
   return topics.map((tp, i) => `<section class="pgroup" data-tp="${i}"><h2 class="split tv-tphead"><span>${esc(tp.icon)} ${t('tvTopic', { i: i + 1 })}: ${esc(tp.name)}</span>
       <span class="tv-tptools">${tools(tp, i)}<b>${(tp.lessons || []).length}</b></span></h2>
     <div class="plist">${(tp.lessons || []).map((l, k) => `<div class="tv-lesson">
-      <div class="tv-lhead"><b>${k + 1}. ${esc(l.title)}</b><span class="tv-lbtns">${lessonTools(l)}${(l.acts || []).length ? `<a class="pbtn" href="${play(l)}">▶ ${t('tvPlay')}</a>` : ''}</span></div>
+      <div class="tv-lhead"><b>${/^\d+[.)]\s/.test(l.title || '') ? '' : `${k + 1}. `}${esc(l.title)}</b><span class="tv-lbtns">${lessonTools(l)}${(l.acts || []).length ? `<a class="pbtn" href="${play(l)}">▶ ${t('tvPlay')}</a>` : ''}</span></div>
       ${(l.acts || []).length ? (l.acts || []).map(a => `<div class="tv-act">${actHtml(a)}</div>`).join('') : `<span class="a-bad">${t('tvNoAct')}</span>`}</div>`).join('')
       || `<p class="pempty">—</p>`}${after(tp)}</div></section>`).join('');
 }

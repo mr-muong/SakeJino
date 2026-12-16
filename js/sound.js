@@ -151,13 +151,25 @@ function unlockAudio() {
   audioEl.play().then(() => { audioOpen = true; }).catch(() => {}).finally(() => setTimeout(() => URL.revokeObjectURL(url), 1000));
 }
 function stopServer() { playId++; if (player) { player.pause(); URL.revokeObjectURL(player.src); player = null; } }
+const ttsFetch = (text, lang, rate) => fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang, text, speed: rate }), signal: AbortSignal.timeout?.(20000) });
+// The next piece of a long reading is asked for while this one plays: no silence between pieces, and the server has
+// time to make it in the natural voice (it waits 2 s for that voice, then sends Piper's)
+const ahead = new Map();
+function prefetch(text, lang, rate) {
+  const k = `${lang}|${rate}|${text}`;
+  if (ahead.has(k)) return;
+  ahead.set(k, ttsFetch(text, lang, rate).catch(() => null));
+  if (ahead.size > 6) ahead.delete(ahead.keys().next().value);
+}
 // fail(): the server could not read it (no connection, refused): the caller lets the device read instead
 async function sayServer(text, lang, rate, done, fail = done) {
   stopServer();
   const id = playId;
   let r;
   try {
-    r = await fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang, text, speed: rate }), signal: AbortSignal.timeout?.(20000) });
+    const k = `${lang}|${rate}|${text}`, early = ahead.get(k);
+    ahead.delete(k);
+    r = (early && await early) || await ttsFetch(text, lang, rate);
   } catch {
     if (id !== playId) return;
     lostNet();
@@ -186,12 +198,13 @@ export function hasVoice(lang = state.lang) {
 
 // done: called when this piece has been read (a sentence read in parts); without it, whatever was playing stops first
 let partsId = 0;
+const userRate = (lang, rate) => rate * Math.min(1.4, Math.max(0.6, +pref[lang]?.rate || 1));
+// the natural voice by default ('' = best), or the server when the parents chose it
+const wantServer = lang => { const want = pref[lang]?.voice || ''; return server !== false && !netDown && (want === 'server' || (want === '' && (server === null || !!online))); };
 function say(text, lang, rate, pitch = 1, done) {
   if (!done) partsId++;
-  rate *= Math.min(1.4, Math.max(0.6, +pref[lang]?.rate || 1));
-  const want = pref[lang]?.voice || '';
-  // the natural voice by default ('' = best), or the server when the parents chose it
-  const serverFirst = () => server !== false && !netDown && (want === 'server' || (want === '' && (server === null || !!online)));
+  rate = userRate(lang, rate);
+  const serverFirst = () => wantServer(lang);
   if (serverFirst()) {
     if (synth && !done) synth.cancel();
     const mine = partsId;
@@ -250,8 +263,9 @@ function chain(parts) {
   const next = i => {
     if (id !== partsId) return;
     if (i >= parts.length) return void idle(id);
-    const pt = parts[i];
+    const pt = parts[i], nx = parts[i + 1];
     ok = say(pt.text, pt.lang, pt.rate, pt.pitch, () => next(i + 1)) && ok;
+    if (nx && server === true && canFetch && wantServer(nx.lang)) prefetch(nx.text, nx.lang, userRate(nx.lang, nx.rate));
   };
   next(0);
   return ok;
@@ -267,7 +281,13 @@ function idle(id) {
 // force for words they read by themselves (to read them even with the voice setting off): those wait their turn.
 let tapAt = 0;
 if (typeof window !== 'undefined') for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => { tapAt = Date.now(); }, true);
-function read(parts, force) {
+// cut: read at once, dropping what is being read (a quiz's next question: the last one's leftover is no longer on screen)
+// Marks in brackets are not read: "dot (.)", "at (@)", "underscore (_)".
+const noMarks = s => String(s).replace(/\s*\([^A-Za-zÀ-ỹ0-9()]*\)/g, '');
+function read(parts, force, cut) {
+  parts = parts.map(p => ({ ...p, text: noMarks(p.text) })).filter(p => /[A-Za-zÀ-ỹ0-9]/.test(p.text));
+  if (!parts.length) return false;
+  if (cut) { waiting = null; return chain(parts); }
   const now = force && Date.now() - tapAt < 1200;
   if (!now && busy) { waiting = parts; return hasVoice(parts[0].lang); }
   waiting = null;
@@ -332,11 +352,11 @@ export function mainLang(text) {
 // A lesson in English (a teacher's English course): words without Vietnamese marks are read in English
 let hint = null;
 export function setSpeechLang(lang) { hint = lang || null; }
-export function speak(text, { force = false } = {}) {
+export function speak(text, { force = false, cut = false } = {}) {
   if (!state.voice && !force) return false;
   const clean = text.replace(/[↑→↓←]/g, ''), lang = textLang(clean, hint || state.lang);
   const parts = (lang === 'vi' && splitQuoted(clean)) || [{ text: clean, lang }];
-  return read(parts.map(p => part(p.text, p.lang, p.lang === 'vi' ? 0.95 : 0.9, p.lang === 'vi' ? 1.1 : 1)), force);
+  return read(parts.map(p => part(p.text, p.lang, p.lang === 'vi' ? 0.95 : 0.9, p.lang === 'vi' ? 1.1 : 1)), force, cut);
 }
 
 // Read an English word with an English voice, whatever the UI language.
@@ -356,23 +376,38 @@ export function speakEach(items, { force = false } = {}) {
 // A long text (a passage, a dialogue): line by line, sentence by sentence, each piece in its own language; speakers'
 // names ("Mai:"), marks (▸ • + →) and notes in brackets [noun / nationality] are not read. Pieces stay short, so the
 // server voice starts soon and never refuses a piece (600 characters).
+// A pattern line ("▸ Are you + [noun]?", "▸ How old ...?") is a frame, not a sentence: it is not read. A line the same
+// as the one before (two columns put one under the other) is read once.
 export function textParts(text, lang) {
   const out = [];
   const add = (s, l) => {
     s = s.replace(/_{2,}/g, ' … ').replace(/\s+/g, ' ').replace(/ ([.,!?;:])/g, '$1').trim();
     if (!/[A-Za-zÀ-ỹ0-9]/.test(s)) return;
     const p = out[out.length - 1];
-    if (p && p.lang === l && p.text.length + s.length < 220 && out.length > 1) p.text += ` ${s}`; else out.push({ text: s, lang: l });
+    if (p && p.lang === l && p.text.length + s.length < 120 && out.length > 1) p.text += ` ${s}`; else out.push({ text: s, lang: l });
   };
+  let last = '';
   for (let line of String(text || '').split(/\n+/)) {
-    line = line.replace(/^\s*[A-Z][\w.'’ -]{0,20}:\s+/, '').replace(/\[[^\]]*\]/g, ' ').replace(/[▸•▪►→←↑↓+=*#|]/g, ' ');
+    if (/^\s*[▸•▪►]/.test(line) && /\[[^\]]*\]|\.\.\.|…/.test(line)) continue;
+    line = noMarks(line).replace(/^\s*[A-Z][\w.'’ -]{0,20}:\s+/, '').replace(/\[[^\]]*\]/g, ' ').replace(/[▸•▪►→←↑↓+=*#|]/g, ' ');
+    const key = line.replace(/\s+/g, ' ').trim().toLowerCase();
+    if (!key || key === last) continue;
+    last = key;
     // (a translation in brackets) is read in its own language
     for (const seg of line.split(/(\([^)]*\))/)) {
       const s = seg.replace(/^\(|\)$/g, '');
       const l = textLang(s, lang);
-      for (const sent of s.match(/[^.!?]+[.!?]*/g) || []) {
-        if (sent.length <= 300) { add(sent, l); continue; }
-        for (let k = 0; k < sent.length; k += 280) add(sent.slice(k, k + 280), l);
+      // a sentence ends at . ! ? followed by a space or the end: "mai_20@gmail.com" stays whole
+      for (const sent of s.match(/[^.!?]+(?:[.!?]+(?=\s|$)|[.!?]+[^.!?\s][^.!?]*)*[.!?]*/g) || []) {
+        if (sent.length <= 160) { add(sent, l); continue; }
+        // a long sentence: at its commas, else every 150 characters
+        let rest = sent;
+        while (rest.length > 160) {
+          const c = rest.lastIndexOf(', ', 150);
+          const at = c > 40 ? c + 1 : 150;
+          add(rest.slice(0, at), l); rest = rest.slice(at);
+        }
+        add(rest, l);
       }
     }
   }
@@ -380,8 +415,10 @@ export function textParts(text, lang) {
 }
 export function speakText(text, { lang = state.lang, force = false } = {}) {
   if (!state.voice && !force) return false;
-  const parts = textParts(text, lang);
-  return parts.length ? read(parts.map(p => part(p.text, p.lang, p.lang === 'vi' ? 0.95 : 0.85, p.lang === 'vi' ? 1.1 : 1)), force) : false;
+  const parts = textParts(text, lang).map(p => part(p.text, p.lang, p.lang === 'vi' ? 0.95 : 0.85, p.lang === 'vi' ? 1.1 : 1));
+  // the natural voice of the whole text is made at once in the background: later pieces are ready in that voice
+  if (parts.length > 2) warmItems(parts.slice(2).map(p => ({ lang: p.lang, text: p.text, speed: p.rate })));
+  return parts.length ? read(parts, force) : false;
 }
 // Run fn once nothing is being read nor planned (later()), after at least min ms and at most max ms; dropped when the
 // page changed meanwhile. Moving to a lesson's next part waits for the praise / the sentence to be read to the end.
@@ -409,7 +446,7 @@ export function speechJobs(text, kind = 'auto', lang = null, ui = 'vi') {
   if (kind === 'vi') return [{ text, lang: 'vi', speed: 0.9 }];
   const was = hint; hint = lang;
   try {
-    const clean = text.replace(/[↑→↓←]/g, ''), l = textLang(clean, hint || ui);
+    const clean = noMarks(text.replace(/[↑→↓←]/g, '')), l = textLang(clean, hint || ui);
     const parts = (l === 'vi' && splitQuoted(clean)) || [{ text: clean, lang: l }];
     return parts.map(p => ({ text: p.text, lang: p.lang, speed: p.lang === 'vi' ? 0.95 : 0.9 }));
   } finally { hint = was; }
@@ -418,9 +455,15 @@ export function speechJobs(text, kind = 'auto', lang = null, ui = 'vi') {
 // list: [text, kind, lang] (js/speech-texts.js). Only when the natural online voice is the one in use.
 const warmSent = new Set();
 export function warmSpeech(list) {
-  if (!state.voice || server !== true || !online || netDown || !Array.isArray(list)) return;
+  if (!Array.isArray(list)) return;
+  const jobs = [];
+  for (const [text, kind, lang] of list) jobs.push(...speechJobs(text, kind, lang, state.lang));
+  warmItems(jobs);
+}
+function warmItems(jobs) {
+  if (!state.voice || server !== true || !online || netDown) return;
   const items = [];
-  for (const [text, kind, lang] of list) for (const j of speechJobs(text, kind, lang, state.lang)) {
+  for (const j of jobs) {
     if ((pref[j.lang]?.voice || '') !== '') continue;   // parents chose another voice for this language
     const speed = Math.round(j.speed * Math.min(1.4, Math.max(0.6, +pref[j.lang]?.rate || 1)) * 20) / 20;
     const k = `${j.lang}|${speed}|${j.text}`;

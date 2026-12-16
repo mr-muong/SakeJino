@@ -62,7 +62,7 @@ function speak(def, lv, H) {
 
   const draw = () => {
     const r = cur(), st = res[i];
-    $('.sp-pic', game).textContent = r.emoji;
+    $('.sp-pic', game).innerHTML = `${esc(r.emoji)}${r.who ? `<small class="sp-who">${esc(r.who)}</small>` : ''}`;
     $('.sp-say', game).textContent = r.s;
     $('.sp-vi', game).textContent = r.vi;
     $('.sp-count', game).textContent = `${i + 1} / ${lv.rounds.length}`;
@@ -102,7 +102,7 @@ function speak(def, lv, H) {
     } catch (e) {
       // the reason in small print (NotAllowedError = refused by the browser or the site setting), and where to allow it
       const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-      busy = false; $('.sp-state', game).innerHTML = (`${t('spDenied')}${ios ? `<br><small>${t('spDeniedIos')}</small>` : ''}<br><small class="muted">(${esc(e?.name || 'error')})</small>`);
+      busy = false; $('.sp-state', game).innerHTML = (`${t('spDenied')}${ios ? `<br><small>${t('spDeniedIos')}</small>` : ''}${e?.name === 'NotAllowedError' ? '' : `<br><small class="muted">(${esc(e?.name || 'error')})</small>`}`);
       $('.sp-skip', game).hidden = false; return;
     }
     if (gone) { stopStream(); return; }
@@ -263,6 +263,7 @@ export const css = `
 .game-speak [hidden] { display: none !important; }
 .sp-card { text-align: center; padding: .6rem; border-radius: 16px; background: var(--card2, rgba(0,0,0,.03)); }
 .sp-pic { font-size: 3rem; line-height: 1.1; }
+.sp-who { display: block; font-size: 1rem; font-weight: 700; color: var(--muted, #667); }
 .sp-say { font-size: 1.6rem; font-weight: 900; margin: .3rem 0; }
 .sp-vi { color: var(--muted, #666); margin: 0 0 .5rem; }
 .sp-hear { display: flex; gap: .5rem; justify-content: center; flex-wrap: wrap; }

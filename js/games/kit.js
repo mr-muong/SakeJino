@@ -152,9 +152,11 @@ export function quizScreen(picture, winText, { logKind = 'm' } = {}) {
       $('.qz-ask', game).innerHTML = H.tr(rd.ask);
       $('.qz-opts', game).innerHTML = rd.options.map((o, k) => `<button class="btn big qz-opt" data-o="${k}">${esc(txt(o))}</button>`).join('');
       $('.round-n', game).textContent = `${i + 1} / ${lv.rounds.length}`;
-      // a teacher's questions: the first one too, after the instruction (it waits for it); a round already answered is not read
-      if (i > 0) H.speak($('.qz-ask', game).textContent);
-      else if (lv.kind === 'own') H.later(() => { if (R.i === 0) H.speak($('.qz-ask', game).textContent); }, 450);
+      // the first question after the instruction (it waits for it; not when the instruction already says it); a round
+      // already answered is not read; the next question cuts what is left of the last one (a kid who answers fast)
+      const ask = $('.qz-ask', game).textContent.trim();
+      if (i > 0) H.speak(ask, { cut: true });
+      else if (ask && !H.tr(lv.say || '').includes(ask)) H.later(() => { if (R.i === 0) H.speak(ask); }, 450);
       busy = false;
     }
     draw(0);

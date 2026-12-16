@@ -79,7 +79,12 @@ function genOwn(def, r) {
         pair('Đọc to từng cặp xem có hợp không.', 'Say each pair aloud to hear whether it fits.')] };
   }
   if (a.t === 'speak') {
-    const lines = (a.lines || []).map(x => ({ s: clean(x?.s), vi: clean(x?.vi), emoji: clean(x?.pic) || (a.mode === 'read' ? '📖' : '🗣️') })).filter(x => x.s).slice(0, 12);
+    // a speaker's name at the start of either line ("Mai: …") is shown once, under the picture, for both lines
+    const who = t => /^([A-ZÀ-Ỹ][\wÀ-ỹ'’. -]{0,20}):\s+(.+)$/.exec(t);
+    const lines = (a.lines || []).map(x => {
+      const s = clean(x?.s), vi = clean(x?.vi), ws = who(s), wv = who(vi);
+      return { s: ws ? ws[2] : s, vi: wv ? wv[2] : vi, who: (ws || wv || [])[1] || '', emoji: clean(x?.pic) || (a.mode === 'read' ? '📖' : '🗣️') };
+    }).filter(x => x.s).slice(0, 12);
     if (!lines.length) return null;
     const read = a.mode === 'read';
     return { kind: 'speak', own: true, tap: read, rounds: lines, expr: clean(a.title) || lines.map(x => x.s).join(' | '),

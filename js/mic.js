@@ -19,8 +19,8 @@ async function getMic() {
 export function micClose() { stream?.getTracks().forEach(x => x.stop()); stream = null; micSession(false); }
 
 // Record one take. onLevel(0..1) for a level bar. Resolves with a Blob; rejects with the browser's error (no microphone).
-// The returned object's stop() ends the take early (a second tap on 🎤).
-export function recordTake(onLevel = () => {}) {
+// The returned object's stop() ends the take (letting go of 🎤). hold: no stop after a quiet moment (the finger decides).
+export function recordTake(onLevel = () => {}, { hold = true } = {}) {
   let rec = null, stopT = 0, want = false;   // want: stop asked before the microphone was ready
   const stop = () => { want = true; if (rec && rec.state === 'recording') rec.stop(); };
   const done = (async () => {
@@ -49,7 +49,7 @@ export function recordTake(onLevel = () => {}) {
         let sum = 0; for (let k = 0; k < buf.length; k++) { const v = (buf[k] - 128) / 128; sum += v * v; }
         const rms = Math.sqrt(sum / buf.length);
         onLevel(Math.min(1, rms * 6));
-        if (rms > 0.04) { spoke = true; quiet = Date.now(); } else if (spoke && Date.now() - quiet > QUIET_MS && Date.now() - t0 > 1200) { stop(); return; }
+        if (rms > 0.04) { spoke = true; quiet = Date.now(); } else if (!hold && spoke && Date.now() - quiet > QUIET_MS && Date.now() - t0 > 1200) { stop(); return; }
         requestAnimationFrame(tick);
       };
       tick();

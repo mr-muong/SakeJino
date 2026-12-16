@@ -1,5 +1,7 @@
 // Mini-game 'speak': English speaking practice (THIET-KE-BAI-NOI.md). The child hears a sentence, says it, and the
 // mini PC (Whisper, server/asr.mjs) colours each word it heard: green = heard clearly, yellow = not clear yet; never red.
+// 🎤 is held while speaking (press and hold, let go when done: nothing is recorded before the child speaks); gen.tap = a
+// tap starts and the take stops after a short quiet, for long texts read in one go.
 // A sentence passes when the machine heard at least 60 % of its words; after 3 tries it waits for a grown-up instead.
 // The recording is sent to /api/audio (server/audio.mjs): the server keeps the best take for parents / the teacher.
 // No microphone (old iPad, refused) -> one line and a skip button; no server recognition -> the take waits for a grown-up.
@@ -19,17 +21,17 @@ function genSpeak(def, r, opts) {
   const unit = def.gen.pool || Math.abs(opts.unit || 0);
   // gen.read: read the unit's text aloud, sentence by sentence, in order (THIET-KE-DOC-VIET.md)
   if (def.gen.read && READ_TEXTS[unit]) {
-    return { kind: 'speak', rounds: READ_TEXTS[unit].text.map(s => ({ s, emoji: '📖', vi: '' })),
-      say: pair('Đọc to đoạn văn, từng câu một: chạm 🎤 rồi đọc câu trên. Bấm 🔊 nếu muốn nghe mẫu.', 'Read the text aloud, one sentence at a time: touch 🎤 and read. Press 🔊 to hear it first.'),
+    return { kind: 'speak', tap: !!def.gen.tap, rounds: READ_TEXTS[unit].text.map(s => ({ s, emoji: '📖', vi: '' })),
+      say: pair('Đọc to đoạn văn, từng câu một: nhấn giữ 🎤 trong lúc đọc câu trên. Bấm 🔊 nếu muốn nghe mẫu.', 'Read the text aloud, one sentence at a time: hold 🎤 while you read. Press 🔊 to hear it first.'),
       hints: [pair('Đọc chậm, to, rõ từng từ.', 'Read slowly, loudly and clearly.'), pair('Từ màu vàng là từ máy chưa nghe rõ.', 'Yellow words were not clear.')] };
   }
   const pool = (UNIT_SENTENCES[unit] || SENTENCES).filter(x => x[0].split(' ').length >= (def.gen.min || 2));
   const n = Math.min(def.gen.rounds || 4, pool.length);
   const rounds = r.shuffle(pool).slice(0, n).map(([s, emoji, vi]) => ({ s: withMark(s, vi), emoji, vi }));
   return {
-    kind: 'speak', rounds,
-    say: pair('Bấm 🔊 nghe câu mẫu, rồi chạm 🎤 và nói theo. Máy sẽ tô xanh những từ nghe rõ!',
-      'Press 🔊 to hear the sentence, then touch 🎤 and say it. The words the machine hears clearly turn green!'),
+    kind: 'speak', tap: !!def.gen.tap, rounds,
+    say: pair('Bấm 🔊 nghe câu mẫu, rồi nhấn giữ 🎤 trong lúc nói theo. Máy sẽ tô xanh những từ nghe rõ!',
+      'Press 🔊 to hear the sentence, then hold 🎤 while you say it. The words the machine hears clearly turn green!'),
     hints: [pair('Nói to, rõ từng từ, không cần nhanh. Bấm 🐢 để nghe chậm.', 'Speak loudly and clearly, one word at a time. Press 🐢 to hear it slowly.'),
       pair('Từ màu vàng là từ máy chưa nghe rõ: nghe mẫu lại rồi nói thêm lần nữa nhé.', 'Yellow words were not clear: listen again, then say it once more.')],
   };
@@ -53,6 +55,8 @@ function speak(def, lv, H) {
   const sendOk = !!(acct.user && acct.kidId != null) && !sessionStorage.getItem('dkp.view');
   const res = lv.rounds.map(() => ({ tries: 0, best: -1, url: '', state: '' }));   // state: '' | 'ok' | 'wait'
   let lvl = 0, lvlPct = 0, i = 0, stream = null, rec = null, ctx = null, busy = false, gone = false, stopT = 0, mine = null;
+  const hold = !lv.tap;
+  let held = false;   // hold: the finger is still on 🎤
   const cur = () => lv.rounds[i];
   const canRecord = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
 
@@ -67,7 +71,7 @@ function speak(def, lv, H) {
     $('[data-act="again"]', game).hidden = st.state !== 'ok' && st.tries >= TRIES;
     $('.sp-mid', game).hidden = !!st.state;
     if (!st.state) { $('.sp-heard', game).hidden = true; $('.sp-result', game).textContent = ''; }
-    state(canRecord ? t(st.tries ? 'spTryN' : 'spTap', { n: Math.min(st.tries + 1, TRIES), m: TRIES }) : t('spNoMic'));
+    state(canRecord ? t(hold ? (st.tries ? 'spHoldN' : 'spHold') : (st.tries ? 'spTryN' : 'spTap'), { n: Math.min(st.tries + 1, TRIES), m: TRIES }) : t('spNoMic'));
   };
   const state = txt => { $('.sp-state', game).textContent = txt; };
   const level = v => { $('.sp-level i', game).style.width = `${Math.round(Math.min(1, v) * 100)}%`; };
@@ -108,7 +112,8 @@ function speak(def, lv, H) {
     rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     rec.onstop = () => { level(0); game.classList.remove('sp-on'); clearTimeout(stopT); done(new Blob(chunks, { type: (rec.mimeType || type || 'audio/webm').split(';')[0] })); };
     rec.start();
-    game.classList.add('sp-on'); state(t('spListening'));
+    if (hold && !held) { rec.stop(); return; }   // let go before the microphone was ready (the first time asks to allow it)
+    game.classList.add('sp-on'); state(t(hold ? 'spHoldOn' : 'spListening'));
     stopT = setTimeout(micOff, MAX_MS);
     // the level bar, and stop by itself after the child spoke and then was quiet a moment
     try {
@@ -125,7 +130,7 @@ function speak(def, lv, H) {
         const rms = Math.sqrt(sum / buf.length);
         level(rms * 6);
         if (rms > 0.04) { spoke = true; quiet = Date.now(); }
-        else if (spoke && Date.now() - quiet > QUIET_MS && Date.now() - t0 > 1200) { micOff(); return; }
+        else if (!hold && spoke && Date.now() - quiet > QUIET_MS && Date.now() - t0 > 1200) { micOff(); return; }
         requestAnimationFrame(tick);
       };
       tick();
@@ -138,7 +143,7 @@ function speak(def, lv, H) {
   async function done(blob) {
     const st = res[i], r = cur(), k = i;
     if (gone) return;
-    if (blob.size < 1500) { busy = false; state(t('spShort')); return; }   // a tap, nothing said
+    if (blob.size < 1500) { busy = false; state(t(hold ? 'spHoldShort' : 'spShort')); return; }   // a tap, nothing said
     st.tries++;
     state(t('spChecking'));
     let j = null;
@@ -186,13 +191,21 @@ function speak(def, lv, H) {
       ${lvl ? `<p class="muted">${t('spLevelIs', { l: `${t(`spLv${lvl}`)}${lvl === 5 ? ` ${lvlPct}%` : ''}` })}</p>` : ''}`, t(skipped ? 'spSkipped' : 'spAllDone'));
   }
 
+  // hold to speak: press starts, letting go stops a moment later (the last word is not cut)
+  if (hold) {
+    const mic = $('.sp-mic', game);
+    mic.addEventListener('pointerdown', e => { e.preventDefault(); try { mic.setPointerCapture(e.pointerId); } catch { /* old browser */ } held = true; micOn(); });
+    const up = () => { if (!held) return; held = false; setTimeout(micOff, 350); };
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => mic.addEventListener(ev, up));
+    mic.addEventListener('contextmenu', e => e.preventDefault());
+  }
   game.insertAdjacentHTML('beforeend', `<p class="center sp-skip" ${canRecord ? 'hidden' : ''}><button class="btn" data-act="skip">⏩ ${t('spSkip')}</button></p>`);
   game.addEventListener('click', e => {
     const a = e.target.closest('[data-act]')?.dataset.act;
     if (a === 'hear' || a === 'hear2') hear(false);
     else if (a === 'slow') hear(true);
-    else if (a === 'mic') (rec && rec.state === 'recording' ? micOff() : micOn());
-    else if (a === 'again') { res[i].state = ''; draw(); micOn(); }
+    else if (a === 'mic' && !hold) (rec && rec.state === 'recording' ? micOff() : micOn());
+    else if (a === 'again') { res[i].state = ''; draw(); if (!hold) micOn(); }
     else if (a === 'next') next();
     else if (a === 'skip') finish(true);
     else if (a === 'mine' && res[i].url) { stopSpeaking(); mine?.pause(); mine = new Audio(res[i].url); mine.play().catch(() => {}); }
@@ -219,6 +232,10 @@ export function check(lv, id, bad) {
 export const text = {
   spHear: ['Nghe mẫu', 'Listen'], spSlow: ['Nghe chậm', 'Slowly'], spMic: ['Nói', 'Speak'],
   spTap: ['Chạm 🎤 rồi nói câu trên', 'Touch 🎤 and say the sentence'],
+  spHold: ['Nhấn giữ 🎤 trong lúc nói, nói xong thì thả tay', 'Hold 🎤 while you speak, let go when you finish'],
+  spHoldN: ['Lần {n}/{m}: nhấn giữ 🎤 rồi nói', 'Try {n}/{m}: hold 🎤 and speak'],
+  spHoldOn: ['Đang nghe… nói xong thì thả tay', 'Listening… let go when you finish'],
+  spHoldShort: ['Con nhấn giữ 🎤 trong lúc nói, nói xong mới thả tay nhé!', 'Keep holding 🎤 while you speak, then let go!'],
   spTryN: ['Lần {n}/{m}: chạm 🎤 rồi nói', 'Try {n}/{m}: touch 🎤 and speak'],
   spListening: ['Đang nghe… nói xong thì chạm 🎤 để dừng', 'Listening… touch 🎤 when you finish'],
   spChecking: ['Máy đang nghe lại…', 'Checking…'],
@@ -249,7 +266,7 @@ export const css = `
 .sp-vi { color: var(--muted, #666); margin: 0 0 .5rem; }
 .sp-hear { display: flex; gap: .5rem; justify-content: center; flex-wrap: wrap; }
 .sp-mid { display: grid; justify-items: center; gap: .4rem; }
-.sp-mic { width: 5.5rem; height: 5.5rem; border-radius: 50%; border: 0; font-size: 2.6rem; background: #3d7bff; color: #fff; cursor: pointer; touch-action: manipulation; }
+.sp-mic { width: 5.5rem; height: 5.5rem; border-radius: 50%; border: 0; font-size: 2.6rem; background: #3d7bff; color: #fff; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .sp-on .sp-mic { background: #e5484d; animation: sp-pulse 1s infinite; }
 @keyframes sp-pulse { 50% { transform: scale(1.08); } }
 .sp-state { margin: 0; text-align: center; font-weight: 700; }

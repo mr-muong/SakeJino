@@ -89,11 +89,11 @@ addText({
   examNext: ['Câu sau', 'Next'],
   examSubmit: ['Nộp bài', 'Hand in'],
   examLeft: ['Còn {n} câu chưa làm. Vẫn nộp bài?', '{n} questions are not answered. Hand in anyway?'],
-  examSpkTap: ['Chạm 🎤 rồi đọc', 'Touch 🎤 and read'], examSpkListen: ['Đang nghe… chạm 🎤 khi đọc xong', 'Listening… touch 🎤 when you finish'],
+  examSpkTap: ['Nhấn giữ 🎤 trong lúc đọc', 'Hold 🎤 while you read'], examSpkListen: ['Đang nghe… đọc xong thì thả tay', 'Listening… let go when you finish'],
   examSpkCheck: ['Máy đang nghe lại…', 'Checking…'], examSpkOk: ['⭐ Máy nghe rõ rồi!', '⭐ Heard it!'], examSpkLeft: ['Đọc lại cho rõ hơn (còn {n} lần)', 'Read it again, more clearly ({n} left)'],
   examSpkWait: ['👂 Ba Mẹ sẽ nghe lại câu này', '👂 A parent will listen to this one'], examSpkSkip: ['Không nói được ở đây', 'Cannot speak here'],
   examSpkSaid: ['👪 Con đọc cho Ba Mẹ nghe nhé', '👪 Read it to a parent'], examSpkNoMic: ['Máy chưa dùng được micro.', 'The microphone does not work here.'],
-  examSpkShort: ['Chưa nghe thấy gì, con chạm 🎤 rồi đọc to nhé', 'Nothing heard: touch 🎤 and read loudly'],
+  examSpkShort: ['Chưa nghe thấy gì. Con nhấn giữ 🎤 trong lúc đọc, đọc xong mới thả tay nhé', 'Nothing heard. Hold 🎤 while you read, then let go'],
   examSpkRedo: ['Đọc lại', 'Read again'], examSpkRaw: ['🎧 Máy nghe thành:', '🎧 The machine heard:'], examSpkHeard: ['máy nghe rõ', 'heard'], examSpkNot: ['chờ nghe', 'to listen'], examSpkNone: ['chưa đọc', 'not read'], examSpkLive: ['đọc trực tiếp cho Ba Mẹ', 'read to a parent'],
   examPaper: ['Con làm câu này ra giấy (hoặc nói cho Ba Mẹ nghe), rồi bấm "Câu sau".', 'Do this one on paper (or say it to a parent), then tap "Next".'],
   examParentKey: ['Dành cho Ba Mẹ: đáp án', 'For parents: the answer'],
@@ -569,6 +569,16 @@ function question(H) {
       matchLines(mbox, q, cur); markDot();
     });
   }
+  // 🎤 of a spoken answer: held while reading; letting go ends the take a moment later (the last word is not cut)
+  main.addEventListener('pointerdown', ev => {
+    const b = ev.target.closest('[data-spk="mic"]');
+    if (!b) return;
+    ev.preventDefault(); try { b.setPointerCapture(ev.pointerId); } catch { /* old browser */ }
+    spokenLine(H, q, b);
+    const up = () => { ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(x => b.removeEventListener(x, up)); const r = spkRec; setTimeout(() => { if (r && spkRec === r) r.take.stop(); }, 350); };
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(x => b.addEventListener(x, up));
+  });
+  main.addEventListener('contextmenu', ev => { if (ev.target.closest('[data-spk="mic"]')) ev.preventDefault(); });
   main.addEventListener('change', async ev => {   // a photo of the paper answer
     const inp = ev.target.closest('[data-snap]'), file = inp?.files?.[0];
     if (!file) return;
@@ -587,7 +597,7 @@ function question(H) {
     const b = ev.target.closest('button');
     if (!b) return;
     if (b.dataset.unl != null) return;
-    if (b.dataset.spk) { spokenLine(H, q, b); return; }
+    if (b.dataset.spk) { if (b.dataset.spk !== 'mic') spokenLine(H, q, b); return; }
     if (b.dataset.phx) { const k = run.i; run.ph[k] = (run.ph[k] || []).filter(x => x !== b.dataset.phx); removePhoto(b.dataset.phx); question(H); return; }
     if (b.dataset.k != null) { run.ans[run.i] = +b.dataset.k; sfx.pick(); $$('.co-opts .co-opt', main).forEach(x => x.classList.toggle('on', x === b)); markDot(); }
     else if (b.dataset.f != null) {

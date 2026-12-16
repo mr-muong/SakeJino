@@ -662,7 +662,7 @@ const EN_KINDS = {
       lines.push({ s: en + ((/[?!]$/.exec(String(vi).trim()) || ['.'])[0]), emoji });
     }
     if (lines.length < 2) return null;
-    return { type: 'speak', points: 1, tag: 'Speaking · Đọc to', prompt: 'Đọc to hai câu này: chạm 🎤 rồi đọc từng câu.', lines, answer: lines.map(x => x.s).join(' / ') };
+    return { type: 'speak', points: 1, tag: 'Speaking · Đọc to', prompt: 'Đọc to hai câu này: nhấn giữ 🎤 trong lúc đọc từng câu.', lines, answer: lines.map(x => x.s).join(' / ') };
   },
   // put the words in order
   order(r, c) {

@@ -2369,7 +2369,7 @@ html[data-adult] .pset > input:not([type="checkbox"]):not([type="radio"]):not([t
 .co-spkrow.done { border-color: #16a34a; }
 .co-spks { font-size: 1.25rem; margin: 0 0 6px; }
 .co-spkmic { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.co-spkmic .sp-mic.sm { width: 56px; height: 56px; font-size: 1.6rem; border-radius: 50%; border: 0; background: #3d7bff; color: #fff; cursor: pointer; touch-action: manipulation; }
+.co-spkmic .sp-mic.sm { width: 56px; height: 56px; font-size: 1.6rem; border-radius: 50%; border: 0; background: #3d7bff; color: #fff; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .co-spkrow.on .sp-mic.sm { background: #e5484d; }
 .co-spklv { width: 70px; height: 6px; border-radius: 3px; background: rgba(0,0,0,.1); overflow: hidden; }
 .co-spklv i { display: block; height: 100%; width: 0; background: #16a34a; }

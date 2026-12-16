@@ -102,6 +102,7 @@ addText({
   examMarkGate: ['Phần tự luận do Ba Mẹ chấm. Ba Mẹ nhập mật khẩu để xem đáp án và chấm.', 'A parent marks the written answers: enter the password to see the key and mark.'],
   examMarkOpen: ['Ba Mẹ chấm bài', 'Parent marks now'],
   examMark: ['Ba Mẹ chấm phần tự luận', 'Parents: mark the written answers'],
+  examNoWork: ['Không có bước nào để chấm: câu này 0 điểm.', 'No steps to mark: 0 points for this question.'],
   examMarkHint: ['Xem bài con làm, so với đáp án rồi chọn điểm cho từng câu.', "Check the child's answer against the key and choose a mark for each."],
   examFull: ['Đủ điểm', 'Full'],
   examHalf: ['Nửa điểm', 'Half'],
@@ -908,10 +909,13 @@ export function bindExamParents(H, root = document, who = {}) {
     if (!test) { H.toast(t('examLoad')); return; }
     const marks = { ...(h.marks || {}) };
     const man = test.questions.map((q, k) => ({ q, k })).filter(x => (isMan(x.q) || x.q.type === 'solve') && marks[x.k] === 'skip');
+    // a problem the child wrote no step for has nothing to mark (older attempts kept it waiting): 0, said so
+    const blank = ({ q, k }) => q.type === 'solve' && !(h.ans?.[k]?.st?.length);
+    man.forEach(x => { if (blank(x)) marks[x.k] = ''; });
     const opts = [['1', 'examFull'], ['0.5', 'examHalf'], ['0', 'examZero'], ['skip', 'examSkip']];
     const w = H.modal(`<div class="exam-work exam-markl"><h2>✍️ ${esc(r.name)}</h2><p class="muted small">${t('examMarkHint')}</p>
       ${man.map(({ q, k }) => `<section class="co-markq" data-k="${k}"><p class="co-meta muted small">${tr(['Câu', 'Question'])} ${q.number} · ${num(pts(q))} ${tr(['điểm', 'pt'])}</p>
-        <p><b>${br(q.prompt)}</b></p>${q.type === 'solve' ? `${workHtml(q, h.ans?.[k], { marks: true, say: '' })}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : `${q.type === 'speak' ? spkLines(q, h.ans?.[k]) : `${photosLine(h.ph?.[k])}<p class="co-keytext">✅ ${br(q.answer)}</p>`}
+        <p><b>${br(q.prompt)}</b></p>${q.type === 'solve' ? `${workHtml(q, h.ans?.[k], { marks: true, say: '' })}${blank({ q, k }) ? `<p class="small"><b>${t('examNoWork')}</b></p>` : ''}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : `${q.type === 'speak' ? spkLines(q, h.ans?.[k]) : `${photosLine(h.ph?.[k])}<p class="co-keytext">✅ ${br(q.answer)}</p>`}
         <div class="co-pick">${opts.map(([v, lab]) => `<button class="co-opt sm ${v === 'skip' ? 'on' : ''}" data-m="${v}">${t(lab)}</button>`).join('')}</div>`}</section>`).join('')}
       <div class="row"><button class="btn" data-m2="close">${t('cancel')}</button><button class="btn primary" data-m2="save">${t('examMarkDone')}</button></div></div>`, { cls: 'exam-work-modal' });
     man.forEach(({ q, k }) => { if (q.type === 'solve') bindSayMarks(w.querySelector(`.co-markq[data-k="${k}"]`), h.ans?.[k]?.st?.length || 0, '', m => { marks[k] = m ?? 'skip'; }); });

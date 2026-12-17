@@ -29,7 +29,7 @@ import { acct, getBoard, isClass, isAdmin } from '../account.js';
 import { R } from '../adult/paths.js';
 import { dragDrop } from '../games/kit.js';
 import { shrink, addPhoto, removePhoto, newPhotoId, thumbsHtml } from './photos.js';
-import { solveHtml, bindSolve, workHtml, bindSayMarks, solvePoints, solveDone, solvePending, solveHasWork } from './solve.js';
+import { solveHtml, bindSolve, workHtml, bindSayMarks, solvePoints, solveDone, solvePending, solveHasWork, replyText, replyHtml } from './solve.js';
 import { canRecord, canSend, recordTake, sendTake, takeId, micClose } from '../mic.js';
 import { ask } from '../dialog.js';
 
@@ -47,7 +47,7 @@ addText({
   examAgain: ['Thi lại', 'Try again'],
   examTopic: ['Kiểm tra {name}', 'Test: {name}'],
   examIntro: ['{n} câu · {p} điểm · {m} phút', '{n} questions · {p} points · {m} minutes'],
-  examManualN: ['{n} câu tự luận: con làm ra giấy (hoặc nói), nộp bài xong Ba Mẹ chấm theo đáp án.', '{n} written questions: answer on paper (or aloud); a parent marks them at the end.'],
+  examManualN: ['{n} câu tự luận: câu ngắn con nói hoặc gõ ngay trên máy, bài viết dài con làm ra giấy rồi chụp ảnh; nộp bài xong Ba Mẹ chấm theo đáp án.', '{n} written questions: say or type the short ones here, write the long ones on paper and take a photo; a parent marks them at the end.'],
   examCovers: ['Bài thi gồm các chủ đề:', 'The test covers:'],
   examAdvice: ['Nên học xong các chủ đề này trước khi thi: {list}.', 'Better finish these topics first: {list}.'],
   examStopOn: ['Hết giờ thì nộp bài.', 'When time is up, the test is handed in.'],
@@ -96,6 +96,7 @@ addText({
   examSpkSaid: ['👪 Con đọc cho Ba Mẹ nghe nhé', '👪 Read it to a parent'], examSpkNoMic: ['Máy chưa dùng được micro.', 'The microphone does not work here.'],
   examSpkShort: ['Chưa nghe thấy gì. Con nhấn giữ 🎤 trong lúc đọc, đọc xong mới thả tay nhé', 'Nothing heard. Hold 🎤 while you read, then let go'],
   examSpkRedo: ['Đọc lại', 'Read again'], examSpkRaw: ['🎧 Máy nghe thành:', '🎧 The machine heard:'], examSpkHeard: ['máy nghe rõ', 'heard'], examSpkNot: ['chờ nghe', 'to listen'], examSpkNone: ['chưa đọc', 'not read'], examSpkLive: ['đọc trực tiếp cho Ba Mẹ', 'read to a parent'],
+  examTalk: ['Con nói hoặc gõ câu trả lời như khi nói với Ba Mẹ, xong rồi sửa từng chữ (hoặc làm ra giấy rồi chụp ảnh).', 'Say or type your answer, then fix it word by word (or write it on paper and take a photo).'],
   examPaper: ['Con làm câu này ra giấy (hoặc nói cho Ba Mẹ nghe), rồi bấm "Câu sau".', 'Do this one on paper (or say it to a parent), then tap "Next".'],
   examParentKey: ['Dành cho Ba Mẹ: đáp án', 'For parents: the answer'],
   examMatchHelp: ['Kéo từ ô bên trái sang ô bên phải để nối (hoặc chạm ô trái rồi chạm ô phải). Nối lại để đổi, chạm ✕ để bỏ.', 'Drag from a card on the left to one on the right (or tap one, then the other). Join again to change, tap ✕ to undo.'],
@@ -151,6 +152,9 @@ const num = x => (Math.round(x * 100) / 100).toLocaleString(state.lang === 'vi' 
 const pts = q => q.points || 1;
 // a written answer or a spoken one: a parent marks it (full / half / not yet) unless the machine heard every line
 const isMan = q => q.type === 'manual' || q.type === 'speak';
+// a short written answer (a sentence or two): the child may say or type it; a paragraph, a dictation, reading aloud stay on paper
+const longQ = q => pts(q) >= 3 || /Viết đoạn|đoạn văn|Nghe\s*[–-]\s*viết|Đọc thành tiếng|Write a (short )?(paragraph|text)/i.test(`${q.tag || ''} ${q.prompt || ''}`);
+const shortQ = q => q.type === 'manual' && !longQ(q);
 const spk = v => { const m = /^([pws])(?::([a-f0-9]{16,32}))?$/.exec(String(v || '')); return m ? { st: m[1], id: m[2] || '' } : null; };
 // the lines of a spoken answer: sentence, state, ▶ to hear the take
 const spkLines = (q, a) => `<ul class="co-spkl">${q.lines.map((l, j) => { const v = spk(a?.[j]);
@@ -231,7 +235,7 @@ export function autoPoints(q, a) {
   if (q.type === 'fields') return pts(q) * q.fields.filter((f, i) => fieldOk(f, a?.[i])).length / q.fields.length;
   return 0;
 }
-const answeredQ = (q, a) => q.type === 'manual' ? !!a : q.type === 'speak' ? q.lines.every((_, j) => !!spk(a?.[j])) : q.type === 'solve' ? solveDone(a) : q.type === 'choice' ? a != null : q.fields.every((_, i) => a?.[i] != null && a[i] !== '');
+const answeredQ = (q, a) => q.type === 'manual' ? !!a && (typeof a !== 'object' || !!replyText(a)) : q.type === 'speak' ? q.lines.every((_, j) => !!spk(a?.[j])) : q.type === 'solve' ? solveDone(a) : q.type === 'choice' ? a != null : q.fields.every((_, i) => a?.[i] != null && a[i] !== '');
 
 // ───── screens ─────
 let run = null;   // { id, e, test, i, ans: [], marks: {}, start, min, over, done, sec }
@@ -524,8 +528,10 @@ function question(H) {
     body = solveHtml(q, a, solveUi);
   } else {
     // photos only for a kid on a signed-in account (they go to the server)
-    const snap = acct.user && acct.kidId != null, own = run.ph[run.i] || [], n = own.length;
-    body = `<p class="co-paper">✍️ ${t('examPaper')}</p>
+    const snap = acct.user && acct.kidId != null, own = run.ph[run.i] || [], n = own.length, sh = shortQ(q);
+    if (sh && (solveUi.k !== run.i || !solveUi.reply)) solveUi = { k: run.i, l: -1, i: null, pick: null, kp: null, grade: e.grade, reply: true };
+    body = sh ? `<p class="co-paper">💬 ${t('examTalk')}</p>${solveHtml(q, a && typeof a === 'object' ? a : null, solveUi)}` : `<p class="co-paper">✍️ ${t('examPaper')}</p>`;
+    body += `
       ${snap ? `<div class="co-photos">${thumbsHtml(own, { edit: true })}
         ${n < maxPhotos(q) ? `<label class="btn co-snap">📷 ${t('examSnap')}<input type="file" accept="image/*" capture="environment" data-snap hidden></label>` : ''}</div>
         <p class="muted small">${t('examSnapNote')}</p>` : ''}
@@ -614,8 +620,8 @@ function question(H) {
     }
     else if (b.dataset.go != null) go(H, +b.dataset.go);
     else if (b.dataset.act === 'prev') go(H, run.i - 1);
-    else if (b.dataset.act === 'next') { if (q.type === 'manual') run.ans[run.i] = true; go(H, run.i + 1); }
-    else if (b.dataset.act === 'submit') { if (q.type === 'manual') run.ans[run.i] = true; submit(H); }
+    else if (b.dataset.act === 'next') { if (q.type === 'manual' && !replyText(run.ans[run.i])) run.ans[run.i] = true; go(H, run.i + 1); }
+    else if (b.dataset.act === 'submit') { if (q.type === 'manual' && !replyText(run.ans[run.i])) run.ans[run.i] = true; submit(H); }
     else if (b.dataset.act === 'key') {   // the answer key is for the parent: the password first
       const show = () => { const p = b.nextElementSibling; if (p) p.hidden = false; b.remove(); };
       if (H.askParent) H.askParent(show); else show();
@@ -749,7 +755,7 @@ function markScreen(H) {
     ${man.map(({ q, k }) => `<section class="card co-q co-markq" data-k="${k}">
       <p class="co-meta muted small">${tr(['Câu', 'Question'])} ${q.number} · ${num(pts(q))} ${tr(['điểm', 'pt'])}${q.tag ? ' · ' + esc(q.tag) : ''}</p>
       <p><b>${br(q.prompt)}</b></p>
-      ${q.type === 'solve' ? `${workHtml(q, run.ans[k], { marks: true, say: String(run.marks[k] || '') })}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : `${q.type === 'speak' ? spkLines(q, run.ans[k]) : `${photosLine(run.ph?.[k])}
+      ${q.type === 'solve' ? `${workHtml(q, run.ans[k], { marks: true, say: String(run.marks[k] || '') })}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : `${q.type === 'speak' ? spkLines(q, run.ans[k]) : `${replyHtml(run.ans[k])}${photosLine(run.ph?.[k], replyText(run.ans[k]))}
       <p class="co-keytext">✅ ${br(q.answer)}</p>`}
       <div class="co-pick">${opts.map(([v, lab]) => `<button class="co-opt sm ${run.marks[k] === v ? 'on' : ''}" data-m="${v}">${t(lab)}</button>`).join('')}</div>`}
     </section>`).join('')}
@@ -778,7 +784,7 @@ function markScreen(H) {
 }
 
 // the photos of one written answer (or a line saying there is none, when photos are possible)
-const photosLine = ids => (ids?.length ? `<div class="co-photos">${thumbsHtml(ids)}</div>` : acct.user ? `<p class="muted small">📷 ${t('examNoPhoto')}</p>` : '');
+const photosLine = (ids, said) => (ids?.length ? `<div class="co-photos">${thumbsHtml(ids)}</div>` : acct.user && !said ? `<p class="muted small">📷 ${t('examNoPhoto')}</p>` : '');
 
 // Points of every question (null = written answer skipped / not marked), the total and the score out of 10
 function scoreOf(test, ans, marks) {
@@ -803,7 +809,7 @@ function reviewHtml(test, ans, per, ph = {}) {
     else if (q.type === 'fields') mine = q.fields.map((f, i) => `${esc(f.label)}${q.match ? ' →' : q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b class="${fieldOk(f, ans?.[k]?.[i]) ? 'ok' : 'bad'}">${esc(ans?.[k]?.[i] || '—')}</b>`).join(' · ');
     const keyTxt = q.type === 'choice' ? `${'ABCDEF'[q.correct]}. ${esc(q.options[q.correct])}${q.big && q.speak ? ` (🔊 ${esc(q.speak)})` : ''}` : q.type === 'fields' ? q.fields.map(f => `${esc(f.label)}${q.match ? ' →' : q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b>${esc(f.answer)}</b>`).join(' · ') : br(q.answer);
     return `<li value="${q.number}" class="${full ? 'ok' : ''}"><span class="co-mark">${mark}</span> ${br(inlineBoxes(q) ? q.prompt : promptOf(q))}${q.pic ? ` <span class="co-rpic">${q.pic}</span>` : ''}${q.img && !noPic(q) ? `<br><img class="co-rimg" src="${imgSrc(q.img)}" alt="" loading="lazy">` : ''}
-      ${q.type === 'solve' ? `${workHtml(q, ans?.[k], { marks: true })}<div class="small muted">${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}</div>` : q.type === 'speak' ? `${spkLines(q, ans?.[k])}<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>` : q.type !== 'manual' ? `<div class="small">${t('examYour')}: ${mine}</div>` : `<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>${ph?.[k]?.length ? `<div class="co-photos">${thumbsHtml(ph[k])}</div>` : ''}`}
+      ${q.type === 'solve' ? `${workHtml(q, ans?.[k], { marks: true })}<div class="small muted">${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}</div>` : q.type === 'speak' ? `${spkLines(q, ans?.[k])}<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>` : q.type !== 'manual' ? `<div class="small">${t('examYour')}: ${mine}</div>` : `${replyHtml(ans?.[k])}<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>${ph?.[k]?.length ? `<div class="co-photos">${thumbsHtml(ph[k])}</div>` : ''}`}
       ${!full ? `<div class="small co-keytext">${t('examKey')}: ${keyTxt}</div>` : ''}</li>`;
   }).join('')}</ol>`;
 }
@@ -925,7 +931,7 @@ export function bindExamParents(H, root = document, who = {}) {
     const opts = [['1', 'examFull'], ['0.5', 'examHalf'], ['0', 'examZero'], ['skip', 'examSkip']];
     const w = H.modal(`<div class="exam-work exam-markl"><h2>✍️ ${esc(r.name)}</h2><p class="muted small">${t('examMarkHint')}</p>
       ${man.map(({ q, k }) => `<section class="co-markq" data-k="${k}"><p class="co-meta muted small">${tr(['Câu', 'Question'])} ${q.number} · ${num(pts(q))} ${tr(['điểm', 'pt'])}</p>
-        <p><b>${br(q.prompt)}</b></p>${q.type === 'solve' ? `${workHtml(q, h.ans?.[k], { marks: true, say: blank({ q, k }) ? null : '' })}${blank({ q, k }) ? `<p class="small"><b>${t(solveHasWork(h.ans?.[k]) ? 'examWrongAns' : 'examNoWork')}</b></p>` : ''}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : `${q.type === 'speak' ? spkLines(q, h.ans?.[k]) : `${photosLine(h.ph?.[k])}<p class="co-keytext">✅ ${br(q.answer)}</p>`}
+        <p><b>${br(q.prompt)}</b></p>${q.type === 'solve' ? `${workHtml(q, h.ans?.[k], { marks: true, say: blank({ q, k }) ? null : '' })}${blank({ q, k }) ? `<p class="small"><b>${t(solveHasWork(h.ans?.[k]) ? 'examWrongAns' : 'examNoWork')}</b></p>` : ''}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : `${q.type === 'speak' ? spkLines(q, h.ans?.[k]) : `${replyHtml(h.ans?.[k])}${photosLine(h.ph?.[k], replyText(h.ans?.[k]))}<p class="co-keytext">✅ ${br(q.answer)}</p>`}
         <div class="co-pick">${opts.map(([v, lab]) => `<button class="co-opt sm ${v === 'skip' ? 'on' : ''}" data-m="${v}">${t(lab)}</button>`).join('')}</div>`}</section>`).join('')}
       <div class="row"><button class="btn" data-m2="close">${t('cancel')}</button><button class="btn primary" data-m2="save">${t('examMarkDone')}</button></div></div>`, { cls: 'exam-work-modal' });
     man.forEach(({ q, k }) => { if (q.type === 'solve') bindSayMarks(w.querySelector(`.co-markq[data-k="${k}"]`), q, h.ans?.[k], '', m => { marks[k] = m ?? 'skip'; }); });

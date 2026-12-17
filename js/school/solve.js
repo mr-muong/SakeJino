@@ -23,6 +23,8 @@ addText({
   svOwnPh: ['Con viết hoặc nói (chạm 🎤 trên bàn phím) câu của con, ví dụ: … vẫn hơn … tuổi vì … Xong rồi con sửa từng chữ như chép đề.', 'Type or say (tap 🎤 on the keyboard) your sentence, e.g. … is still … because … Then fix it word by word.'],
   svAddWhy: ['Viết bằng lời', 'In words'],
   svDraftDone: ['Xong, sửa từng chữ', 'Done, fix word by word'],
+  svReplyAdd: ['Con trả lời', 'My answer'], svReplyMore: ['Thêm câu', 'Another sentence'],
+  svReplyPh: ['Con gõ hoặc chạm 🎤 trên bàn phím để nói câu trả lời. Xong rồi con sửa từng chữ.', 'Type, or tap 🎤 on the keyboard and say your answer. Then fix it word by word.'],
   svCancel: ['Thôi', 'Cancel'],
   svUp: ['Đưa dòng này lên', 'Move this line up'],
   svDown: ['Đưa dòng này xuống', 'Move this line down'],
@@ -79,14 +81,14 @@ export function solveHtml(q, a, ui) {
         ${unitOf(q, l.p) && /=/.test(l.x || '') ? `<span class="sv-u">(${esc(unitOf(q, l.p))})</span>` : ''}${tools(i)}</div>`;
     }
     if (l.t != null) return `<div class="sv-line sv-lsay ${cur ? 'cur' : ''}" data-l="${i}"><span class="sv-ic" aria-hidden="true">💬</span>
-      ${cur && !ui.kp ? `<textarea class="co-in sv-ta" rows="3" maxlength="200" placeholder="${esc(t('svOwnPh'))}">${esc(l.t)}</textarea>
+      ${cur && !ui.kp ? `<textarea class="co-in sv-ta" rows="3" maxlength="200" placeholder="${esc(t(ui.reply ? 'svReplyPh' : 'svOwnPh'))}">${esc(l.t)}</textarea>
         <button class="btn primary sm sv-tdone" data-sv="tdone">✔ ${t('svDraftDone')}</button>`
         : `<button class="sv-text" data-sv="edit">${esc(l.t) || '…'}</button>`}${tools(i)}</div>`;
     const w = l.w || [], here = cur ? (ui.i ?? w.length) : -1;
     const gap = k => `<button class="sv-gap ${here === k ? 'on' : ''}" data-gap="${k}" aria-label="‸"></button>`;
     return `<div class="sv-line sv-lsay ${cur ? 'cur' : ''}" data-l="${i}"><span class="sv-ic" aria-hidden="true">💬</span>
       <div class="sv-say">${gap(0)}${w.map((x, k) => `<button class="sv-w ${x[0] === '~' ? 'x' : x[0] === '+' ? 'add' : ''}" data-w="${k}">${esc(x[0] === '~' || x[0] === '+' ? x.slice(1) : x)}</button>${gap(k + 1)}`).join('')}</div>${tools(i)}
-      ${cur && !ui.kp ? `<div class="sv-quick">${QUICK.map(x => `<button class="chip sm" data-q="${esc(x)}">＋ ${esc(x)}</button>`).join('')}
+      ${cur && !ui.kp ? `<div class="sv-quick">${(ui.reply ? [] : QUICK).map(x => `<button class="chip sm" data-q="${esc(x)}">＋ ${esc(x)}</button>`).join('')}
         <button class="chip sm" data-q="">✏️ ${t('svOther')}</button></div>` : ''}</div>`;
   };
   const own = `<button class="sv-cl own" data-sv="own">✏️ ${t('svOwn')}</button>`;
@@ -102,6 +104,12 @@ export function solveHtml(q, a, ui) {
         : A.ln.length < MAX_LINES ? `<div class="sv-adds"><button class="btn sv-add" data-sv="${why(P) ? 'own' : 'say'}">＋ 💬 ${t(why(P) ? 'svAddWhy' : 'svAddSay')}</button>
           <button class="btn sv-add" data-sv="calc">＋ 🔢 ${t('svAddCalc')}</button></div>` : ''}</div>`;
   };
+  if (ui.reply) {   // a short written answer said or typed: lines in words only (no calculation, no answer box)
+    return `<div class="sv sv-reply" data-solve>
+      ${A.ln.map(lineHtml).join('')}
+      ${A.ln.length < 4 ? `<div class="sv-adds"><button class="btn sv-add" data-sv="own">＋ 💬 ${t(A.ln.length ? 'svReplyMore' : 'svReplyAdd')}</button></div>` : ''}
+    </div>`;
+  }
   const fin = partsOf(q).map(P => `<span class="sv-fpart">${many ? `${esc(P.id)}) ` : ''}<button class="sv-box ${ui.kp && ui.kp.f === P.id ? 'on' : ''}" data-f="${esc(P.id)}">${esc(A.f[P.id] || '') || '&nbsp;'}</button>${P.unit ? ` <span class="sv-u">${esc(P.unit)}</span>` : ''}</span>`).join('');
   return `<div class="sv" data-solve>
     <p class="muted small">✍️ ${t('svHow')}</p>
@@ -281,3 +289,7 @@ export function bindSayMarks(box, q, a, mark, onChange) {
   }));
   return out();
 }
+
+// ───── a short written answer said or typed (a 'manual' question answered in words) ─────
+export const replyText = a => (a && typeof a === 'object' && Array.isArray(a.ln) ? a.ln.map(sayOf).map(x => x.trim()).filter(Boolean).join(' ') : '');
+export const replyHtml = a => { const x = replyText(a); return x ? `<p class="co-reply">💬 ${esc(x)}</p>` : ''; };

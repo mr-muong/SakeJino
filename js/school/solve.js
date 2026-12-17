@@ -20,8 +20,9 @@ addText({
   svAddCalc: ['Phép tính', 'Calculation'],
   svPick: ['Chọn câu trong đề để sửa thành lời giải:', 'Pick a sentence of the problem to turn into the answer sentence:'],
   svOwn: ['Viết bằng lời của con', 'Write in my own words'],
-  svOwnPh: ['Con viết bằng lời của con, ví dụ: … vẫn hơn … tuổi vì … (chạm 🎤 trên bàn phím để nói thay cho gõ)', 'Write it in your own words, e.g. … is still … because … (tap 🎤 on the keyboard to speak instead)'],
+  svOwnPh: ['Con viết hoặc nói (chạm 🎤 trên bàn phím) câu của con, ví dụ: … vẫn hơn … tuổi vì … Xong rồi con sửa từng chữ như chép đề.', 'Type or say (tap 🎤 on the keyboard) your sentence, e.g. … is still … because … Then fix it word by word.'],
   svAddWhy: ['Viết bằng lời', 'In words'],
+  svDraftDone: ['Xong, sửa từng chữ', 'Done, fix word by word'],
   svCancel: ['Thôi', 'Cancel'],
   svUp: ['Đưa dòng này lên', 'Move this line up'],
   svDown: ['Đưa dòng này xuống', 'Move this line down'],
@@ -78,7 +79,8 @@ export function solveHtml(q, a, ui) {
         ${unitOf(q, l.p) && /=/.test(l.x || '') ? `<span class="sv-u">(${esc(unitOf(q, l.p))})</span>` : ''}${tools(i)}</div>`;
     }
     if (l.t != null) return `<div class="sv-line sv-lsay ${cur ? 'cur' : ''}" data-l="${i}"><span class="sv-ic" aria-hidden="true">💬</span>
-      ${cur && !ui.kp ? `<textarea class="co-in sv-ta" rows="3" maxlength="200" placeholder="${esc(t('svOwnPh'))}">${esc(l.t)}</textarea>`
+      ${cur && !ui.kp ? `<textarea class="co-in sv-ta" rows="3" maxlength="200" placeholder="${esc(t('svOwnPh'))}">${esc(l.t)}</textarea>
+        <button class="btn primary sm sv-tdone" data-sv="tdone">✔ ${t('svDraftDone')}</button>`
         : `<button class="sv-text" data-sv="edit">${esc(l.t) || '…'}</button>`}${tools(i)}</div>`;
     const w = l.w || [], here = cur ? (ui.i ?? w.length) : -1;
     const gap = k => `<button class="sv-gap ${here === k ? 'on' : ''}" data-gap="${k}" aria-label="‸"></button>`;
@@ -137,14 +139,35 @@ export function bindSolve(root, q, ui, get, set, redraw) {
   const lineOf = el => { const d = el.closest('.sv-line'); return d ? +d.dataset.l : -1; };
   const partOf = el => { const d = el.closest('.sv-part'); return d ? d.dataset.p : ''; };
   const showKp = () => { const el = root.querySelector('.sv-expr.on, .sv-box.on'); if (el) el.scrollIntoView({ block: 'center' }); };
+  // What was typed or said is only a draft: once done it becomes words to cross out and add to, like a sentence of
+  // the problem (speech to text adds or drops words). An empty draft goes.
+  const settle = (A, keepIdx) => {
+    let moved = false;
+    for (let i = A.ln.length - 1; i >= 0; i--) {
+      const l = A.ln[i];
+      if (l.k !== 'say' || l.t == null || i === keepIdx) continue;
+      const w = words(String(l.t).trim());
+      if (w.length) { A.ln[i] = { p: l.p, k: 'say', w }; } else { A.ln.splice(i, 1); if (ui.l > i) ui.l--; else if (ui.l === i) ui.l = -1; }
+      moved = true;
+    }
+    if (moved) keep(A);
+    return moved;
+  };
   root.addEventListener('click', async ev => {
     const b = ev.target.closest('button');
+    const inText = ev.target.closest('.sv-line') && ev.target.closest('.sv-line').querySelector('.sv-ta');
+    if (!inText && (!b || b.dataset.sv !== 'tdone')) {   // tapping anywhere else finishes a draft being typed
+      const A0 = cur();
+      const n0 = A0.ln.length;   // (a line taken away moves the others: draw again before acting on a line's button)
+      if (A0.ln.some(l => l.k === 'say' && l.t != null) && settle(A0, -1) && (!b || !root.contains(b) || A0.ln.length !== n0)) { ui.i = null; redraw(); return; }
+    }
     if (!b || !root.contains(b)) {   // a tap on a line makes it the one being written
       const li = ev.target.closest('.sv-line');
       if (li && root.contains(li) && ui.l !== +li.dataset.l && !ui.kp) { ui.l = +li.dataset.l; ui.i = null; redraw(); }
       return;
     }
     const A = cur();
+    if (b.dataset.sv === 'tdone') { const li = lineOf(b); settle(A, -1); ui.l = A.ln[li] ? li : -1; ui.i = null; sfx.pick(); redraw(); return; }
     const sv = b.dataset.sv;
     // the keypad
     if (b.dataset.key != null) { typeKey(A, b.dataset.key, !!b.dataset.num); return; }

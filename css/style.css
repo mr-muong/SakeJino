@@ -2449,3 +2449,4 @@ html[data-adult] .pset > input:not([type="checkbox"]):not([type="radio"]):not([t
 .dlg-row { display: flex; gap: .6rem; justify-content: center; }
 .dlg-row .btn { flex: 1 1 0; min-width: 0; justify-content: center; text-align: center; }
 .sv-ta { flex: 1 1 12rem; width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; line-height: 1.4; resize: vertical; min-height: 4.2em; }
+.sv-tdone { margin-left: auto; }

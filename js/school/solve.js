@@ -19,8 +19,9 @@ addText({
   svAddSay: ['Dòng lời', 'Sentence'],
   svAddCalc: ['Phép tính', 'Calculation'],
   svPick: ['Chọn câu trong đề để sửa thành lời giải:', 'Pick a sentence of the problem to turn into the answer sentence:'],
-  svOwn: ['Tự viết', 'Write my own'],
-  svOwnAsk: ['Viết dòng lời giải:', 'Write the sentence:'],
+  svOwn: ['Viết bằng lời của con', 'Write in my own words'],
+  svOwnPh: ['Con viết bằng lời của con, ví dụ: … vẫn hơn … tuổi vì … (chạm 🎤 trên bàn phím để nói thay cho gõ)', 'Write it in your own words, e.g. … is still … because … (tap 🎤 on the keyboard to speak instead)'],
+  svAddWhy: ['Viết bằng lời', 'In words'],
   svCancel: ['Thôi', 'Cancel'],
   svUp: ['Đưa dòng này lên', 'Move this line up'],
   svDown: ['Đưa dòng này xuống', 'Move this line down'],
@@ -77,7 +78,8 @@ export function solveHtml(q, a, ui) {
         ${unitOf(q, l.p) && /=/.test(l.x || '') ? `<span class="sv-u">(${esc(unitOf(q, l.p))})</span>` : ''}${tools(i)}</div>`;
     }
     if (l.t != null) return `<div class="sv-line sv-lsay ${cur ? 'cur' : ''}" data-l="${i}"><span class="sv-ic" aria-hidden="true">💬</span>
-      <button class="sv-text" data-sv="edit">${esc(l.t) || '…'}</button>${tools(i)}</div>`;
+      ${cur && !ui.kp ? `<textarea class="co-in sv-ta" rows="3" maxlength="200" placeholder="${esc(t('svOwnPh'))}">${esc(l.t)}</textarea>`
+        : `<button class="sv-text" data-sv="edit">${esc(l.t) || '…'}</button>`}${tools(i)}</div>`;
     const w = l.w || [], here = cur ? (ui.i ?? w.length) : -1;
     const gap = k => `<button class="sv-gap ${here === k ? 'on' : ''}" data-gap="${k}" aria-label="‸"></button>`;
     return `<div class="sv-line sv-lsay ${cur ? 'cur' : ''}" data-l="${i}"><span class="sv-ic" aria-hidden="true">💬</span>
@@ -86,14 +88,16 @@ export function solveHtml(q, a, ui) {
         <button class="chip sm" data-q="">✏️ ${t('svOther')}</button></div>` : ''}</div>`;
   };
   const own = `<button class="sv-cl own" data-sv="own">✏️ ${t('svOwn')}</button>`;
+  // a part of reasoning only (the key has no calculation there, '… vẫn hơn … vì …'): the line is written in words at once
+  const why = P => !(P.lines || []).some(l => l.calc) && (P.lines || []).some(l => l.say);
   const partHtml = P => {
     const mine = A.ln.map((l, i) => ({ l, i })).filter(x => (x.l.p || '') === P.id);
     return `<div class="sv-part" data-p="${esc(P.id)}">${many ? `<div class="sv-ph">${esc(P.id)})</div>` : ''}
       ${mine.map(x => lineHtml(x.l, x.i)).join('')}
-      ${ui.pick === P.id ? `<div class="sv-pick"><p class="small">${t('svPick')}</p>${(ui.grade || 2) >= 3 ? own : ''}
-          ${cl.map((c, i) => `<button class="sv-cl" data-cl="${i}">${esc(c)}</button>`).join('')}${(ui.grade || 2) >= 3 ? '' : own}
+      ${ui.pick === P.id ? `<div class="sv-pick">${own}<p class="small">${t('svPick')}</p>
+          ${cl.map((c, i) => `<button class="sv-cl" data-cl="${i}">${esc(c)}</button>`).join('')}
           <button class="btn sm" data-sv="nopick">${t('svCancel')}</button></div>`
-        : A.ln.length < MAX_LINES ? `<div class="sv-adds"><button class="btn sv-add" data-sv="say">＋ 💬 ${t('svAddSay')}</button>
+        : A.ln.length < MAX_LINES ? `<div class="sv-adds"><button class="btn sv-add" data-sv="${why(P) ? 'own' : 'say'}">＋ 💬 ${t(why(P) ? 'svAddWhy' : 'svAddSay')}</button>
           <button class="btn sv-add" data-sv="calc">＋ 🔢 ${t('svAddCalc')}</button></div>` : ''}</div>`;
   };
   const fin = partsOf(q).map(P => `<span class="sv-fpart">${many ? `${esc(P.id)}) ` : ''}<button class="sv-box ${ui.kp && ui.kp.f === P.id ? 'on' : ''}" data-f="${esc(P.id)}">${esc(A.f[P.id] || '') || '&nbsp;'}</button>${P.unit ? ` <span class="sv-u">${esc(P.unit)}</span>` : ''}</span>`).join('');
@@ -157,24 +161,16 @@ export function bindSolve(root, q, ui, get, set, redraw) {
       ui.l = at; ui.kp = { l: at }; keep(A); sfx.pick(); redraw(); showKp(); return;
     }
     if (b.dataset.cl != null || sv === 'own') {
-      const p = ui.pick || '', at = insertAt(A, p);
-      let line;
-      if (sv === 'own') {
-        const txt = ((await askText(t('svOwnAsk'))) || '').trim().replace(/\s+/g, ' ').slice(0, 160);
-        if (!txt) return;
-        line = { p, k: 'say', t: txt };
-      } else line = { p, k: 'say', w: words(clauses(q.prompt)[+b.dataset.cl]) };
-      A.ln.splice(at, 0, line);
-      ui.pick = null; ui.l = at; ui.i = null; keep(A); sfx.pick(); redraw(); return;
+      const p = ui.pick != null ? ui.pick : partOf(b), at = insertAt(A, p);
+      A.ln.splice(at, 0, sv === 'own' ? { p, k: 'say', t: '' } : { p, k: 'say', w: words(clauses(q.prompt)[+b.dataset.cl]) });
+      ui.pick = null; ui.l = at; ui.i = null; keep(A); sfx.pick(); redraw();
+      if (sv === 'own') focusText();
+      return;
     }
     const li = lineOf(b);
     if (li < 0 || !A.ln[li]) return;
     const l = A.ln[li];
-    if (sv === 'edit') {
-      const txt = (await askText(t('svOwnAsk'), l.t || ''));
-      if (txt == null) { ui.l = li; redraw(); return; }
-      l.t = txt.trim().replace(/\s+/g, ' ').slice(0, 160); ui.l = li; keep(A); redraw(); return;
-    }
+    if (sv === 'edit') { ui.l = li; redraw(); focusText(); return; }
     if (b.dataset.w != null) {   // cross out / bring back a word; an added word is taken away
       const i = +b.dataset.w, w = l.w[i];
       if (ui.l !== li) ui.i = null;
@@ -201,6 +197,14 @@ export function bindSolve(root, q, ui, get, set, redraw) {
       if (!(await ask(t('svDelAsk')))) return;
       A.ln.splice(li, 1); ui.l = -1; ui.i = null; keep(A); redraw();
     }
+  });
+  // a typed line keeps what is written as it is written (the page is not drawn again, the phone keyboard stays up)
+  const focusText = () => { const ta = root.querySelector('.sv-ta'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); ta.scrollIntoView({ block: 'center' }); } };
+  root.addEventListener('input', ev => {
+    const ta = ev.target.closest('.sv-ta');
+    if (!ta) return;
+    const A = cur(), li = lineOf(ta);
+    if (A.ln[li]) { A.ln[li].t = ta.value.replace(/\s+/g, ' ').slice(0, 200); keep(A); }
   });
   // a key of the keypad: the line (or answer box) changes in place, without drawing the page again
   function typeKey(A, k, whole) {

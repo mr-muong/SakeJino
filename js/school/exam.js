@@ -115,6 +115,7 @@ addText({
   examWaitQ: ['⏳ Chờ Ba Mẹ chấm (đang tính 0 điểm)', '⏳ Waiting for a grown-up (0 for now)'],
   examWaitN: ['⏳ Còn {n} câu chờ Ba Mẹ chấm, điểm sẽ tăng khi chấm xong.', '⏳ {n} answers wait for a grown-up; the score goes up once they are marked.'],
   examMarkDone: ['Xem điểm', 'See the score'],
+  examMarkSave: ['Lưu điểm', 'Save the marks'], examMarkSaved: ['Đã lưu điểm: {s}/10', 'Marks saved: {s}/10'],
   examMarkLater: ['Chấm sau', 'Mark later'],
   examSnap: ['Chụp bài làm', 'Photo of my answer'],
   examSnapNote: ['Chụp rõ phần con viết trên giấy để Ba Mẹ (hoặc cô) xem và chấm.', 'Take a clear photo of what you wrote, for your parents (or teacher) to mark.'],
@@ -992,7 +993,7 @@ export function bindExamParents(H, root = document, who = {}) {
       ${man.map(({ q, k }) => `<section class="co-markq" data-k="${k}"><p class="co-meta muted small">${tr(['Câu', 'Question'])} ${q.number} · ${num(pts(q))} ${tr(['điểm', 'pt'])}</p>
         <p><b>${br(q.prompt)}</b></p>${q.type === 'wgroup' ? `${wgWorkHtml(q, h.ans?.[k], { marks: true, say: '' })}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : q.type === 'solve' ? `${workHtml(q, h.ans?.[k], { marks: true, say: blank({ q, k }) ? null : '' })}${blank({ q, k }) ? `<p class="small"><b>${t(solveHasWork(h.ans?.[k]) ? 'examWrongAns' : 'examNoWork')}</b></p>` : ''}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : `${q.type === 'speak' ? spkLines(q, h.ans?.[k]) : `${replyHtml(h.ans?.[k])}${photosLine(h.ph?.[k], replyText(h.ans?.[k]))}<p class="co-keytext">✅ ${br(q.answer)}</p>`}
         <div class="co-pick">${opts.map(([v, lab]) => `<button class="co-opt sm ${v === 'skip' ? 'on' : ''}" data-m="${v}">${t(lab)}</button>`).join('')}</div>`}</section>`).join('')}
-      <div class="row"><button class="btn" data-m2="close">${t('cancel')}</button><button class="btn primary" data-m2="save">${t('examMarkDone')}</button></div></div>`, { cls: 'exam-work-modal' });
+      <div class="row"><button class="btn" data-m2="close">${t('cancel')}</button><button class="btn primary" data-m2="save">💾 ${t('examMarkSave')}</button></div></div>`, { cls: 'exam-work-modal' });
     man.forEach(({ q, k }) => { if (q.type === 'wgroup') wgBindMarks(w.querySelector(`.co-markq[data-k="${k}"]`), q, h.ans?.[k], '', m => { marks[k] = m ?? 'skip'; }); if (q.type === 'solve') bindSayMarks(w.querySelector(`.co-markq[data-k="${k}"]`), q, h.ans?.[k], '', m => { marks[k] = m ?? 'skip'; }); });
     w.querySelectorAll('.co-markq').forEach(sec => sec.querySelectorAll('[data-m]').forEach(x => x.onclick = () => {
       marks[+sec.dataset.k] = x.dataset.m; sfx.pick();
@@ -1000,6 +1001,12 @@ export function bindExamParents(H, root = document, who = {}) {
     }));
     w.querySelector('[data-m2="close"]').onclick = () => H.closeModal();
     w.querySelector('[data-m2="save"]').onclick = async () => {
+      // every answer gets a mark ('Chấm sau' is one); a word or a lời giải line not marked yet is said and shown
+      const miss = man.filter(({ k }) => marks[k] == null || (marks[k] === 'skip' && !w.querySelector(`.co-markq[data-k="${k}"] [data-m="skip"].on`)));
+      if (miss.length) { H.toast(t('examUnmarked', { n: miss.length })); w.querySelector(`.co-markq[data-k="${miss[0].k}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+      try { await saveMarks(); } catch (err) { H.toast(`${t('err.server')} (${err && err.message ? err.message : err})`); }
+    };
+    const saveMarks = async () => {
       const { score } = scoreOf(test, h.ans, marks);
       if (who.onMark) {   // a linked student: the server writes it into the child's progress
         try { await who.onMark(id, { at, marks, score }); } catch (err) { H.toast(H.errText ? H.errText(err) : t('err.server')); return; }
@@ -1008,7 +1015,7 @@ export function bindExamParents(H, root = document, who = {}) {
       h.marks = marks; h.score = score; h.markedAt = Date.now(); // markedAt: sync keeps the newest marking (server/merge.mjs)
       if (r.hist[0] === h) r.last = score;
       if (score > (r.best || 0)) { r.best = score; r.bestSec = h.sec; }
-      save(); syncNow(); H.closeModal(); sfx.collect?.(); H.route();
+      save(); syncNow(); H.closeModal(); sfx.collect?.(); H.toast(t('examMarkSaved', { s: num(score) })); H.route();
     };
   });
 }

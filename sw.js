@@ -1,7 +1,7 @@
 // Chạy ngoại tuyến cho Đảo Khám Phá.
 // Khác với trang lớp 2C6: tải lỗi một file thì thử lại file đó, không xóa hết;
 // khi có mạng luôn lấy bản mới ở nền, nên nội dung cập nhật mà không cần nút "nhận bản cập nhật".
-const VERSION = 'dkp-v145';
+const VERSION = 'dkp-v146';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/app.js', './js/boot.js', './js/talent/art.js', './js/parents.js', './js/mic.js', './js/admin.js', './js/admin-import.js', './js/admin-tpl.js', './js/course-edit.js', './js/course-excel.js', './js/course-view.js', './js/course-xlsx.js', './js/course-from-school.js', './js/xlsx.js', './js/rooms.js', './js/speak-ui.js', './js/gradebook.js', './js/grade-calc.js', './js/shared-tpl.js', './js/teacher/index.js', './js/teacher/tests.js', './js/teacher/demo.js', './js/school/mix.js', './js/adult/shell.js', './js/adult/paths.js', './js/school/scan-import.js', './js/home.js', './js/account.js', './js/engine.js', './js/characters.js', './js/gen.js', './js/words.js', './js/levels.js', './js/store.js', './js/i18n.js', './js/sound.js', './js/speech-texts.js', './js/art.js',

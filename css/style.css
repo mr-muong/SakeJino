@@ -2452,3 +2452,23 @@ html[data-adult] .pset > input:not([type="checkbox"]):not([type="radio"]):not([t
 .sv-tdone { margin-left: auto; }
 .sv-reply { margin: .6rem 0; }
 .co-reply { background: var(--card2, rgba(0,0,0,.04)); border-radius: 10px; padding: .5rem .7rem; margin: .4rem 0; font-size: 1.05rem; }
+/* word groups in a test (js/school/wgroup.js) */
+.wg { margin: .6rem 0; }
+.wg-tray { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; min-height: 3rem; padding: .5rem; border: 2px dashed var(--line, #cbd5e1); border-radius: 14px; margin: .5rem 0; }
+.wg-card { display: inline-flex; align-items: center; gap: .3rem; padding: .35em .7em; border-radius: 12px; background: var(--card); border: 2.5px solid var(--ink); font-weight: 700; font-size: 1.1rem; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.wg-card.sel, .wg-t.sel { outline: 3px solid var(--primary); outline-offset: 2px; }
+.wg-card.dragging, .wg-t.dragging { opacity: .4; }
+.wg-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .6rem; margin-top: .4rem; }
+.wg-group { border: 3px solid var(--gc, #3b82f6); border-radius: 16px; padding: .5rem; min-height: 6rem; background: color-mix(in srgb, var(--gc, #3b82f6) 8%, transparent); }
+.wg-group.drop-hot { background: color-mix(in srgb, var(--gc, #3b82f6) 25%, transparent); }
+.wg-group.g0, .wg-t.g0 { --gc: #3b82f6; } .wg-group.g1, .wg-t.g1 { --gc: #f97316; } .wg-group.g2, .wg-t.g2 { --gc: #16a34a; }
+.wg-head { font-weight: 800; text-align: center; margin-bottom: .4rem; }
+.wg-in { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: center; }
+.wg-card.in { border-color: var(--gc, #3b82f6); font-size: 1rem; }
+.wg-x { border: 0; background: none; font: inherit; font-size: .85rem; color: var(--muted); padding: 0 .1rem; cursor: pointer; }
+.wg-slot { display: inline-block; width: 4.5em; height: 2em; border: 2px dashed var(--gc, #3b82f6); border-radius: 10px; opacity: .6; }
+.wg-t { cursor: grab; border-radius: 6px; padding: 0 .08em; touch-action: none; user-select: none; -webkit-user-select: none; text-decoration: underline dotted color-mix(in srgb, var(--ink) 35%, transparent); text-underline-offset: .25em; }
+.wg-t.used { background: color-mix(in srgb, var(--gc) 30%, transparent); text-decoration: none; }
+.wg-sent { font-size: 1.25rem; line-height: 2.2; text-align: center; }
+.wg-work > div { margin: .2rem 0; }
+.wg-wi { display: inline-flex; align-items: center; gap: .2rem; margin-right: .5rem; }

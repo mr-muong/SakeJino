@@ -30,6 +30,7 @@ import { R } from '../adult/paths.js';
 import { dragDrop } from '../games/kit.js';
 import { shrink, addPhoto, removePhoto, newPhotoId, thumbsHtml } from './photos.js';
 import { solveHtml, bindSolve, workHtml, bindSayMarks, solvePoints, solveDone, solvePending, solveHasWork, replyText, replyHtml } from './solve.js';
+import { withGroups, wgHtml, wgTextHtml, wgDrop, wgRemove, wgDone, wgPending, wgPoints, wgWorkHtml, wgBindMarks } from './wgroup.js';
 import { canRecord, canSend, recordTake, sendTake, takeId, micClose } from '../mic.js';
 import { ask } from '../dialog.js';
 
@@ -152,6 +153,8 @@ const num = x => (Math.round(x * 100) / 100).toLocaleString(state.lang === 'vi' 
 const pts = q => q.points || 1;
 // a written answer or a spoken one: a parent marks it (full / half / not yet) unless the machine heard every line
 const isMan = q => q.type === 'manual' || q.type === 'speak';
+// questions the page marks with words a grown-up may have to look at (lời giải lines, words found in the reading)
+const waitQ = q => q.type === 'solve' || q.type === 'wgroup';
 // a short written answer (a sentence or two): the child may say or type it; a paragraph, a dictation, reading aloud stay on paper
 const longQ = q => pts(q) >= 3 || /Viết đoạn|đoạn văn|Nghe\s*[–-]\s*viết|Đọc thành tiếng|Write a (short )?(paragraph|text)/i.test(`${q.tag || ''} ${q.prompt || ''}`);
 const shortQ = q => q.type === 'manual' && !longQ(q);
@@ -235,7 +238,7 @@ export function autoPoints(q, a) {
   if (q.type === 'fields') return pts(q) * q.fields.filter((f, i) => fieldOk(f, a?.[i])).length / q.fields.length;
   return 0;
 }
-const answeredQ = (q, a) => q.type === 'manual' ? !!a && (typeof a !== 'object' || !!replyText(a)) : q.type === 'speak' ? q.lines.every((_, j) => !!spk(a?.[j])) : q.type === 'solve' ? solveDone(a) : q.type === 'choice' ? a != null : q.fields.every((_, i) => a?.[i] != null && a[i] !== '');
+const answeredQ = (q, a) => q.type === 'wgroup' ? wgDone(q, a) : q.type === 'manual' ? !!a && (typeof a !== 'object' || !!replyText(a)) : q.type === 'speak' ? q.lines.every((_, j) => !!spk(a?.[j])) : q.type === 'solve' ? solveDone(a) : q.type === 'choice' ? a != null : q.fields.every((_, i) => a?.[i] != null && a[i] !== '');
 
 // ───── screens ─────
 let run = null;   // { id, e, test, i, ans: [], marks: {}, start, min, over, done, sec }
@@ -318,7 +321,7 @@ export function renderExam(H, id, view) {
     if (!e) { H.app.innerHTML = `${H.topbar({ back: '#/thi', title: `🏰 ${t('examTitle')}` })}<main class="menu-page"><p class="center">${t('examLoad')}</p></main>`; return; }
     const s = subjOf(e), rec = examRec(id), min = MINUTES[e.subject] || 40;
     keepSubj(e.subject);
-    const test = e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }) : mixTest(e.src);
+    const test = e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }) : withGroups(mixTest(e.src));
     const total = test.questions.reduce((a, q) => a + pts(q), 0), manual = test.questions.filter(q => q.type === 'manual').length;
     const todo = e.made ? e.topics.filter(tp => tp.lessons.some(l => !state.stars[l.id])) : [];
     H.app.innerHTML = `${H.topbar({ back: `#/thi/k${e.term}`, title: `${s.icon} ${tr(s.name)}<span class="t-name"> · ${esc(e.title)}</span>` })}
@@ -356,7 +359,7 @@ function viewTest(H, id) {
     const e = examById(+(state.grade ?? 2), id);
     if (!e) { location.replace('#/thi'); return; }
     const s = subjOf(e);
-    const test = e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }) : mixTest(e.src);
+    const test = e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }) : withGroups(mixTest(e.src));
     const rnd = e.made || !!e.src?.mix;   // a new version each time: a button shows another one
     const ro = html => html.replace(/<input /g, '<input readonly tabindex="-1" ');
     const qHtml = (q, k) => {
@@ -371,7 +374,7 @@ function viewTest(H, id) {
         }).join('')}</div>`;
       }
       if (q.type === 'speak') body = spkLines(q, []);
-      const key = (q.type === 'manual' || q.type === 'solve') && q.answer ? `<p class="co-keytext small">✅ ${br(q.answer)}</p>` : '';
+      const key = (q.type === 'manual' || q.type === 'solve' || q.type === 'wgroup') && q.answer ? `<p class="co-keytext small">✅ ${br(q.answer)}</p>` : '';
       return `<section class="card co-q co-view">
         <p class="co-meta muted small">${tr(['Câu', 'Question'])} ${k + 1} · ${q.tag ? esc(q.tag) + ' · ' : ''}${num(pts(q))} ${tr(['điểm', 'pt'])}</p>
         <h2 class="co-prompt">${br(inlineBoxes(q) ? q.prompt.split('\n').filter(ln => !/[☐□]/.test(ln)).join('\n') : promptOf(q))}</h2>${q.passage ? `<p class="co-passage-in" lang="en">📖 ${br(q.passage)}</p>` : ''}${pic}${body}${key}</section>`;
@@ -489,7 +492,7 @@ let matchOff = null;
 let solveUi = { k: -1 };   // the 'Bài giải' frame: which step / place new words go to (kept while the question is redrawn)
 
 // A fill-in prompt often lists its boxes line by line; the boxes show them, so drop those lines
-const promptOf = q => q.type !== 'fields' ? q.prompt
+const promptOf = q => q.type === 'wgroup' ? q.show : q.type !== 'fields' ? q.prompt
   : inlineBoxes(q) ? q.prompt.split('\n').filter(ln => !/[☐□]/.test(ln)).join('\n')
   : q.prompt.split('\n').filter((ln, i) => !i || !q.fields.some(f => norm(f.label) && norm(ln) === norm(f.label))).join('\n');
 
@@ -523,6 +526,8 @@ function question(H) {
           : `<div class="co-spkmic"><button class="sp-mic sm" data-spk="mic" aria-label="🎤">🎤</button><span class="co-spkst">${canRecord() ? (n ? t('examSpkLeft', { n: 3 - n }) : t('examSpkTap')) : t('examSpkNoMic')}</span>
             <span class="co-spklv"><i></i></span><button class="btn sm" data-spk="skip">${t('examSpkSkip')}</button></div>`}
         <p class="co-spkw"></p></div>`; }).join('')}</div>`;
+  } else if (q.type === 'wgroup') {
+    body = wgHtml(q, a);
   } else if (q.type === 'solve') {
     if (solveUi.k !== run.i) solveUi = { k: run.i, l: -1, i: null, pick: null, kp: null, grade: e.grade };
     body = solveHtml(q, a, solveUi);
@@ -545,7 +550,7 @@ function question(H) {
   <main class="menu-page co-test" style="--sc:${s.color}">
     <nav class="co-dots">${test.questions.map((qq, k) => `<button class="co-dot ${k === run.i ? 'cur' : ''} ${answeredQ(qq, run.ans[k]) ? 'done' : ''}" data-go="${k}">${k + 1}</button>`).join('')}</nav>
     ${P ? `<details class="card co-passage" open><summary>📖 ${t('examReading')}: <b>${esc(P.title || '')}</b>
-      <button class="btn icon sm" data-act="read" aria-label="🔊">🔊</button></summary><p ${P.en ? 'lang="en" class="co-en"' : ''}>${br(P.text)}</p></details>` : ''}
+      <button class="btn icon sm" data-act="read" aria-label="🔊">🔊</button></summary><p ${P.en ? 'lang="en" class="co-en"' : ''}>${q.type === 'wgroup' && q.src === 'text' ? wgTextHtml(q, a, P.text) : br(P.text)}</p></details>` : ''}
     <section class="card co-q">
       <p class="co-meta muted small">${q.tag ? esc(q.tag) + ' · ' : ''}${num(pts(q))} ${tr(['điểm', 'pt'])}</p>
       <h2 class="co-prompt">${br(promptOf(q))} ${say}</h2>
@@ -568,6 +573,21 @@ function question(H) {
 
   const main = $('main');
   matchOff?.(); matchOff = null;
+  if (q.type === 'wgroup') {   // words dragged (or tapped, then the group tapped) into the groups
+    const textOf = q.src === 'text' ? P?.text : q.text;
+    const redraw = () => { const y = window.scrollY; question(H); window.scrollTo(0, y); };
+    matchOff = dragDrop(main, (el, tgt) => {
+      const r = wgDrop(q, run.ans[run.i], el.dataset.drag, tgt.dataset.drop, textOf);
+      if (r && r.full) { H.toast(t('wgFull')); sfx.wrong?.(); return; }
+      if (!r) return;
+      run.ans[run.i] = r; sfx.pick(); redraw();
+    });
+    main.addEventListener('click', ev => {
+      const x = ev.target.closest('[data-wgx]');
+      if (!x) return;
+      ev.stopPropagation(); run.ans[run.i] = wgRemove(q, run.ans[run.i], x.dataset.wgx); sfx.tap(); redraw();
+    });
+  }
   const sbox = $('[data-solve]', main);
   if (sbox) bindSolve(sbox, q, solveUi, () => run.ans[run.i], v => { run.ans[run.i] = v; markDot(); },
     () => { const y = window.scrollY; question(H); window.scrollTo(0, y); });
@@ -721,13 +741,14 @@ function handIn(H) {
   if (spkRec) { spkRec.take.stop(); spkRec = null; }
   micClose();
   run.test.questions.forEach((q, k) => { if (q.type === 'solve' && !solvePending(q, run.ans[k])) run.marks[k] = ''; });
+  run.test.questions.forEach((q, k) => { if (q.type === 'wgroup' && !wgPending(q, run.ans[k])) run.marks[k] = ''; });
   // a spoken answer the machine heard line by line has its full points; the rest waits for a parent
   run.test.questions.forEach((q, k) => { if (q.type === 'speak' && q.lines.every((_, j) => spk(run.ans[k]?.[j])?.st === 'p')) run.marks[k] = '1'; });
-  if (run.test.questions.some((q, k) => (isMan(q) && run.marks[k] == null) || (q.type === 'solve' && run.marks[k] == null))) {
+  if (run.test.questions.some((q, k) => (isMan(q) && run.marks[k] == null) || (waitQ(q) && run.marks[k] == null))) {
     // kept at once with the written answers waiting for a parent ('skip'): leaving the marking page (wrong password,
     // back) loses nothing, they are marked later in the Parents' Corner; marking now updates this same attempt
     const pend = { ...run.marks };
-    run.test.questions.forEach((q, k) => { if ((isMan(q) || q.type === 'solve') && pend[k] == null) pend[k] = 'skip'; });
+    run.test.questions.forEach((q, k) => { if ((isMan(q) || waitQ(q)) && pend[k] == null) pend[k] = 'skip'; });
     record(pend);
     markScreen(H);
   } else result(H);
@@ -744,10 +765,10 @@ function markScreen(H) {
       <div class="row exam-nav"><button class="btn" data-act="auto">${t('examMarkLater')}</button>
         <button class="btn primary" data-act="open">${t('examMarkOpen')} →</button></div></main>`;
     $('[data-act="open"]').onclick = () => H.askParent(() => markScreen(H));
-    $('[data-act="auto"]').onclick = () => { test.questions.forEach((q, k) => { if ((isMan(q) || q.type === 'solve') && run.marks[k] == null) run.marks[k] = 'skip'; }); result(H); };
+    $('[data-act="auto"]').onclick = () => { test.questions.forEach((q, k) => { if ((isMan(q) || waitQ(q)) && run.marks[k] == null) run.marks[k] = 'skip'; }); result(H); };
     return;
   }
-  const man = test.questions.map((q, k) => ({ q, k })).filter(x => x.q.type === 'manual' || (x.q.type === 'speak' && run.marks[x.k] !== '1') || (x.q.type === 'solve' && run.marks[x.k] !== ''));
+  const man = test.questions.map((q, k) => ({ q, k })).filter(x => x.q.type === 'manual' || (x.q.type === 'speak' && run.marks[x.k] !== '1') || (waitQ(x.q) && run.marks[x.k] !== ''));
   const opts = [['1', 'examFull'], ['0.5', 'examHalf'], ['0', 'examZero'], ['skip', 'examSkip']];
   H.app.innerHTML = `${H.topbar({ back: `#/thi/k${e.term}`, title: `👪 ${t('examMark')}` })}
   <main class="menu-page co-test" style="--sc:${s.color}">
@@ -755,7 +776,7 @@ function markScreen(H) {
     ${man.map(({ q, k }) => `<section class="card co-q co-markq" data-k="${k}">
       <p class="co-meta muted small">${tr(['Câu', 'Question'])} ${q.number} · ${num(pts(q))} ${tr(['điểm', 'pt'])}${q.tag ? ' · ' + esc(q.tag) : ''}</p>
       <p><b>${br(q.prompt)}</b></p>
-      ${q.type === 'solve' ? `${workHtml(q, run.ans[k], { marks: true, say: String(run.marks[k] || '') })}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : `${q.type === 'speak' ? spkLines(q, run.ans[k]) : `${replyHtml(run.ans[k])}${photosLine(run.ph?.[k], replyText(run.ans[k]))}
+      ${q.type === 'wgroup' ? `${wgWorkHtml(q, run.ans[k], { marks: true, say: String(run.marks[k] || '') })}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : q.type === 'solve' ? `${workHtml(q, run.ans[k], { marks: true, say: String(run.marks[k] || '') })}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : `${q.type === 'speak' ? spkLines(q, run.ans[k]) : `${replyHtml(run.ans[k])}${photosLine(run.ph?.[k], replyText(run.ans[k]))}
       <p class="co-keytext">✅ ${br(q.answer)}</p>`}
       <div class="co-pick">${opts.map(([v, lab]) => `<button class="co-opt sm ${run.marks[k] === v ? 'on' : ''}" data-m="${v}">${t(lab)}</button>`).join('')}</div>`}
     </section>`).join('')}
@@ -764,9 +785,10 @@ function markScreen(H) {
   </main>`;
   const main = $('main');
   man.forEach(({ q, k }) => {   // a solved problem: ✅ / ❌ for the lời giải of each step
-    if (q.type !== 'solve') return;
+    const bind = q.type === 'solve' ? bindSayMarks : q.type === 'wgroup' ? wgBindMarks : null;
+    if (!bind) return;
     if (run.marks[k] === 'skip') delete run.marks[k];
-    bindSayMarks($(`.co-markq[data-k="${k}"]`, main), q, run.ans[k], run.marks[k], m => { if (m == null) delete run.marks[k]; else run.marks[k] = m; });
+    bind($(`.co-markq[data-k="${k}"]`, main), q, run.ans[k], run.marks[k], m => { if (m == null) delete run.marks[k]; else run.marks[k] = m; });
   });
   main.addEventListener('click', ev => {
     const b = ev.target.closest('button');
@@ -790,6 +812,7 @@ const photosLine = (ids, said) => (ids?.length ? `<div class="co-photos">${thumb
 function scoreOf(test, ans, marks) {
   let got = 0, total = 0;
   const per = test.questions.map((q, k) => {
+    if (q.type === 'wgroup') { total += pts(q); const p = wgPoints(q, ans?.[k], marks?.[k], pts(q)); got += p; return p; }
     if (q.type === 'solve') { total += pts(q); const p = solvePoints(q, ans?.[k], marks?.[k], pts(q)); got += p; return p; }
     if (isMan(q)) {
       const m = marks?.[k];
@@ -809,7 +832,7 @@ function reviewHtml(test, ans, per, ph = {}) {
     else if (q.type === 'fields') mine = q.fields.map((f, i) => `${esc(f.label)}${q.match ? ' →' : q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b class="${fieldOk(f, ans?.[k]?.[i]) ? 'ok' : 'bad'}">${esc(ans?.[k]?.[i] || '—')}</b>`).join(' · ');
     const keyTxt = q.type === 'choice' ? `${'ABCDEF'[q.correct]}. ${esc(q.options[q.correct])}${q.big && q.speak ? ` (🔊 ${esc(q.speak)})` : ''}` : q.type === 'fields' ? q.fields.map(f => `${esc(f.label)}${q.match ? ' →' : q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b>${esc(f.answer)}</b>`).join(' · ') : br(q.answer);
     return `<li value="${q.number}" class="${full ? 'ok' : ''}"><span class="co-mark">${mark}</span> ${br(inlineBoxes(q) ? q.prompt : promptOf(q))}${q.pic ? ` <span class="co-rpic">${q.pic}</span>` : ''}${q.img && !noPic(q) ? `<br><img class="co-rimg" src="${imgSrc(q.img)}" alt="" loading="lazy">` : ''}
-      ${q.type === 'solve' ? `${workHtml(q, ans?.[k], { marks: true })}<div class="small muted">${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}</div>` : q.type === 'speak' ? `${spkLines(q, ans?.[k])}<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>` : q.type !== 'manual' ? `<div class="small">${t('examYour')}: ${mine}</div>` : `${replyHtml(ans?.[k])}<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>${ph?.[k]?.length ? `<div class="co-photos">${thumbsHtml(ph[k])}</div>` : ''}`}
+      ${q.type === 'wgroup' ? `${wgWorkHtml(q, ans?.[k], { marks: true })}<div class="small muted">${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}</div>` : q.type === 'solve' ? `${workHtml(q, ans?.[k], { marks: true })}<div class="small muted">${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}</div>` : q.type === 'speak' ? `${spkLines(q, ans?.[k])}<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>` : q.type !== 'manual' ? `<div class="small">${t('examYour')}: ${mine}</div>` : `${replyHtml(ans?.[k])}<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>${ph?.[k]?.length ? `<div class="co-photos">${thumbsHtml(ph[k])}</div>` : ''}`}
       ${!full ? `<div class="small co-keytext">${t('examKey')}: ${keyTxt}</div>` : ''}</li>`;
   }).join('')}</ol>`;
 }
@@ -895,7 +918,7 @@ const when = at => { const d = new Date(at), p = x => String(x).padStart(2, '0')
 // who (a teacher and a linked student): { exams, grade, onMark(id, { at, marks, score }) } — the marks go to the server
 // An older attempt made when a word problem was still answered on paper (its answer is 1 / true, not the frame's): it
 // stays a written answer there, marked as it was
-const asTaken = (test, ans) => (test ? { ...test, questions: test.questions.map((q, k) => (q.type === 'solve' && ans?.[k] != null && typeof ans[k] !== 'object' ? { ...q, type: 'manual' } : q)) } : test);
+const asTaken = (test, ans) => (test ? { ...test, questions: test.questions.map((q, k) => (waitQ(q) && ans?.[k] != null && typeof ans[k] !== 'object' ? { ...q, type: 'manual' } : q)) } : test);
 export function bindExamParents(H, root = document, who = {}) {
   const recOf = id => (who.exams || state.exams || {})[id], grade = who.grade ?? +(state.grade ?? 2);
   root.querySelectorAll('[data-exam-review]').forEach(b => b.onclick = async () => {
@@ -904,7 +927,7 @@ export function bindExamParents(H, root = document, who = {}) {
     if (!h) return;
     await loadClassTests().catch(() => null);
     const e = examById(grade, id);
-    const test = asTaken(!e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }, h.seed) : mixTest(e.src, h.seed), h.ans);
+    const test = asTaken(!e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }, h.seed) : withGroups(mixTest(e.src, h.seed)), h.ans);
     if (!test) { H.toast(t('examLoad')); return; }
     const { per, got, total } = scoreOf(test, h.ans, h.marks);
     H.modal(`<div class="exam-work"><h2>${esc(r.name)}</h2>
@@ -921,20 +944,20 @@ export function bindExamParents(H, root = document, who = {}) {
     if (!h) return;
     await loadClassTests().catch(() => null);
     const e = examById(grade, id);
-    const test = asTaken(!e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }, h.seed) : mixTest(e.src, h.seed), h.ans);
+    const test = asTaken(!e ? null : e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }, h.seed) : withGroups(mixTest(e.src, h.seed)), h.ans);
     if (!test) { H.toast(t('examLoad')); return; }
     const marks = { ...(h.marks || {}) };
-    const man = test.questions.map((q, k) => ({ q, k })).filter(x => (isMan(x.q) || x.q.type === 'solve') && marks[x.k] === 'skip');
+    const man = test.questions.map((q, k) => ({ q, k })).filter(x => (isMan(x.q) || waitQ(x.q)) && marks[x.k] === 'skip');
     // a problem with a wrong or no answer is the page's to mark (older attempts kept it waiting): said so, no buttons
-    const blank = ({ q, k }) => q.type === 'solve' && !solvePending(q, h.ans?.[k]);
+    const blank = ({ q, k }) => (q.type === 'solve' && !solvePending(q, h.ans?.[k])) || (q.type === 'wgroup' && !wgPending(q, h.ans?.[k]));
     man.forEach(x => { if (blank(x)) marks[x.k] = ''; });
     const opts = [['1', 'examFull'], ['0.5', 'examHalf'], ['0', 'examZero'], ['skip', 'examSkip']];
     const w = H.modal(`<div class="exam-work exam-markl"><h2>✍️ ${esc(r.name)}</h2><p class="muted small">${t('examMarkHint')}</p>
       ${man.map(({ q, k }) => `<section class="co-markq" data-k="${k}"><p class="co-meta muted small">${tr(['Câu', 'Question'])} ${q.number} · ${num(pts(q))} ${tr(['điểm', 'pt'])}</p>
-        <p><b>${br(q.prompt)}</b></p>${q.type === 'solve' ? `${workHtml(q, h.ans?.[k], { marks: true, say: blank({ q, k }) ? null : '' })}${blank({ q, k }) ? `<p class="small"><b>${t(solveHasWork(h.ans?.[k]) ? 'examWrongAns' : 'examNoWork')}</b></p>` : ''}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : `${q.type === 'speak' ? spkLines(q, h.ans?.[k]) : `${replyHtml(h.ans?.[k])}${photosLine(h.ph?.[k], replyText(h.ans?.[k]))}<p class="co-keytext">✅ ${br(q.answer)}</p>`}
+        <p><b>${br(q.prompt)}</b></p>${q.type === 'wgroup' ? `${wgWorkHtml(q, h.ans?.[k], { marks: true, say: '' })}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : q.type === 'solve' ? `${workHtml(q, h.ans?.[k], { marks: true, say: blank({ q, k }) ? null : '' })}${blank({ q, k }) ? `<p class="small"><b>${t(solveHasWork(h.ans?.[k]) ? 'examWrongAns' : 'examNoWork')}</b></p>` : ''}<p class="co-keytext small">✅ ${br(q.answer)}</p>` : `${q.type === 'speak' ? spkLines(q, h.ans?.[k]) : `${replyHtml(h.ans?.[k])}${photosLine(h.ph?.[k], replyText(h.ans?.[k]))}<p class="co-keytext">✅ ${br(q.answer)}</p>`}
         <div class="co-pick">${opts.map(([v, lab]) => `<button class="co-opt sm ${v === 'skip' ? 'on' : ''}" data-m="${v}">${t(lab)}</button>`).join('')}</div>`}</section>`).join('')}
       <div class="row"><button class="btn" data-m2="close">${t('cancel')}</button><button class="btn primary" data-m2="save">${t('examMarkDone')}</button></div></div>`, { cls: 'exam-work-modal' });
-    man.forEach(({ q, k }) => { if (q.type === 'solve') bindSayMarks(w.querySelector(`.co-markq[data-k="${k}"]`), q, h.ans?.[k], '', m => { marks[k] = m ?? 'skip'; }); });
+    man.forEach(({ q, k }) => { if (q.type === 'wgroup') wgBindMarks(w.querySelector(`.co-markq[data-k="${k}"]`), q, h.ans?.[k], '', m => { marks[k] = m ?? 'skip'; }); if (q.type === 'solve') bindSayMarks(w.querySelector(`.co-markq[data-k="${k}"]`), q, h.ans?.[k], '', m => { marks[k] = m ?? 'skip'; }); });
     w.querySelectorAll('.co-markq').forEach(sec => sec.querySelectorAll('[data-m]').forEach(x => x.onclick = () => {
       marks[+sec.dataset.k] = x.dataset.m; sfx.pick();
       sec.querySelectorAll('[data-m]').forEach(y => y.classList.toggle('on', y === x));

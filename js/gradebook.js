@@ -6,6 +6,7 @@ import { books, frames, acct, shared } from './account.js';
 import { proposeModal, mineHtml, shName } from './shared-tpl.js';
 import { t, tr, addText } from './i18n.js';
 import { walk, cols, findNode, share, total, onScale, weightSum, formula, parseCell, cellText, skills4, letter, FRAMES } from './grade-calc.js';
+import { ask, askText } from './dialog.js';
 
 addText({
   gbGrid: ['Bảng điểm', 'Grades'],
@@ -418,13 +419,13 @@ export async function renderBook(H, P, roomId, bookId, tpl = false) {
     if (b.dataset.act === 'saveframe') { if (await saveFrame({ ...frame })) draw(); return; }
     if (b.dataset.act === 'astpl') {
       if (cols(frame).some(c => !(Number(c.max) > 0))) return H.toast(t('gbBadMax'));
-      const name = prompt(t('gbAsTplAsk'), frame.name || book.name);
+      const name = (await askText(t('gbAsTplAsk'), frame.name || book.name));
       if (!name || !name.trim()) return;
       try { await frames.add(name.trim(), { ...frame }); H.toast(t('gbAsTplDone', { name: name.trim() })); } catch (er) { H.toast(H.errText(er)); }
       return;
     }
     if (b.dataset.act === 'delbook') {
-      if (!confirm(t(tpl ? 'gbDelTplAsk' : 'gbDelBookAsk', { name: book.name }))) return;
+      if (!(await ask(t(tpl ? 'gbDelTplAsk' : 'gbDelBookAsk', { name: book.name })))) return;
       try { await (tpl ? frames.remove(bookId) : books.remove(bookId)); H.go(back); } catch (er) { H.toast(H.errText(er)); }
       return;
     }
@@ -440,7 +441,7 @@ export async function renderBook(H, P, roomId, bookId, tpl = false) {
     const node = b.closest('[data-id]'); if (!node || !node.dataset.id) return;
     const id = node.dataset.id, list = listOf(id), i = list.findIndex(n => n.id === id);
     if (b.dataset.mv) { const j = i + +b.dataset.mv; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; dirty = true; return draw(); }
-    if (b.dataset.del != null) { if (!confirm(t('gbDelNode', { name: list[i].name }))) return; list.splice(i, 1); dirty = true; return draw(); }
+    if (b.dataset.del != null) { if (!(await ask(t('gbDelNode', { name: list[i].name })))) return; list.splice(i, 1); dirty = true; return draw(); }
   };
 
   // ── step 2: marks from the class's tests (score /10 → the column's scale) ──
@@ -450,7 +451,7 @@ export async function renderBook(H, P, roomId, bookId, tpl = false) {
     if (!auto) try { ex = await books.exams(bookId); } catch (e) { H.toast(H.errText(e)); return false; }
     const linked = cols(book).filter(c => c.src && !c.locked);
     const has = (kid, c) => { const s2 = scores[kid]?.[c.id]; return s2 && (s2.m || typeof s2.v === 'number'); };
-    const over = !auto && linked.some(c => students.some(k => has(k.id, c) && ex.results[k.id]?.[c.src.exam])) && confirm(t('gbFillOver'));
+    const over = !auto && linked.some(c => students.some(k => has(k.id, c) && ex.results[k.id]?.[c.src.exam])) && (await ask(t('gbFillOver')));
     let n = 0;
     for (const c of linked) for (const k of students) {
       const r = ex.results[k.id]?.[c.src.exam];

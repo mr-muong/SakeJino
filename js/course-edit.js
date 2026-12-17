@@ -15,6 +15,7 @@ import { CATALOG, catalogOf, gameValues } from './school/course-kit.js';
 import { playCourseLesson, renderAsKidHome, renderAsKidCourse } from './school/course.js';
 import { topicsHtml, courseSize } from './course-view.js';
 import { excelHtml, importExcel, downloadCourse, downloadTopic, downloadSample, takeLessons } from './course-excel.js';
+import { ask } from './dialog.js';
 
 addText({
   ceTitle: ['Nội dung môn học', 'Course content'],
@@ -448,15 +449,15 @@ function coursePage(H, P, c, only = null) {
     else if (d.color) { c.color = d.color; }
     else if (d.addtp != null) c.topics.push({ id: newId(c, 't'), name: t('ceNewTopic'), icon: '📗', lessons: [], tests: [] });
     else if (d.tpm) move(c.topics, +b.closest('[data-tp]').dataset.tp, +d.tpm);
-    else if (d.tpdel != null) { const tp = tpOf(b); if (!confirm(t('ceDelTopic', { name: tp.name }))) return; c.topics.splice(c.topics.indexOf(tp), 1); }
+    else if (d.tpdel != null) { const tp = tpOf(b); if (!(await ask(t('ceDelTopic', { name: tp.name })))) return; c.topics.splice(c.topics.indexOf(tp), 1); }
     else if (d.addls != null) { const tp = tpOf(b), l = { id: newId(c, 'b'), title: t('ceNewLesson'), acts: [] }; tp.lessons.push(l); await later(H, c, true); H.go(`${R.courses}/${c.id}.${l.id}`); return; }
     else if (d.lsplay != null) { const l = tpOf(b).lessons[+b.closest('[data-ls]').dataset.ls]; await later(H, c, true); H.go(`${R.courses}/${c.id}.${l.id}.thu`); return; }
     else if (d.lsm) move(tpOf(b).lessons, +b.closest('[data-ls]').dataset.ls, +d.lsm);
-    else if (d.lsdel != null) { const tp = tpOf(b), l = tp.lessons[+b.closest('[data-ls]').dataset.ls]; if (!confirm(t('ceDelLesson', { name: l.title }))) return; tp.lessons.splice(tp.lessons.indexOf(l), 1); }
+    else if (d.lsdel != null) { const tp = tpOf(b), l = tp.lessons[+b.closest('[data-ls]').dataset.ls]; if (!(await ask(t('ceDelLesson', { name: l.title })))) return; tp.lessons.splice(tp.lessons.indexOf(l), 1); }
     else if (d.untest) { const tp = tpOf(b); tp.tests = tp.tests.filter(x => x !== d.untest); }
     else if (d.del != null) {
-      if (!confirm(t('ceDelAsk', { name: c.name }))) return;
-      if (usedBy?.length && !confirm(t('ceDelUsed', { list: usedBy.map(r => r.name).join(', ') }))) return;
+      if (!(await ask(t('ceDelAsk', { name: c.name })))) return;
+      if (usedBy?.length && !(await ask(t('ceDelUsed', { list: usedBy.map(r => r.name).join(', ') })))) return;
       try {
         clearTimeout(timer); await api.remove(c.id);
         mine.list = mine.list.filter(x => x.id !== c.id);
@@ -468,7 +469,7 @@ function coursePage(H, P, c, only = null) {
       proposeModal(H, 'course', c.id, c.name, () => { props = null; });
       return;
     } else if (d.copy != null) {
-      if (!confirm(t('ceCopyAsk'))) return;
+      if (!(await ask(t('ceCopyAsk')))) return;
       try { await flush(H, c); const r = await api.copy(c.id); mine.list.push(r.course); H.go(`${R.courses}/${r.course.id}`); } catch (err) { H.toast(H.errText(err)); }
       return;
     } else if (d.hide != null) {
@@ -571,7 +572,7 @@ function lessonPage(H, P, c, tp, l) {
     if (d.add) { if (l.acts.length < 5) l.acts.push(blank(d.add)); }
     else if (!b.closest('[data-act-i]')) return;
     else if (d.am) move(l.acts, +b.closest('[data-act-i]').dataset.actI, +d.am);
-    else if (d.adel != null) { if (!confirm(t('ceDelAct'))) return; l.acts.splice(+b.closest('[data-act-i]').dataset.actI, 1); }
+    else if (d.adel != null) { if (!(await ask(t('ceDelAct')))) return; l.acts.splice(+b.closest('[data-act-i]').dataset.actI, 1); }
     else if (d.opt != null) {
       const a = actOf(b), cat = catalogOf(a.kind), box = b.closest('[data-field]'), f = cat.fields.find(x => x.key === box.dataset.field), x = JSON.parse(d.opt), v = gameValues(cat, a.p);
       if (f.type === 'multi') { const cur = v[f.key].includes(x) ? v[f.key].filter(y => y !== x) : [...v[f.key], x]; if (cur.length < (f.min || 1)) return; v[f.key] = cur; } else v[f.key] = x;

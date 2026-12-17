@@ -22,6 +22,7 @@ import { renderCourse, renderCourseLesson, forgetCourses } from './school/course
 import { gradeById, gradeName, UNI, PRE } from './school/index.js';
 import { PARENT_TEXT, renderParentPage, icon, teacherStartHtml, adultMode, kidTabHtml, bindKidTab, kidLinksBox, isFamily, head as pHead, group as pGroup } from './parents.js';
 import { renderKidHome, renderRewards, tabbar, tabOf } from './home.js';
+import { ask } from './dialog.js';
 
 addText(GAME_TEXT);
 addText(PARENT_TEXT);
@@ -558,8 +559,8 @@ function renderWho() {
 function requireLogout() {
   if (viewing) { endView(); return; }   // 'view as a kid': back to the admin page
   const out = async () => { await logout(); sfx.tap(); go('#/'); };
-  if (isParent()) { if (confirm(t('logoutConfirm'))) out(); }
-  else parentGate(() => { if (confirm(t('logoutConfirm'))) out(); }, () => route());
+  if (isParent()) { ask(t('logoutConfirm')).then(ok => { if (ok) out(); }); }
+  else parentGate(() => { ask(t('logoutConfirm')).then(ok => { if (ok) out(); }); }, () => route());
 }
 
 // ───────────────────────── Kid profile (add / edit), parents only ─────────────────────────
@@ -632,7 +633,7 @@ function renderKidForm(id) {
     if (sp) sp.onclick = () => { keepName(); pinPad(t('pinChoose'), pin => { f.pin = pin; closeModal(); draw(); return true; }); };
     const dk = $('[data-act="delkid"]');
     if (dk) dk.onclick = async () => {
-      if (!confirm(t('deleteConfirm', { name: kid.name }))) return;
+      if (!(await ask(t('deleteConfirm', { name: kid.name })))) return;
       try { await deleteKid(kid.id); sfx.trash(); go(state.setup ? '#/ba-me/gia-dinh' : '#/ai-choi'); } catch (e) { toast(errText(e)); }
     };
     $('[data-act="savekid"]').onclick = async () => {
@@ -868,13 +869,13 @@ function renderKidSettings(id, tab, lockNow = null) {
     put({ password }, true);
   };
   $('[data-act="reset"]').onclick = async () => {
-    if (!confirm(t('resetConfirm', { name: kid.name }))) return;
+    if (!(await ask(t('resetConfirm', { name: kid.name })))) return;
     resetProgress();
     try { await resetKidOnServer(); toast(t('kSaved')); } catch (e) { toast(errText(e)); }
     route();
   };
   $('[data-act="delkid"]').onclick = async () => {
-    if (!confirm(t('deleteConfirm', { name: kid.name }))) return;
+    if (!(await ask(t('deleteConfirm', { name: kid.name })))) return;
     try { await deleteKid(kid.id); sfx.trash(); go('#/ba-me'); } catch (e) { toast(errText(e)); }
   };
   kidLinksBox(parentH(), id);
@@ -963,7 +964,7 @@ function renderZone(z) {
       </div>`).join('')}</div>` : `<p class="muted">${t('noMyLevels')}</p>`}
     </section>` : ''}
   </main>`;
-  $$('[data-del]').forEach(b => b.onclick = () => { if (confirm(t('deleteLevelQ'))) { deleteCustom(+b.dataset.del); route(); } });
+  $$('[data-del]').forEach(b => b.onclick = async () => { if ((await ask(t('deleteLevelQ')))) { deleteCustom(+b.dataset.del); route(); } });
   $('[data-act="say"]').onclick = () => { if (!speak(tr(zone.intro), { force: true })) toast(t('noVoice')); };
   $$('.level-card.locked').forEach(a => a.onclick = e => { e.preventDefault(); sfx.oops(); });
 }

@@ -2,6 +2,7 @@
 // or by the admin for one teacher account (admin → Accounts). Shows what was made and the students' first passwords.
 import { admin, demo } from '../account.js';
 import { t, addText } from '../i18n.js';
+import { ask } from '../dialog.js';
 
 addText({
   dmTitle: ['Dữ liệu mẫu để dùng thử', 'Sample content to try'],
@@ -23,7 +24,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 
 // famId: the admin making it for a teacher account; none: the signed-in teacher
 export async function makeDemo(H, famId, username, done) {
-  if (!confirm(t('dmAsk', { u: username }))) return;
+  if (!(await ask(t('dmAsk', { u: username })))) return;
   H.toast(t('dmBusy'));
   try {
     const r = await (famId ? admin.demo(famId) : demo());

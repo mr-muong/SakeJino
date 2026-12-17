@@ -18,6 +18,7 @@ export function userFrom(full) {
 }
 import { t, tr, addText } from './i18n.js';
 import { gradeName, PRE, UNI } from './school/index.js';
+import { ask } from './dialog.js';
 
 addText({
   rmNew: ['Tạo lớp mới', 'New class'],
@@ -527,7 +528,7 @@ async function roomPage(H, P, id, all = false) {
     if (made.length) slips = made; draw();
   };
   const reset = async list => {
-    if (!confirm(list.length === 1 ? t('saResetAsk', { name: list[0].name }) : t('rgResetAsk', { n: list.length }))) return;
+    if (!(await ask(list.length === 1 ? t('saResetAsk', { name: list[0].name }) : t('rgResetAsk', { n: list.length })))) return;
     const made = [];
     for (const l of list) { try { made.push(await rooms.resetPassword(l.room, l.id)); sel.delete(l.key); } catch (er) { H.toast(`${l.name}: ${H.errText(er)}`); } }
     await reload();
@@ -536,7 +537,7 @@ async function roomPage(H, P, id, all = false) {
   const remove = async list => {
     const del = list.filter(l => l.kind === 'managed'), out = list.filter(l => l.kind !== 'managed');
     const ask = list.length === 1 ? t(del.length ? 'rgDeleteAsk1' : 'rgLeaveAsk1', { name: list[0].name }) : t('rgRemoveAsk', { d: del.length, o: out.length });
-    if (!confirm(ask)) return;
+    if (!(await ask(ask))) return;
     for (const l of list) {
       try {
         if (l.kind === 'managed') await rooms.removeStudent(l.room, l.id);
@@ -648,16 +649,16 @@ async function roomPage(H, P, id, all = false) {
     if (act === 'save') return saveGrid(b);
     if (act === 'giveall') {
       const old = lines().filter(l => l.kind === 'old' && l.room);
-      if (!confirm(t('saGiveAllAsk', { n: old.length }))) return;
+      if (!(await ask(t('saGiveAllAsk', { n: old.length })))) return;
       return give(old);
     }
     if (act === 'print') return window.print();
     if (act === 'copyall') { const txt = slips.map(slipText).join('\n\n'); try { await navigator.clipboard.writeText(txt); H.toast(t('rmCopied')); } catch { H.toast(txt); } return; }
     if (act === 'slipsdone') { slips = null; return draw(); }
     if (act === 'copy') { try { await navigator.clipboard.writeText(room.code); H.toast(t('rmCopied')); } catch { H.toast(room.code); } return; }
-    if (act === 'code') { if (!confirm(t('rmNewCodeAsk'))) return; try { room = (await rooms.newCode(id)).room; draw(); } catch (er) { failTo(H)(er); } return; }
+    if (act === 'code') { if (!(await ask(t('rmNewCodeAsk')))) return; try { room = (await rooms.newCode(id)).room; draw(); } catch (er) { failTo(H)(er); } return; }
     if (act === 'delete') {
-      if (!confirm(t('rmDeleteAsk', { name: room.name }))) return;
+      if (!(await ask(t('rmDeleteAsk', { name: room.name })))) return;
       try { await rooms.remove(id); await refreshMe(); H.go(R.rooms); } catch (er) { failTo(H)(er); }
     }
   };

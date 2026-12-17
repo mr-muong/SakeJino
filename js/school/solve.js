@@ -8,6 +8,7 @@
 import { t, addText } from '../i18n.js';
 import { sfx } from '../sound.js';
 import { asLines, sayOf, gradeSolve, pretty, numsIn } from './expr.js';
+import { ask, askText } from '../dialog.js';
 
 export { solvePending, solveHasWork, solveDone } from './expr.js';
 
@@ -132,7 +133,7 @@ export function bindSolve(root, q, ui, get, set, redraw) {
   const lineOf = el => { const d = el.closest('.sv-line'); return d ? +d.dataset.l : -1; };
   const partOf = el => { const d = el.closest('.sv-part'); return d ? d.dataset.p : ''; };
   const showKp = () => { const el = root.querySelector('.sv-expr.on, .sv-box.on'); if (el) el.scrollIntoView({ block: 'center' }); };
-  root.addEventListener('click', ev => {
+  root.addEventListener('click', async ev => {
     const b = ev.target.closest('button');
     if (!b || !root.contains(b)) {   // a tap on a line makes it the one being written
       const li = ev.target.closest('.sv-line');
@@ -159,7 +160,7 @@ export function bindSolve(root, q, ui, get, set, redraw) {
       const p = ui.pick || '', at = insertAt(A, p);
       let line;
       if (sv === 'own') {
-        const txt = (window.prompt(t('svOwnAsk')) || '').trim().replace(/\s+/g, ' ').slice(0, 160);
+        const txt = ((await askText(t('svOwnAsk'))) || '').trim().replace(/\s+/g, ' ').slice(0, 160);
         if (!txt) return;
         line = { p, k: 'say', t: txt };
       } else line = { p, k: 'say', w: words(clauses(q.prompt)[+b.dataset.cl]) };
@@ -170,7 +171,7 @@ export function bindSolve(root, q, ui, get, set, redraw) {
     if (li < 0 || !A.ln[li]) return;
     const l = A.ln[li];
     if (sv === 'edit') {
-      const txt = window.prompt(t('svOwnAsk'), l.t || '');
+      const txt = (await askText(t('svOwnAsk'), l.t || ''));
       if (txt == null) { ui.l = li; redraw(); return; }
       l.t = txt.trim().replace(/\s+/g, ' ').slice(0, 160); ui.l = li; keep(A); redraw(); return;
     }
@@ -184,7 +185,7 @@ export function bindSolve(root, q, ui, get, set, redraw) {
     if (b.dataset.gap != null) { ui.l = li; ui.i = +b.dataset.gap; sfx.tap(); redraw(); return; }
     if (b.dataset.q != null) {
       let word = b.dataset.q;
-      if (!word) word = (window.prompt(t('svOtherAsk')) || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+      if (!word) word = ((await askText(t('svOtherAsk'))) || '').trim().replace(/\s+/g, ' ').slice(0, 30);
       if (!word) return;
       const at = ui.l === li && ui.i != null ? ui.i : l.w.length;
       const add = word.split(' ').map(x => '+' + x);
@@ -197,7 +198,7 @@ export function bindSolve(root, q, ui, get, set, redraw) {
       A.ln[li] = A.ln[j]; A.ln[j] = l; ui.l = j; keep(A); sfx.tap(); redraw(); return;
     }
     if (sv === 'del') {
-      if (!confirm(t('svDelAsk'))) return;
+      if (!(await ask(t('svDelAsk')))) return;
       A.ln.splice(li, 1); ui.l = -1; ui.i = null; keep(A); redraw();
     }
   });

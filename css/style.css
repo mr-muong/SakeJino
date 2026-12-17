@@ -2439,3 +2439,12 @@ html[data-adult] .pset > input:not([type="checkbox"]):not([type="radio"]):not([t
 .sv-kpkeys.f .sv-kprow { max-width: 320px; margin-left: auto; margin-right: auto; }
 .sv-kpdone { width: 100%; }
 .sv-wl { margin: .15rem 0; }
+
+/* The site's own yes / no and text boxes (js/dialog.js), above any open modal */
+.dlg-wrap { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 1rem; background: #0008; opacity: 0; transition: opacity .15s; }
+.dlg-wrap.show { opacity: 1; }
+.dlg-wrap .modal { transform: none; max-width: 400px; }
+.dlg-msg { font-size: 1.1rem; margin: 0 0 1rem; white-space: normal; }
+.dlg-in { width: 100%; box-sizing: border-box; font-size: 1.1rem; margin-bottom: 1rem; }
+.dlg-row { display: flex; gap: .6rem; justify-content: center; }
+.dlg-row .btn { flex: 1 1 0; min-width: 0; justify-content: center; text-align: center; }

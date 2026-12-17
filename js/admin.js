@@ -11,6 +11,7 @@ import { icon, head as pageHead, viewGroup, bindView } from './parents.js';
 import { sharedAdminHtml, bindSharedAdmin, tplFilterHtml, tplLibHtml } from './shared-tpl.js';
 import { renderTplView, playTplLesson } from './admin-tpl.js';
 import { shell } from './adult/shell.js';
+import { ask } from './dialog.js';
 
 export const ADMIN_TEXT = {
   ...IMPORT_TEXT,
@@ -630,10 +631,10 @@ function bindSystem(H, reload) {
   const busy = async (b, fn) => { b.disabled = true; try { sys = await fn(); reload(); } catch (e) { b.disabled = false; H.toast(H.errText(e)); } };
   const fr = $('[data-a="disk-fresh"]');
   if (fr) fr.onclick = async () => { fr.disabled = true; try { disk = await admin.disk(true); reload(); } catch (e) { fr.disabled = false; H.toast(H.errText(e)); } };
-  $$('[data-sys]').forEach(b => b.onclick = () => {
+  $$('[data-sys]').forEach(b => b.onclick = async () => {
     const a = b.dataset.sys;
     if (a === 'backup') return busy(b, () => admin.backup()).then(() => H.toast(t('aBackupDone')));
-    if (a === 'stop' && !confirm(t('aVoJobStopAsk'))) return;
+    if (a === 'stop' && !(await ask(t('aVoJobStopAsk')))) return;
     busy(b, () => admin.voice(a)).then(() => a === 'retry' && H.toast(t('aVoRetried')));
   });
   // try the voice: what a kid would hear for this text
@@ -705,11 +706,11 @@ function bindAll(H, load, sub, arg) {
     if (sel) sel.onchange = () => act(() => admin.family(f.id, { maxKids: sel.value ? +sel.value : null }), t('aSaved'));
     const sc = $('[data-a="scan"]', box);
     if (sc) sc.onchange = () => act(() => admin.family(f.id, { scanQuota: sc.value === '' ? null : +sc.value }), t('aSaved'));
-    $('[data-a="lock"]', box).onclick = () => { if (f.locked || confirm(t('aLockConfirm', { u: f.username }))) act(() => admin.family(f.id, { locked: !f.locked })); };
+    $('[data-a="lock"]', box).onclick = async () => { if (f.locked || (await ask(t('aLockConfirm', { u: f.username })))) act(() => admin.family(f.id, { locked: !f.locked })); };
     const dm = $('[data-a="demo"]', box);
     if (dm) dm.onclick = () => makeDemo(H, f.id, f.username, () => load());
     $('[data-a="resetpw"]', box).onclick = async () => {
-      if (!confirm(t('aResetConfirm', { u: f.username }))) return;
+      if (!(await ask(t('aResetConfirm', { u: f.username })))) return;
       try { const r = await admin.resetPassword(f.id); showTemp(H, f.username, r.password); } catch (e) { fail(e); }
     };
   }
@@ -720,7 +721,7 @@ function bindAll(H, load, sub, arg) {
     act(() => admin.invite({ kind: $('#inv-kind').value, maxUses: +$('#inv-uses').value || 1, days: +$('#inv-days').value || 0, note: $('#inv-note').value.trim() }));
   };
   $$('[data-a="copy"]').forEach(b => b.onclick = () => copy(H, b.dataset.code));
-  $$('[data-a="revoke"]').forEach(b => b.onclick = () => { if (confirm(t('aRevokeConfirm', { c: b.dataset.code }))) act(() => admin.revoke(+b.dataset.inv)); });
+  $$('[data-a="revoke"]').forEach(b => b.onclick = async () => { if ((await ask(t('aRevokeConfirm', { c: b.dataset.code })))) act(() => admin.revoke(+b.dataset.inv)); });
   const lg = $('[data-a="legacy"]'); if (lg) lg.onchange = () => act(() => admin.settings({ legacyInvite: lg.checked }), t('aSaved'));
   // system defaults
   const on = (k, fn) => { const el = $(`[data-a="${k}"]`); if (el) el.onchange = fn; };

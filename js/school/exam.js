@@ -31,6 +31,7 @@ import { dragDrop } from '../games/kit.js';
 import { shrink, addPhoto, removePhoto, newPhotoId, thumbsHtml } from './photos.js';
 import { solveHtml, bindSolve, workHtml, bindSayMarks, solvePoints, solveDone, solvePending, solveHasWork } from './solve.js';
 import { canRecord, canSend, recordTake, sendTake, takeId, micClose } from '../mic.js';
+import { ask } from '../dialog.js';
 
 addText({
   examTitle: ['Lâu đài thi', 'Test castle'],
@@ -550,7 +551,11 @@ function question(H) {
     </div>
   </main>`;
   const back = $('.topbar > a.btn');
-  if (back) back.addEventListener('click', ev => { if (!confirm(t('examQuit'))) { ev.preventDefault(); ev.stopPropagation(); } else { run = null; stopTicker(); if (spkRec) { spkRec.take.stop(); spkRec = null; } micClose(); } }, { capture: true });
+  if (back) back.addEventListener('click', ev => {   // the site's own question: the link waits for the answer
+    ev.preventDefault(); ev.stopPropagation();
+    const href = back.getAttribute('href');
+    ask(t('examQuit')).then(ok => { if (!ok) return; run = null; stopTicker(); if (spkRec) { spkRec.take.stop(); spkRec = null; } micClose(); location.hash = href; });
+  }, { capture: true });
   const box = $('.top-right');
   if (box) box.insertAdjacentHTML('afterbegin', `<span class="pill exam-clock" aria-live="off">⏱ --:--</span>`);
   tick(H); stopTicker(); ticker = setInterval(() => tick(H), 1000);
@@ -697,9 +702,9 @@ function go(H, i) {
   run.i = i; sfx.tap(); question(H); window.scrollTo(0, 0);
 }
 
-function submit(H) {
+async function submit(H) {
   const left = run.test.questions.filter((q, k) => q.type !== 'manual' && !answeredQ(q, run.ans[k])).length;
-  if (left && !confirm(t('examLeft', { n: left }))) return;
+  if (left && !(await ask(t('examLeft', { n: left })))) return;
   handIn(H);
 }
 function handIn(H) {

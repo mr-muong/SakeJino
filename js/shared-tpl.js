@@ -3,6 +3,7 @@
 import { shared } from './account.js';
 import { t, tr, addText } from './i18n.js';
 import { icon } from './parents.js';
+import { ask, askText } from './dialog.js';
 
 addText({
   shKFrame: ['Khung sổ điểm', 'Grade-book frame'],
@@ -195,11 +196,11 @@ export function tplLibHtml(d, kind, f) {
 export function bindSharedAdmin(H, reload) {
   $$('[data-sh]').forEach(b => b.onclick = async () => {
     const { sh: action, k, id } = b.dataset, extra = {};
-    if (action === 'delete' && !confirm(t('shDelAsk', { n: b.dataset.name }))) return;
+    if (action === 'delete' && !(await ask(t('shDelAsk', { n: b.dataset.name })))) return;
     if (action === 'rename' || action === 'promote') {
-      const name = prompt(t('shName'), b.dataset.name || ''); if (name == null) return;
+      const name = (await askText(t('shName'), b.dataset.name || '')); if (name == null) return;
       extra.name = name.trim();
-      if (action === 'rename') { const note = prompt(t('shNote'), b.dataset.note || ''); if (note == null) return; extra.note = note.trim(); }
+      if (action === 'rename') { const note = (await askText(t('shNote'), b.dataset.note || '')); if (note == null) return; extra.note = note.trim(); }
     }
     b.disabled = true;
     try { await shared.act(k, id, action, extra); if (action === 'promote') H.toast(t('shPromoted')); reload(); }

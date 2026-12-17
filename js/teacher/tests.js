@@ -10,6 +10,7 @@ import { frameKey, frameText } from '../school/mix.js';
 import { head, group, row, icon } from '../parents.js';
 import { libraryHtml, bindLibrary, assignedHtml, startDraft, blankQ } from '../admin-import.js';
 import { R } from '../adult/paths.js';
+import { ask } from '../dialog.js';
 
 addText({
   tbBank: ['Kho đề', 'Test bank'],
@@ -245,7 +246,7 @@ export function renderTestFrames(H) {
     $$('[data-edit]').forEach(b => b.onclick = () => { editing = structuredClone(c.frames.find(f => f.id === b.dataset.edit)); draw(); window.scrollTo(0, 0); });
     $$('[data-del]').forEach(b => b.onclick = async () => {
       const f = c.frames.find(x => x.id === b.dataset.del);
-      if (!confirm(t('tfDelAsk', { n: f.name }))) return;
+      if (!(await ask(t('tfDelAsk', { n: f.name })))) return;
       try { await adminLib.frames.remove(f.id); await loadAll(); draw(); } catch (e) { fail(H)(e); }
     });
     if (editing) bindEditor();

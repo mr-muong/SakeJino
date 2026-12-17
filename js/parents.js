@@ -20,6 +20,7 @@ import { renderCoursePages } from './course-edit.js';
 import { renderRoomPages, renderStudentsPage, roomRows } from './rooms.js';
 import { renderMyGrades } from './gradebook.js';
 import { gradeName, lessonById } from './school/index.js';
+import { ask } from './dialog.js';
 
 export const PARENT_TEXT = {
   pJoinHead: ['Lớp học của các bé', 'The kids\' classes'],
@@ -468,7 +469,7 @@ function speakPage(H, arg) {
       return;
     }
     if (e.target.closest('[data-act="clear"]')) {
-      if (!confirm(t('rcClearAsk'))) return;
+      if (!(await ask(t('rcClearAsk')))) return;
       for (const r of list.filter(x => x.mark != null)) { try { await recordings.drop(r.id); list = list.filter(x => x !== r); } catch { /* kept for next time */ } }
       draw();
     }
@@ -598,7 +599,7 @@ function familyPage(H) {
   </div>`;
   const rs = $('#reset');
   if (rs) rs.onclick = async () => {
-    if (!confirm(t('resetConfirm', { name: state.name }))) return;
+    if (!(await ask(t('resetConfirm', { name: state.name })))) return;
     resetProgress();
     try { await resetKidOnServer(); } catch (e) { H.toast(H.errText(e)); }
     H.route();
@@ -688,7 +689,7 @@ async function linksBox(H, onlyKid = null) {
       };
     }
     $$('[data-l-end]', box).forEach(b => b.onclick = async () => {
-      if (!confirm(t(isClass() ? 'pUnlinkAsk' : 'pLeaveAsk'))) return;
+      if (!(await ask(t(isClass() ? 'pUnlinkAsk' : 'pLeaveAsk')))) return;
       try { const r = await classes.leave(+b.dataset.lEnd); draw(isClass() ? { ...d, ...r } : r); } catch (e) { fail(e); }
     });
   };

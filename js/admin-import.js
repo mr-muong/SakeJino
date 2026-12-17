@@ -10,6 +10,7 @@ import { t } from './i18n.js';
 import { R } from './adult/paths.js';
 import { icon } from './parents.js';
 import { noteModal } from './shared-tpl.js';
+import { ask } from './dialog.js';
 
 export const IMPORT_TEXT = {
   iLib: ['Thư viện đề', 'Test library'],
@@ -467,7 +468,10 @@ function drawEditor(H) {
   $$('[data-a="addfield"]').forEach(el => el.onclick = () => { Q(el).fields.push({ label: '', answer: '' }); redraw(); });
   $$('[data-a="delq"]').forEach(el => el.onclick = () => { d.questions.splice(+el.dataset.q, 1); redraw(); });
   $('[data-a="addq"]').onclick = () => { d.questions.push(blankQ((d.questions.at(-1)?.number || 0) + 1)); redraw(); };
-  $('[data-a="back"]').onclick = e => { if (!confirm(t('iLeave'))) { e.preventDefault(); return; } draft = null; };
+  $('[data-a="back"]').onclick = e => {   // the site's own question: the link waits for the answer
+    e.preventDefault(); const href = e.currentTarget.getAttribute('href');
+    ask(t('iLeave')).then(ok => { if (ok) { draft = null; location.hash = href; } });
+  };
   $('[data-a="publish"]').onclick = async () => {
     const err = $('.aimp-err');
     const problem = check(d);

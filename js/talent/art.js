@@ -5,6 +5,7 @@ import { state, recordWin } from '../store.js';
 import { t, tr, addText } from '../i18n.js';
 import { sfx, speak } from '../sound.js';
 import * as art from '../art.js';
+import { ask } from '../dialog.js';
 
 addText({
   artTitle: ['Vẽ', 'Drawing'],
@@ -233,7 +234,7 @@ function freeBoard(H) {
     $$('.art-pen').forEach(x => x.classList.toggle('on', x === b));
   };
   $('[data-size]').oninput = e => { size = +e.target.value; };
-  $('[data-clear]').onclick = () => { if (confirm(t('artClearAsk'))) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.restore(); paper = null; } };
+  $('[data-clear]').onclick = async () => { if ((await ask(t('artClearAsk')))) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.restore(); paper = null; } };
   const onResize = () => {
     if (window.innerWidth !== screenW) { screenW = window.innerWidth; boardH(); fit(); cv.scrollIntoView({ block: 'end', behavior: 'smooth' }); }
     else fit();

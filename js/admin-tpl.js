@@ -11,6 +11,7 @@ import { topicsHtml, courseSize } from './course-view.js';
 import { actReady } from './course-edit.js';
 import { playCourseLesson } from './school/course.js';
 import { shName, shWho, tplHash, noteModal } from './shared-tpl.js';
+import { ask, askText } from './dialog.js';
 
 addText({
   tvBackAsks: ['Chờ duyệt', 'To approve'],
@@ -165,11 +166,11 @@ function bind(H, kind, id, x, own) {
     const action = b.dataset.tv, extra = {};
     if (action === 'ok') { const r = await noteModal(H, { title: t('tvApprove'), label: t('shOkNote'), ok: t('shOk') }); if (r === null) return; extra.reply = r; }
     if (action === 'no') { const r = await noteModal(H, { title: t('tvReject'), label: t('shWhyNo'), ok: t('tvReject'), need: true }); if (r === null) return; extra.reply = r; }
-    if (action === 'delete' && !confirm(t('shDelAsk', { n: shName(x) }))) return;
+    if (action === 'delete' && !(await ask(t('shDelAsk', { n: shName(x) })))) return;
     if (action === 'rename' || action === 'promote') {
-      const name = prompt(t('shName'), shName(x)); if (name == null) return;
+      const name = (await askText(t('shName'), shName(x))); if (name == null) return;
       extra.name = name.trim();
-      if (action === 'rename') { const note = prompt(t('shNote'), x.note || ''); if (note == null) return; extra.note = note.trim(); }
+      if (action === 'rename') { const note = (await askText(t('shNote'), x.note || '')); if (note == null) return; extra.note = note.trim(); }
     }
     b.disabled = true;
     try {

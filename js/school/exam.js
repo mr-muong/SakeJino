@@ -498,7 +498,34 @@ const promptOf = q => q.type === 'wgroup' ? q.show : q.type !== 'fields' ? q.pro
   : inlineBoxes(q) ? q.prompt.split('\n').filter(ln => !/[☐□]/.test(ln)).join('\n')
   : q.prompt.split('\n').filter((ln, i) => !i || !q.fields.some(f => norm(f.label) && norm(ln) === norm(f.label))).join('\n');
 
-const maxPhotos = q => (pts(q) >= 3 ? 3 : 2);   // a paragraph may take more than one page
+const maxPhotos = q => (pts(q) >= 3 ? 3 : 2);
+
+// Which questions of a test go with its reading (the text is shown above those only, not above a spelling or writing task).
+// Tagged questions (generated tests): the 'Đọc hiểu' ones. Untagged ones (class tests, imported): the first questions up to
+// the last that names the text ('trong bài', its title, a name or number of the text), before spelling and writing start.
+const NOT_READ = /^(Chính tả|Viết đoạn|Nghe\s*[–-]\s*viết|Đọc thành tiếng)/i;
+function readsOf(test) {
+  if (test._reads) return test._reads;
+  const text = String(test.passage || ''), toks = text.split(/\s+/), names = [];
+  toks.forEach((w, i) => {   // names and numbers of the text: a capital not starting a sentence, or a digit
+    const c = w.replace(/^[“"'(«]+|[.,;:!?…”"')»]+$/g, '');
+    const start = i === 0 || /[.!?:…"”]$/.test(toks[i - 1]);
+    if (c.length > 1 && (/\d/.test(c) || (!start && c[0] !== c[0].toLowerCase())) && names.indexOf(c) < 0) names.push(c);
+  });
+  const lower = s => String(s || '').toLowerCase();
+  const hits = q => q.type === 'wgroup' ? q.src === 'text'
+    : /trong bài|bài đọc|câu chuyện|theo bài|đoạn văn trên/i.test(q.prompt) || (test.passageTitle && lower(q.prompt).indexOf(lower(test.passageTitle)) >= 0)
+      || names.some(n => (' ' + q.prompt + ' ').replace(/[.,;:!?…“”"'()]/g, ' ').indexOf(' ' + n + ' ') >= 0);
+  let last = -1;
+  for (let k = 0; k < test.questions.length; k++) {
+    const q = test.questions[k];
+    if (NOT_READ.test(q.prompt) || (q.tag && !/Đọc hiểu/i.test(q.tag))) break;   // spelling, writing: the reading part is over
+    if (hits(q) || q.tag) last = k;
+  }
+  const out = test.questions.map((q, k) => (q.tag ? /Đọc hiểu/i.test(q.tag) || (q.type === 'wgroup' && q.src === 'text') : k <= last && !NOT_READ.test(q.prompt)));
+  Object.defineProperty(test, '_reads', { value: out });
+  return out;
+}   // a paragraph may take more than one page
 
 function question(H) {
   const { e, test } = run, q = test.questions[run.i], n = test.questions.length, s = subjOf(e);
@@ -545,7 +572,7 @@ function question(H) {
       ${q.answer ? `<button class="btn co-keybtn" data-act="key">🔒 👪 ${t('examParentKey')}</button><p class="co-keytext" hidden>${br(q.answer)}</p>` : ''}`;
   }
   // the reading text: the test's own (Tiếng Việt), or an English question's own text (shown with that question only)
-  const P = q.passage ? { title: q.passageTitle, text: q.passage, en: q.passageLang === 'en' } : test.passage ? { title: test.passageTitle, text: test.passage } : null;
+  const P = q.passage ? { title: q.passageTitle, text: q.passage, en: q.passageLang === 'en' } : test.passage && readsOf(test)[run.i] ? { title: test.passageTitle, text: test.passage } : null;
   const say = e.subject === 'ta' && q.speak ? `<button class="btn icon" data-act="say" aria-label="🔊">🔊</button>` : '';
   // (back leads out to the castle: the question page has the test's own address, a link to it would not move)
   H.app.innerHTML = `${H.topbar({ back: `#/thi/k${e.term}`, title: `🏰 ${t('examQ', { i: run.i + 1, n })}<span class="t-name"> · ${esc(e.title)}</span>` })}

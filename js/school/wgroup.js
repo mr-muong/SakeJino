@@ -16,8 +16,8 @@ addText({
     'Drag words from the reading above into the right group (or tap a word, then the group). Two words side by side in one group make one word.'],
   wgSent: ['Kéo chữ trong câu vào nhóm (hoặc chạm chữ rồi chạm nhóm). Hai chữ liền nhau thả vào cùng nhóm thành một từ.',
     'Drag words of the sentence into the group (or tap a word, then the group). Two words side by side make one word.'],
+  wgUndo: ['Chạm vào từ đã xếp để bỏ ra.', 'Tap a word in a group to take it out.'],
   wgNeed: ['{n} từ', '{n} words'],
-  wgFull: ['Nhóm này đủ từ rồi. Chạm ✕ để bỏ bớt.', 'This group is full. Tap ✕ to take one out.'],
   wgDel: ['Bỏ ra', 'Take out'],
   wgOk: ['Đúng', 'Right'], wgBad: ['Chưa đúng', 'Not right'], wgAsk: ['Ba Mẹ xem', 'For a grown-up'],
 });
@@ -122,11 +122,11 @@ export function wgHtml(q, a) {
   const tray = q.src === 'list' ? `<div class="wg-tray" data-drop="tray">${q.words.map((w, i) => (placed.has(wnorm(w)) ? '' : `<span class="wg-card" data-drag="w${i}">${esc(w)}</span>`)).join('')}</div>`
     : q.src === 'sentence' ? `<p class="wg-sent">${wgTextHtml(q, a, q.text)}</p>` : '';
   return `<div class="wg" data-wg>
-    <p class="muted small">🧩 ${t(q.src === 'list' ? 'wgList' : q.src === 'text' ? 'wgText' : 'wgSent')}</p>
+    <p class="muted small">🧩 ${t(q.src === 'list' ? 'wgList' : q.src === 'text' ? 'wgText' : 'wgSent')} ${t('wgUndo')}</p>
     ${tray}
     <div class="wg-groups n${q.groups.length}">${q.groups.map((g, gi) => `<div class="wg-group g${gi}" data-drop="g${gi}">
       <div class="wg-head">${esc(g.name)}${q.src !== 'list' ? ` <small>(${t('wgNeed', { n: g.need })})</small>` : ''}</div>
-      <div class="wg-in">${A.g[gi].map((it, ii) => `<span class="wg-card in" data-drag="p${gi}.${ii}">${esc(it.t)}<button class="wg-x" data-wgx="${gi}.${ii}" aria-label="${t('wgDel')}">✕</button></span>`).join('')}
+      <div class="wg-in">${A.g[gi].map((it, ii) => `<span class="wg-card in" data-drag="p${gi}.${ii}">${esc(it.t)}<span class="wg-x" aria-hidden="true">✕</span></span>`).join('')}
         ${q.src !== 'list' ? Array.from({ length: Math.max(0, g.need - A.g[gi].length) }, () => '<span class="wg-slot"></span>').join('') : ''}</div></div>`).join('')}</div>
   </div>`;
 }
@@ -141,8 +141,10 @@ export function wgDrop(q, a, src, dst, textOf) {
   if (!into) return null;
   if (src[0] === 'p') {   // moved from one group to another
     if (src.slice(1).split('.')[0] === String(gi)) return null;
-    if (q.src !== 'list' && into.length >= q.groups[gi].need) return { full: true };
-    const it = take(src.slice(1)); if (it) into.push(it); return A;
+    const it = take(src.slice(1));
+    if (!it) return null;
+    if (q.src !== 'list' && into.length >= q.groups[gi].need) into.pop();
+    into.push(it); return A;
   }
   if (src[0] === 'w') { into.push({ t: q.words[+src.slice(1)] }); return A; }
   if (src[0] === 't') {
@@ -153,7 +155,7 @@ export function wgDrop(q, a, src, dst, textOf) {
     const next = into.find(it => it.e === i - 1 && !/[.,;:!?…]/.test(toks[it.e].post)), prev = into.find(it => it.s === i + 1 && !/[.,;:!?…]/.test(toks[i].post));
     if (next) { next.e = i; next.t = `${next.t} ${w}`; return A; }
     if (prev) { prev.s = i; prev.t = `${w} ${prev.t}`; return A; }
-    if (into.length >= q.groups[gi].need) return { full: true };
+    if (into.length >= q.groups[gi].need) into.pop();   // a full group: the new word takes the last one's place
     into.push({ t: w, s: i, e: i }); return A;
   }
   return null;

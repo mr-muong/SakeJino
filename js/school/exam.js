@@ -580,14 +580,17 @@ function question(H) {
     const redraw = () => { const y = window.scrollY; question(H); window.scrollTo(0, y); };
     matchOff = dragDrop(main, (el, tgt) => {
       const r = wgDrop(q, run.ans[run.i], el.dataset.drag, tgt.dataset.drop, textOf);
-      if (r && r.full) { H.toast(t('wgFull')); sfx.wrong?.(); return; }
       if (!r) return;
       run.ans[run.i] = r; sfx.pick(); redraw();
     });
-    main.addEventListener('click', ev => {
-      const x = ev.target.closest('[data-wgx]');
-      if (!x) return;
-      ev.stopPropagation(); run.ans[run.i] = wgRemove(q, run.ans[run.i], x.dataset.wgx); sfx.tap(); redraw();
+    // a tap (no drag) on a word already in a group takes it out (the whole card is the target: small fingers)
+    let down = null;
+    main.addEventListener('pointerdown', ev => { const c = ev.target.closest('.wg-card.in'); down = c ? { c, x: ev.clientX, y: ev.clientY } : null; });
+    main.addEventListener('pointerup', ev => {
+      const d = down; down = null;
+      if (!d || ev.target.closest('.wg-card.in') !== d.c || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) >= 8) return;
+      const id = d.c.dataset.drag.slice(1);
+      setTimeout(() => { run.ans[run.i] = wgRemove(q, run.ans[run.i], id); sfx.tap(); redraw(); }, 0);
     });
   }
   const sbox = $('[data-solve]', main);

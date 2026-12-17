@@ -426,6 +426,8 @@ export async function sync() {
   }
 }
 function flush() { clearTimeout(timer); return sync(); }
+// send now (a grown-up's marks: the Parents' Corner may lock before the usual few seconds are up)
+export const syncNow = () => flush().catch(() => null);
 
 setSaver(schedule);
 if (typeof window !== 'undefined') {

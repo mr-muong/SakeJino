@@ -25,7 +25,7 @@ import * as art from '../art.js';
 import { sfx, speak, speakEn, speakVi, warmSpeech, toggleRead } from '../sound.js';
 import { makeTest, topicTestable } from './exam-gen.js';
 import { mixTest } from './mix.js';
-import { acct, getBoard, isClass, isAdmin } from '../account.js';
+import { acct, getBoard, isClass, isAdmin, syncNow } from '../account.js';
 import { R } from '../adult/paths.js';
 import { dragDrop } from '../games/kit.js';
 import { shrink, addPhoto, removePhoto, newPhotoId, thumbsHtml } from './photos.js';
@@ -111,9 +111,11 @@ addText({
   examFull: ['Đủ điểm', 'Full'],
   examHalf: ['Nửa điểm', 'Half'],
   examZero: ['Chưa được', 'Not yet'],
-  examSkip: ['Bỏ qua', 'Skip'],
+  examSkip: ['Chấm sau', 'Later'],
+  examWaitQ: ['⏳ Chờ Ba Mẹ chấm (đang tính 0 điểm)', '⏳ Waiting for a grown-up (0 for now)'],
+  examWaitN: ['⏳ Còn {n} câu chờ Ba Mẹ chấm, điểm sẽ tăng khi chấm xong.', '⏳ {n} answers wait for a grown-up; the score goes up once they are marked.'],
   examMarkDone: ['Xem điểm', 'See the score'],
-  examMarkLater: ['Chỉ tính phần máy chấm', 'Count the checked part only'],
+  examMarkLater: ['Chấm sau', 'Mark later'],
   examSnap: ['Chụp bài làm', 'Photo of my answer'],
   examSnapNote: ['Chụp rõ phần con viết trên giấy để Ba Mẹ (hoặc cô) xem và chấm.', 'Take a clear photo of what you wrote, for your parents (or teacher) to mark.'],
   examSnapBusy: ['Đang thu nhỏ ảnh…', 'Making the photo small…'],
@@ -742,6 +744,7 @@ function handIn(H) {
   micClose();
   run.test.questions.forEach((q, k) => { if (q.type === 'solve' && !solvePending(q, run.ans[k])) run.marks[k] = ''; });
   run.test.questions.forEach((q, k) => { if (q.type === 'wgroup' && !wgPending(q, run.ans[k])) run.marks[k] = ''; });
+  run.test.questions.forEach((q, k) => { if (isMan(q) && run.marks[k] == null && run.ans[k] == null && !(run.ph[k] || []).length) run.marks[k] = '0'; });
   // a spoken answer the machine heard line by line has its full points; the rest waits for a parent
   run.test.questions.forEach((q, k) => { if (q.type === 'speak' && q.lines.every((_, j) => spk(run.ans[k]?.[j])?.st === 'p')) run.marks[k] = '1'; });
   if (run.test.questions.some((q, k) => (isMan(q) && run.marks[k] == null) || (waitQ(q) && run.marks[k] == null))) {
@@ -808,20 +811,22 @@ function markScreen(H) {
 // the photos of one written answer (or a line saying there is none, when photos are possible)
 const photosLine = (ids, said) => (ids?.length ? `<div class="co-photos">${thumbsHtml(ids)}</div>` : acct.user && !said ? `<p class="muted small">📷 ${t('examNoPhoto')}</p>` : '');
 
-// Points of every question (null = written answer skipped / not marked), the total and the score out of 10
+// Points of every question (null = a written answer not marked yet: 0 of its points until a grown-up marks it), the total,
+// the score out of 10 and how many answers wait
 function scoreOf(test, ans, marks) {
-  let got = 0, total = 0;
+  let got = 0, total = 0, wait = 0;
   const per = test.questions.map((q, k) => {
     if (q.type === 'wgroup') { total += pts(q); const p = wgPoints(q, ans?.[k], marks?.[k], pts(q)); got += p; return p; }
     if (q.type === 'solve') { total += pts(q); const p = solvePoints(q, ans?.[k], marks?.[k], pts(q)); got += p; return p; }
     if (isMan(q)) {
       const m = marks?.[k];
-      if (m == null || m === 'skip') return null;
-      total += pts(q); const p = pts(q) * +m; got += p; return p;
+      total += pts(q);
+      if (m == null || m === 'skip') { wait++; return null; }
+      const p = pts(q) * +m; got += p; return p;
     }
     total += pts(q); const p = autoPoints(q, ans?.[k]); got += p; return p;
   });
-  return { per, got, total, score: total ? Math.round(got / total * 20) / 2 : 0 };   // out of 10, to the half point
+  return { per, got, total, wait, score: total ? Math.round(got / total * 20) / 2 : 0 };   // out of 10, to the half point
 }
 // Every question with the child's answer and, when not fully right, the key
 function reviewHtml(test, ans, per, ph = {}) {
@@ -832,7 +837,7 @@ function reviewHtml(test, ans, per, ph = {}) {
     else if (q.type === 'fields') mine = q.fields.map((f, i) => `${esc(f.label)}${q.match ? ' →' : q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b class="${fieldOk(f, ans?.[k]?.[i]) ? 'ok' : 'bad'}">${esc(ans?.[k]?.[i] || '—')}</b>`).join(' · ');
     const keyTxt = q.type === 'choice' ? `${'ABCDEF'[q.correct]}. ${esc(q.options[q.correct])}${q.big && q.speak ? ` (🔊 ${esc(q.speak)})` : ''}` : q.type === 'fields' ? q.fields.map(f => `${esc(f.label)}${q.match ? ' →' : q.column && !/=\s*$/.test(f.label) ? ' =' : ''} <b>${esc(f.answer)}</b>`).join(' · ') : br(q.answer);
     return `<li value="${q.number}" class="${full ? 'ok' : ''}"><span class="co-mark">${mark}</span> ${br(inlineBoxes(q) ? q.prompt : promptOf(q))}${q.pic ? ` <span class="co-rpic">${q.pic}</span>` : ''}${q.img && !noPic(q) ? `<br><img class="co-rimg" src="${imgSrc(q.img)}" alt="" loading="lazy">` : ''}
-      ${q.type === 'wgroup' ? `${wgWorkHtml(q, ans?.[k], { marks: true })}<div class="small muted">${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}</div>` : q.type === 'solve' ? `${workHtml(q, ans?.[k], { marks: true })}<div class="small muted">${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}</div>` : q.type === 'speak' ? `${spkLines(q, ans?.[k])}<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>` : q.type !== 'manual' ? `<div class="small">${t('examYour')}: ${mine}</div>` : `${replyHtml(ans?.[k])}<div class="small muted">${p == null ? t('examSkip') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>${ph?.[k]?.length ? `<div class="co-photos">${thumbsHtml(ph[k])}</div>` : ''}`}
+      ${q.type === 'wgroup' ? `${wgWorkHtml(q, ans?.[k], { marks: true })}<div class="small muted">${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}</div>` : q.type === 'solve' ? `${workHtml(q, ans?.[k], { marks: true })}<div class="small muted">${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}</div>` : q.type === 'speak' ? `${spkLines(q, ans?.[k])}<div class="small muted">${p == null ? t('examWaitQ') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>` : q.type !== 'manual' ? `<div class="small">${t('examYour')}: ${mine}</div>` : `${replyHtml(ans?.[k])}<div class="small muted">${p == null ? t('examWaitQ') : `${num(p)}/${num(pts(q))} ${tr(['điểm', 'pt'])}`}</div>${ph?.[k]?.length ? `<div class="co-photos">${thumbsHtml(ph[k])}</div>` : ''}`}
       ${!full ? `<div class="small co-keytext">${t('examKey')}: ${keyTxt}</div>` : ''}</li>`;
   }).join('')}</ol>`;
 }
@@ -850,7 +855,7 @@ function record(marks) {
     Object.assign(prev, { marks: { ...marks }, score, markedAt: Date.now() });
     if (old.hist[0] === prev) { old.last = score; old.miss = [...new Set(miss)].slice(0, 20); }
     if (score > (old.best || 0)) { old.best = score; old.bestSec = run.sec; }
-    save(); return sc;
+    save(); syncNow(); return sc;
   }
   const better = old.tries ? (score > (old.best || 0) || (score === old.best && run.sec < (old.bestSec || 1e9))) : true;
   const attempt = { at: Date.now(), score, sec: run.sec, ...(test.seed != null ? { seed: test.seed } : {}), ans: packAns(run.ans), marks: { ...marks }, late: run.over ? 1 : 0, ...(Object.keys(run.ph).length ? { ph: run.ph } : {}) };
@@ -864,7 +869,7 @@ function record(marks) {
 
 function result(H) {
   const { e, test } = run;
-  const { per, got, total, score } = record(run.marks);
+  const { per, got, total, score, wait } = record(run.marks);
   const medal = medalOf(score), s = subjOf(e);
   medal ? sfx.win() : sfx.oops();
   speak(`${t('examDone')} ${t('examScore', { s: num(score) })}`);
@@ -874,7 +879,8 @@ function result(H) {
       <h2>${run.over && state.examStop !== false ? t('examTimeUp') : t('examDone')}</h2>
       <div class="exam-score">${medal || '📝'} <b>${t('examScore', { s: num(score) })}</b></div>
       <p class="muted">${t('examPoints', { a: num(got), b: num(total) })} · ${t('examTime', { t: mmss(run.sec) })}</p>
-      <p>${medal ? t('examPass') : t('examFail')}</p>
+      ${wait ? `<p><b>${t('examWaitN', { n: wait })}</b></p>` : ''}
+      <p>${medal ? t('examPass') : wait ? '' : t('examFail')}</p>
       <div class="row"><button class="btn" data-act="again">🔄 ${t('examAgain')}</button>
         <a class="btn" href="#/thi/bang">🏅 ${t('boardTitle')}</a>
         <a class="btn primary" href="#/thi/k${e.term}">🏰 ${t('examTitle')} →</a></div>
@@ -972,7 +978,7 @@ export function bindExamParents(H, root = document, who = {}) {
       h.marks = marks; h.score = score; h.markedAt = Date.now(); // markedAt: sync keeps the newest marking (server/merge.mjs)
       if (r.hist[0] === h) r.last = score;
       if (score > (r.best || 0)) { r.best = score; r.bestSec = h.sec; }
-      save(); H.closeModal(); sfx.collect?.(); H.route();
+      save(); syncNow(); H.closeModal(); sfx.collect?.(); H.route();
     };
   });
 }

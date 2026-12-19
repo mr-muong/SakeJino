@@ -20,6 +20,7 @@
 // whether time-up hands the test in (state.examStop).
 import { gradeById, subjectOf, topicsOf } from './index.js';
 import { state, save } from '../store.js';
+import { examCard } from '../cards.js';
 import { t, tr, addText } from '../i18n.js';
 import * as art from '../art.js';
 import { sfx, speak, speakEn, speakVi, warmSpeech, toggleRead } from '../sound.js';
@@ -873,6 +874,13 @@ function reviewHtml(test, ans, per, ph = {}) {
   }).join('')}</ol>`;
 }
 const HIST = 3;   // attempts kept per test (answers only; a generated test is rebuilt from its seed)
+// every attempt's time and score, newest first (the competition season counts a test's first attempt in the season:
+// THIET-KE-SUU-TAP.md section 7); a later marking updates its score
+const RUNS = 40;
+function setRun(r, at, score) {
+  const x = (Array.isArray(r.runs) ? r.runs : []).find(p => p[0] === at);
+  if (x) x[1] = score; else r.runs = [[at, score], ...(r.runs || [])].sort((a, b) => b[0] - a[0]).slice(0, RUNS);
+}
 const packAns = ans => ans.map(a => (Array.isArray(a) ? a.map(x => String(x ?? '').slice(0, 24)) : a === true ? 1 : a ?? null));
 
 // Keep the attempt in the progress (once per attempt: a second call, after the parent marks, updates the same one)
@@ -886,15 +894,18 @@ function record(marks) {
     Object.assign(prev, { marks: { ...marks }, score, markedAt: Date.now() });
     if (old.hist[0] === prev) { old.last = score; old.miss = [...new Set(miss)].slice(0, 20); }
     if (score > (old.best || 0)) { old.best = score; old.bestSec = run.sec; }
-    save(); syncNow(); return sc;
+    setRun(old, prev.at, score);
+    save(); examCard(e.id, score); syncNow(); return sc;
   }
   const better = old.tries ? (score > (old.best || 0) || (score === old.best && run.sec < (old.bestSec || 1e9))) : true;
   const attempt = { at: Date.now(), score, sec: run.sec, ...(test.seed != null ? { seed: test.seed } : {}), ans: packAns(run.ans), marks: { ...marks }, late: run.over ? 1 : 0, ...(Object.keys(run.ph).length ? { ph: run.ph } : {}) };
   run.savedAt = attempt.at;
   (state.exams || (state.exams = {}))[e.id] = { best: better ? score : old.best, bestSec: better ? run.sec : old.bestSec, last: score, sec: run.sec,
     tries: (old.tries || 0) + 1, at: attempt.at, late: attempt.late, name: fullName(e), subject: e.subject, term: e.term,
-    miss: [...new Set(miss)].slice(0, 20), hist: [attempt, ...(old.hist || [])].slice(0, HIST) };
+    miss: [...new Set(miss)].slice(0, 20), hist: [attempt, ...(old.hist || [])].slice(0, HIST),
+    runs: [[attempt.at, score], ...(Array.isArray(old.runs) ? old.runs : [])].slice(0, RUNS) };
   save();
+  examCard(e.id, score);
   return sc;
 }
 
@@ -1015,7 +1026,8 @@ export function bindExamParents(H, root = document, who = {}) {
       h.marks = marks; h.score = score; h.markedAt = Date.now(); // markedAt: sync keeps the newest marking (server/merge.mjs)
       if (r.hist[0] === h) r.last = score;
       if (score > (r.best || 0)) { r.best = score; r.bestSec = h.sec; }
-      save(); syncNow(); H.closeModal(); sfx.collect?.(); H.toast(t('examMarkSaved', { s: num(score) })); H.route();
+      setRun(r, h.at, score);
+      save(); examCard(id, score); syncNow(); H.closeModal(); sfx.collect?.(); H.toast(t('examMarkSaved', { s: num(score) })); H.route();
     };
   });
 }

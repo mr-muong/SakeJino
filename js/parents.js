@@ -21,6 +21,7 @@ import { renderRoomPages, renderStudentsPage, roomRows } from './rooms.js';
 import { renderMyGrades } from './gradebook.js';
 import { gradeName, lessonById } from './school/index.js';
 import { ask } from './dialog.js';
+import { renderGiftsPage, giftRowSub, giftsToGive } from './gifts.js';
 
 export const PARENT_TEXT = {
   pJoinHead: ['Lớp học của các bé', 'The kids\' classes'],
@@ -196,6 +197,7 @@ const ICON = {
   eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="M3 3l18 18M10.6 6.1A10 10 0 0112 6c6 0 10 6 10 6a17 17 0 01-3.2 3.8M6.6 6.6C3.8 8.4 2 12 2 12s4 7 10 7c1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 004.2 4.2"/>',
   reload: '<path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/>',
+  gift: '<rect x="4" y="10" width="16" height="10" rx="1.5"/><path d="M3 7h18v3H3zM12 7v13M12 7c-1.5-3-5-4-5-1.5S10 7 12 7zM12 7c1.5-3 5-4 5-1.5S14 7 12 7z"/>',
   trophy: '<path d="M7 4h10v5a5 5 0 01-10 0zM12 14v4M8 20h8M7 6H4v2a3 3 0 003 3M17 6h3v2a3 3 0 01-3 3"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>',
@@ -281,7 +283,7 @@ export function teacherStartHtml(kids, online) {
 
 // H: helpers from app.js { app, toast, route, go, requireLogout, starRow, zoneStars, schoolH, lessonsDone, install, switchKid }
 export function renderParentPage(H, sub, arg) {
-  const pages = { 'tien-do': progressPage, thi: testsPage, 'on-them': missPage, noi: speakPage, 'cai-dat': settingsPage, 'gia-dinh': familyPage, 'tai-khoan': accountPage, de: ownTestsPage, lop: studentPage, 'chuong-trinh': (h, arg) => renderCoursePages(h, { head, row, group, icon }, arg),
+  const pages = { qua: h => renderGiftsPage(h, { head }), 'tien-do': progressPage, thi: testsPage, 'on-them': missPage, noi: speakPage, 'cai-dat': settingsPage, 'gia-dinh': familyPage, 'tai-khoan': accountPage, de: ownTestsPage, lop: studentPage, 'chuong-trinh': (h, arg) => renderCoursePages(h, { head, row, group, icon }, arg),
     'lop-hoc': (h, arg) => renderRoomPages(h, { head, row, group, icon }, arg), 'hoc-sinh': h => renderStudentsPage(h, { head, row, group, icon }), diem: h => renderMyGrades(h, { head, row, group, icon }) };
   (pages[sub] || hubPage)(H, arg);
   window.scrollTo(0, 0);
@@ -340,11 +342,14 @@ function hubPage(H) {
   </section>
   ${pending ? `<a class="pnote" href="#/ba-me/thi"><span class="prow-ico tint-gold">${icon('pen', 18)}</span>
     <span class="prow-t"><b>${t('pToMark', { n: pending })}</b><small>${t('pToMarkSub')}</small></span><span class="pnote-go">${t('pMarkNow')}</span></a>` : ''}
+  ${!isClass() && giftsToGive() ? `<a class="pnote" href="#/ba-me/qua"><span class="prow-ico tint-gold">${icon('gift', 18)}</span>
+    <span class="prow-t"><b>${t('gfReached')}: ${giftsToGive()}</b><small>${t('gfSub')}</small></span><span class="pnote-go">${t('gfGive')}</span></a>` : ''}
   ${group(t('pAbout', { name: kidName() }), [
     row({ href: '#/ba-me/tien-do', ico: 'chart', tint: 'blue', title: t('pProgress'), sub: t('pProgressSub') }),
     row({ href: '#/ba-me/thi', ico: 'test', tint: 'orange', title: t('pTests'), sub: t('pTestsSub'), badge: pending || '' }),
     row({ href: '#/ba-me/on-them', ico: 'warn', tint: 'red', title: t('pMiss'), sub: t('pMissSub') }),
     ...(isClass() ? [] : [row({ href: '#/ba-me/noi', ico: 'mic', tint: 'purple', title: t('pSpeak'), sub: t('pSpeakSub') })]),
+    ...(isClass() ? [] : [row({ href: '#/ba-me/qua', ico: 'gift', tint: 'gold', title: t('gfTitle'), sub: giftRowSub(), badge: giftsToGive() || '' })]),
     ...(fam ? [row({ href: `#/ba-me/be/${cur}`, ico: 'sliders', tint: 'green', title: t('kSetTitle', { name: kidName() }), sub: t('kSetSub') })]
       : [row({ href: '#/ba-me/cai-dat', ico: 'sliders', tint: 'green', title: t('pSettings'), sub: `${limitText()} · ${state.lang === 'vi' ? 'Tiếng Việt' : 'English'}` }),
         row({ href: `#/be/${cur}`, ico: 'user', tint: 'purple', title: t('pProfile'), sub: t('pProfileSub') })]),

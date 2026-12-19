@@ -3,15 +3,16 @@
 // The photo is made small on the device first: longest side 1400 px, grey with more contrast (handwriting stays clear),
 // JPEG 60 % -> about 60-120 KB instead of 3-5 MB. It waits in this device's IndexedDB until the server has it, so a
 // test done without network sends its photos later.
-const MAX_SIDE = 1400, QUALITY = 0.6;
+const MAX_SIDE_GREY = 1400, QUALITY = 0.6;
 const DB = 'dkp-photos', STORE = 'queue';
 const urls = new Map();   // photo id -> a local object URL (this device took it)
 
 export const newPhotoId = () => [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join('');
 export const photoSrc = id => urls.get(id) || `/api/photos/${id}`;
 
-// a picture file from the camera -> a small grey JPEG Blob
-export async function shrink(file) {
+// a picture file from the camera -> a small grey JPEG Blob (color: a gift's picture keeps its colours, 900 px)
+export async function shrink(file, { color = false } = {}) {
+  const MAX_SIDE = color ? 900 : MAX_SIDE_GREY;
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
@@ -20,6 +21,7 @@ export async function shrink(file) {
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d');
     g.drawImage(img, 0, 0, w, h);   // (browsers turn the photo the right way up from its EXIF)
+    if (color) return await new Promise((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('jpeg'))), 'image/jpeg', 0.75));
     const d = g.getImageData(0, 0, w, h), p = d.data;
     // grey, then stretch the levels between the darkest and lightest 1 % (paper white, ink dark)
     const hist = new Uint32Array(256);

@@ -29,6 +29,11 @@ const DEFAULTS = {
   boardOff: false,       // true = keep this kid off the shared test board of all families (server/api.mjs /api/board)
   custom: [],            // levels the kid designed (zone 6): [{ id, grid, from, stars, at, deleted? }]
   play: { date: '', ms: 0, bonus: 0, wins: 0 }, // wins = lessons / levels won today
+  cards: {},             // collectible cards (js/cards.js): { '<set>.<card>': { at, src } }
+  gameWins: {},          // { '<game kind>': [ids of lessons / levels won with it] } -> bronze / silver / gold
+  chests: [],            // days the daily chest was opened ('YYYY-MM-DD', last 60)
+  cardsInit: 0,          // 1 once the progress made before the book gave its cards (js/cards.js backfillCards)
+  gifts: [],             // real gifts the parents promise (js/gifts.js): [{ id, name, photo, goal, from, until, status, at, … }]
   settingsAt: 0,         // when a setting last changed (sync keeps the newest)
 };
 const SETTINGS = ['lang', 'age', 'theme', 'mode', 'voice', 'sound', 'speed', 'limit', 'enUnit', 'hero', 'unlockAll', 'grade', 'examStop', 'boardOff'];
@@ -120,6 +125,7 @@ export const clearLegacy = () => localStorage.removeItem(LEGACY);
 
 export function resetProgress() {
   state.stars = {}; state.best = {}; state.stats = {}; state.skipped = {}; state.exams = {}; state.log = { w: {}, m: {}, v: {} };
+  state.cards = {}; state.gameWins = {}; state.chests = [];   // the parents' gifts stay
   save();
 }
 
@@ -134,12 +140,18 @@ export function logResult(kind, key, right) {
   save();
 }
 
+// Called after every win (js/cards.js gives the collectible cards): fn(id, stars, starsBefore)
+const winHooks = [];
+export const onWin = fn => winHooks.push(fn);
+
 export function recordWin(id, stars, blocks) {
+  const before = state.stars[id] || 0;
   // today's mission (home.js): a new lesson / level, or more stars than before; replaying a ★★★ one does not count
-  if (stars > (state.stars[id] || 0)) playToday().wins = (state.play.wins || 0) + 1;
-  state.stars[id] = Math.max(state.stars[id] || 0, stars);
+  if (stars > before) playToday().wins = (state.play.wins || 0) + 1;
+  state.stars[id] = Math.max(before, stars);
   state.best[id] = Math.min(state.best[id] ?? Infinity, blocks);
   save();
+  for (const fn of winHooks) { try { fn(id, stars, before); } catch (e) { console.error(e); } }
 }
 
 export function skipLevel(id) {

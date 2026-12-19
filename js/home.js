@@ -10,6 +10,9 @@ import { allMedals, examsOf } from './school/exam.js';
 import * as art from './art.js';
 import { courseTiles, loadCourses } from './school/course.js';
 import { artStars } from './talent/art.js';
+import { chestOpenedToday, backfillCards } from './cards.js';
+import { bookHtml, chestTap, renderSet } from './collection.js';
+import { giftStripHtml, giftRewardsHtml, cheerGifts } from './gifts.js';
 
 addText({
   modeLabel: ['Sáng / tối', 'Light / dark'],
@@ -26,7 +29,10 @@ addText({
   hmSayDone: ['Giỏi quá {name}! Rương báu hôm nay đã mở rồi!', 'Well done {name}! Today\'s chest is open!'],
   hmMission: ['Nhiệm vụ hôm nay', 'Today\'s mission'],
   hmMissionSub: ['Xong {n} bài là mở được rương báu!', 'Finish {n} lessons to open the treasure chest!'],
-  hmMissionDone: ['Rương báu đã mở! Học thêm để được nhiều sao nữa nhé.', 'The chest is open! Keep going for more stars.'],
+  hmMissionDone: ['Rương báu đã mở! Thẻ mới đã vào Sổ sưu tập.', 'The chest is open! The new card is in your book.'],
+  hmMissionReady: ['Chạm vào rương báu để nhận thẻ mới!', 'Tap the chest to get a new card!'],
+  hmSayReady: ['Giỏi quá {name}! Chạm vào rương báu để mở nhé!', 'Well done {name}! Tap the chest to open it!'],
+  hmChestOpen: ['Mở rương báu', 'Open the treasure chest'],
   hmMissionAria: ['Đã xong {n} trên {m} bài hôm nay', '{n} of {m} lessons done today'],
   hmPick: ['Hôm nay học gì?', 'What to learn today?'],
   hmNext: ['Tiếp: {name}', 'Next: {name}'],
@@ -113,9 +119,15 @@ const SUBJ_MARK = { toan: '1+2', tv: 'Aă', ta: 'Hi!' };
 
 // ───────── home ─────────
 export function renderKidHome(H) {
+  const backfilled = backfillCards();   // once: cards for what was done before the collection book
   const g = myGrade(), level = levelOf(g.id), term = H.curTerm();
   const name = esc(state.name || '');
   const wins = winsToday(), done = wins >= MISSION;
+  // the chest: closed, ready to open (3 new wins today), or opened (today's card got)
+  const opened = done && chestOpenedToday(), ready = done && !opened;
+  const chestBtn = ready ? `<button class="hm-chest-btn ready" data-act="chest" aria-label="${t('hmChestOpen')}">${chest(false)}</button>` : chest(opened);
+  const missionSub = opened ? t('hmMissionDone') : ready ? t('hmMissionReady') : t('hmMissionSub', { n: MISSION });
+  const say = t(opened ? 'hmSayDone' : ready ? 'hmSayReady' : 'hmSay', { name });
   const subjects = g.soon ? [] : g.subjects;
   const hasTests = !g.soon && g.subjects.some(s => [1, 2].some(tm => examsOf(g.id, s.id, tm).length));
   const medals = allMedals(g.id).length;
@@ -141,12 +153,12 @@ export function renderKidHome(H) {
   if (level === 'primary') {
     body = `<section class="hm-hello">
         <button class="hm-hero" data-act="hero" aria-label="${t('changeHero')}">${art.hero(done ? 'happy' : 'idle')}</button>
-        <p class="hm-bubble">${t(done ? 'hmSayDone' : 'hmSay', { name })}</p>
+        <p class="hm-bubble">${say}</p>
       </section>
       <section class="hm-mission ${done ? 'done' : ''}" aria-label="${t('hmMissionAria', { n: Math.min(wins, MISSION), m: MISSION })}">
-        <div><b>${t('hmMission')}</b><small>${done ? t('hmMissionDone') : t('hmMissionSub', { n: MISSION })}</small><div class="hm-dots">${dots}</div></div>
-        ${chest(done)}
-      </section>
+        <div><b>${t('hmMission')}</b><small>${missionSub}</small><div class="hm-dots">${dots}</div></div>
+        ${chestBtn}
+      </section>${giftStripHtml()}
       <h2 class="hm-h">${t('hmPick')}</h2>${soon}
       <div class="hm-tiles">${castleTile}${subjects.map(subjTile).join('')}${courseTiles('primary')}</div>`;
   } else {
@@ -158,21 +170,32 @@ export function renderKidHome(H) {
         <span class="hm-pct">${all.length ? `${pct(d, all.length)}%` : t('comingSoon')}</span></a>`;
     }).join('');
     body = `<section class="hm-band">
-        <p class="hm-band-hi">${t(done ? 'hmSayDone' : 'hmSay', { name })}</p>
-        <div class="hm-goal"><div class="hm-goal-top"><b>${t('hmGoal', { n: Math.min(wins, MISSION), m: MISSION })}</b><span>${chest(done)}</span></div>
+        <p class="hm-band-hi">${say}</p>
+        <div class="hm-goal"><div class="hm-goal-top"><b>${t('hmGoal', { n: Math.min(wins, MISSION), m: MISSION })}</b><span>${chestBtn}</span></div>
           <span class="hm-bar big" aria-hidden="true"><i style="width:${pct(Math.min(wins, MISSION), MISSION)}%"></i></span>
-          <small>${done ? t('hmMissionDone') : t('hmMissionSub', { n: MISSION })}</small></div>
-      </section>
+          <small>${missionSub}</small></div>
+      </section>${giftStripHtml()}
       <div class="hm-head"><h2 class="hm-h">${t('hmContinue')}</h2></div>${soon}
       <div class="hm-rows">${castleRow}${rows}${courseTiles(level)}</div>`;
   }
   H.app.innerHTML = `${H.topbar()}<main class="home-page" data-level="${level}">${body}</main>`;
+  const cb = H.app.querySelector('[data-act="chest"]');
+  // opened: the page changes in place (a redraw would close the card that just came out)
+  if (cb) cb.onclick = () => chestTap(H, () => {
+    cb.outerHTML = chest(true);
+    const gs = H.app.querySelector('.gf-strip'); if (gs) gs.outerHTML = giftStripHtml();
+    H.app.querySelectorAll('.hm-mission small, .hm-goal > small').forEach(el => { el.textContent = t('hmMissionDone'); });
+    H.app.querySelectorAll('.hm-bubble, .hm-band-hi').forEach(el => { el.textContent = t('hmSayDone', { name: state.name || '' }); });
+  });
+  cheerGifts(H);
+  if (backfilled) setTimeout(() => H.toast(t('cdBackfill', { n: backfilled })), 600);
   // the teacher's courses may have changed on the server: draw again once they are in (still on the home page)
   loadCourses().then(changed => { if (changed && /^#?\/?$/.test(location.hash)) H.route(); });
 }
 
 // ───────── rewards ─────────
-export function renderRewards(H) {
+export function renderRewards(H, sub, arg) {
+  if (sub === 'so' && arg) return renderSet(H, arg);
   const g = myGrade();
   const all = totalStars(), code = codeStars() + artStars(), learn = all - code;   // talents: coding and drawing
   const stage = art.homeStage(all), nextAt = art.HOME_STEPS[stage + 1];
@@ -187,6 +210,8 @@ export function renderRewards(H) {
       <div><small>${t('rwStars')}</small><b>${all}</b></div>
       <div class="rw-split"><span>📚 ${t('rwLearn')} <b>${Math.max(0, learn)}</b></span><span>🚀 ${t('rwTalent')} <b>${code}</b></span></div>
     </section>
+    ${giftRewardsHtml()}
+    ${bookHtml()}
     <section class="rw-home card">
       <div class="rw-home-art">${art.home(stage)}</div>
       <div><h2>${t('rwHome', { name: tr(who.name) })}</h2><p><b>${tr(who.homeStages[stage])}</b></p>

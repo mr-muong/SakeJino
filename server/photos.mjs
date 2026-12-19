@@ -3,6 +3,8 @@
 // class the child is linked to, look at it while marking.
 // Kept as files in <data>/photos/<id>.jpg (not in the database: the database and its backups stay small).
 // Not kept for ever: the last 3 attempts of a test, at most 60 days, and each account has a size limit (admin setting).
+// The picture of a gift the parents promise (THIET-KE-SUU-TAP.md: exam 'gift', att = the gift's id) stays until the gift
+// is deleted; at most GIFT_PHOTOS per child.
 import { mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -12,7 +14,8 @@ const MAX_PHOTO = 900 * 1024;       // a photo made small by the page is ~100 KB
 const PER_ATTEMPT = 16;             // photos of one attempt of one test
 const KEEP_ATTEMPTS = 3;            // the attempts the progress keeps (js/school/exam.js HIST)
 export const KEEP_DAYS = 60;
-export const PHOTO_MB = 100;        // default size limit of each family / class
+export const PHOTO_MB = 100;
+const GIFT_PHOTOS = 12;        // default size limit of each family / class
 
 export function createPhotos({ db, dataDir, now, auth, fail, kidFor, canSee, setting }) {
   const dir = join(dataDir, 'photos');
@@ -27,7 +30,8 @@ export function createPhotos({ db, dataDir, now, auth, fail, kidFor, canSee, set
     inAtt: st('SELECT COUNT(*) AS n FROM photos WHERE kid_id = ? AND exam_id = ? AND att = ?'),
     atts: st('SELECT DISTINCT att FROM photos WHERE kid_id = ? AND exam_id = ? ORDER BY att DESC'),
     ofAtt: st('SELECT id FROM photos WHERE kid_id = ? AND exam_id = ? AND att = ?'),
-    old: st('SELECT id FROM photos WHERE created < ?'),
+    old: st("SELECT id FROM photos WHERE created < ? AND exam_id <> 'gift'"),
+    gifts: st("SELECT COUNT(*) AS n FROM photos WHERE kid_id = ? AND exam_id = 'gift'"),
     orphans: st('SELECT p.id FROM photos p LEFT JOIN kids k ON k.id = p.kid_id WHERE k.id IS NULL'),
     ofKid: st('SELECT id FROM photos WHERE kid_id = ?'),
     total: st('SELECT COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS bytes FROM photos'),
@@ -55,14 +59,15 @@ export function createPhotos({ db, dataDir, now, auth, fail, kidFor, canSee, set
       const old = q.one.get(id);
       if (old) { if (old.kid_id !== k.id) fail(409, 'taken'); return { json: { ok: true } }; }   // sent again after a lost answer
       if (!/^image\/jpeg\b/.test(req.headers['content-type'] || '')) fail(415, 'jpeg_only');
-      if (q.inAtt.get(k.id, exam, att).n >= PER_ATTEMPT) fail(400, 'too_many');
+      if (q.inAtt.get(k.id, exam, att).n >= (exam === 'gift' ? 1 : PER_ATTEMPT)) fail(400, 'too_many');
+      if (exam === 'gift' && q.gifts.get(k.id).n >= GIFT_PHOTOS) fail(400, 'too_many');
       const buf = await raw(req);
       if (buf.length < 100 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) fail(400, 'bad_photo');
       if (q.used.get(k.family_id).n + buf.length > quota()) fail(413, 'photo_quota');
       writeFileSync(file(id), buf);
       q.add.run(id, k.id, k.family_id, exam, att, qn, buf.length, now());
       // only the last attempts of a test keep their photos
-      for (const { att: a } of q.atts.all(k.id, exam).slice(KEEP_ATTEMPTS)) for (const r of q.ofAtt.all(k.id, exam, a)) remove(r.id);
+      if (exam !== 'gift') for (const { att: a } of q.atts.all(k.id, exam).slice(KEEP_ATTEMPTS)) for (const r of q.ofAtt.all(k.id, exam, a)) remove(r.id);
       return { json: { ok: true, used: q.used.get(k.family_id).n, quota: quota() } };
     }
     const r = q.one.get(id);

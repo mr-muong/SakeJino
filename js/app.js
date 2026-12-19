@@ -22,6 +22,7 @@ import { renderCourse, renderCourseLesson, forgetCourses } from './school/course
 import { gradeById, gradeName, UNI, PRE } from './school/index.js';
 import { PARENT_TEXT, renderParentPage, icon, teacherStartHtml, adultMode, kidTabHtml, bindKidTab, kidLinksBox, isFamily, head as pHead, group as pGroup } from './parents.js';
 import { renderKidHome, renderRewards, tabbar, tabOf } from './home.js';
+import { cardNotes } from './collection.js';
 import { ask } from './dialog.js';
 
 addText(GAME_TEXT);
@@ -157,6 +158,7 @@ function topbar({ back = null, title = '', extra = '' } = {}) {
 }
 
 let toastTimer;
+cardNotes(msg => toast(msg));   // a card got while playing: a short note (js/collection.js)
 function toast(msg) {
   let el = $('#toast');
   if (!el) { el = document.createElement('div'); el.id = 'toast'; el.setAttribute('role', 'status'); document.body.append(el); }
@@ -338,7 +340,7 @@ function renderPage() {
     if (arg === 'bang') return renderBoard(schoolH(), g.id, parts[2]);
     return renderExam(schoolH(), arg, parts[2] === 'xem');
   }
-  if (page === 'thuong') return renderRewards(schoolH());
+  if (page === 'thuong') return renderRewards(schoolH(), arg, parts[2]);
   renderKidHome(schoolH());
 }
 

@@ -52,8 +52,14 @@ export function mergeProgress(server, client) {
     // a later marking can raise a score: best is the highest of both records and of every kept attempt, never lower
     const best = Math.max(maxNum(a.best, b.best), ...list.map(h => num(h.score)));
     const bestH = list.find(h => num(h.score) === best && best > maxNum(a.best, b.best));
+    // every attempt [at, score] of both copies (a later marking: the higher score)
+    const runs = new Map();
+    for (const r of [...(Array.isArray(a.runs) ? a.runs : []), ...(Array.isArray(b.runs) ? b.runs : [])]) {
+      if (Array.isArray(r) && Number.isFinite(r[0]) && Number.isFinite(r[1])) runs.set(r[0], Math.max(r[1], runs.get(r[0]) ?? -1));
+    }
     return { ...newer, best, bestSec: bestH ? bestH.sec : top.bestSec ?? newer.bestSec, tries: maxNum(a.tries, b.tries),
-      ...(list.length ? { last: num(list[0].score) } : {}), hist: list };
+      ...(list.length ? { last: num(list[0].score) } : {}), hist: list,
+      ...(runs.size ? { runs: [...runs].sort((p, q) => q[0] - p[0]).slice(0, 40) } : {}) };
   });
   const sp = obj(s.play), cp = obj(c.play);
   out.play = sp.date === cp.date
@@ -69,5 +75,19 @@ export function mergeProgress(server, client) {
     if (!old || num(it.at) > num(old.at) || (it.deleted && !old.deleted)) byId.set(it.id, it);
   }
   out.custom = [...byId.values()].sort((a, b) => a.id - b.id).slice(-40);
+  // Collectible cards (THIET-KE-SUU-TAP.md): every card of both copies, the first time it was got
+  out.cards = mergeMap(s.cards, c.cards, (x, y) => (num(obj(y).at) && num(obj(y).at) < num(obj(x).at) ? y : x));
+  out.cardsInit = maxNum(s.cardsInit, c.cardsInit);
+  out.gameWins = mergeMap(s.gameWins, c.gameWins, (x, y) => [...new Set([...(Array.isArray(x) ? x : []), ...(Array.isArray(y) ? y : [])])].slice(-15));
+  out.chests = [...new Set([...(Array.isArray(s.chests) ? s.chests : []), ...(Array.isArray(c.chests) ? c.chests : [])])]
+    .filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().slice(-60);
+  // The parents' gifts: one per id, the copy changed last (a deleted one stays as a mark so it does not come back)
+  const gifts = new Map();
+  for (const g of [...(Array.isArray(s.gifts) ? s.gifts : []), ...(Array.isArray(c.gifts) ? c.gifts : [])]) {
+    if (!g || typeof g !== 'object' || !Number.isFinite(g.id)) continue;
+    const old = gifts.get(g.id);
+    if (!old || at(g.at) > at(old.at)) gifts.set(g.id, g);
+  }
+  out.gifts = [...gifts.values()].sort((a, b) => a.id - b.id).slice(-40);
   return out;
 }

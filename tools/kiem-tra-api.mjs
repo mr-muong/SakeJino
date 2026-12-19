@@ -153,6 +153,15 @@ try {
   const x = mergeProgress({ exams: { t: { best: 8, bestSec: 300, tries: 2, at: 5, hist: [{ at: 5, score: 8 }, { at: 2, score: 6 }] } } },
     { exams: { t: { best: 8, bestSec: 200, tries: 3, at: 9, hist: [{ at: 9, score: 7 }, { at: 5, score: 8 }] } } }).exams.t;
   ok(x.best === 8 && x.bestSec === 200 && x.tries === 3 && x.hist.map(h => h.at).join() === '9,5,2', 'gộp điểm thi: điểm cao nhất, thời gian tốt nhất, 3 lần thi gần nhất');
+  // Collectible cards, chest days and the parents' gifts (THIET-KE-SUU-TAP.md)
+  const cg = mergeProgress({ cards: { 'bien.ca': { at: 5, src: 'chest:2026-12-18' } }, chests: ['2026-12-18'], gameWins: { order: ['a'] }, cardsInit: 1,
+      gifts: [{ id: 1, at: 5, name: 'Sở thú', status: 'open' }], exams: { t: { at: 1, runs: [[1, 6]] } } },
+    { cards: { 'ta.cat': { at: 7, src: 'topic:x' }, 'bien.ca': { at: 9, src: 'chest:2026-12-19' } }, chests: ['2026-12-19', 'xx'], gameWins: { order: ['b'] },
+      gifts: [{ id: 1, at: 9, name: 'Sở thú', status: 'reached' }, { id: 2, at: 3, deleted: true }], exams: { t: { at: 2, runs: [[1, 8], [2, 5]] } } });
+  ok(Object.keys(cg.cards).length === 2 && cg.cards['bien.ca'].at === 5 && cg.chests.join() === '2026-12-18,2026-12-19' && cg.gameWins.order.length === 2 && cg.cardsInit === 1,
+    'gộp sổ thẻ: đủ thẻ của hai máy, ngày rương, trò chơi đã thắng');
+  ok(cg.gifts.find(g => g.id === 1).status === 'reached' && cg.gifts.find(g => g.id === 2).deleted && cg.exams.t.runs.map(r => r.join(':')).join() === '2:5,1:8',
+    'gộp quà: bản đổi sau cùng thắng, quà đã xóa không quay lại; mọi lần thi đều giữ');
   // Written answers marked later in the Parents' Corner (markedAt) survive an older device copy
   const skip = { 2: 'skip', 3: 'skip' }, full = { 2: '1', 3: '1' };
   const rec = (h, last, best) => ({ exams: { t: { best, bestSec: 300, last, sec: 300, tries: 1, at: 5, hist: [h] } } });
@@ -437,6 +446,15 @@ try {
     ok((await a('GET', `/api/photos/${pid(1)}`)).status === 404, 'ảnh bài làm: nhà khác không xem được');
     for (const n of [2, 3, 4]) await p2('POST', phUrl(pid(10 + n), 1000 + n), jpg(n), JPG);
     ok((await p2('GET', `/api/photos/${pid(1)}`)).status === 404 && (await p2('GET', `/api/photos/${pid(14)}`)).status === 200, 'ảnh bài làm: mỗi đề chỉ giữ ảnh của 3 lần làm gần nhất');
+    // the picture of a gift the parents promise (THIET-KE-SUU-TAP.md): one per gift, kept apart from the tests' 3 attempts
+    const gfUrl = (id, att) => `/api/photos/${id}?kid=${bid}&exam=gift&att=${att}&q=0`;
+    ok((await p2('POST', gfUrl(pid(30), 5001), jpg(5), JPG)).status === 200 && (await p2('GET', `/api/photos/${pid(30)}`)).status === 200, 'ảnh quà: Ba Mẹ gửi ảnh quà, xem lại được');
+    ok((await p2('POST', gfUrl(pid(31), 5001), jpg(6), JPG)).status === 400, 'ảnh quà: mỗi quà một ảnh');
+    for (const n of [2, 3, 4]) await p2('POST', gfUrl(pid(31 + n), 5000 + n), jpg(n), JPG);
+    ok((await p2('GET', `/api/photos/${pid(30)}`)).status === 200, 'ảnh quà: không bị xóa như ảnh của 3 lần thi gần nhất');
+    ok((await a('GET', `/api/photos/${pid(30)}`)).status === 404, 'ảnh quà: nhà khác không xem được');
+    for (const n of [30, 33, 34, 35]) await p2('DELETE', `/api/photos/${pid(n)}`);
+    ok((await p2('GET', `/api/photos/${pid(30)}`)).status === 404, 'ảnh quà: xóa quà thì xóa ảnh');
     ok((await d('GET', '/api/admin')).json.server.photos === 3, 'ảnh bài làm: Dev thấy số ảnh trên máy chủ');
     // speaking level of each child (server/speak-level.mjs): parents, the class's teacher, the site default; suggestions
     {

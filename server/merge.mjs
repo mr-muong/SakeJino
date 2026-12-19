@@ -89,5 +89,11 @@ export function mergeProgress(server, client) {
     if (!old || at(g.at) > at(old.at)) gifts.set(g.id, g);
   }
   out.gifts = [...gifts.values()].sort((a, b) => a.id - b.id).slice(-40);
+  // Trophies of competition seasons (server/seasons.mjs writes them): one per season
+  const tro = new Map();
+  for (const x of [...(Array.isArray(s.trophies) ? s.trophies : []), ...(Array.isArray(c.trophies) ? c.trophies : [])]) {
+    if (x && typeof x === 'object' && Number.isFinite(x.season) && !tro.has(x.season)) tro.set(x.season, x);
+  }
+  if (tro.size) out.trophies = [...tro.values()].sort((a, b) => num(a.at) - num(b.at)).slice(-50);
   return out;
 }

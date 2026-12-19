@@ -22,6 +22,7 @@ import { renderMyGrades } from './gradebook.js';
 import { gradeName, lessonById } from './school/index.js';
 import { ask } from './dialog.js';
 import { renderGiftsPage, giftRowSub, giftsToGive } from './gifts.js';
+import { seasonParentHtml, refreshSeasonParent } from './season.js';
 
 export const PARENT_TEXT = {
   pJoinHead: ['Lớp học của các bé', 'The kids\' classes'],
@@ -286,6 +287,7 @@ export function renderParentPage(H, sub, arg) {
   const pages = { qua: h => renderGiftsPage(h, { head }), 'tien-do': progressPage, thi: testsPage, 'on-them': missPage, noi: speakPage, 'cai-dat': settingsPage, 'gia-dinh': familyPage, 'tai-khoan': accountPage, de: ownTestsPage, lop: studentPage, 'chuong-trinh': (h, arg) => renderCoursePages(h, { head, row, group, icon }, arg),
     'lop-hoc': (h, arg) => renderRoomPages(h, { head, row, group, icon }, arg), 'hoc-sinh': h => renderStudentsPage(h, { head, row, group, icon }), diem: h => renderMyGrades(h, { head, row, group, icon }) };
   (pages[sub] || hubPage)(H, arg);
+  if (!pages[sub] && !isClass()) refreshSeasonParent(H.app);
   window.scrollTo(0, 0);
   if (sub === 'gia-dinh' && arg) document.getElementById(`p-${arg}`)?.scrollIntoView();
 }
@@ -342,6 +344,7 @@ function hubPage(H) {
   </section>
   ${pending ? `<a class="pnote" href="#/ba-me/thi"><span class="prow-ico tint-gold">${icon('pen', 18)}</span>
     <span class="prow-t"><b>${t('pToMark', { n: pending })}</b><small>${t('pToMarkSub')}</small></span><span class="pnote-go">${t('pMarkNow')}</span></a>` : ''}
+  ${isClass() ? '' : seasonParentHtml()}
   ${!isClass() && giftsToGive() ? `<a class="pnote" href="#/ba-me/qua"><span class="prow-ico tint-gold">${icon('gift', 18)}</span>
     <span class="prow-t"><b>${t('gfReached')}: ${giftsToGive()}</b><small>${t('gfSub')}</small></span><span class="pnote-go">${t('gfGive')}</span></a>` : ''}
   ${group(t('pAbout', { name: kidName() }), [

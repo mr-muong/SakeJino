@@ -251,6 +251,23 @@ export const admin = {
   backup: () => api('POST', '/admin/system/backup', {}),
 };
 export const demo = () => api('POST', '/demo', {});
+// Competition seasons (server/seasons.mjs): the season a family sees, and the admin's pages
+export const seasonApi = {
+  get: () => api('GET', '/season'),
+  list: () => api('GET', '/admin/seasons'),
+  save: body => api('POST', '/admin/seasons', body),
+  remove: id => api('DELETE', `/admin/seasons/${id}`),
+  board: id => api('GET', `/admin/seasons/${id}/board`),
+  exclude: (id, kid, exam, on) => api('POST', `/admin/seasons/${id}/exclude`, { kid, exam, on }),
+  publish: id => api('POST', `/admin/seasons/${id}/publish`, {}),
+  // a prize picture (a JPEG made small on the page)
+  async image(id, place, blob) {
+    const r = await fetch(`/api/admin/seasons/${id}/img/${place}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'image/jpeg' }, body: blob });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new ApiError(r.status, j.error || 'server');
+    return j;
+  },
+};
 
 // Tests imported from paper and the paper-test reader (doc-scan, through our server). The admin sees every test;
 // a family or a class its own (server/library.mjs). Needs the parent password of the last 15 minutes.

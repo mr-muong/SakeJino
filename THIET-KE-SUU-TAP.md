@@ -1,4 +1,4 @@
-# Sổ sưu tập và Quà của con (người dùng duyệt 2026-12-19; đợt 1 đã làm và đẩy lên)
+# Sổ sưu tập và Quà của con (người dùng duyệt 2026-12-19; đợt 1 đã làm và đẩy lên; đợt 2 mùa thi đua đã làm)
 
 Mục tiêu: rương báu mỗi ngày có quà thật (một thẻ sưu tập), bé gom thẻ ở mọi môn học và mọi loại trò chơi,
 và ba mẹ đặt **quà thật** (tên + ảnh) gắn với việc sưu tập. Chưa viết code.
@@ -120,6 +120,12 @@ Bé đã học trước khi có sổ nhận thẻ một lần cho những gì đ
 - **Đợt 3:** thẻ quý vẽ SVG riêng; bé gửi "điều con ước" để ba mẹ biến thành quà.
 
 ## 7. Mùa thi đua và trao giải 3 bé (người dùng tổ chức)
+
+> Đã làm (đợt 2): server/seasons.mjs (bảng `seasons`, ảnh giải ở data/seasons, GET /api/season, /api/admin/seasons...),
+> js/admin-season.js (Quản trị › 🏆 Mùa thi đua: tạo / sửa / xóa mùa, ảnh 3 giải, bảng từng lớp, mở đề của bé top, "Bỏ đề này",
+> Xem như bé, Công bố kết quả), js/season.js (dòng mùa ở trang chủ và Phần thưởng, trang #/thuong/mua, kệ "Danh hiệu của con",
+> lời chúc mừng và cách nhận giải ở Góc Ba Mẹ trong 30 ngày). Mỗi lớp một bảng, 3 giải mỗi lớp (chưa hỏi lại người dùng).
+> Chưa làm: rương tuần, chuỗi ngày 🔥.
 
 Hiện tại bảng xếp hạng (`GET /api/board`) tính **từ trước tới nay**, lấy điểm **cao nhất** của mỗi đề, và cho làm lại không giới hạn.
 Cứ làm lại mãi thì bé nào rồi cũng được huy chương vàng. Để trao giải thật, cần một **mùa** có ngày bắt đầu, ngày kết thúc

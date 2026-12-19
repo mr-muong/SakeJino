@@ -10,6 +10,7 @@ import { gradeName } from './school/index.js';
 import { icon, head as pageHead, viewGroup, bindView } from './parents.js';
 import { sharedAdminHtml, bindSharedAdmin, tplFilterHtml, tplLibHtml } from './shared-tpl.js';
 import { renderTplView, playTplLesson } from './admin-tpl.js';
+import { renderSeasons } from './admin-season.js';
 import { shell } from './adult/shell.js';
 import { ask } from './dialog.js';
 
@@ -208,7 +209,7 @@ const waitingN = () => (data ? (data.shareAsks?.length || 0) + (data.sharedAsks 
 // The admin area (THIET-KE-QUAN-TRI.md). H0: helpers from app.js { app, toast, route, go, errText, requireLogout, modal, closeModal }
 // parts: what follows #/quan-tri/ ('', 'duyet', 'nguoi-dung/<tab>', 'tk/<id>', 'thu-vien/<tab>', 'nhap', 'de/<id>', 'mau/<id>', 'he-thong/<tab>', 'tai-khoan')
 // the last item is always the grown-up's own account (sign out lives there), as in the teacher area
-const NAV = [['', 'home', 'aNavHome'], ['duyet', 'warn', 'aNavWait'], ['nguoi-dung', 'kids', 'aNavUsers'], ['thu-vien', 'book', 'aNavLib'], ['he-thong', 'sliders', 'aNavSys'], ['tai-khoan', 'user', 'aNavMe']];
+const NAV = [['', 'home', 'aNavHome'], ['duyet', 'warn', 'aNavWait'], ['nguoi-dung', 'kids', 'aNavUsers'], ['thu-vien', 'book', 'aNavLib'], ['mua', 'trophy', 'aNavSeason'], ['he-thong', 'sliders', 'aNavSys'], ['tai-khoan', 'user', 'aNavMe']];
 const OLD = { 'noi-dung': '#/quan-tri/thu-vien', khung: '#/quan-tri/thu-vien/khung-mon', 'cai-dat': '#/quan-tri/he-thong' };
 const ACCT_TABS = [['gia-dinh', 'aTabFam'], ['giao-vien', 'aTabTeach'], ['hoc-sinh', 'aTabStud'], ['ma-moi', 'aTabInv']];
 const LIB_TABS = [['de', 'aTabTests'], ['khung-mon', 'aTabCourse'], ['khung-so', 'aTabFrame']];
@@ -224,6 +225,7 @@ export function renderAdmin(H0, sub = '', arg = '') {
   const H = shell(H0, '#/quan-tri', NAV.map(([k, ic, l]) => [k, ic, t(l), k === 'duyet' ? waitingN() || '' : '']), cur, t('aTitle'));
   if (sub === 'nhap' || (sub === 'de' && arg)) return renderImport(H, sub === 'de' ? arg : null);
   if (sub === 'mau') return renderTplView(H, arg);
+  if (sub === 'mua') return renderSeasons(H, arg);
   const HASH = location.hash.replace(/\/$/, '');
   const here = () => location.hash.replace(/\/$/, '') === HASH;
   const draw = () => {

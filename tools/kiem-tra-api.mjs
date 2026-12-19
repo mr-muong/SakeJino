@@ -815,6 +815,75 @@ try {
     const pre = await tc('POST', '/api/kids', { name: 'Bé mầm non', grade: 0, age: 't21' });
     ok(pre.status === 200 && pre.json.grade === 0 && pre.json.age === 't21', 'hồ sơ bé: lớp mầm non và tuổi 21–22');
   }
+  // ── Competition seasons (THIET-KE-SUU-TAP.md section 7, server/seasons.mjs) ──
+  {
+    const DAY = 86400000, T = Date.now();
+    const ymd = ms => new Date(ms).toISOString().slice(0, 10);
+    const old = { start: T - 40 * DAY, end: T - DAY };      // an ended season
+    // the points: first attempt inside the season, old cards and cards from nowhere do not count
+    const sample = { exams: { e1: { name: 'Đề 1', best: 10, runs: [[old.start + 9 * DAY, 10], [old.start + 2 * DAY, 7]] }, e0: { name: 'Đề cũ', best: 10, runs: [[old.start - DAY, 10]] } },
+      cards: {} };
+    const { seasonScore } = await import('../server/seasons.mjs');
+    const { SETS } = await import('../js/cards-data.js');
+    const c0 = SETS[0].cards, k0 = `${SETS[0].id}.${c0[0][0]}`, k1 = `${SETS[0].id}.${c0[1][0]}`, k2 = `${SETS[0].id}.${c0[2][0]}`;
+    sample.cards = { [k0]: { at: old.start + DAY, src: `chest:${ymd(old.start + DAY)}` }, [k1]: { at: old.start + 2 * DAY, src: `chest:${ymd(old.start + DAY)}` },
+      [k2]: { at: old.start + 3 * DAY, src: 'topic:h2-toan-1', old: 1 }, 'game.order': { at: old.start + 3 * DAY, src: 'game:order' }, 'nope.x': { at: old.start + 3 * DAY, src: 'chest:2020-01-01' } };
+    const sc = seasonScore(sample, old);
+    ok(sc.testPts === 70 && sc.tests.length === 1, 'mùa thi đua: điểm đề là lần làm đầu tiên trong mùa (7 × 10), đề làm trước mùa không tính');
+    ok(sc.cards === 2 && sc.bad === 2 && sc.cardPts === (c0[0][2] === 0 ? 5 : c0[0][2] === 1 ? 15 : 30) + 5, 'mùa thi đua: thẻ cũ không tính, rương một ngày chỉ một thẻ, thẻ lạ bị loại');
+    ok(seasonScore(sample, old, ['e1']).testPts === 0, 'mùa thi đua: đề bị quản trị bỏ ra thì không tính');
+
+    const dbs = openDb(dataDir);
+    const mk = u => dbs.prepare("INSERT INTO families (username, pass, created) VALUES (?, ?, ?)").run(u, hashPassword('mat-khau-mua-1'), T).lastInsertRowid;
+    mk('mua-a'); mk('mua-b');
+    dbs.close();
+    const fa = client(), fb = client(), ad = client();
+    await fa('POST', '/api/login', { username: 'mua-a', password: 'mat-khau-mua-1' });
+    await fb('POST', '/api/login', { username: 'mua-b', password: 'mat-khau-mua-1' });
+    await ad('POST', '/api/login', { username: 'dev-admin', password: 'mat-khau-dev-2026' });
+    const ka = (await fa('POST', '/api/kids', { name: 'Mai', grade: 2 })).json.id;
+    const kb = (await fb('POST', '/api/kids', { name: 'Tùng', grade: 2 })).json.id;
+    const kc = (await fb('POST', '/api/kids', { name: 'Lan', grade: 4 })).json.id;
+    await fa('PUT', `/api/kids/${ka}/data`, { data: { grade: 2, exams: { e1: { name: 'Đề 1', best: 9, runs: [[old.start + DAY, 9]], hist: [{ at: old.start + DAY, score: 9 }] } } } });
+    await fb('PUT', `/api/kids/${kb}/data`, { data: { grade: 2, exams: { e1: { name: 'Đề 1', best: 6, runs: [[old.start + DAY, 6]], hist: [{ at: old.start + DAY, score: 6 }] } } } });
+    await fb('PUT', `/api/kids/${kc}/data`, { data: { grade: 4, exams: { e9: { name: 'Đề 9', best: 8, runs: [[old.start + DAY, 8]], hist: [{ at: old.start + DAY, score: 8 }] } } } });
+
+    ok((await fa('GET', '/api/admin/seasons')).status === 403 && (await fa('POST', '/api/admin/seasons', { name: 'x' })).status === 403, 'mùa thi đua: gia đình không tạo được mùa');
+    ok((await ad('POST', '/api/admin/seasons', { name: 'Sai', start: T, end: T - DAY, grades: [2] })).status === 400, 'mùa thi đua: ngày kết thúc trước ngày bắt đầu bị từ chối');
+    const made = await ad('POST', '/api/admin/seasons', { name: 'Mùa thử', ...old, grades: [2, 4], prizes: [{ name: 'Lego' }, { name: 'Sách' }, { name: 'Bút' }], note: 'Nhắn admin để nhận quà' });
+    const sid = made.json?.seasons?.[0]?.id;
+    ok(made.status === 200 && made.json.seasons[0].status === 'ended' && made.json.seasons[0].kids === 3, 'mùa thi đua: quản trị tạo mùa, máy chủ tự tính 3 bé có điểm');
+    const brd = (await ad('GET', `/api/admin/seasons/${sid}/board`)).json;
+    ok(brd.boards[2].length === 2 && brd.boards[2][0].name === 'Mai' && brd.boards[2][0].points === 90 && brd.boards[4].length === 1, 'mùa thi đua: mỗi lớp một bảng, xếp theo điểm');
+    const fs = (await fb('GET', '/api/season')).json.season;
+    ok(fs && fs.kids.length === 2 && fs.boards[2][0].name === 'Mai' && fs.boards[2][0].kid === undefined && fs.boards[2][1].mine && !fs.won, 'mùa thi đua: gia đình thấy bảng lớp của bé mình, không thấy mã bé nhà khác');
+    const ex = await ad('POST', `/api/admin/seasons/${sid}/exclude`, { kid: ka, exam: 'e1' });
+    ok(ex.json.excluded[ka][0] === 'e1' && (await ad('GET', `/api/admin/seasons/${sid}/board`)).json.boards[2][0].name === 'Tùng', 'mùa thi đua: bỏ đề chấm sai của một bé thì bảng xếp lại');
+    await ad('POST', `/api/admin/seasons/${sid}/exclude`, { kid: ka, exam: 'e1', on: false });
+    // the prize picture
+    const jpg = new Uint8Array([0xff, 0xd8, ...new Array(200).fill(7)]);
+    ok((await ad('POST', `/api/admin/seasons/${sid}/img/1`, jpg, { 'Content-Type': 'image/jpeg' })).status === 200, 'mùa thi đua: tải ảnh giải nhất');
+    const img = (await fa('GET', '/api/season')).json.season.prizes[0].img;
+    ok(img && (await fa('GET', img)).status === 200, 'mùa thi đua: gia đình xem được ảnh giải');
+    const pub = await ad('POST', `/api/admin/seasons/${sid}/publish`, {});
+    ok(pub.status === 200 && pub.json.results[2][0].kid === ka && pub.json.results[4][0].kid === kc, 'mùa thi đua: công bố kết quả, 3 bé đầu mỗi lớp');
+    ok((await ad('POST', `/api/admin/seasons/${sid}/publish`, {})).status === 400 && (await ad('DELETE', `/api/admin/seasons/${sid}`)).status === 400, 'mùa thi đua: đã công bố thì không công bố lại, không xóa');
+    const wa = (await fa('GET', '/api/season')).json.season;
+    ok(wa.status === 'done' && wa.won?.[0]?.place === 1 && wa.won[0].prize === 'Lego' && wa.note === 'Nhắn admin để nhận quà', 'mùa thi đua: gia đình bé đoạt giải thấy lời chúc mừng và cách nhận giải');
+    const dA = (await fa('GET', `/api/kids/${ka}/data`)).json.data;
+    ok(dA.trophies?.[0]?.place === 1 && dA.trophies[0].name === 'Mùa thử', 'mùa thi đua: bé đoạt giải có danh hiệu trong tiến độ');
+    // a later sync from the device (without trophies) keeps them
+    await fa('PUT', `/api/kids/${ka}/data`, { data: { grade: 2, stars: { '1-1': 1 } } });
+    ok((await fa('GET', `/api/kids/${ka}/data`)).json.data.trophies?.length === 1, 'mùa thi đua: đồng bộ từ máy bé không làm mất danh hiệu');
+    // a running season is the one a family sees
+    const live = await ad('POST', '/api/admin/seasons', { name: 'Mùa đang chạy', start: T - DAY, end: T + 20 * DAY, grades: [2] });
+    ok(live.status === 200 && (await fa('GET', '/api/season')).json.season.name === 'Mùa đang chạy', 'mùa thi đua: mùa đang diễn ra được ưu tiên hiện cho gia đình');
+    const aw = (await fa('GET', '/api/season')).json.awards;
+    ok(aw?.length === 1 && aw[0].place === 1 && aw[0].prize === 'Lego' && aw[0].note && !(await fb('GET', '/api/season')).json.awards.some(x => x.kid === ka), 'mùa thi đua: mùa mới đã chạy thì Ba Mẹ bé đoạt giải vẫn thấy lời chúc mừng của mùa trước');
+    const lid2 = live.json.seasons.find(x => x.name === 'Mùa đang chạy').id;
+    ok((await ad('POST', `/api/admin/seasons/${lid2}/publish`, {})).status === 400, 'mùa thi đua: chưa kết thúc thì chưa công bố được');
+    ok((await ad('DELETE', `/api/admin/seasons/${lid2}`)).status === 200, 'mùa thi đua: xóa mùa chưa công bố');
+  }
 } finally {
   await new Promise(r => server.close(r));
   rmSync(dataDir, { recursive: true, force: true });

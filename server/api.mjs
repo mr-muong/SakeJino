@@ -14,6 +14,7 @@ import { createClasses } from './classes.mjs';
 import { createCourses, courseTemplates } from './courses.mjs';
 import { createGrades, builtinFrames } from './grades.mjs';
 import { createShared } from './shared.mjs';
+import { createSeasons } from './seasons.mjs';
 import { makeDemo } from './demo.mjs';
 import { createSystem } from './system.mjs';
 
@@ -774,6 +775,9 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   const system = dataDir ? createSystem({ db, dataDir, now, auth, admin, fail, body, tts, status, scanStatus: () => library.scanStatus(), photoUsage: () => photos.usage(), audioUsage: () => audio.usage(), asr })
     : async () => null;
 
+  // competition seasons (THIET-KE-SUU-TAP.md section 7)
+  const seasons = createSeasons({ db, dataDir, now, auth, admin, fail, body });
+
   // Returns true when the request was an /api/ request (handled here).
   const handle = async function handle(req, res) {
     const url = new URL(req.url, 'http://x');
@@ -790,7 +794,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
         if (origin && new URL(origin).host !== req.headers.host) fail(403, 'origin');
       }
       if (req.headers['x-dkp-view'] && req.method !== 'GET' && !/^\/api\/(kids\/\d+\/enter|admin\/view\/end)$/.test(url.pathname)) fail(403, 'view_only');
-      for (const mod of [library, photos, audio, speakLevels, classes, courses, studentAccounts, grades, shared, demoRoute, system]) {
+      for (const mod of [library, photos, audio, speakLevels, classes, courses, studentAccounts, grades, shared, demoRoute, system, seasons]) {
         const r = await mod(req, res, url);
         if (r) { if (!r.sent) send(200, r.json); return true; }
       }

@@ -2,6 +2,7 @@
 // Primary school (grades 1-5): big hero with a speech bubble, today's mission, subject tiles.
 // Lower / upper secondary and university (grades 6-13): a header band, "continue learning" rows, the talent card.
 // Colours come from the kid's look (data-theme); the layout comes from the school level.
+import { seasonStripHtml, refreshSeasonStrip, renderSeason, trophiesHtml } from './season.js';
 import { state, playToday, totalStars } from './store.js';
 import { t, tr, addText } from './i18n.js';
 import { gradeById, gradeName, topicsOf } from './school/index.js';
@@ -158,7 +159,7 @@ export function renderKidHome(H) {
       <section class="hm-mission ${done ? 'done' : ''}" aria-label="${t('hmMissionAria', { n: Math.min(wins, MISSION), m: MISSION })}">
         <div><b>${t('hmMission')}</b><small>${missionSub}</small><div class="hm-dots">${dots}</div></div>
         ${chestBtn}
-      </section>${giftStripHtml()}
+      </section>${giftStripHtml()}${seasonStripHtml()}
       <h2 class="hm-h">${t('hmPick')}</h2>${soon}
       <div class="hm-tiles">${castleTile}${subjects.map(subjTile).join('')}${courseTiles('primary')}</div>`;
   } else {
@@ -174,7 +175,7 @@ export function renderKidHome(H) {
         <div class="hm-goal"><div class="hm-goal-top"><b>${t('hmGoal', { n: Math.min(wins, MISSION), m: MISSION })}</b><span>${chestBtn}</span></div>
           <span class="hm-bar big" aria-hidden="true"><i style="width:${pct(Math.min(wins, MISSION), MISSION)}%"></i></span>
           <small>${missionSub}</small></div>
-      </section>${giftStripHtml()}
+      </section>${giftStripHtml()}${seasonStripHtml()}
       <div class="hm-head"><h2 class="hm-h">${t('hmContinue')}</h2></div>${soon}
       <div class="hm-rows">${castleRow}${rows}${courseTiles(level)}</div>`;
   }
@@ -188,6 +189,7 @@ export function renderKidHome(H) {
     H.app.querySelectorAll('.hm-bubble, .hm-band-hi').forEach(el => { el.textContent = t('hmSayDone', { name: state.name || '' }); });
   });
   cheerGifts(H);
+  refreshSeasonStrip(H.app);
   if (backfilled) setTimeout(() => H.toast(t('cdBackfill', { n: backfilled })), 600);
   // the teacher's courses may have changed on the server: draw again once they are in (still on the home page)
   loadCourses().then(changed => { if (changed && /^#?\/?$/.test(location.hash)) H.route(); });
@@ -196,6 +198,7 @@ export function renderKidHome(H) {
 // ───────── rewards ─────────
 export function renderRewards(H, sub, arg) {
   if (sub === 'so' && arg) return renderSet(H, arg);
+  if (sub === 'mua') return renderSeason(H);
   const g = myGrade();
   const all = totalStars(), code = codeStars() + artStars(), learn = all - code;   // talents: coding and drawing
   const stage = art.homeStage(all), nextAt = art.HOME_STEPS[stage + 1];
@@ -210,6 +213,7 @@ export function renderRewards(H, sub, arg) {
       <div><small>${t('rwStars')}</small><b>${all}</b></div>
       <div class="rw-split"><span>📚 ${t('rwLearn')} <b>${Math.max(0, learn)}</b></span><span>🚀 ${t('rwTalent')} <b>${code}</b></span></div>
     </section>
+    ${seasonStripHtml()}${trophiesHtml()}
     ${giftRewardsHtml()}
     ${bookHtml()}
     <section class="rw-home card">
@@ -235,4 +239,5 @@ export function renderRewards(H, sub, arg) {
     </section>
   </main>`;
   H.bindHeroes(H.app.querySelector('.rw-heroes'));
+  refreshSeasonStrip(H.app);
 }

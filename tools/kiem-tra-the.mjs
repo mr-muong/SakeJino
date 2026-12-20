@@ -1,7 +1,7 @@
 // Checks of the collection book (THIET-KE-SUU-TAP.md): the card catalog (js/cards-data.js + the game set in js/cards.js)
 // and how cards are given (chest, topics, tests, games, the first sorting of old progress), and the gifts' progress.
 // Run: node tools/kiem-tra-the.mjs
-const { SETS, allCards, award, openChest, examCard, backfillCards, ownedCount, has, gameLevel } = await import('../js/cards.js');
+const { cardSources, settleCards, SETS, allCards, award, openChest, examCard, backfillCards, ownedCount, has, gameLevel } = await import('../js/cards.js');
 const { state, recordWin, useKid } = await import('../js/store.js');
 const { allTopics } = await import('../js/school/index.js');
 const { LEVELS } = await import('../js/levels.js');
@@ -69,6 +69,19 @@ ok(b1 === 2 && a1 >= 2, 'quà: đếm thẻ mới từ lúc đặt quà');
 ok(checkGifts().length >= 1 && state.gifts[0].status === 'reached', 'quà: đủ điều kiện thì chuyển sang chờ trao');
 state.gifts.push({ id: 3, name: 'Sách', goal: { type: 'cards', n: 1 }, from: Date.now() + 5000, status: 'open', at: 1 });
 ok(progress(state.gifts[2])[0] === 0, 'quà: thẻ có trước khi đặt quà không tính');
+
+// ── where the missing cards are (the set page of a school subject) ──
+useKid(3, { grade: 2, cardsInit: 1 }, 'Tìm thẻ');
+const maths = SETS.find(s => s.id === 'toan');
+const src0 = cardSources(maths), t1 = src0[0];
+ok(src0.length === 14 && src0.every(x => x.left.length === 3), 'còn lấy thẻ ở đâu: bé mới có 14 chủ đề Toán lớp 2, mỗi chủ đề 3 chỗ');
+for (const l of t1.tp.lessons) state.stars[l.id] = 2;
+settleCards(maths);
+ok(Object.values(state.cards).some(v => v.src === `topic:${t1.tp.id}`), 'chủ đề đã xong mà thiếu thẻ: mở trang bộ thì nhận bù');
+ok(cardSources(maths)[0].left.map(x => x.kind).join() === 'review,topic3', 'học xong chủ đề: còn rương ôn tập và 3 sao');
+for (const l of t1.tp.lessons) state.stars[l.id] = 3;
+state.stars[`${t1.tp.id}-on`] = 1;
+ok(cardSources(maths).length === 13 && cardSources(SETS.find(s => s.id === 'bien')).length === 0, 'chủ đề lấy đủ 3 thẻ thì không hiện nữa; bộ của rương ngày không có danh sách');
 
 console.log(bad ? `\n${bad} / ${n} kiểm tra sổ thẻ bị lỗi.` : `\nTất cả ${n} kiểm tra sổ thẻ đều ổn.`);
 process.exit(bad ? 1 : 0);

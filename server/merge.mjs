@@ -57,7 +57,8 @@ export function mergeProgress(server, client) {
     for (const r of [...(Array.isArray(a.runs) ? a.runs : []), ...(Array.isArray(b.runs) ? b.runs : [])]) {
       if (Array.isArray(r) && Number.isFinite(r[0]) && Number.isFinite(r[1])) runs.set(r[0], Math.max(r[1], runs.get(r[0]) ?? -1));
     }
-    return { ...newer, best, bestSec: bestH ? bestH.sec : top.bestSec ?? newer.bestSec, tries: maxNum(a.tries, b.tries),
+    const seenMark = Math.max(at(a.seenMark), at(b.seenMark));   // the newest marking the kid has looked at
+    return { ...newer, ...(seenMark ? { seenMark } : {}), best, bestSec: bestH ? bestH.sec : top.bestSec ?? newer.bestSec, tries: maxNum(a.tries, b.tries),
       ...(list.length ? { last: num(list[0].score) } : {}), hist: list,
       ...(runs.size ? { runs: [...runs].sort((p, q) => q[0] - p[0]).slice(0, 40) } : {}) };
   });

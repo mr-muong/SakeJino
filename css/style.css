@@ -2611,3 +2611,22 @@ html[data-mode="dark"] .cd.no .cd-e { filter: grayscale(1) brightness(0) invert(
 .as-off { opacity: .6; }
 
 .pnote[hidden] { display: none; }
+.ss-score { font-size: 1.15rem; white-space: nowrap; }
+/* where the missing cards are (js/collection.js) and the kid's own attempts (js/school/exam.js) */
+.cd-where h2 { margin: 0; font-size: 1.15rem; }
+.cd-where h3 { margin: .9rem 0 .2rem; font-size: 1rem; }
+.cd-src { padding: .6rem 0; border-top: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); }
+.cd-src-l { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .4rem; }
+.cd-src-l .chip { text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+.exam-mine h3 { margin: 0; }
+.exam-try { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .9rem; padding: .6rem 0; border-top: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); }
+.exam-try-s { white-space: nowrap; font-size: 1.1rem; }
+.exam-try-t { flex: 1 1 9rem; }
+.exam-try-t small { display: block; }
+.exam-mtabs { margin: 12px 14px 4px; }
+.exam-mtabs a { cursor: pointer; }
+[data-mark-pane][hidden] { display: none; }
+.exam-todo { padding: 0 14px 8px; }
+.exam-todo-r { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0; border-top: 1px solid var(--p-line2); }
+.exam-todo-r:first-child { border-top: 0; }
+.exam-todo-b { display: flex; gap: 8px; }

@@ -140,7 +140,13 @@ addText({
   boardOffline: ['Cần mạng và tài khoản gia đình để xem bảng thi đua.', 'The leaderboard needs the network and a family account.'],
   boardYou: ['Con', 'You'],
   boardSet: ['Đưa bé lên bảng thi đua chung (các gia đình cùng xem tên và điểm thi)', 'Show this child on the shared leaderboard (other families see the name and test scores)'],
+  examTabTodo: ['Cần chấm ({n})', 'To mark ({n})'], examTabAll: ['Tất cả ({n})', 'All ({n})'],
+  examTodoNone: ['Không còn bài nào chờ chấm.', 'Nothing left to mark.'], examNow: ['đang tính {s}/10', '{s}/10 for now'],
   examMarkGone: ['Bài này không còn trong 3 lần làm gần nhất nên không lưu được điểm.', 'This attempt is no longer among the last 3, so the marks cannot be saved.'],
+  examMine: ['Bài con đã làm', 'My attempts'], examMineSub: ['Xem lại câu đúng, câu sai và điểm đã chấm (3 lần gần nhất).', 'See what was right and wrong and the marks (last 3 attempts).'],
+  examSeeMine: ['Xem lại bài', 'See my work'],
+  examWaitShort: ['⏳ Còn {n} câu chờ chấm', '⏳ {n} to be marked'], examMarkedShort: ['✅ Đã chấm xong', '✅ Marked'],
+  examNewMark: ['Mới', 'New'], examNews: ['Bài thi đã chấm xong!', 'Your test is marked!'],
   examLoad: ['Không tải được đề. Bé kiểm tra mạng rồi thử lại nhé.', 'Could not load the test. Check the network and try again.'],
 });
 
@@ -274,6 +280,29 @@ function castleSubj(g) {
   return g.subjects.find(s => s.id === id) || g.subjects[0];
 }
 
+// ───── the kid sees the marks ─────
+// Attempts a grown-up finished marking that the kid has not looked at yet (seenMark: the newest marking seen, synced)
+const isNewMark = (r, h) => !!h?.ans && h.markedAt > (r.seenMark || 0) && !skipsOf(h) && Date.now() - h.markedAt < 14 * 86400000;
+const markNews = () => Object.entries(state.exams || {}).filter(([, r]) => r && r.name)
+  .flatMap(([id, r]) => (r.hist || []).filter(h => isNewMark(r, h)).slice(0, 1).map(h => ({ id, r, h }))).sort((a, b) => b.h.markedAt - a.h.markedAt);
+// the line(s) on the home page and the castle: which test, its score, a tap opens it
+export const markNewsHtml = (max = 1) => markNews().slice(0, max).map(({ id, r, h }) => `<a class="ss-strip won" href="#/thi/${esc(id)}"><span class="ss-ico">📬</span>
+  <span class="ss-t"><b>${t('examNews')}</b><small>${esc(r.name)}</small></span><b class="ss-score">${medalOf(h.score)} ${num(h.score)}/10</b></a>`).join('');
+// the kid's last attempts on the test's first page, each one opens again (bindExamParents: the same window as the parents')
+function attemptsHtml(id, r) {
+  const list = (r?.hist || []).filter(h => h.ans);
+  if (!list.length) return '';
+  return `<section class="card exam-mine"><h3>📄 ${t('examMine')}</h3><p class="muted small">${t('examMineSub')}</p>
+    ${list.map(h => { const n = skipsOf(h), written = Object.keys(h.marks || {}).length;
+      return `<div class="exam-try"><span class="exam-try-s">${medalOf(h.score) || '📝'} <b>${num(h.score)}</b>/10</span>
+        <span class="exam-try-t">${when(h.at)}${isNewMark(r, h) ? ` <span class="pill you">${t('examNewMark')}</span>` : ''}<small class="muted">${n ? t('examWaitShort', { n }) : written && h.markedAt ? t('examMarkedShort') : ''}</small></span>
+        <button class="btn" data-exam-review="${esc(id)}" data-at="${h.at}">🔎 ${t('examSeeMine')}</button></div>`; }).join('')}</section>`;
+}
+function seenMarks(id) {
+  const r = examRec(id), top = Math.max(0, ...(r?.hist || []).filter(h => !skipsOf(h)).map(h => h.markedAt || 0));
+  if (top > (r?.seenMark || 0)) { r.seenMark = top; save(); }
+}
+
 // The castle: the gold board of medals, the tests given, then one subject's tests for one term (subject and term tabs)
 export function renderCastle(H, gid, term) {
   stopTicker(); run = null;
@@ -281,6 +310,7 @@ export function renderCastle(H, gid, term) {
     const g = gradeById(gid), medals = allMedals(gid), cur = castleSubj(g), list = cur ? examsOf(gid, cur.id, term) : [];
     H.app.innerHTML = `${H.topbar({ back: '#/', title: `🏰 ${t('examTitle')}<span class="t-name"> · ${tr(g.name)}</span>` })}
     <main class="menu-page castle-page">
+      ${markNewsHtml(3)}
       <section class="card gold-board"><h2>🏆 ${t('examBoard')}</h2>
         <p class="gold-medals">${medals.length ? medals.join(' ') : '<span class="muted">—</span>'}</p>
         <p class="muted small">${medals.length === 1 ? t('examMedal1') : t('examMedals', { n: medals.length })} · ${t(gid === 2 ? 'examSub' : 'examSubAny')}</p>
@@ -295,7 +325,7 @@ export function renderCastle(H, gid, term) {
           return `<a class="exam-btn ${best >= 5 ? 'passed' : ''}" href="#/thi/${e.id}">
             <span class="exam-medal">${best != null ? (medalOf(best) || '📝') : e.made ? (e.end ? '🏆' : '🏰') : '📝'}</span>
             <b>${esc(e.title)}</b><small class="muted">${esc(e.level)}</small>
-            <small>${best != null ? t('examBest', { s: num(best) }) : t('examNone')}</small></a>`;
+            <small>${best != null ? t('examBest', { s: num(best) }) : t('examNone')}</small>${skipsOf(examRec(e.id)?.hist?.[0]) ? `<small>${t('examWaitShort', { n: skipsOf(examRec(e.id).hist[0]) })}</small>` : ''}</a>`;
         }).join('')}</div></section>`).join('')}</div>
     </main>`;
     H.app.querySelectorAll('[data-subj]').forEach(b => b.onclick = () => { keepSubj(b.dataset.subj); renderCastle(H, gid, term); });
@@ -323,7 +353,7 @@ export function renderExam(H, id, view) {
   stopTicker(); run = null;
   withClassTests(H, () => {
     const e = examById(gid, id);
-    if (!e) { H.app.innerHTML = `${H.topbar({ back: '#/thi', title: `🏰 ${t('examTitle')}` })}<main class="menu-page"><p class="center">${t('examLoad')}</p></main>`; return; }
+    if (!e) { seenMarks(id); H.app.innerHTML = `${H.topbar({ back: '#/thi', title: `🏰 ${t('examTitle')}` })}<main class="menu-page"><p class="center">${t('examLoad')}</p></main>`; return; }
     const s = subjOf(e), rec = examRec(id), min = MINUTES[e.subject] || 40;
     keepSubj(e.subject);
     const test = e.made ? makeTest({ grade: e.grade, subject: e.subject, term: e.term, end: e.end, topic: e.topic }) : withGroups(mixTest(e.src));
@@ -346,7 +376,10 @@ export function renderExam(H, id, view) {
         <button class="btn primary big" data-act="start">${rec ? t('examAgain') : t('examGo')} →</button>
         <p><a class="btn" href="#/thi/${esc(id)}/xem">👪 ${t('examView')}</a></p>
       </section>
+      ${attemptsHtml(id, rec)}
     </main>`;
+    bindExamParents(H, H.app);
+    seenMarks(id);
     $('[data-act="start"]').onclick = () => {
       warmSpeech([...test.questions.filter(q => q.speak).map(q => [q.speak, 'en', null]), ...(test.passage ? [[test.passage, 'vi', null]] : [])]);
       run = { id, e, test, i: 0, ans: [], marks: {}, ph: {}, start: Date.now(), min, over: false, done: false };
@@ -893,6 +926,7 @@ function record(marks) {
   const prev = run.savedAt != null ? (old.hist || []).find(h => h.at === run.savedAt) : null;
   if (prev) {   // the marks of the written answers came: same attempt, new score (markedAt: sync keeps the newest marking)
     Object.assign(prev, { marks: { ...marks }, score, markedAt: Date.now() });
+    old.seenMark = prev.markedAt;   // the score is on the screen now: no 'marked' news for this one
     if (old.hist[0] === prev) { old.last = score; old.miss = [...new Set(miss)].slice(0, 20); }
     if (score > (old.best || 0)) { old.best = score; old.bestSec = run.sec; }
     setRun(old, prev.at, score);
@@ -944,7 +978,15 @@ export function examParentsHtml(exams = state.exams, grade = +(state.grade ?? 2)
     .filter(x => x.rows.length);
   const other = recs.filter(([id]) => !groups.some(x => x.rows.some(([i2]) => i2 === id)));
   if (other.length) groups.push({ s: { icon: '📝', name: ['Khác', 'Other'] }, rows: other });
-  return `<details class="skill exam-parents" open><summary><b>🏰 ${t('examParents')}</b><small>${t('examParentsSub', { n: recs.length })}</small></summary>
+  // two tabs: the attempts with answers still to mark (shown first when there are any), and every test
+  const todo = pendingList(exams), onTodo = todo.length > 0 && markTab !== 'all';
+  const tab = (k, on, label) => `<a role="tab" tabindex="0" aria-selected="${on}" class="${on ? 'on' : ''}" data-mark-tab="${k}">${label}</a>`;
+  return `<div class="ptabs exam-mtabs" role="tablist">${tab('todo', onTodo, `⏳ ${t('examTabTodo', { n: todo.length })}`)}${tab('all', !onTodo, t('examTabAll', { n: recs.length }))}</div>
+  <div class="exam-todo" data-mark-pane="todo" ${onTodo ? '' : 'hidden'}>${todo.map(({ id, r, h, n }) => `<div class="exam-todo-r">
+      <span class="exam-try-t"><b>${esc(r.name)}</b><small class="muted">${when(h.at)} · ${t('examNow', { s: num(h.score) })}</small></span>
+      <span class="exam-todo-b"><button class="btn sm" data-exam-review="${esc(id)}" data-at="${h.at}">🔎 ${t('examSeeWork')}</button>
+        <button class="btn sm primary" data-exam-mark="${esc(id)}" data-at="${h.at}">✍️ ${t('examMarkNow', { n })}</button></span></div>`).join('') || `<p class="pempty">✅ ${t('examTodoNone')}</p>`}</div>
+  <details class="skill exam-parents" data-mark-pane="all" open ${onTodo ? 'hidden' : ''}><summary><b>🏰 ${t('examParents')}</b><small>${t('examParentsSub', { n: recs.length })}</small></summary>
     ${groups.map(({ s, rows }) => `<h4>${s.icon} ${tr(s.name)}</h4>${rows.sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).map(([id, r]) => `
       <details class="exam-prow"><summary><span>${esc(r.name.replace(/^[^·]*· /, ''))}</span><span>${medalOf(r.best) || '📝'} <b>${num(r.best)}</b>/10</span>
         <small class="muted">${t('examTries', { n: r.tries })} · ${new Date(r.at).toLocaleDateString(state.lang === 'vi' ? 'vi-VN' : 'en-GB')}</small></summary>
@@ -959,7 +1001,11 @@ export function examParentsHtml(exams = state.exams, grade = +(state.grade ?? 2)
 
 // Written answers a parent left unmarked ('Count the checked part only'): they can be marked later in the Parents' Corner
 const skipsOf = h => (h?.ans ? Object.values(h.marks || {}).filter(m => m === 'skip').length : 0);
-export const examPending = () => Object.values(state.exams || {}).filter(r => r && r.name).reduce((a, r) => a + skipsOf(r.hist?.[0]), 0);
+// every kept attempt with answers to mark, newest first
+const pendingList = exams => Object.entries(exams || {}).filter(([, r]) => r && r.name)
+  .flatMap(([id, r]) => (r.hist || []).map(h => ({ id, r, h, n: skipsOf(h) }))).filter(x => x.n).sort((a, b) => b.h.at - a.h.at);
+let markTab = '';   // the tab a grown-up picked ('' = the tests to mark when there are any)
+export const examPending = () => pendingList(state.exams).reduce((a, x) => a + x.n, 0);
 
 const when = at => { const d = new Date(at), p = x => String(x).padStart(2, '0'); return `${p(d.getDate())}/${p(d.getMonth() + 1)} · ${p(d.getHours())}:${p(d.getMinutes())}`; };
 
@@ -970,6 +1016,14 @@ const when = at => { const d = new Date(at), p = x => String(x).padStart(2, '0')
 const asTaken = (test, ans) => (test ? { ...test, questions: test.questions.map((q, k) => (waitQ(q) && ans?.[k] != null && typeof ans[k] !== 'object' ? { ...q, type: 'manual' } : q)) } : test);
 export function bindExamParents(H, root = document, who = {}) {
   const recOf = id => (who.exams || state.exams || {})[id], grade = who.grade ?? +(state.grade ?? 2);
+  root.querySelectorAll('[data-mark-tab]').forEach(b => {
+    b.onclick = () => {
+      markTab = b.dataset.markTab;
+      root.querySelectorAll('[data-mark-tab]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); });
+      root.querySelectorAll('[data-mark-pane]').forEach(x => { x.hidden = x.dataset.markPane !== markTab; });
+    };
+    b.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); b.click(); } };
+  });
   root.querySelectorAll('[data-exam-review]').forEach(b => b.onclick = async () => {
     const id = b.dataset.examReview, at = +b.dataset.at;
     const r = recOf(id), h = r?.hist?.find(x => x.at === at);

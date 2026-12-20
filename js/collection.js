@@ -1,7 +1,7 @@
 // The collection book (THIET-KE-SUU-TAP.md section 4): the cards on the rewards page, one set's page
 // (#/thuong/so/<set>), a card opened big, the daily chest opening, and the 'new card' note after a win.
 import { t, tr, addText } from './i18n.js';
-import { SETS, setById, cardByKey, ownedIn, ownedCount, allCards, has, hintOf, gameLevel, LEVEL_AT, openChest, onCard } from './cards.js';
+import { SETS, setById, cardByKey, ownedIn, ownedCount, allCards, has, hintOf, cardSources, settleCards, gameLevel, LEVEL_AT, openChest, onCard } from './cards.js';
 import { checkGifts } from './gifts.js';
 import { state } from './store.js';
 import { sfx, speak } from './sound.js';
@@ -11,6 +11,10 @@ addText({
   cdCount: ['{a} / {b} thẻ', '{a} / {b} cards'],
   cdNew: ['🎴 Thẻ mới: {e} {name}', '🎴 New card: {e} {name}'],
   cdUp: ['{m} {name} lên cấp!', '{m} {name} levelled up!'],
+  cdWhere: ['Còn lấy thẻ ở đâu?', 'Where are the missing cards?'],
+  cdWhereSub: ['Còn thiếu {a} thẻ · còn {b} chỗ lấy thẻ. Chạm vào để tới đó.', '{a} cards missing · {b} places to get one. Tap to go there.'],
+  cdTopic: ['📖 Học xong: còn {n} bài', '📖 Finish: {n} lessons left'], cdReview: ['🧰 Mở rương ôn tập', '🧰 Open the review chest'],
+  cdStars: ['⭐ Đủ 3 sao: còn {n} bài', '⭐ 3 stars: {n} lessons left'], cdTerm: ['Học kì {n}', 'Term {n}'],
   cdHow: ['Cách có thẻ này', 'How to get it'],
   cdRare: ['Thẻ hiếm', 'Rare card'], cdPrecious: ['Thẻ quý', 'Precious card'],
   cdChestTitle: ['Rương báu hôm nay!', "Today's treasure chest!"],
@@ -47,16 +51,30 @@ export function bookHtml() {
         <b>${esc(tr(s.name))}</b><span class="cd-set-bar"><i style="width:${pct(a, b)}%"></i></span><small>${a} / ${b}${a === b ? ' 🏅' : ''}</small></a>`; }).join('')}</div></section>`;
 }
 
+// a school-subject set: the topics that still have a card to give, each a link to the lesson / chest
+function whereHtml(s) {
+  const miss = s.list.length - ownedIn(s), src = miss ? cardSources(s) : [];
+  if (!src.length) return '';
+  const label = { topic: 'cdTopic', review: 'cdReview', topic3: 'cdStars' };
+  return `<section class="card cd-where"><h2>🧭 ${t('cdWhere')}</h2>
+    <p class="muted small">${t('cdWhereSub', { a: miss, b: src.reduce((n, x) => n + x.left.length, 0) })}</p>
+    ${[1, 2].map(n => { const rows = src.filter(x => x.tp.term === n);
+      return rows.length ? `<h3>${t('cdTerm', { n })}</h3>${rows.map(({ tp, left }) => `<div class="cd-src"><b>${tp.icon} ${esc(tr(tp.name))}</b>
+        <div class="cd-src-l">${left.map(x => `<a class="chip" href="${x.href}">${t(label[x.kind], { n: x.n })}</a>`).join('')}</div></div>`).join('')}` : ''; }).join('')}</section>`;
+}
+
 // #/thuong/so/<set>
 export function renderSet(H, id) {
   const s = setById(id);
   if (!s) { location.replace('#/thuong'); return; }
+  settleCards(s);
   const a = ownedIn(s), b = s.list.length;
   H.app.innerHTML = `${H.topbar({ back: '#/thuong', title: `${s.icon} ${esc(tr(s.name))}` })}
   <main class="menu-page cd-page" style="--cc:${s.color}">
     <section class="card cd-head"><b>${t('cdCount', { a, b })}</b><span class="cd-set-bar big"><i style="width:${pct(a, b)}%"></i></span>
       <small class="muted">${esc(hintOf(s))}</small></section>
     <div class="cd-grid">${s.list.map(c => cardHtml(c)).join('')}</div>
+    ${whereHtml(s)}
   </main>`;
   H.app.querySelector('.cd-grid').onclick = e => {
     const el = e.target.closest('[data-card]'); if (!el) return;

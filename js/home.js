@@ -7,7 +7,7 @@ import { state, playToday, totalStars } from './store.js';
 import { t, tr, addText } from './i18n.js';
 import { gradeById, gradeName, topicsOf } from './school/index.js';
 import { levelById, levelsOfZone, ZONES } from './levels.js';
-import { allMedals, examsOf } from './school/exam.js';
+import { allMedals, examsOf, markNewsHtml } from './school/exam.js';
 import * as art from './art.js';
 import { courseTiles, loadCourses } from './school/course.js';
 import { artStars } from './talent/art.js';
@@ -159,7 +159,7 @@ export function renderKidHome(H) {
       <section class="hm-mission ${done ? 'done' : ''}" aria-label="${t('hmMissionAria', { n: Math.min(wins, MISSION), m: MISSION })}">
         <div><b>${t('hmMission')}</b><small>${missionSub}</small><div class="hm-dots">${dots}</div></div>
         ${chestBtn}
-      </section>${giftStripHtml()}${seasonStripHtml()}
+      </section>${markNewsHtml()}${giftStripHtml()}${seasonStripHtml()}
       <h2 class="hm-h">${t('hmPick')}</h2>${soon}
       <div class="hm-tiles">${castleTile}${subjects.map(subjTile).join('')}${courseTiles('primary')}</div>`;
   } else {
@@ -175,7 +175,7 @@ export function renderKidHome(H) {
         <div class="hm-goal"><div class="hm-goal-top"><b>${t('hmGoal', { n: Math.min(wins, MISSION), m: MISSION })}</b><span>${chestBtn}</span></div>
           <span class="hm-bar big" aria-hidden="true"><i style="width:${pct(Math.min(wins, MISSION), MISSION)}%"></i></span>
           <small>${missionSub}</small></div>
-      </section>${giftStripHtml()}${seasonStripHtml()}
+      </section>${markNewsHtml()}${giftStripHtml()}${seasonStripHtml()}
       <div class="hm-head"><h2 class="hm-h">${t('hmContinue')}</h2></div>${soon}
       <div class="hm-rows">${castleRow}${rows}${courseTiles(level)}</div>`;
   }

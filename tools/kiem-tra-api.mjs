@@ -171,6 +171,7 @@ try {
   ok(y.hist[0].marks[2] === '1' && y.hist[0].score === 9 && y.last === 9 && y.best === 9, 'chấm sau: bản cũ còn "bỏ qua" ở máy khác không xóa điểm Ba Mẹ chấm, last = lần gần nhất');
   const z = mergeProgress(stale, marked).exams.t;
   ok(z.hist[0].score === 9 && z.last === 9 && z.best === 9 && z.bestSec === 300, 'chấm sau gửi lên: điểm lần đó, last và best được tính lại (best không giảm)');
+  ok(mergeProgress({ exams: { t: { at: 5, seenMark: 70, hist: [] } } }, { exams: { t: { at: 5, seenMark: 40, hist: [] } } }).exams.t.seenMark === 70, 'gộp: bé đã xem điểm chấm trên một máy thì máy khác không báo lại');
   const fut = mergeProgress(rec({ at: 5, score: 9, sec: 300, marks: full, markedAt: Date.now() - 5000 }, 9, 9),
     rec({ at: 5, score: 2, sec: 300, marks: { 2: '0' }, markedAt: Date.now() + 9e9 }, 2, 2)).exams.t;
   ok(fut.hist[0].score === 9 && fut.best === 9, 'chấm sau: giờ máy chạy trước (quá 1 phút) không thắng lần chấm thật, best không giảm');

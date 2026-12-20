@@ -68,14 +68,14 @@ function lineOf(s, k) {
 // The line on the home page and the Rewards page ('' when there is no season, or the kid's grade is not in it)
 export function seasonStripHtml() {
   const s = season(), k = me(s);
-  if (!s || !k) return '<a class="ss-strip" hidden></a>';
+  if (!s || !k) return '<a class="ss-strip ss-season" hidden></a>';
   const w = s.status === 'done' && (s.won || []).some(x => x.kid === acct.kidId);
-  return `<a class="ss-strip ${w ? 'won' : ''} st-${s.status}" href="#/thuong/mua"><span class="ss-ico">${w ? '🥇' : '🏆'}</span>
+  return `<a class="ss-strip ss-season ${w ? 'won' : ''} st-${s.status}" href="#/thuong/mua"><span class="ss-ico">${w ? '🥇' : '🏆'}</span>
     <span class="ss-t"><b>${esc(s.name)}</b><small>${lineOf(s, k)}</small></span>${k.rank && k.rank <= 3 && s.status === 'live' ? `<span class="ss-medal">${MEDAL[k.rank]}</span>` : ''}</a>`;
 }
 // draws the line again once the season came from the server (the page is still there)
 export function refreshSeasonStrip(root) {
-  loadSeason(() => { const el = root.querySelector('.ss-strip'); if (el) el.outerHTML = seasonStripHtml(); });
+  loadSeason(() => { const el = root.querySelector('.ss-season'); if (el) el.outerHTML = seasonStripHtml(); });
 }
 
 // The trophies won in past seasons (in the kid's progress: data.trophies, written by the server)

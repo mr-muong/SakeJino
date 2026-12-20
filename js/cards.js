@@ -214,14 +214,38 @@ export function examCard(id, score) {
 // How a missing card is earned (album page)
 export const hintOf = s => tr({
   chest: ['Mở rương báu mỗi ngày (thắng 3 bài mới) để có thẻ này.', 'Open the daily chest (win 3 new lessons) to get it.'],
-  toan: ['Học xong một chủ đề Toán, hoặc mở rương ôn tập Toán.', 'Finish a Maths topic, or its review chest.'],
-  tv: ['Học xong một chủ đề Tiếng Việt, hoặc mở rương ôn tập Tiếng Việt.', 'Finish a Vietnamese topic, or its review chest.'],
-  ta: ['Học xong một chủ đề Tiếng Anh, hoặc mở rương ôn tập Tiếng Anh.', 'Finish an English topic, or its review chest.'],
+  toan: ['Mỗi chủ đề Toán có 3 thẻ: học xong, mở rương ôn tập, đủ 3 sao mọi bài.', 'Each topic has 3 cards: finish it, open its review chest, 3 stars in every lesson.'],
+  tv: ['Mỗi chủ đề Tiếng Việt có 3 thẻ: học xong, mở rương ôn tập, đủ 3 sao mọi bài.', 'Each topic has 3 cards: finish it, open its review chest, 3 stars in every lesson.'],
+  ta: ['Mỗi chủ đề Tiếng Anh có 3 thẻ: học xong, mở rương ôn tập, đủ 3 sao mọi bài.', 'Each topic has 3 cards: finish it, open its review chest, 3 stars in every lesson.'],
   exam: ['Được huy chương ở một đề thi trong Lâu đài (10 điểm: thẻ quý).', 'Win a medal in a castle test (10 points: a precious card).'],
   code: ['Qua hết một vùng lập trình.', 'Finish a coding zone.'],
   art: ['Vẽ xong 3 bức tranh trong Năng khiếu Vẽ.', 'Finish 3 pictures in Drawing.'],
   game: ['Thắng một bài có trò chơi này.', 'Win a lesson with this game.'],
 }[s.src] || ['', '']);
+
+// Where the missing cards of a school-subject set still are: every topic of the child's grade with a card left.
+// Each topic gives up to 3: all lessons done, the review chest, 3 stars in every lesson.
+export function cardSources(set) {
+  if (!SUBJ[set.id]) return [];
+  const pre = `h${state.grade ?? 2}-${set.id}-`;
+  return allTopics().filter(tp => tp.id.startsWith(pre) && tp.lessons.length).map(tp => {
+    const todo = tp.lessons.filter(l => !won(l.id)), low = tp.lessons.filter(l => (state.stars[l.id] || 0) < 3);
+    const left = [];
+    if (todo.length) left.push({ kind: 'topic', n: todo.length, href: `#/bai/${todo[0].id}` });
+    if (tp.review && !won(tp.review.id)) left.push({ kind: 'review', href: `#/on-tap/${tp.id}` });
+    if (low.length) left.push({ kind: 'topic3', n: low.length, href: `#/bai/${low[0].id}` });
+    return { tp, left };
+  }).filter(x => x.left.length);
+}
+// A finished topic / review whose card never came (two devices drew the same card before a sync): it comes now
+export function settleCards(set) {
+  if (!SUBJ[set.id] || !state.cardsInit) return;
+  for (const tp of allTopics().filter(x => x.subject === set.id && x.lessons.length)) {
+    if (tp.lessons.every(x => won(x.id))) award(`topic:${tp.id}`, [set.id]);
+    if (tp.review && won(tp.review.id)) award(`review:${tp.id}`, [set.id]);
+    if (tp.lessons.every(x => (state.stars[x.id] || 0) >= 3)) award(`topic3:${tp.id}`, [set.id], { min: 1 });
+  }
+}
 
 // Once per child: the lessons, topics, zones and tests done before the book existed give their cards now.
 // Returns how many cards came (0 when already done).

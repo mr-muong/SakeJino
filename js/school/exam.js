@@ -140,6 +140,7 @@ addText({
   boardOffline: ['Cần mạng và tài khoản gia đình để xem bảng thi đua.', 'The leaderboard needs the network and a family account.'],
   boardYou: ['Con', 'You'],
   boardSet: ['Đưa bé lên bảng thi đua chung (các gia đình cùng xem tên và điểm thi)', 'Show this child on the shared leaderboard (other families see the name and test scores)'],
+  examMarkGone: ['Bài này không còn trong 3 lần làm gần nhất nên không lưu được điểm.', 'This attempt is no longer among the last 3, so the marks cannot be saved.'],
   examLoad: ['Không tải được đề. Bé kiểm tra mạng rồi thử lại nhé.', 'Could not load the test. Check the network and try again.'],
 });
 
@@ -1023,10 +1024,14 @@ export function bindExamParents(H, root = document, who = {}) {
         try { await who.onMark(id, { at, marks, score }); } catch (err) { H.toast(H.errText ? H.errText(err) : t('err.server')); return; }
         H.closeModal(); sfx.collect?.(); return;
       }
-      h.marks = marks; h.score = score; h.markedAt = Date.now(); // markedAt: sync keeps the newest marking (server/merge.mjs)
-      if (r.hist[0] === h) r.last = score;
-      if (score > (r.best || 0)) { r.best = score; r.bestSec = h.sec; }
-      setRun(r, h.at, score);
+      // the record as it is NOW: the minute sync replaces state.exams while the parent is marking, so the one found when
+      // the window opened may be an old copy (marks written there were lost)
+      const r2 = recOf(id), h2 = r2?.hist?.find(x => x.at === at);
+      if (!h2) { H.toast(t('examMarkGone')); return; }
+      h2.marks = marks; h2.score = score; h2.markedAt = Date.now(); // markedAt: sync keeps the newest marking (server/merge.mjs)
+      if (r2.hist[0] === h2) r2.last = score;
+      if (score > (r2.best || 0)) { r2.best = score; r2.bestSec = h2.sec; }
+      setRun(r2, at, score);
       save(); examCard(id, score); syncNow(); H.closeModal(); sfx.collect?.(); H.toast(t('examMarkSaved', { s: num(score) })); H.route();
     };
   });

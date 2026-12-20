@@ -2609,3 +2609,5 @@ html[data-mode="dark"] .cd.no .cd-e { filter: grayscale(1) brightness(0) invert(
 .as-detail table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .as-detail td, .as-detail th { padding: 4px 6px; text-align: left; border-bottom: 1px solid var(--p-line, #eee); }
 .as-off { opacity: .6; }
+
+.pnote[hidden] { display: none; }

@@ -213,29 +213,31 @@ export function renderGiftsPage(H, { head }) {
       const set = $('[name="set"]', form).value, until = $('[name="until"]', form).value || '';
       const goal = { type, ...(type === 'full' ? {} : { n }), ...(['set', 'full'].includes(type) ? { set } : {}) };
       const now = Date.now();
-      let it = cur;
+      let it = cur && gifts().find(x => x.id === cur.id);   // as it is now: a sync may have replaced state.gifts
       if (!it) { it = { id: now, from: now, status: 'open' }; state.gifts = [...(state.gifts || []), it]; }
       Object.assign(it, { name, goal, until, at: now });
+      save();
       b.disabled = true;
       if (blob) {
         const id = newPhotoId(), old = it.photo;
         const err = await addPhoto({ id, kid: acct.kidId, exam: 'gift', att: it.id, q: 0, blob, replace: old || undefined });
-        if (err) H.toast(t('gfPhotoErr', { e: err })); else { it.photo = id; it.at = Date.now(); }
+        if (err) H.toast(t('gfPhotoErr', { e: err }));
+        else { const now2 = gifts().find(x => x.id === it.id) || it; Object.assign(now2, { photo: id, at: Date.now() }); }
       }
       save(); editing = null; sfx.collect?.(); redraw(); return;
     }
-    const pick = k => all.find(x => x.id === +b.dataset[k]);
+    const pick = k => gifts().find(x => x.id === +b.dataset[k]);   // asked again after a dialog: a sync may have replaced the list
     if (b.dataset.edit) { editing = +b.dataset.edit; redraw(); return; }
     if (b.dataset.give) {
       const it = pick('give'); if (!it) return;
       if (!(await ask(t('gfGiveAsk', { name: it.name })))) return;
-      Object.assign(it, { status: 'given', givenAt: Date.now(), at: Date.now() }); save(); sfx.collect?.(); redraw(); return;
+      Object.assign(pick('give') || it, { status: 'given', givenAt: Date.now(), at: Date.now() }); save(); sfx.collect?.(); redraw(); return;
     }
     if (b.dataset.del) {
       const it = pick('del'); if (!it) return;
       if (!(await ask(t('gfDelAsk', { name: it.name }), { danger: true }))) return;
       if (it.photo) removePhoto(it.photo).catch(() => {});
-      Object.assign(it, { deleted: true, photo: '', at: Date.now() }); save(); redraw();
+      Object.assign(pick('del') || it, { deleted: true, photo: '', at: Date.now() }); save(); redraw();
     }
   };
 }

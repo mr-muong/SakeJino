@@ -4,15 +4,22 @@ import { state, recordWin } from '../store.js';
 import { t, tr, addText } from '../i18n.js';
 import { sfx, speak, stopSpeaking } from '../sound.js';
 import * as art from '../art.js';
+import { ask as askFirst } from '../dialog.js';
 import { newCube, copyCube, run, inverse, simplify, scramble, isSolved, GOALS, kindOf, cubies } from './cube.js';
 import { BELTS, CUBE_LEVELS, cubeLevel } from './cube-levels.js';
 import { cubeView, cubeIcon } from './cube-view.js';
+import { newPlan, planLeft, look as lookAt, toFaces, STAGE_GOALS } from './cube-solve.js';
+import { renderHelp, helpWith, helpStarted } from './cube-help.js';
 
 addText({
   cuTitle: ['Khối Rubik', 'The cube'],
   cuAsk: ['Con cầm khối của mình, học từng cấp nhé!', 'Take your own cube and learn belt by belt!'],
   cuBelt: ['Cấp {n}', 'Belt {n}'],
   cuFree: ['Chơi tự do', 'Free play'], cuFreeSub: ['Xoay, xáo trộn, từ 2×2 đến 7×7', 'Turn and mix, from 2×2 to 7×7'],
+  cuHelpSub: ['Tô màu khối thật, Bíp chỉ từng bước', 'Paint your real cube, Bíp shows every turn'], cuHelpMe: ['Chỉ con giải', 'Show me how'],
+  cuHelpOver: ['Con đang tô dở một khối khác trong mục Giúp con với. Bỏ khối đó để giải khối này?', 'You have another cube in Help me. Leave that one and solve this one?'],
+  cuSpells: ['Bài xoay để nhớ', 'Turns to remember'], cuGoTopLeft: ['đầu trên sang trái', 'its top goes left'], cuGoTopRight: ['đầu trên sang phải', 'its top goes right'],
+  cuHelpHold: ['Con xoay ô tâm vàng lên trên trước nhé.', 'Turn the yellow centre to the top first.'],
   cuSize: ['Cỡ khối', 'Cube size'], cuLayer: ['Lớp', 'Layer'],
   cuRound: ['Lượt {a}/{b}', 'Round {a}/{b}'], cuFound: ['Đã tìm {a}/{b}', 'Found {a}/{b}'], cuStep: ['Bước {a}/{b}', 'Step {a}/{b}'],
   cuHint: ['Gợi ý', 'Hint'], cuShow: ['Xem mẫu', 'Show me'], cuUndo: ['Lùi', 'Undo'], cuReset: ['Làm lại', 'Start again'],
@@ -38,9 +45,10 @@ export const cubeStars = () => CUBE_LEVELS.reduce((a, l) => a + (state.stars[l.i
 const WAYS = {
   R: [['↑', 'cuGoUp'], ['↓', 'cuGoDown']], L: [['↓', 'cuGoDown'], ['↑', 'cuGoUp']],
   U: [['←', 'cuGoLeft'], ['→', 'cuGoRight']], D: [['→', 'cuGoRight'], ['←', 'cuGoLeft']],
-  F: [['↻', 'cuGoCw'], ['↺', 'cuGoCcw']], B: [['↺', 'cuGoCcw'], ['↻', 'cuGoCw']],
+  F: [['↻', 'cuGoCw'], ['↺', 'cuGoCcw']], B: [['↺', 'cuGoTopLeft'], ['↻', 'cuGoTopRight']],   // the back is described as seen from the front
   y: [['←', 'cuGoLeft'], ['→', 'cuGoRight']],
 };
+const REACH = { ...GOALS, ...STAGE_GOALS };
 const faceOf = m => m.replace(/[^RLUDFBy]/g, '');
 const wordsOf = m => {
   const f = faceOf(m), depth = parseInt(m, 10) || 1;
@@ -49,11 +57,14 @@ const wordsOf = m => {
 const pad = whole => `<div class="cu-pad">${['L', 'U', 'R', 'D', 'F', 'B', ...(whole ? ['y'] : [])].map(f => `<div class="cu-face ${f === 'y' ? 'whole' : ''}" data-side="${f}">
   <b>${t(`cu${f.toUpperCase()}`)}</b><span>${[f, `${f}'`].map((m, i) => `<button class="cu-turn" data-turn="${m}" aria-label="${wordsOf(m)}">${WAYS[f][i][0]}</button>`).join('')}</span></div>`).join('')}</div>`;
 const paintPad = view => $$('.cu-face').forEach(x => { const col = x.dataset.side === 'y' ? null : view.sideColor(x.dataset.side); x.style.setProperty('--fc', col || '#8a93a6'); });
+// the turns of the spells a lesson needs, to look at while learning them
+const spellBox = list => (list ? `<details class="cu-spells" ${list.length < 3 ? 'open' : ''}><summary>📜 ${t('cuSpells')}</summary>${list.map(s => `<p><b>${tr(s.name)}</b>${s.turns.split(' ').map(m => `<span>${t(`cu${faceOf(m)}`)} ${WAYS[faceOf(m)][/'$/.test(m) ? 1 : 0][0]}${/2$/.test(m) ? ' ×2' : ''}</span>`).join('')}</p>`).join('')}</details>` : '');
 const tool = (act, icon, key) => `<button class="btn cu-tool" data-cu="${act}"><span aria-hidden="true">${icon}</span> ${t(key)}</button>`;
 
 // ───── the menu ─────
 export function renderCube(H, arg) {
   if (arg === 'tu-do') return freePlay(H);
+  if (arg === 'giup') return renderHelp(H, { words: wordsOf, arrow: m => WAYS[faceOf(m)][/'$/.test(m) ? 1 : 0][0] });
   const lv = arg && cubeLevel(arg);
   if (lv) return playLevel(H, lv);
   const next = CUBE_LEVELS.find(l => !state.stars[l.id]);
@@ -61,6 +72,7 @@ export function renderCube(H, arg) {
   <main class="menu-page art-page cube-page">
     <p class="menu-ask">${t('cuAsk')}</p>
     <a class="cu-free" href="#/khoi/tu-do">${cubeIcon(46)}<span><b>${t('cuFree')}</b><small>${t('cuFreeSub')}</small></span></a>
+    <a class="cu-free" href="#/khoi/giup"><i class="cu-sos" aria-hidden="true">🆘</i><span><b>${t('chTitle')}</b><small>${t('cuHelpSub')}</small></span></a>
     ${BELTS.map(b => {
       const head = `${b.icon} ${t('cuBelt', { n: b.id })} · ${tr(b.name)}`;
       if (b.soon) return `<section class="cu-soon"><b>${head}</b><small>${tr(b.sub)}</small><span class="pill">🔒 ${t('comingSoon')}</span></section>`;
@@ -78,14 +90,14 @@ export function renderCube(H, arg) {
 function dimmer(cube, focus) {
   if (!focus) return null;
   const keep = new Set();
-  cubies(cube).forEach(l => { if (l.length === 1 || (l.some(s => s.c === 'W') && (focus === 'white' || l.length === 2))) keep.add(l[0].id); });
+  cubies(cube).forEach(l => { if (l.length === 1 || (focus === 'two' && !l.some(s => s.c === 'Y')) || (focus !== 'two' && l.some(s => s.c === 'W') && (focus === 'white' || l.length === 2))) keep.add(l[0].id); });
   return s => !keep.has(s.id);
 }
 
 // ───── one lesson ─────
 function playLevel(H, lv) {
   const tap = lv.kind === 'tap', follow = lv.kind === 'follow';
-  let round = 0, sol = [], start = null, played = [], help = 0, slips = 0, lock = false, over = false, run0 = 0, back = false, dim = null;
+  let round = 0, sol = [], start = null, played = [], help = 0, slips = 0, lock = false, over = false, run0 = 0, back = false, dim = null, plan = null, passed = false;
   const found = new Set();
   H.app.innerHTML = `${H.topbar({ back: '#/khoi', title: `${lv.key} · ${tr(lv.title)}` })}
   <main class="menu-page cube-play">
@@ -94,10 +106,12 @@ function playLevel(H, lv) {
     <canvas class="cu-canvas" aria-label="${t('cuTitle')}"></canvas>
     <p class="cu-now" data-now aria-live="polite"></p>
     ${tap ? '' : pad(lv.whole)}
-    <div class="cu-tools">${tap || follow ? '' : tool('hint', '💡', 'cuHint') + tool('show', '🐢', 'cuShow') + tool('undo', '↶', 'cuUndo')}
+    <div class="cu-tools">${tap || follow ? '' : tool('hint', '💡', 'cuHint') + (lv.mixed ? '' : tool('show', '🐢', 'cuShow')) + tool('undo', '↶', 'cuUndo')}
       ${tap ? '' : tool('reset', '🔄', 'cuReset')}<button class="btn cu-tool" data-cu="back">👀 <span data-backname>${t('cuBack')}</span></button></div>
+    ${spellBox(lv.spells)}
   </main>`;
-  const view = cubeView($('.cu-canvas'), newCube(lv.size), {
+  const root = $('.cube-play');
+  const view = cubeView($('.cu-canvas'), run(newCube(lv.size), inverse(lv.set || '')), {
     fingers: !tap, onTurn: m => play(m),
     onTap: tap ? onTap : null,
     ring: tap ? s => found.has(s.id) : null,
@@ -111,11 +125,11 @@ function playLevel(H, lv) {
   };
   const ask = () => { const m = sol[played.length]; lit(m || null); now(m ? wordsOf(m) : ''); };
   function setUp() {
-    run0++; played = []; lock = false;
+    run0++; played = []; lock = false; plan = null; passed = false;
     if (tap) { count(); return; }
     sol = simplify(lv.rounds[round]);
     const end = run(newCube(lv.size), lv.from || '');
-    start = follow ? end : run(copyCube(end), inverse(sol));
+    start = lv.mixed ? run(end, scramble(lv.size)) : follow && !lv.back ? end : run(copyCube(end), inverse(sol));
     dim = dimmer(start, lv.focus);
     view.set(start); lit(null); now(''); paintPad(view); count();
     if (follow) ask();
@@ -131,49 +145,61 @@ function playLevel(H, lv) {
     const mine = run0;
     played.push(m); sfx.tap(); lit(null);
     if (follow) { if (played.length < sol.length) ask(); else { lock = true; now(''); } count(); } else now('');
-    if (!(await view.turn(m)) || mine !== run0 || over) return;
+    if (!(await view.turn(m)) || mine !== run0) return;
+    settle();
+  }
+  function settle() {   // after a turn or an undo
+    if (over || passed || !root.isConnected) return;
     paintPad(view);
     // solved: also when the child found another way, but not while more turns are still waiting
-    if (follow ? played.length === sol.length && !view.busy : !view.busy && GOALS[lv.goal](view.cube)) roundDone();
+    if (follow ? played.length === sol.length && !view.busy : !view.busy && REACH[lv.goal](view.cube)) roundDone();
   }
   function roundDone() {
-    lock = true;
+    lock = true; passed = true;
     if (round + 1 >= lv.rounds.length) { win(); return; }
     sfx.win(); now(`✅ ${t('cuDone')}`);
     const mine = run0;
-    setTimeout(() => { if (mine === run0 && $('.cube-play')) { round++; setUp(); } }, 1000);
+    setTimeout(() => { if (mine === run0 && root.isConnected) { round++; setUp(); } }, 1000);
   }
   // the turns that finish from here: undo what went another way, then the solution
-  const way = () => simplify([...inverse(played), ...sol]);
+  const way = () => {
+    if (!lv.mixed) return simplify([...inverse(played), ...sol]);
+    const left = plan && planLeft(plan, played);
+    if (left && left.length) return left;
+    const c = run(copyCube(start), played);
+    if (!lookAt(c).held) return inverse(played.slice(-1));   // a middle layer moved the yellow centre away: turn it back
+    plan = newPlan(c, played.length);
+    return plan.moves;
+  };
   async function demo() {
     setUp(); lock = true; help += 2; look(false);
     const mine = run0; now(t('cuWatch'), true);
     await new Promise(r => setTimeout(r, 1500));
     for (const m of sol) {
-      if (mine !== run0 || !$('.cube-play')) return;
+      if (mine !== run0 || !root.isConnected) return;
       lit(m); now(wordsOf(m)); await new Promise(r => setTimeout(r, 450));
       if (mine !== run0 || !(await view.turn(m, 650))) return;
       paintPad(view);
     }
     await new Promise(r => setTimeout(r, 900));
-    if (mine !== run0 || !$('.cube-play')) return;
+    if (mine !== run0 || !root.isConnected) return;
     setUp(); now(t('cuYours'), true);
   }
   function onTap(s) {
     if (over) return;
     const list = view.cube.st.filter(x => x.id === s.id);
-    if (kindOf(list) !== lv.what) { slips++; sfx.oops(); now(t('cuNotThis'), true); return; }
+    if (kindOf(list) !== lv.what || (lv.without && list.some(x => x.c === lv.without)) || (lv.top && !list.some(x => x.p[1] === lv.size - 1))) { slips++; sfx.oops(); now(t('cuNotThis'), true); return; }
     if (found.has(s.id)) { now(t('cuAlready')); return; }
     found.add(s.id); sfx.tap(); now(''); count(); view.redraw();
     if (found.size >= lv.n) win();
   }
   function win() {
     over = true; lock = true; lit(null);
-    const bad = tap || follow ? slips : help, st = bad === 0 ? 3 : bad <= 3 ? 2 : 1;
+    const bad = tap || follow ? slips : lv.mixed ? help / 8 : help, st = bad === 0 ? 3 : bad <= 3 ? 2 : 1;
     recordWin(lv.id, st, 0); sfx.win(); speak(t('cuDone'));
     const next = CUBE_LEVELS[CUBE_LEVELS.findIndex(l => l.id === lv.id) + 1];
     setTimeout(() => {
-      if (!$('.cube-play')) return;
+      if (!root.isConnected) return;
       const m = H.modal(`<div class="win"><div class="win-bip">${art.hero('happy')}</div><h2>${t('cuDone')}</h2>
         <div class="big-stars">${H.starRow(st)}</div>
         <div class="row"><button class="btn" data-m="again">🔄 ${t('cuAgain')}</button><a class="btn" href="#/khoi">${t('cuList')}</a>
@@ -182,18 +208,18 @@ function playLevel(H, lv) {
       $$('a', m).forEach(a => a.addEventListener('click', () => H.closeModal()));
     }, 600);
   }
-  $('.cube-play').onclick = e => {
+  root.onclick = e => {
     const turn = e.target.closest('[data-turn]'), b = e.target.closest('[data-cu]');
     if (turn) { if (back) look(false); play(turn.dataset.turn); return; }
     if (!b) return;
     const act = b.dataset.cu;
     if (act === 'say') { stopSpeaking(); speak(tr(lv.say), { force: true }); return; }
     if (act === 'back') { sfx.tap(); look(!back); return; }
-    if (over) return;
+    if (over || passed) return;   // passed: the next round is on its way
     if (act === 'reset') { sfx.tap(); setUp(); return; }
     if (act === 'show') { demo(); return; }
     if (lock) return;
-    if (act === 'undo' && played.length) { const m = inverse([played.pop()])[0]; sfx.tap(); lit(null); now(''); view.turn(m).then(() => paintPad(view)); }
+    if (act === 'undo' && played.length) { const m = inverse([played.pop()])[0]; sfx.tap(); lit(null); now(''); const mine = run0; view.turn(m).then(ok => { if (ok && mine === run0) settle(); }); }
     if (act === 'hint') { const m = way()[0]; if (!m) return; help++; look(false); lit(m); now(wordsOf(m), true); }
   };
   setUp();
@@ -215,8 +241,9 @@ function freePlay(H) {
     ${deep > 1 ? `<div class="cu-chips small" role="group" aria-label="${t('cuLayer')}"><span>${t('cuLayer')}</span>${Array.from({ length: deep }, (_, i) => `<button class="${i ? '' : 'on'}" data-depth="${i + 1}">${i + 1}</button>`).join('')}</div>` : ''}
     ${pad(false)}
     <div class="cu-tools">${tool('mix', '🔀', 'cuMix')}${tool('undo', '↶', 'cuUndo')}${tool('reset', '🔄', 'cuReset')}
-      <button class="btn cu-tool" data-cu="back">👀 <span data-backname>${t('cuBack')}</span></button></div>
+      <button class="btn cu-tool" data-cu="back">👀 <span data-backname>${t('cuBack')}</span></button>${N === 3 ? tool('help', '🆘', 'cuHelpMe') : ''}</div>
   </main>`;
+  const root = $('.cube-play');
   const view = cubeView($('.cu-canvas'), me.cube, { fingers: true, onTurn: m => play(m) });
   paintPad(view);
   const now = x => { $('[data-now]').textContent = x; };
@@ -224,12 +251,14 @@ function freePlay(H) {
   const turn = (m, ms) => { run(me.cube, [m]); return view.turn(m, ms); };
   async function play(m) {
     me.played.push(m); sfx.tap(); now(wordsOf(m));
-    const ok = await turn(m);
-    if (!$('.cube-play')) return;
+    settle(await turn(m));
+  }
+  function settle(ok) {
+    if (!root.isConnected) return;
     paintPad(view);
     if (ok && me.mixed && !view.busy && isSolved(view.cube)) { me.mixed = false; me.played = []; sfx.win(); now(`🎉 ${t('cuSolved', { n: N })}`); speak(t('cuSolved', { n: N })); }
   }
-  $('.cube-play').onclick = e => {
+  root.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
     if (d.size) { size = +d.size; sfx.tap(); freePlay(H); return; }
@@ -239,7 +268,13 @@ function freePlay(H) {
     if (d.cu === 'back') { sfx.tap(); look(!back); return; }
     if (d.cu === 'reset') { sfx.tap(); me.cube = newCube(N); me.played = []; me.mixed = false; view.set(me.cube); paintPad(view); now(t('cuDrag')); return; }
     if (view.busy) return;
-    if (d.cu === 'undo' && me.played.length) { sfx.tap(); turn(inverse([me.played.pop()])[0]).then(() => { if ($('.cube-play')) paintPad(view); }); }
-    if (d.cu === 'mix') { me.mixed = true; me.played = []; now(''); Promise.all(scramble(N).map(m => turn(m, 90))).then(() => { if ($('.cube-play')) paintPad(view); }); }
+    if (d.cu === 'help') {
+      if (isSolved(me.cube)) { now(t('chDoneAlready')); return; }
+      if (!lookAt(me.cube).held) { sfx.oops(); now(t('cuHelpHold')); return; }
+      if (helpStarted() && !(await askFirst(t('cuHelpOver')))) return;
+      sfx.tap(); helpWith(toFaces(me.cube)); location.hash = '#/khoi/giup'; return;
+    }
+    if (d.cu === 'undo' && me.played.length) { sfx.tap(); turn(inverse([me.played.pop()])[0]).then(settle); }
+    if (d.cu === 'mix') { me.mixed = true; me.played = []; now(''); Promise.all(scramble(N).map(m => turn(m, 90))).then(() => { if (root.isConnected) paintPad(view); }); }
   };
 }

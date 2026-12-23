@@ -2132,7 +2132,7 @@ html[data-mode="dark"] .gb-mine tr.grp td { background: #1d2a55; } html[data-mod
 .co-opts.big { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); } .co-opts.big .co-opt { font-size: 2.6rem; justify-content: center; padding: .5rem; }
 .co-fields.big .co-field > span { font-size: 1.5rem; min-width: 7.5em; } .co-fields.big .co-in { max-width: 4.5em; font-size: 1.4rem; text-align: center; }
 /* ───── Door 2 · drawing talent (js/talent/art.js) ───── */
-.art-page .art-kind { margin: 0 auto 1.4rem; max-width: 900px; }
+.art-page .art-kind { margin: 0 auto 1.4rem; width: 100%; max-width: 900px; min-width: 0; }
 .art-kind h2 { font-size: 1.15rem; margin: .4rem .2rem .6rem; }
 .art-kind h2 small { font-weight: 500; opacity: .65; font-size: .85rem; margin-left: .3rem; }
 .art-levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .7rem; }
@@ -2669,3 +2669,32 @@ html[data-mode="dark"] .cd.no .cd-e { filter: grayscale(1) brightness(0) invert(
 .cu-chips.small { margin: 0 0 .5rem; }
 .cu-chips button { min-width: 44px; height: 40px; padding: 0 .55rem; border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); font-weight: 800; cursor: pointer; }
 .cu-chips button.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink, #fff); }
+.cu-free + .cu-free { margin-top: -.6rem; }
+.cu-sos { font-style: normal; font-size: 2.3rem; line-height: 1; }
+/* paint the real cube, then turn by turn (js/talent/cube-help.js) */
+.ch-sides, .ch-pal { display: flex; justify-content: center; gap: .45rem; margin: .5rem 0; }
+.ch-sides button { width: 38px; height: 38px; padding: 0; border: 3px solid var(--line); border-radius: 10px; background: var(--pc); color: #17191f; font-weight: 900; cursor: pointer; }
+.ch-sides button.on { border-color: #e6007e; }
+.ch-stage { display: flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; }
+.ch-face { flex: none; display: grid; grid-template-columns: repeat(3, 66px); grid-auto-rows: 66px; gap: 6px; padding: 8px; border-radius: 16px; background: #17191f; }
+.ch-face button { padding: 0; border: 0; border-radius: 10px; cursor: pointer; touch-action: manipulation; }
+.ch-face button.none { border: 3px dashed #7d8597; }
+.ch-face button.mid { cursor: default; }
+.ch-face button.bad { border: 5px solid #e6007e; }
+.cu-help .cu-canvas { flex: 0 1 180px; width: 100px; min-width: 0; }
+.ch-pal button { width: 48px; height: 48px; padding: 0; border: 3px solid #17191f; border-radius: 50%; background: var(--pc); color: #17191f; font: 800 1rem system-ui, sans-serif; cursor: pointer; }
+.ch-pal button[data-pen="B"], .ch-pal button[data-pen="R"], .ch-pal button[data-pen="G"] { color: #fff; }
+.ch-pal button.on { transform: scale(1.12); border-color: #e6007e; }
+.ch-bar { width: 100%; height: 10px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--ink) 15%, transparent); }
+.ch-bar i { display: block; height: 100%; background: #16a34a; }
+.ch-move { display: flex; align-items: center; justify-content: center; gap: .7rem; margin: .2rem 0 .8rem; font-size: 1.35rem; min-height: 3.4rem; }
+.ch-move span { display: grid; place-items: center; flex: none; width: 3.2rem; height: 3.2rem; border-radius: 16px; background: #e6007e; color: #fff; font: 800 2rem system-ui, sans-serif; }
+.ch-nav { display: flex; gap: .7rem; width: 100%; max-width: 480px; }
+.ch-nav .btn { flex: 1; justify-content: center; }
+.ch-nav .btn.primary { flex: 1.5; }
+.ch-nav .btn:disabled { opacity: .45; }
+.cu-spells { width: 100%; max-width: 480px; margin: .8rem 0 0; padding: .6rem .8rem; border: 2px dashed var(--line); border-radius: 14px; background: var(--card); }
+.cu-spells summary { font-weight: 800; cursor: pointer; }
+.cu-spells p { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin: .5rem 0 0; }
+.cu-spells b { width: 100%; font-size: .85rem; }
+.cu-spells span { padding: .2rem .5rem; border-radius: 8px; background: color-mix(in srgb, var(--ink) 10%, var(--card)); font-weight: 700; font-size: .9rem; white-space: nowrap; }

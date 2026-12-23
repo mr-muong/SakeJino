@@ -1,7 +1,7 @@
 // The turning cube, any size N×N×N (2 to 7): the model only, no screen (tools/kiem-tra-khoi.mjs checks it).
 // A cube is a list of stickers { id: small cube, p: [x, y, z] of that small cube, n: face normal, c: colour }.
 // x right, y up, z towards the child. Positions go -(N-1), …, N-1 in steps of 2. Held yellow on top, green in front.
-export const COLORS = { Y: '#ffd500', W: '#ffffff', G: '#00a651', B: '#1457d9', O: '#ff7a00', R: '#d6182b' };
+export const COLORS = { Y: '#ffd500', W: '#ffffff', G: '#00a651', B: '#1457d9', O: '#ff7a00', R: '#d6182b', X: '#6b7280' };   // X = not painted yet
 const FACES = { R: [0, 1], L: [0, -1], U: [1, 1], D: [1, -1], F: [2, 1], B: [2, -1] };   // axis, side
 const START = { R: 'O', L: 'R', U: 'Y', D: 'W', F: 'G', B: 'B' };
 

@@ -1,11 +1,18 @@
 // The cube course: belts from easy to hard (3×3, then 4×4 and bigger), each with its lessons.
-// kinds: tap = find small cubes, follow = do the turns shown, solve = reach the goal from a set-up cube.
+// kinds: tap = find small cubes, follow = do the turns shown (back: ends on the finished picture), solve = reach the goal
+// from a set-up cube (mixed: a really mixed cube, hints from the solver).
 // A 'solve' round is a solution; the cube starts from the finished picture turned back (tools/kiem-tra-khoi.mjs checks
 // that every round starts unfinished and that its solution reaches the goal).
+import { SPELL, TO_RIGHT, TO_LEFT, CROSS, FISH, CORNERS, EDGES } from './cube-solve.js';
+
 const FLOWER = 'F2 R2 B2 L2';                 // from the solved cube: the four white petals around yellow
-const SPELL = "R U R' U'";                     // 'phải lên, trên trái, phải xuống, trên phải'
 // the corner is home on the third beat, so a solution leaves out the last 'trên phải'
 const home = (...parts) => parts.join(' ').replace(/ U'$/, '');
+// the turns to remember, shown under the lesson
+const S = { spell: ['Câu thần chú', 'The spell', SPELL], right: ['Xuống phải', 'Down right', TO_RIGHT], left: ['Xuống trái', 'Down left', TO_LEFT], cross: ['Dấu cộng', 'The cross', CROSS],
+  fish: ['Con cá', 'The fish', FISH], corners: ['Đổi góc', 'Corners', CORNERS], edges: ['Đổi cạnh', 'Edges', EDGES] };
+const NEEDS = { '3-2': 'spell', '3-3': 'spell', '3-4': 'spell', '3-5': 'spell', '4-3': 'right', '4-5': 'left', '4-6': 'right left', '4-7': 'right', '4-8': 'right left', '5-2': 'cross', '5-3': 'cross',
+  '5-4': 'cross', '5-6': 'fish', '5-7': 'fish', '5-9': 'corners', '5-11': 'edges', '5-12': 'cross fish corners edges', '5-13': 'spell right left cross fish corners edges' };
 const lv = (id, kind, title, say, more) => ({ id: `rb-${id}`, key: id, kind, title, say, ...more });
 
 export const BELTS = [
@@ -19,9 +26,9 @@ export const BELTS = [
   ] },
   { id: 2, icon: '🌼', size: 3, name: ['Bông hoa và dấu cộng', 'The flower and the cross'], sub: ['4 cánh trắng quanh tâm vàng, rồi dấu cộng trắng', 'Four white petals around yellow, then the white cross'], levels: [
     lv('2-1', 'solve', ['Cánh hoa cuối', 'The last petal'], ['Tâm vàng là nhụy, 4 cạnh trắng là cánh hoa. Đưa cánh còn thiếu lên.', 'Yellow is the middle, 4 white edges are the petals. Bring up the missing one.'], { goal: 'flower', from: FLOWER, focus: 'edges', rounds: ["F'", 'R', "L'"] }),
-    lv('2-2', 'solve', ['Cánh ở dưới đáy', 'A petal at the bottom'], ['Cánh trắng nằm dưới đáy thì xoay mặt đó hai lần.', 'When the petal is at the bottom, turn that face twice.'], { goal: 'flower', from: FLOWER, focus: 'edges', rounds: ['F2', 'R2', 'L2 F2'] }),
+    lv('2-2', 'solve', ['Cánh ở dưới đáy', 'A petal at the bottom'], ['Cánh trắng nằm dưới đáy thì xoay mặt đó hai lần. Bấm Mặt sau để nhìn đáy.', 'When the petal is at the bottom, turn that face twice. Press The back to see the bottom.'], { goal: 'flower', from: FLOWER, focus: 'edges', rounds: ['F2', 'R2', 'L2 F2'] }),
     lv('2-3', 'solve', ['Nhường chỗ', 'Make room'], ['Đừng làm rơi cánh đã có. Xoay mặt trên để chỗ trống đến đón cánh mới.', 'Do not drop a petal. Turn the top so the empty place meets the new petal.'], { goal: 'flower', from: FLOWER, focus: 'edges', rounds: ["U R", "F' U L'", "U2 F'"] }),
-    lv('2-4', 'solve', ['Cánh bị lật', 'A flipped petal'], ['Cánh này quay lưng ra ngoài. Hạ nó xuống, xoay trên, rồi đưa lên lại.', 'This petal looks the wrong way. Take it down, turn the top, bring it up again.'], { goal: 'flower', from: FLOWER, focus: 'edges', rounds: ["F U' R", "R U' B"] }),
+    lv('2-4', 'solve', ['Cánh bị lật', 'A flipped petal'], ['Cánh này bị lật: màu trắng nhìn sang bên, không nhìn lên trên. Hạ nó xuống, xoay trên, rồi đưa lên lại.', 'This petal is flipped: white looks to the side, not up. Take it down, turn the top, bring it up again.'], { goal: 'flower', from: FLOWER, focus: 'edges', rounds: ["F U' R", "R U' B"] }),
     lv('2-5', 'solve', ['Bông hoa đủ cánh', 'The whole flower'], ['Tự làm cả bông hoa: tìm từng cạnh trắng rồi đưa lên.', 'Make the whole flower: find each white edge and bring it up.'], { goal: 'flower', from: FLOWER, focus: 'edges', rounds: ["R F' U L' B", "F2 U' R L2 U B'"] }),
     lv('2-6', 'solve', ['Hoa thành dấu cộng', 'Flower to cross'], ['Màu bên cạnh cánh hoa đã khớp với tâm. Xoay mặt đó hai lần để cánh xuống đáy.', 'The side of the petal matches the centre. Turn that face twice to send it down.'], { goal: 'cross', focus: 'edges', rounds: ['F2 R2', 'F2 R2 B2 L2'] }),
     lv('2-7', 'solve', ['Khớp màu rồi mới hạ', 'Match, then send down'], ['Xoay mặt trên cho màu bên của cánh hoa khớp ô tâm, rồi xoay hai lần.', 'Turn the top until the side colour meets its centre, then turn twice.'], { goal: 'cross', focus: 'edges', rounds: ["U F2", "U' R2 U F2", "U F2 U R2 U' L2"] }),
@@ -34,11 +41,34 @@ export const BELTS = [
     lv('3-5', 'solve', ['Hai góc', 'Two corners'], ['Xong một góc thì quay cả khối, để góc tiếp theo ở bên phải phía trước.', 'After one corner, turn the whole cube so the next one is at the front right.'], { goal: 'white', focus: 'white', rounds: [home(SPELL, 'y', SPELL), home('U', SPELL, "y'", 'U', SPELL)], whole: true }),
     lv('3-6', 'follow', ['Phép màu 6 lần', 'The magic of six'], ['Đọc câu thần chú đủ 6 lần. Điều gì xảy ra với cả khối?', 'Say the spell 6 times. What happens to the cube?'], { rounds: [Array(6).fill(SPELL).join(' ')] }),
   ] },
-  { id: 4, icon: '🏗️', size: 3, soon: true, name: ['Tầng giữa', 'The middle layer'], sub: ['Đưa 4 cạnh vào tầng hai', 'Four edges into the second layer'] },
-  { id: 5, icon: '👑', size: 3, soon: true, name: ['Tầng cuối 3×3', 'The last layer'], sub: ['Dấu cộng vàng, mặt vàng, xong cả khối', 'Yellow cross, yellow face, the whole cube'] },
+  { id: 4, icon: '🏗️', size: 3, name: ['Tầng giữa', 'The middle layer'], sub: ['Đưa 4 cạnh vào tầng hai', 'Four edges into the second layer'], levels: [
+    lv('4-1', 'tap', ['Tìm cạnh không có vàng', 'Edges without yellow'], ['Mặt trắng đã xong. Trên tầng cao nhất, tìm các khối cạnh không có màu vàng: chúng thuộc tầng giữa.', 'The white face is done. In the top layer, find the edges without yellow: they belong in the middle.'], { what: 'edge', n: 2, top: true, without: 'Y', set: `${TO_RIGHT} y ${TO_RIGHT}` }),
+    lv('4-2', 'follow', ['Xuống bên phải', 'Down to the right'], ['Cạnh phía trước cần xuống bên phải. Trước hết đẩy nó ra xa, rồi làm theo nút sáng.', 'The front edge must go down to the right. First push it away, then follow the lit buttons.'], { back: true, focus: 'two', rounds: [TO_RIGHT, TO_RIGHT] }),
+    lv('4-3', 'solve', ['Tự đưa sang phải', 'Right, on your own'], ['Xoay mặt trên cho màu phía trước của cạnh khớp ô tâm. Màu trên đầu nó chỉ sang phải thì đưa xuống phải. Chưa mặt nào khớp thì quay cả khối.', 'Turn the top until the edge matches the front centre. If its top colour points right, send it down right. No match in front? Turn the whole cube.'], { goal: 'two', focus: 'two', whole: true, rounds: [TO_RIGHT, `U ${TO_RIGHT}`, `y ${TO_RIGHT}`] }),
+    lv('4-4', 'follow', ['Xuống bên trái', 'Down to the left'], ['Lần này cạnh cần xuống bên trái. Mọi thứ giống như soi gương.', 'Now the edge must go down to the left. It is all like in a mirror.'], { back: true, focus: 'two', rounds: [TO_LEFT, TO_LEFT] }),
+    lv('4-5', 'solve', ['Tự đưa sang trái', 'Left, on your own'], ['Khớp màu phía trước với ô tâm, rồi đưa cạnh xuống bên trái.', 'Match the front colour with its centre, then send the edge down left.'], { goal: 'two', focus: 'two', whole: true, rounds: [TO_LEFT, `U' ${TO_LEFT}`] }),
+    lv('4-6', 'solve', ['Phải hay trái?', 'Right or left?'], ['Nhìn màu trên đầu của cạnh: nó giống ô tâm bên phải hay bên trái?', 'Look at the colour on top of the edge: is it like the right centre or the left one?'], { goal: 'two', focus: 'two', whole: true, rounds: [`U ${TO_LEFT}`, `U2 ${TO_RIGHT}`, `${TO_RIGHT} y2 ${TO_LEFT}`] }),
+    lv('4-7', 'solve', ['Cạnh nằm sai chiều', 'An edge the wrong way round'], ['Cạnh đã ở tầng giữa nhưng ngược màu. Làm bài bên phải để đưa nó lên, rồi đưa xuống lại cho đúng.', 'The edge is in the middle but the wrong way round. Do the right spell to bring it up, then send it down again.'], { goal: 'two', focus: 'two', whole: true, rounds: [`${TO_RIGHT} U2 ${TO_RIGHT}`] }),
+    lv('4-8', 'solve', ['Cả tầng giữa', 'The whole middle layer'], ['Bốn cạnh đều chưa về. Đưa từng cạnh một vào nhà nhé!', 'All four edges are away. Bring them home one by one!'], { goal: 'two', focus: 'two', whole: true, rounds: [`${TO_RIGHT} y U ${TO_RIGHT} y2 ${TO_LEFT} U' ${TO_RIGHT}`] }),
+  ] },
+  { id: 5, icon: '👑', size: 3, name: ['Tầng cuối 3×3', 'The last layer'], sub: ['Dấu cộng vàng, mặt vàng, xong cả khối', 'Yellow cross, yellow face, the whole cube'], levels: [
+    lv('5-1', 'follow', ['Bài dấu cộng', 'The cross spell'], ['Trước theo kim đồng hồ, đọc câu thần chú, rồi trước xoay ngược lại.', 'Front clockwise, say the spell, then front back again.'], { back: true, rounds: [CROSS, CROSS] }),
+    lv('5-2', 'solve', ['Đường thẳng', 'The line'], ['Các cạnh vàng tạo thành một đường. Để đường đó nằm ngang rồi làm bài dấu cộng.', 'The yellow edges make a line. Hold it from left to right, then do the cross spell.'], { goal: 'ycross', rounds: [CROSS, `U ${CROSS}`] }),
+    lv('5-3', 'solve', ['Góc vuông', 'The corner shape'], ['Hai cạnh vàng tạo góc vuông. Để góc đó ở phía sau bên trái, làm bài dấu cộng hai lần.', 'Two yellow edges make a corner. Hold it at the back left and do the cross spell twice.'], { goal: 'ycross', rounds: [`${CROSS} ${CROSS}`, `U ${CROSS} ${CROSS}`] }),
+    lv('5-4', 'solve', ['Chỉ có một chấm', 'Only a dot'], ['Chưa có cạnh vàng nào. Làm bài dấu cộng một lần, rồi xoay mặt trên cho góc vuông ra sau bên trái.', 'No yellow edge yet. Do the cross spell once, then turn the top until the corner shape is at the back left.'], { goal: 'ycross', rounds: [`${CROSS} U2 ${CROSS} ${CROSS}`] }),
+    lv('5-5', 'follow', ['Bài con cá', 'The fish spell'], ['Mặt trên có hình con cá. Làm theo nút sáng để mặt trên vàng hết.', 'The top looks like a fish. Follow the lit buttons to make it all yellow.'], { back: true, rounds: [FISH, FISH] }),
+    lv('5-6', 'solve', ['Con cá bơi', 'The fish swims'], ['Xoay mặt trên cho đầu cá, là góc vàng, nằm phía trước bên trái. Rồi làm bài con cá.', 'Turn the top until the head of the fish, the yellow corner, is at the front left. Then do the fish spell.'], { goal: 'yface', rounds: [FISH, `U ${FISH}`] }),
+    lv('5-7', 'solve', ['Hai lần con cá', 'The fish, twice'], ['Làm bài con cá một lần, tìm lại đầu cá, đưa nó ra trước bên trái rồi làm lần nữa. Lượt hai chưa có cá: để ô vàng ở mặt trái, sát phía trước. Kéo bên ngoài khối để nhìn mặt trái.', 'Do the fish spell, find the head again, bring it to the front left and do it once more. Round two has no fish yet: hold a yellow sticker on the left side, next to the front. Drag beside the cube to see the left.'], { goal: 'yface', rounds: [`${FISH} U2 ${FISH}`, `${FISH} U ${FISH}`] }),
+    lv('5-8', 'follow', ['Bài đổi góc', 'The corner spell'], ['Mặt nào có hai góc cùng màu thì gọi là đèn pha. Bấm Mặt sau để nhìn thấy đèn pha, rồi làm theo.', 'A side with two corners of the same colour has headlights. Press The back to see them there, then follow.'], { back: true, rounds: [CORNERS] }),
+    lv('5-9', 'solve', ['Góc vàng về nhà', 'Yellow corners home'], ['Tìm đèn pha, nhớ xem cả mặt sau. Xoay mặt trên cho nó ra phía sau, rồi làm bài đổi góc. Cuối cùng xoay mặt trên cho khớp màu.', 'Find the headlights, look at the back too. Turn the top until they are at the back, do the corner spell. Then turn the top to match the colours.'], { goal: 'ycorners', rounds: [CORNERS, `U ${CORNERS} U'`] }),
+    lv('5-10', 'follow', ['Bài đổi cạnh', 'The edge spell'], ['Còn ba cạnh sai chỗ. Mặt đã xong để ở phía sau, rồi làm theo.', 'Three edges are left. Hold the finished side at the back and follow.'], { back: true, rounds: [EDGES] }),
+    lv('5-11', 'solve', ['Cạnh vàng về nhà', 'Yellow edges home'], ['Quay cả khối cho mặt đã xong ra phía sau, rồi làm bài đổi cạnh. Có khi phải làm hai lần.', 'Turn the whole cube until the finished side is at the back, then do the edge spell. Sometimes you need it twice.'], { goal: 'solved', whole: true, rounds: [EDGES, `y ${EDGES}`, `${EDGES} ${EDGES}`] }),
+    lv('5-12', 'solve', ['Cả tầng cuối', 'The whole last layer'], ['Dấu cộng, con cá, đổi góc, đổi cạnh. Con làm liền một mạch nhé!', 'Cross, fish, corners, edges. Do them all in one go!'], { goal: 'solved', whole: true, rounds: [`${CROSS} U ${FISH} U ${CORNERS} y ${EDGES}`] }),
+    lv('5-13', 'solve', ['Giải cả khối!', 'The whole cube!'], ['Khối này xáo trộn thật rồi. Làm từng tầng một, bí thì bấm Gợi ý.', 'This cube is really mixed up. Go layer by layer, and press Hint when you are stuck.'], { goal: 'solved', whole: true, mixed: true, rounds: [''] }),
+  ] },
   { id: 6, icon: '⚡', size: 3, soon: true, name: ['Giải nhanh 3×3', 'Faster 3×3'], sub: ['Đua thời gian, xoay ít bước hơn', 'Against the clock, with fewer turns'] },
   { id: 7, icon: '🚀', size: 4, soon: true, name: ['Khối 4×4', 'The 4×4'], sub: ['Gom ô tâm, ghép cạnh, rồi giải như 3×3', 'Group the centres, pair the edges, then solve it like a 3×3'] },
   { id: 8, icon: '🌌', size: 5, soon: true, name: ['Khối 5×5 đến 7×7', 'From 5×5 to 7×7'], sub: ['Cùng một cách, nhiều lớp hơn', 'The same way, with more layers'] },
 ];
-export const CUBE_LEVELS = BELTS.flatMap(b => (b.levels || []).map(l => ({ ...l, belt: b.id, size: b.size })));
+export const CUBE_LEVELS = BELTS.flatMap(b => (b.levels || []).map(l => ({ ...l, belt: b.id, size: b.size, spells: NEEDS[l.key] && NEEDS[l.key].split(' ').map(k => ({ name: S[k].slice(0, 2), turns: S[k][2] })) })));
 export const cubeLevel = key => CUBE_LEVELS.find(l => l.key === key);

@@ -30,7 +30,7 @@ export function cubeView(cv, cube, opts = {}) {
     r[b] = v[b] * co - v[d] * si; r[d] = v[b] * si + v[d] * co;
     return r;
   };
-  const toScreen = p => { const v = toView(p), k = W * 0.272 * D / (D - v[2]); return [W / 2 + v[0] * k, W * 0.47 - v[1] * k]; };
+  const toScreen = p => { const v = toView(p), k = W * 0.272 * D / (D - v[2]); return [W / 2 + v[0] * k, W * (0.5 - 0.065 * Math.sin(pitch)) - v[1] * k]; };
 
   function draw() {
     frame = 0;
@@ -163,7 +163,11 @@ export function cubeView(cv, cube, opts = {}) {
     turn: (name, ms = 230) => new Promise(done => { queue.push({ name, ms, done }); ask(); }),
     set(next) { drop(); c = copyCube(next); glow = null; ask(); },
     light(name) { glow = name ? parseMove(name, c.N) : null; ask(); },
-    look(where) { glide = where === 'back' ? { yaw: HOME.yaw + Math.PI, pitch: -HOME.pitch } : { ...HOME }; ask(); },
+    // 'front', 'back' (from below), or one side: 'F' 'R' 'B' 'L' 'U' 'D'
+    look(where) {
+      const q = Math.PI / 2, side = { F: [0, HOME.pitch], R: [-q, HOME.pitch], B: [2 * q, HOME.pitch], L: [q, HOME.pitch], U: [0, 1.05], D: [0, -0.95], back: [2 * q, -HOME.pitch] }[where] || [0, HOME.pitch];
+      glide = { yaw: HOME.yaw + side[0], pitch: side[1] }; ask();
+    },
     // the colour in the middle of a side now (odd sizes), for the turn buttons
     sideColor(f) {
       if (c.N % 2 === 0) return null;

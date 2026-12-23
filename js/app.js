@@ -16,6 +16,7 @@ import { levelTexts } from './speech-texts.js';
 import { sfx, speak, speakEn, speakVi, stopSpeaking, leavePage, later, warmSpeech, hasVoice, onMissingVoice, onVoiceNotice } from './sound.js';
 import * as art from './art.js';
 import { renderArt, isArtLevel } from './talent/art.js';
+import { renderCube, isCubeLevel } from './talent/cube-play.js';
 import { renderTalent, renderGrades, renderSchool, renderSubject, renderLesson, renderReview, renderTeachPage, schoolProgressHtml, curTerm, schoolStars } from './school/screens.js';
 import { renderCastle, renderExam, renderBoard, examsOf, examRunning } from './school/exam.js';
 import { renderCourse, renderCourseLesson, forgetCourses } from './school/course.js';
@@ -91,7 +92,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 // Stars of door 1 lessons ('h…') and of levels that still exist count; levels moved out in đợt 3 no longer do
 const SCHOOL_IDS = new Set(schoolStars());
-setStarFilter(id => SCHOOL_IDS.has(id) || !!levelById(id) || isArtLevel(id));
+setStarFilter(id => SCHOOL_IDS.has(id) || !!levelById(id) || isArtLevel(id) || isCubeLevel(id));
 
 // ───────────────────────── Giao diện theo tuổi & ngôn ngữ ─────────────────────────
 // Parent-only pages (corner, kid profile) always use the adult look, whatever the kid's theme.
@@ -322,6 +323,7 @@ function renderPage() {
   // Door 2: talents (coding = the island map); door 1: school
   if (page === 'nang-khieu') return renderTalent(schoolH());
   if (page === 've') return renderArt(schoolH(), arg);
+  if (page === 'khoi') return renderCube(schoolH(), arg);
   if (page === 'lap-trinh') return renderMap();
   if (page === 'hoc' && parts[2]) return renderSubject(schoolH(), +arg, parts[2]);
   if (page === 'hoc' && arg) return renderSchool(schoolH(), +arg);

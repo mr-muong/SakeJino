@@ -1,6 +1,8 @@
 // The talent menu (door 2) and door 1 "Học mà chơi":
 // grade picker -> school (terms, subjects) -> subject path (topics, lessons, review chest) -> lesson / review.
 import { artStars } from '../talent/art.js';
+import { cubeStars } from '../talent/cube-play.js';
+import { cubeIcon } from '../talent/cube-view.js';
 import { GRADES, gradeById, subjectOf, topicsOf, topicById, lessonById, reviewPart, partOf, reviewLessons } from './index.js';
 import { state, recordWin } from '../store.js';
 import { levelById } from '../levels.js';
@@ -21,6 +23,7 @@ addText({
   tCoding: ['Lập trình', 'Coding'],
   tCodingSub: ['Đảo Khám Phá: ra lệnh cho robot, vòng lặp, điều kiện, rùa vẽ…', 'Discovery Island: robot commands, loops, conditions, turtle drawing…'],
   tMusic: ['Âm nhạc', 'Music'], tMusicSub: ['Nhịp, nốt nhạc, ghép giai điệu', 'Rhythm, notes, make a tune'],
+  tCube: ['Khối Rubik', 'The cube'], tCubeSub: ['Học giải khối xoay, từ dễ tới khó', 'Learn to solve the cube, step by step'],
   tArt: ['Vẽ và thiết kế', 'Drawing and design'], tArtSub: ['Màu sắc, hình khối, tự thiết kế', 'Colours, shapes, design your own'],
   tChess: ['Cờ và tư duy', 'Chess and thinking'], tChessSub: ['Cờ vua nhí, câu đố logic', 'Mini chess, logic puzzles'],
   tScience: ['Khoa học nhí', 'Little scientist'], tScienceSub: ['Thí nghiệm vui, tìm hiểu tự nhiên', 'Fun experiments, how nature works'],
@@ -80,6 +83,7 @@ const TALENTS = [
   { id: 'code', icon: '💻', name: 'tCoding', sub: 'tCodingSub', href: '#/lap-trinh', stars: () => codeStarsOf() },
   { id: 'music', icon: '🎵', name: 'tMusic', sub: 'tMusicSub' },
   { id: 'art', icon: '🎨', name: 'tArt', sub: 'tArtSub', href: '#/ve', stars: () => artStars() },
+  { id: 'cube', icon: cubeIcon(38), name: 'tCube', sub: 'tCubeSub', href: '#/khoi', stars: () => cubeStars() },
   { id: 'chess', icon: '♟️', name: 'tChess', sub: 'tChessSub' },
   { id: 'science', icon: '🔬', name: 'tScience', sub: 'tScienceSub' },
 ];

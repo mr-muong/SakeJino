@@ -11,6 +11,7 @@ import { allMedals, examsOf, markNewsHtml } from './school/exam.js';
 import * as art from './art.js';
 import { courseTiles, loadCourses } from './school/course.js';
 import { artStars } from './talent/art.js';
+import { cubeStars } from './talent/cube-play.js';
 import { chestOpenedToday, backfillCards } from './cards.js';
 import { bookHtml, chestTap, renderSet } from './collection.js';
 import { giftStripHtml, giftRewardsHtml, cheerGifts } from './gifts.js';
@@ -97,7 +98,7 @@ const chest = open => `<svg class="hm-chest ${open ? 'open' : ''}" width="78" he
 // Which tab a page belongs to; pages not listed (lessons, levels, tests being taken) have no tab bar
 export function tabOf(page, arg) {
   if (page === '' || page === 'hoc' || page === 'lop-co' || (page === 'thi' && (!arg || /^k[12]$/.test(arg)))) return 'learn';
-  if (['nang-khieu', 'lap-trinh', 'dao', 'vung'].includes(page) || (page === 've' && !arg)) return 'talent';
+  if (['nang-khieu', 'lap-trinh', 'dao', 'vung'].includes(page) || (['ve', 'khoi'].includes(page) && !arg)) return 'talent';
   if (page === 'thuong' || (page === 'thi' && arg === 'bang')) return 'rewards';
   return '';
 }
@@ -200,7 +201,7 @@ export function renderRewards(H, sub, arg) {
   if (sub === 'so' && arg) return renderSet(H, arg);
   if (sub === 'mua') return renderSeason(H);
   const g = myGrade();
-  const all = totalStars(), code = codeStars() + artStars(), learn = all - code;   // talents: coding and drawing
+  const all = totalStars(), code = codeStars() + artStars() + cubeStars(), learn = all - code;   // talents: coding, drawing and the cube
   const stage = art.homeStage(all), nextAt = art.HOME_STEPS[stage + 1];
   const medals = allMedals(g.soon ? 0 : g.id);
   const hasTests = !g.soon && g.subjects.some(s => [1, 2].some(tm => examsOf(g.id, s.id, tm).length));

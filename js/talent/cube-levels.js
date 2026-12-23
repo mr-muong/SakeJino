@@ -13,6 +13,11 @@ const S = { spell: ['Câu thần chú', 'The spell', SPELL], right: ['Xuống ph
   fish: ['Con cá', 'The fish', FISH], corners: ['Đổi góc', 'Corners', CORNERS], edges: ['Đổi cạnh', 'Edges', EDGES] };
 const NEEDS = { '3-2': 'spell', '3-3': 'spell', '3-4': 'spell', '3-5': 'spell', '4-3': 'right', '4-5': 'left', '4-6': 'right left', '4-7': 'right', '4-8': 'right left', '5-2': 'cross', '5-3': 'cross',
   '5-4': 'cross', '5-6': 'fish', '5-7': 'fish', '5-9': 'corners', '5-11': 'edges', '5-12': 'cross fish corners edges', '5-13': 'spell right left cross fish corners edges' };
+// belt 6: a corner and its edge go in together; the short cross for the corner shape
+export const PAIR_R = "U R U' R'", PAIR_L = "U' L' U L", THREE_R = "R U R'", THREE_L = "L' U' L", CROSS2 = "F U R U' R' F'";
+Object.assign(S, { pr: ['Cặp vào bên phải', 'Pair to the right', PAIR_R], pl: ['Cặp vào bên trái', 'Pair to the left', PAIR_L], tr: ['Ba nhịp bên phải', 'Three beats, right', THREE_R],
+  tl: ['Ba nhịp bên trái', 'Three beats, left', THREE_L], cross2: ['Dấu cộng cho góc vuông', 'Cross for the corner shape', CROSS2] });
+Object.assign(NEEDS, { '6-1': 'pr', '6-2': 'pl', '6-3': 'pr pl', '6-4': 'tr tl', '6-5': 'pr', '6-6': 'cross2' });
 const lv = (id, kind, title, say, more) => ({ id: `rb-${id}`, key: id, kind, title, say, ...more });
 
 export const BELTS = [
@@ -66,7 +71,15 @@ export const BELTS = [
     lv('5-12', 'solve', ['Cả tầng cuối', 'The whole last layer'], ['Dấu cộng, con cá, đổi góc, đổi cạnh. Con làm liền một mạch nhé!', 'Cross, fish, corners, edges. Do them all in one go!'], { goal: 'solved', whole: true, rounds: [`${CROSS} U ${FISH} U ${CORNERS} y ${EDGES}`] }),
     lv('5-13', 'solve', ['Giải cả khối!', 'The whole cube!'], ['Khối này xáo trộn thật rồi. Làm từng tầng một, bí thì bấm Gợi ý.', 'This cube is really mixed up. Go layer by layer, and press Hint when you are stuck.'], { goal: 'solved', whole: true, mixed: true, rounds: [''] }),
   ] },
-  { id: 6, icon: '⚡', size: 3, soon: true, name: ['Giải nhanh 3×3', 'Faster 3×3'], sub: ['Đua thời gian, xoay ít bước hơn', 'Against the clock, with fewer turns'] },
+  { id: 6, icon: '⚡', size: 3, name: ['Giải nhanh 3×3', 'Faster 3×3'], sub: ['Xoay ít bước hơn, rồi đua thời gian', 'Fewer turns, then against the clock'], levels: [
+    lv('6-1', 'solve', ['Đôi bạn bên phải', 'A pair on the right'], ['Góc trắng và cạnh cùng màu đã đứng sát nhau thành một đôi. Xoay mặt trên cho góc trắng ở trước bên phải, màu trắng nhìn về phía con, rồi đưa cả đôi vào nhà một lượt.', 'The white corner and its edge stand side by side as a pair. Turn the top until the corner is at the front right with white facing you, then bring both home at once.'], { goal: 'two', focus: 'two', rounds: [PAIR_R, `U ${PAIR_R}`, `U2 ${PAIR_R}`] }),
+    lv('6-2', 'solve', ['Đôi bạn bên trái', 'A pair on the left'], ['Giống như soi gương: góc trắng ở trước bên trái, màu trắng nhìn về phía con.', 'Like in a mirror: the white corner is at the front left with white facing you.'], { goal: 'two', focus: 'two', rounds: [PAIR_L, `U' ${PAIR_L}`, `U2 ${PAIR_L}`] }),
+    lv('6-3', 'solve', ['Vào phải hay vào trái?', 'Right or left?'], ['Nhìn tầng giữa xem nhà trống ở bên nào, rồi đưa đôi bạn vào bên đó.', 'See on which side the empty home is, then bring the pair in there.'], { goal: 'two', focus: 'two', rounds: [`U' ${PAIR_L}`, `U ${PAIR_R}`, `U2 ${PAIR_L}`] }),
+    lv('6-4', 'solve', ['Ba nhịp là xong', 'Only three beats'], ['Góc trắng ở ngay trên nhà, màu trắng nhìn sang bên cạnh. Cạnh của nó đứng phía sau. Ba nhịp là cả hai cùng vào nhà.', 'The white corner is above its home and white looks to the side. Its edge is at the back. Three beats bring both home.'], { goal: 'two', focus: 'two', rounds: [THREE_R, THREE_L, `U ${THREE_R}`, `U' ${THREE_L}`] }),
+    lv('6-5', 'solve', ['Hai đôi bạn', 'Two pairs'], ['Đưa một đôi vào nhà, quay cả khối, rồi đưa đôi còn lại vào.', 'Bring one pair home, turn the whole cube, then bring in the other.'], { goal: 'two', focus: 'two', whole: true, rounds: [`${PAIR_R} y' ${PAIR_R}`] }),
+    lv('6-6', 'solve', ['Góc vuông làm một lần', 'The corner shape in one go'], ['Lúc trước gặp góc vuông vàng, con làm bài dấu cộng hai lần. Bài mới này chỉ cần một lần. Để góc vuông ở phía sau bên trái.', 'For the yellow corner shape you did the cross spell twice. This new one needs only one go. Hold the shape at the back left.'], { goal: 'ycross', rounds: [CROSS2, `U ${CROSS2}`] }),
+    lv('6-7', 'race', ['Đua với đồng hồ', 'Beat the clock'], ['Giải khối 3×3 có bấm giờ. Dưới 5 phút được 2 sao, dưới 3 phút được 3 sao!', 'Solve the 3×3 with the clock on. Under 5 minutes: 2 stars, under 3 minutes: 3 stars!']),
+  ] },
   { id: 7, icon: '🚀', size: 4, soon: true, name: ['Khối 4×4', 'The 4×4'], sub: ['Gom ô tâm, ghép cạnh, rồi giải như 3×3', 'Group the centres, pair the edges, then solve it like a 3×3'] },
   { id: 8, icon: '🌌', size: 5, soon: true, name: ['Khối 5×5 đến 7×7', 'From 5×5 to 7×7'], sub: ['Cùng một cách, nhiều lớp hơn', 'The same way, with more layers'] },
 ];

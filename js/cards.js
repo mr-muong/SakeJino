@@ -9,6 +9,7 @@ import { state, save, onWin } from './store.js';
 import { lessonById, topicById, allTopics } from './school/index.js';
 import { levelById, levelsOfZone, ZONES } from './levels.js';
 import { tr } from './i18n.js';
+import { CUBE_LEVELS, BELTS } from './talent/cube-levels.js';
 
 // ───── the 🎮 explorer set: one card per kind of game (its kind = the game's `kind`) ─────
 // [kind, emoji, vi, en, what the game is (vi), (en)]
@@ -197,10 +198,24 @@ function onArtWin() {
   const n = Object.keys(state.stars).filter(k => /^art-/.test(k) && won(k)).length;
   for (let k = 3; k <= n; k += 3) award(`art:${k}`, ['art']);
 }
+// The turning cube: a card for each belt, one for 3 stars in all of it, and for races on the screen (server/seasons.mjs knows these sources)
+export function settleCube() {
+  for (const b of BELTS) {
+    const ls = CUBE_LEVELS.filter(l => l.belt === b.id);
+    if (ls.length && ls.every(l => won(l.id))) award(`cube:belt${b.id}`, ['rubik']);
+    if (ls.length && ls.every(l => state.stars[l.id] >= 3)) award(`cube:star${b.id}`, ['rubik'], { min: 1 });
+  }
+}
+export function cubeCard(N, secs) {
+  award(`cube:time${N}`, ['rubik']);
+  if (N === 3 && secs <= 300) award('cube:fast5', ['rubik'], { min: 1 });
+  if (N === 3 && secs <= 180) award('cube:fast3', ['rubik'], { min: 2 });
+}
 onWin((id, stars, before) => {
   if (!(stars > 0)) return;
   if (!before) onGameWin(id);   // only a first win counts for the game cards (replays do not)
-  if (/^art-/.test(id)) onArtWin();
+  if (/^rb-/.test(id)) settleCube();
+  else if (/^art-/.test(id)) onArtWin();
   else if (/^h\d+-/.test(id)) onSchoolWin(id);
   else onLevelWin(id);
 });
@@ -220,6 +235,7 @@ export const hintOf = s => tr({
   exam: ['Được huy chương ở một đề thi trong Lâu đài (10 điểm: thẻ quý).', 'Win a medal in a castle test (10 points: a precious card).'],
   code: ['Qua hết một vùng lập trình.', 'Finish a coding zone.'],
   art: ['Vẽ xong 3 bức tranh trong Năng khiếu Vẽ.', 'Finish 3 pictures in Drawing.'],
+  rubik: ['Học xong một cấp Rubik, đủ 3 sao cả cấp, hoặc giải xong một khối trong Đua thời gian.', 'Finish a cube belt, get 3 stars in all of it, or solve a cube against the clock.'],
   game: ['Thắng một bài có trò chơi này.', 'Win a lesson with this game.'],
 }[s.src] || ['', '']);
 

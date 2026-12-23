@@ -9,10 +9,12 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const grey = c => { const n = parseInt(c.slice(1), 16), m = x => Math.round(x * 0.16 + 104 * 0.84); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
 const DIM = Object.fromEntries(Object.entries(COLORS).map(([k, c]) => [k, grey(c)]));
 
-// opts: fingers = turn layers with a finger, onTurn(name), onTap(sticker), dim(sticker), ring(sticker)
+// opts: fingers = turn layers with a finger, onTurn(name), onTap(sticker), dim(sticker), ring(sticker),
+//   pin() = true: looking around only lasts while the finger is down, then the view goes back to where it was,
+//   middle() = false: the layer with the centres does not turn (onMiddle() instead), mark = the word shown on the floor in front
 export function cubeView(cv, cube, opts = {}) {
   const ctx = cv.getContext('2d');
-  let c = copyCube(cube), yaw = HOME.yaw, pitch = HOME.pitch, W = 0, px = 1, shapes = [], glow = null;
+  let c = copyCube(cube), yaw = HOME.yaw, pitch = HOME.pitch, W = 0, px = 1, shapes = [], glow = null, base = { ...HOME };
   let queue = [], anim = null, glide = null, frame = 0;
 
   // ── from the cube to the screen ──
@@ -45,6 +47,15 @@ export function cubeView(cv, cube, opts = {}) {
       slabs = (e[ax] > k2 ? [low, mid, high] : e[ax] < k1 ? [high, mid, low] : [low, high, mid]).filter(Boolean);
     }
     const quad = (o, u, v) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => o.map((x, k) => x + i * u[k] + j * v[k]));
+    // the sign on the floor in front of the cube: it stays there however the child looks at the cube
+    const sign = () => {
+      const [x, y] = toScreen([0, -1, 1.5]), h = W * 0.075, w = h * 0.62 * opts.mark.length + h * 1.1;
+      ctx.beginPath(); ctx.moveTo(x - w / 2 + h / 2, y - h / 2);
+      ctx.arc(x + w / 2 - h / 2, y, h / 2, -Math.PI / 2, Math.PI / 2); ctx.arc(x - w / 2 + h / 2, y, h / 2, Math.PI / 2, Math.PI * 1.5); ctx.closePath();
+      ctx.fillStyle = '#17191f'; ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.font = `800 ${Math.round(h * 0.62)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(`▲ ${opts.mark}`, x, y + h * 0.04);
+    };
+    if (opts.mark && e[2] <= 1) sign();
     const path = pts => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); };
     for (const s of slabs) {
       const seen = (o, n) => { const oo = spin(o, ax, s.ang), nn = spin(n, ax, s.ang); return dot([e[0] - oo[0], e[1] - oo[1], e[2] - oo[2]], nn) > 0; };
@@ -71,6 +82,7 @@ export function cubeView(cv, cube, opts = {}) {
         shapes.push({ st, pts });
       }
     }
+    if (opts.mark && e[2] > 1) sign();
   }
   const ask = () => { if (!frame) frame = requestAnimationFrame(tick); };
   let last = 0;
@@ -105,6 +117,12 @@ export function cubeView(cv, cube, opts = {}) {
     return hit;
   };
   const pick = (x, y) => { for (let i = shapes.length - 1; i >= 0; i--) if (inside(shapes[i].pts, x, y)) return shapes[i].st; return null; };
+  // a finger that lands between two stickers or just beside the cube still means the nearest layer, not 'look around'
+  const near = (x, y) => {
+    const cell = W * 0.544 / c.N; let best = null, d = cell * 0.8, n = 0;
+    for (const { st, pts } of shapes) { const k = Math.hypot(pts.reduce((a, p) => a + p[0], 0) / 4 - x, pts.reduce((a, p) => a + p[1], 0) / 4 - y); if (k < cell * 0.8) n++; if (k < d) { d = k; best = st; } }
+    return n > 2 || d < cell * 0.6 ? best : null;   // between stickers there are several around; beside the cube only a narrow edge counts
+  };
   function fingerTurn(st, dx, dy) {
     const o = st.p.map((x, k) => (x + st.n[k]) / c.N), s0 = toScreen(o); let best = null;
     for (let a = 0; a < 3; a++) {
@@ -116,24 +134,29 @@ export function cubeView(cv, cube, opts = {}) {
     }
     const dir = [0, 0, 0]; dir[best.a] = Math.sign(best.fit) || 1;
     const w = cross(st.n, dir), a = w.findIndex(Boolean);
+    if (st.p[a] === 0 && opts.middle && !opts.middle()) return null;
     return nameOf(c.N, a, st.p[a], w[a]);
   }
+  // on pages with a stage the whole strip around the cube is there to look around, not only the canvas
+  const area = cv.closest('.cu-stage') || cv;
   let down = null;
-  cv.addEventListener('pointerdown', e => {
-    if (down) return;
+  area.addEventListener('pointerdown', e => {
+    if (down || (e.target.closest && e.target.closest('button'))) return;
     const [x, y] = at(e);
-    down = { id: e.pointerId, x, y, lx: x, ly: y, st: pick(x, y), moved: false };
-    if (cv.setPointerCapture) try { cv.setPointerCapture(e.pointerId); } catch { /* the finger is already gone */ }
+    down = { id: e.pointerId, x, y, lx: x, ly: y, st: pick(x, y) || (opts.fingers ? near(x, y) : null), moved: false };
+    if (area.setPointerCapture) try { area.setPointerCapture(e.pointerId); } catch { /* the finger is already gone */ }
     e.preventDefault();
   });
-  cv.addEventListener('pointermove', e => {
+  area.addEventListener('pointermove', e => {
     if (!down || down.id !== e.pointerId || down.used) return;
     const [x, y] = at(e), dx = x - down.x, dy = y - down.y;
     if (!down.moved && Math.hypot(dx, dy) < 12) return;
     down.moved = true;
     if (down.st && opts.fingers) {
       down.used = true;
-      if (!anim && !queue.length) opts.onTurn(fingerTurn(down.st, dx, dy));
+      if (anim || queue.length) return;
+      const m = fingerTurn(down.st, dx, dy);
+      if (m) opts.onTurn(m); else opts.onMiddle();
       return;
     }
     glide = null;
@@ -143,9 +166,10 @@ export function cubeView(cv, cube, opts = {}) {
   const up = e => {
     if (!down || down.id !== e.pointerId) return;
     const d = down; down = null;
+    if (d.moved && !d.used && opts.pin && opts.pin()) { glide = { ...base }; ask(); }
     if (e.type === 'pointerup' && !d.moved && d.st && opts.onTap) opts.onTap(d.st);
   };
-  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  area.addEventListener('pointerup', up); area.addEventListener('pointercancel', up);
 
   function fit() {
     if (!cv.isConnected) { window.removeEventListener('resize', fit); return; }
@@ -166,8 +190,9 @@ export function cubeView(cv, cube, opts = {}) {
     // 'front', 'back' (from below), or one side: 'F' 'R' 'B' 'L' 'U' 'D'
     look(where) {
       const q = Math.PI / 2, side = { F: [0, HOME.pitch], R: [-q, HOME.pitch], B: [2 * q, HOME.pitch], L: [q, HOME.pitch], U: [0, 1.05], D: [0, -0.95], back: [2 * q, -HOME.pitch] }[where] || [0, HOME.pitch];
-      glide = { yaw: HOME.yaw + side[0], pitch: side[1] }; ask();
+      base = { yaw: HOME.yaw + side[0], pitch: side[1] }; glide = { ...base }; ask();
     },
+    back: () => { glide = { ...base }; ask(); },   // to where it was before looking around
     // the colour in the middle of a side now (odd sizes), for the turn buttons
     sideColor(f) {
       if (c.N % 2 === 0) return null;

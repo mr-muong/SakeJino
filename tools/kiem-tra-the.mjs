@@ -1,7 +1,7 @@
 // Checks of the collection book (THIET-KE-SUU-TAP.md): the card catalog (js/cards-data.js + the game set in js/cards.js)
 // and how cards are given (chest, topics, tests, games, the first sorting of old progress), and the gifts' progress.
 // Run: node tools/kiem-tra-the.mjs
-const { cardSources, settleCards, SETS, allCards, award, openChest, examCard, backfillCards, ownedCount, has, gameLevel } = await import('../js/cards.js');
+const { cardSources, settleCards, SETS, allCards, award, cubeCard, openChest, examCard, backfillCards, ownedCount, has, gameLevel } = await import('../js/cards.js');
 const { state, recordWin, useKid } = await import('../js/store.js');
 const { allTopics } = await import('../js/school/index.js');
 const { LEVELS } = await import('../js/levels.js');
@@ -69,6 +69,27 @@ ok(b1 === 2 && a1 >= 2, 'quà: đếm thẻ mới từ lúc đặt quà');
 ok(checkGifts().length >= 1 && state.gifts[0].status === 'reached', 'quà: đủ điều kiện thì chuyển sang chờ trao');
 state.gifts.push({ id: 3, name: 'Sách', goal: { type: 'cards', n: 1 }, from: Date.now() + 5000, status: 'open', at: 1 });
 ok(progress(state.gifts[2])[0] === 0, 'quà: thẻ có trước khi đặt quà không tính');
+
+// ── the turning cube ──
+const { CUBE_LEVELS, BELTS } = await import('../js/talent/cube-levels.js');
+const { keepTime, clock } = await import('../js/talent/cube-race.js');
+const { mergeProgress } = await import('../server/merge.mjs');
+const { seasonScore } = await import('../server/seasons.mjs');
+useKid(4, { cardsInit: 1 }, 'Rubik');
+const cubeSrc = () => Object.entries(state.cards).filter(([, v]) => v.src.startsWith('cube:')).map(([k, v]) => `${k.split('.')[0]}|${v.src}`);
+const t9 = Date.now() - 1000;
+for (const l of CUBE_LEVELS.filter(x => x.belt === 1)) recordWin(l.id, 2, 0);
+ok(cubeSrc().join() === 'rubik|cube:belt1', 'Rubik: xong cấp 1 được một thẻ bộ Rubik');
+for (const l of CUBE_LEVELS) recordWin(l.id, 3, 0);
+for (const n of [2, 3, 4, 5]) cubeCard(n, 170);
+const rb = SETS.find(s => s.id === 'rubik'), belts = BELTS.filter(b => b.levels).length;
+ok(rb.list.every(c => has(c.key)) && cubeSrc().length === belts * 2 + 6, `Rubik: đủ chỗ lấy hết ${rb.list.length} thẻ của bộ`);
+const sc = seasonScore({ cards: state.cards }, { start: t9, end: Date.now() + 1000 });
+ok(sc.bad === 0 && sc.cards === cubeSrc().length && sc.sets === 1, 'Rubik: máy chủ nhận các thẻ này trong mùa thi đua');
+ok(keepTime('3', 90000, 5) && !keepTime('3', 95000, 6) && keepTime('3', 80000, 7) && state.cubeTimes['3'].best === 80000 && state.cubeTimes['3'].n === 3, 'Rubik: giữ kỷ lục và các lần gần đây');
+const mt = mergeProgress({ cubeTimes: { 3: { best: 70000, n: 1, runs: [[4, 70000]] } } }, { cubeTimes: state.cubeTimes }).cubeTimes['3'];
+ok(mt.best === 70000 && mt.runs.map(r => r[0]).join() === '7,6,5,4' && mt.n === 4, 'Rubik: hai máy gộp kỷ lục, không mất lần nào');
+ok(clock(65432) === '1:05.4' && clock(9900) === '0:09.9' && clock(600000) === '10:00.0', 'Rubik: đồng hồ ghi đúng phút giây');
 
 // ── where the missing cards are (the set page of a school subject) ──
 useKid(3, { grade: 2, cardsInit: 1 }, 'Tìm thẻ');

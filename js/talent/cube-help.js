@@ -77,7 +77,7 @@ function paint(H, kit, me) {
     <p class="cu-now" data-now aria-live="polite">${t('chPaint')}</p>
     <div class="cu-tools"><button class="btn primary cu-tool" data-ch="next"></button><button class="btn cu-tool" data-ch="clear">🧽 ${t('chClear')}</button></div>
   </main>`;
-  const view = cubeView($('.cu-canvas'), fromFaces(me.faces), {});
+  const view = cubeView($('.cu-canvas'), fromFaces(me.faces), { pin: () => true });
   const now = (x, say) => { $('[data-now]').textContent = x; if (say) speak(x); };
   const all = () => SIDES.map(f => me.faces[f]).join('');
   const left = () => all().split('X').length - 1;
@@ -143,7 +143,7 @@ function guide(H, kit, me, steps) {
     <div class="ch-nav"><button class="btn" data-ch="prev">← ${t('chPrev')}</button><button class="btn primary" data-ch="did">${t('chDid')} →</button></div>
     <div class="cu-tools"><button class="btn cu-tool" data-ch="clear">🧽 ${t('chClear')}</button></div>
   </main>`;
-  const view = cubeView($('.cu-canvas'), run(copyCube(c0), list.slice(0, me.at).map(x => x.m)), {});
+  const view = cubeView($('.cu-canvas'), run(copyCube(c0), list.slice(0, me.at).map(x => x.m)), { pin: () => true, mark: t('cuF') });
   const root = $('.cu-guide');
   let over = false;
   const show = say => {

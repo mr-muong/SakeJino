@@ -15,7 +15,7 @@ const { SETS } = await import(setsUrl.href);
 import { mergeProgress } from './merge.mjs';
 
 const RARE_PTS = [5, 15, 30], SET_BONUS = 50, TOP = 3, SHOW = 10;
-const SRC = /^(chest:\d{4}-\d{2}-\d{2}|(topic|topic3|review):h\d+-\w+-\d+|exam:[\w-]{1,40}|(zone|zone3):\d+|art:\d+|game:[\w-]{1,20})$/;
+const SRC = /^(chest:\d{4}-\d{2}-\d{2}|(topic|topic3|review):h\d+-\w+-\d+|exam:[\w-]{1,40}|(zone|zone3):\d+|art:\d+|cube:(belt[1-8]|star[1-8]|time[2-7]|fast[35])|game:[\w-]{1,20})$/;
 const MAX_IMG = 900 * 1024;
 const RARITY = new Map();          // '<set>.<card>' -> rarity
 const SET_KEYS = new Map();        // set id -> its card keys

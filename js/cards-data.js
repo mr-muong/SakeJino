@@ -135,6 +135,24 @@ export const SETS = [
     ['scissors', '✂️', 0, 'Cái kéo', 'Scissors', 'Cắt dán giấy màu cũng là một cách làm tranh.', 'Cutting and gluing paper is one way to make a picture.'],
     ['pink', '💗', 0, 'Màu hồng', 'Pink', 'Thêm màu trắng vào màu đỏ sẽ được màu hồng.', 'Red and white make pink.']
   ] },
+  { id: 'rubik', src: 'rubik', icon: '🧠', color: '#0c8599', name: ['Bậc thầy khối xoay', 'Cube Master'], cards: [
+    ['inventor', '👨‍🏫', 1, 'Người phát minh', 'The inventor', 'Ông Ernő Rubik, một thầy giáo người Hungary, làm ra khối Rubik năm 1974.', 'Ernő Rubik, a teacher from Hungary, made the cube in 1974.'],
+    ['first', '😅', 0, 'Lần giải đầu tiên', 'The first solve', 'Chính ông Rubik cũng mất khoảng một tháng mới giải được khối của mình.', 'Even Mr Rubik needed about a month to solve his own cube.'],
+    ['centre', '🎯', 0, 'Ô tâm', 'Centres', 'Khối 3×3 có 6 ô tâm. Ô tâm cho biết mặt đó phải có màu gì.', 'A 3×3 has 6 centres. A centre tells you the colour of its face.'],
+    ['edge', '🤝', 0, 'Khối cạnh', 'Edges', 'Khối 3×3 có 12 khối cạnh, mỗi khối có 2 màu.', 'A 3×3 has 12 edges and each one has 2 colours.'],
+    ['corner', '📐', 0, 'Khối góc', 'Corners', 'Khối 3×3 có 8 khối góc, mỗi khối có 3 màu.', 'A 3×3 has 8 corners and each one has 3 colours.'],
+    ['flower', '🌼', 0, 'Bông hoa trắng', 'The white flower', 'Bốn cánh trắng quanh tâm vàng giúp làm dấu cộng trắng dễ hơn.', 'Four white petals around yellow make the white cross easier.'],
+    ['spell', '✨', 0, 'Câu thần chú', 'The spell', 'Đọc câu thần chú 4 nhịp đủ 6 lần thì khối trở về như cũ.', 'Say the four-beat spell 6 times and the cube is back as it was.'],
+    ['fish', '🐟', 0, 'Bài con cá', 'The fish', 'Bài con cá giúp mặt trên vàng hết. Đầu cá là một góc vàng.', 'The fish spell makes the top all yellow. Its head is a yellow corner.'],
+    ['headlights', '🔦', 0, 'Đèn pha', 'Headlights', 'Hai góc cùng màu trên một mặt được gọi là đèn pha.', 'Two corners of the same colour on one side are called headlights.'],
+    ['twenty', '🔢', 2, 'Số 20 kỳ diệu', 'The magic 20', 'Khối 3×3 xáo thế nào cũng giải được trong 20 lần xoay mặt trở xuống.', 'Any mixed 3×3 can be solved in 20 face turns or fewer.'],
+    ['many', '🌌', 2, 'Nhiều không đếm xuể', 'Too many to count', 'Khối 3×3 có hơn 43 tỉ tỉ cách xáo trộn khác nhau.', 'A 3×3 can be mixed in more than 43 quintillion ways.'],
+    ['pocket', '🐣', 0, 'Khối 2×2', 'The 2×2', 'Khối 2×2 chỉ có 8 khối góc, không có cạnh và ô tâm.', 'A 2×2 has only 8 corners: no edges and no centres.'],
+    ['four', '🎲', 1, 'Khối 4×4', 'The 4×4', 'Khối 4×4 không có ô tâm cố định, nên phải nhớ thứ tự màu.', 'A 4×4 has no fixed centres, so you must remember the order of the colours.'],
+    ['blind', '🙈', 2, 'Giải bịt mắt', 'Blindfolded', 'Có người nhìn khối, nhớ hết rồi bịt mắt giải xong.', 'Some people look at the cube, remember it and solve it blindfolded.'],
+    ['onehand', '✋', 1, 'Giải một tay', 'One hand', 'Có cuộc thi giải khối Rubik chỉ bằng một tay.', 'There are contests for solving the cube with one hand.'],
+    ['timer', '⏱️', 1, 'Đồng hồ thi đấu', 'The contest timer', 'Khi thi, người chơi được nhìn khối tối đa 15 giây trước khi xoay.', 'In a contest you may look at the cube for up to 15 seconds before turning.']
+  ] },
   { id: 'bien', src: 'chest', icon: '🐠', color: '#0b8bb5', name: ['Biển xanh', 'Under the Sea'], cards: [
     ['fish', '🐟', 0, 'Con cá', 'Fish', 'Cá thở bằng mang ở hai bên đầu.', 'Fish breathe through gills.'],
     ['reeffish', '🐠', 0, 'Cá cảnh biển', 'Reef fish', 'Cá sống ở rạn san hô có màu sắc rất sặc sỡ.', 'Fish on coral reefs have bright colours.'],

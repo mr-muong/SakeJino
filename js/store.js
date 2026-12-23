@@ -32,6 +32,7 @@ const DEFAULTS = {
   cards: {},             // collectible cards (js/cards.js): { '<set>.<card>': { at, src } }
   gameWins: {},          // { '<game kind>': [ids of lessons / levels won with it] } -> bronze / silver / gold
   chests: [],            // days the daily chest was opened ('YYYY-MM-DD', last 60)
+  cubeTimes: {},         // turning cube against the clock (js/talent/cube-race.js): { '3': { best: ms, n, runs: [[at, ms]] }, 'r3': real cube }
   cardsInit: 0,          // 1 once the progress made before the book gave its cards (js/cards.js backfillCards)
   gifts: [],             // real gifts the parents promise (js/gifts.js): [{ id, name, photo, goal, from, until, status, at, … }]
   settingsAt: 0,         // when a setting last changed (sync keeps the newest)
@@ -79,7 +80,7 @@ const PROFILE = ['age', 'grade'];
 export function adopt(data) {
   if (!data || typeof data !== 'object') return false;
   const before = JSON.stringify(kidData());
-  for (const k of ['stars', 'best', 'stats', 'log', 'play', 'custom', 'skipped', 'exams', 'cards', 'gameWins', 'chests', 'gifts', 'cardsInit', 'trophies']) if (data[k] != null) state[k] = data[k];
+  for (const k of ['stars', 'best', 'stats', 'log', 'play', 'custom', 'skipped', 'exams', 'cards', 'gameWins', 'chests', 'gifts', 'cardsInit', 'trophies', 'cubeTimes']) if (data[k] != null) state[k] = data[k];
   // a local settings time ahead of this device's clock (old data, a clock that was set back) must not block the server's
   if ((state.settingsAt || 0) > Date.now() + 60_000) state.settingsAt = 0;
   if ((data.settingsAt || 0) > (state.settingsAt || 0)) {
@@ -125,7 +126,7 @@ export const clearLegacy = () => localStorage.removeItem(LEGACY);
 
 export function resetProgress() {
   state.stars = {}; state.best = {}; state.stats = {}; state.skipped = {}; state.exams = {}; state.log = { w: {}, m: {}, v: {} };
-  state.cards = {}; state.gameWins = {}; state.chests = [];   // the parents' gifts stay
+  state.cards = {}; state.gameWins = {}; state.chests = []; state.cubeTimes = {};   // the parents' gifts stay
   save();
 }
 

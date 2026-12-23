@@ -76,6 +76,18 @@ export function scramble(N, n = N === 2 ? 9 : N * 7) {
   return out;
 }
 
+// The whole turns that bring yellow back on top and green to the front (odd sizes: their centres tell where that is)
+export function homeTurns(c) {
+  const mid = c.st.filter(s => s.p.filter(Boolean).length === 1), n = x => mid.find(s => s.c === x).n.join();
+  if (c.N % 2 === 0) return [];
+  const all = ['y', `${c.N}Rw`, `${c.N}Fw`].flatMap(m => [m, `${m}'`]), home = x => x.Y === '0,1,0' && x.G === '0,0,1';
+  let ways = [{ path: [], Y: n('Y'), G: n('G') }];
+  for (;;) {
+    const hit = ways.find(home); if (hit) return hit.path;
+    ways = ways.flatMap(w => all.map(m => { const mv = parseMove(m, c.N), go = v => quarter(v.split(',').map(Number), mv.a, mv.q).join(); return { path: [...w.path, m], Y: go(w.Y), G: go(w.G) }; }));
+  }
+}
+
 // ───── what is already right ─────
 const same = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 export const isSolved = c => {

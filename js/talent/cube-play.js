@@ -1,15 +1,17 @@
 // Door 2 · the turning cube: the course menu, its lessons (find, follow, solve) and free play (2×2 to 7×7).
 // Stars are kept as state.stars['rb-<belt>-<n>'] like the other levels. Model: cube.js, screen: cube-view.js.
 import { state, recordWin } from '../store.js';
+import { settleCube } from '../cards.js';
 import { t, tr, addText } from '../i18n.js';
 import { sfx, speak, stopSpeaking } from '../sound.js';
 import * as art from '../art.js';
 import { ask as askFirst } from '../dialog.js';
-import { newCube, copyCube, run, inverse, simplify, scramble, isSolved, GOALS, kindOf, cubies } from './cube.js';
+import { newCube, copyCube, run, inverse, simplify, scramble, isSolved, homeTurns, GOALS, kindOf, cubies } from './cube.js';
 import { BELTS, CUBE_LEVELS, cubeLevel } from './cube-levels.js';
 import { cubeView, cubeIcon } from './cube-view.js';
 import { newPlan, planLeft, look as lookAt, toFaces, STAGE_GOALS } from './cube-solve.js';
 import { renderHelp, helpWith, helpStarted } from './cube-help.js';
+import { renderRace } from './cube-race.js';
 
 addText({
   cuTitle: ['Khối Rubik', 'The cube'],
@@ -20,6 +22,13 @@ addText({
   cuHelpOver: ['Con đang tô dở một khối khác trong mục Giúp con với. Bỏ khối đó để giải khối này?', 'You have another cube in Help me. Leave that one and solve this one?'],
   cuSpells: ['Bài xoay để nhớ', 'Turns to remember'], cuGoTopLeft: ['đầu trên sang trái', 'its top goes left'], cuGoTopRight: ['đầu trên sang phải', 'its top goes right'],
   cuHelpHold: ['Con xoay ô tâm vàng lên trên trước nhé.', 'Turn the yellow centre to the top first.'],
+  cuRaceSub: ['Bấm giờ khối trên máy hoặc khối thật', 'Time the cube here or your real one'],
+  cuHome: ['Về chỗ cũ', 'Back in place'], cuPin: ['Giữ hướng', 'Hold still'],
+  cuHomeNow: ['Khối về chỗ cũ rồi: vàng ở trên, xanh lá ở trước.', 'Back in place: yellow on top, green in front.'], cuViewNow: ['Con đang nhìn mặt trước.', 'You see the front now.'],
+  cuPinOn: ['Giữ hướng: kéo bên ngoài để ngó, thả tay là khối về chỗ cũ.', 'Hold still: drag beside the cube to peek, let go and it comes back.'],
+  cuPinOff: ['Thả hướng: khối đứng yên ở góc con vừa kéo tới.', 'Free: the cube stays the way you turned it.'],
+  cuMidLesson: ['Lớp giữa giữ các ô tâm đứng yên. Con xoay các mặt bên ngoài nhé.', 'The middle layer keeps the centres still. Turn the outer faces.'],
+  cuMidFree: ['Lớp giữa đang được giữ yên. Muốn xoay nó thì tắt 📌 Giữ hướng.', 'The middle layer is held still. Switch 📌 off to turn it.'],
   cuSize: ['Cỡ khối', 'Cube size'], cuLayer: ['Lớp', 'Layer'],
   cuRound: ['Lượt {a}/{b}', 'Round {a}/{b}'], cuFound: ['Đã tìm {a}/{b}', 'Found {a}/{b}'], cuStep: ['Bước {a}/{b}', 'Step {a}/{b}'],
   cuHint: ['Gợi ý', 'Hint'], cuShow: ['Xem mẫu', 'Show me'], cuUndo: ['Lùi', 'Undo'], cuReset: ['Làm lại', 'Start again'],
@@ -61,18 +70,37 @@ const paintPad = view => $$('.cu-face').forEach(x => { const col = x.dataset.sid
 const spellBox = list => (list ? `<details class="cu-spells" ${list.length < 3 ? 'open' : ''}><summary>📜 ${t('cuSpells')}</summary>${list.map(s => `<p><b>${tr(s.name)}</b>${s.turns.split(' ').map(m => `<span>${t(`cu${faceOf(m)}`)} ${WAYS[faceOf(m)][/'$/.test(m) ? 1 : 0][0]}${/2$/.test(m) ? ' ×2' : ''}</span>`).join('')}</p>`).join('')}</details>` : '');
 const tool = (act, icon, key) => `<button class="btn cu-tool" data-cu="${act}"><span aria-hidden="true">${icon}</span> ${t(key)}</button>`;
 
+// The cube with its two helpers on top: 🧭 back in place, 📌 hold still (kept on this device; tap lessons need a view that stays)
+const PIN = 'dkp-khoi-giu';
+let pin = true;
+try { pin = localStorage.getItem(PIN) !== '0'; } catch { /* private mode: on */ }
+export const pinned = () => pin;
+export const stage = (label, canPin = true) => `<div class="cu-stage"><canvas class="cu-canvas" aria-label="${label}"></canvas>
+  <button class="cu-help-b" data-cu="home">🧭 ${t('cuHome')}</button>${canPin ? `<button class="cu-help-b right ${pin ? 'on' : ''}" data-cu="pin" aria-pressed="${pin}">📌 ${t('cuPin')}</button>` : ''}</div>`;
+export function setPin(btn, view) {
+  pin = !pin; sfx.tap();
+  try { localStorage.setItem(PIN, pin ? '1' : '0'); } catch { /* only until a reload */ }
+  btn.classList.toggle('on', pin); btn.setAttribute('aria-pressed', pin);
+  if (pin) view.back();
+  return t(pin ? 'cuPinOn' : 'cuPinOff');
+}
+const kit = { words: wordsOf, arrow: m => WAYS[faceOf(m)][/'$/.test(m) ? 1 : 0][0], pad, paintPad, stage, pinned, setPin };
+
 // ───── the menu ─────
 export function renderCube(H, arg) {
   if (arg === 'tu-do') return freePlay(H);
-  if (arg === 'giup') return renderHelp(H, { words: wordsOf, arrow: m => WAYS[faceOf(m)][/'$/.test(m) ? 1 : 0][0] });
+  if (arg === 'giup') return renderHelp(H, kit);
+  if (arg === 'dua') return renderRace(H, kit);
   const lv = arg && cubeLevel(arg);
-  if (lv) return playLevel(H, lv);
+  if (lv) return lv.kind === 'race' ? renderRace(H, kit, lv) : playLevel(H, lv);
+  settleCube();
   const next = CUBE_LEVELS.find(l => !state.stars[l.id]);
   H.app.innerHTML = `${H.topbar({ back: '#/nang-khieu', title: `${cubeIcon(24)} ${t('cuTitle')}` })}
   <main class="menu-page art-page cube-page">
     <p class="menu-ask">${t('cuAsk')}</p>
     <a class="cu-free" href="#/khoi/tu-do">${cubeIcon(46)}<span><b>${t('cuFree')}</b><small>${t('cuFreeSub')}</small></span></a>
     <a class="cu-free" href="#/khoi/giup"><i class="cu-sos" aria-hidden="true">🆘</i><span><b>${t('chTitle')}</b><small>${t('cuHelpSub')}</small></span></a>
+    <a class="cu-free" href="#/khoi/dua"><i class="cu-sos" aria-hidden="true">⏱️</i><span><b>${t('crTitle')}</b><small>${t('cuRaceSub')}</small></span></a>
     ${BELTS.map(b => {
       const head = `${b.icon} ${t('cuBelt', { n: b.id })} · ${tr(b.name)}`;
       if (b.soon) return `<section class="cu-soon"><b>${head}</b><small>${tr(b.sub)}</small><span class="pill">🔒 ${t('comingSoon')}</span></section>`;
@@ -103,7 +131,7 @@ function playLevel(H, lv) {
   <main class="menu-page cube-play">
     <div class="cu-say"><p>${tr(lv.say)}</p><button class="btn icon" data-cu="say" aria-label="${t('cuSay')}">🔊</button></div>
     <p class="cu-count" data-count></p>
-    <canvas class="cu-canvas" aria-label="${t('cuTitle')}"></canvas>
+    ${stage(t('cuTitle'), !tap)}
     <p class="cu-now" data-now aria-live="polite"></p>
     ${tap ? '' : pad(lv.whole)}
     <div class="cu-tools">${tap || follow ? '' : tool('hint', '💡', 'cuHint') + (lv.mixed ? '' : tool('show', '🐢', 'cuShow')) + tool('undo', '↶', 'cuUndo')}
@@ -116,6 +144,7 @@ function playLevel(H, lv) {
     onTap: tap ? onTap : null,
     ring: tap ? s => found.has(s.id) : null,
     dim: s => (dim ? dim(s) : false),
+    pin: () => pin && !tap, middle: () => false, onMiddle: () => { sfx.oops(); now(t('cuMidLesson'), true); }, mark: t('cuF'),
   });
   const now = (text, say) => { $('[data-now]').textContent = text || ''; if (say && text) speak(text); };
   const lit = m => { $$('.cu-turn').forEach(b => b.classList.toggle('lit', b.dataset.turn === m)); view.light(m); };
@@ -215,6 +244,8 @@ function playLevel(H, lv) {
     const act = b.dataset.cu;
     if (act === 'say') { stopSpeaking(); speak(tr(lv.say), { force: true }); return; }
     if (act === 'back') { sfx.tap(); look(!back); return; }
+    if (act === 'home') { sfx.tap(); look(false); if (!follow) now(t('cuViewNow')); return; }
+    if (act === 'pin') { const x = setPin(b, view); if (!follow) now(x); return; }
     if (over || passed) return;   // passed: the next round is on its way
     if (act === 'reset') { sfx.tap(); setUp(); return; }
     if (act === 'show') { demo(); return; }
@@ -236,7 +267,7 @@ function freePlay(H) {
   H.app.innerHTML = `${H.topbar({ back: '#/khoi', title: `${cubeIcon(24)} ${t('cuFree')}` })}
   <main class="menu-page cube-play free">
     <div class="cu-chips" role="group" aria-label="${t('cuSize')}">${[2, 3, 4, 5, 6, 7].map(n => `<button class="${n === N ? 'on' : ''}" data-size="${n}" aria-pressed="${n === N}">${n}×${n}</button>`).join('')}</div>
-    <canvas class="cu-canvas" aria-label="${t('cuFree')}"></canvas>
+    ${stage(t('cuFree'))}
     <p class="cu-now" data-now aria-live="polite">${t('cuDrag')}</p>
     ${deep > 1 ? `<div class="cu-chips small" role="group" aria-label="${t('cuLayer')}"><span>${t('cuLayer')}</span>${Array.from({ length: deep }, (_, i) => `<button class="${i ? '' : 'on'}" data-depth="${i + 1}">${i + 1}</button>`).join('')}</div>` : ''}
     ${pad(false)}
@@ -244,7 +275,8 @@ function freePlay(H) {
       <button class="btn cu-tool" data-cu="back">👀 <span data-backname>${t('cuBack')}</span></button>${N === 3 ? tool('help', '🆘', 'cuHelpMe') : ''}</div>
   </main>`;
   const root = $('.cube-play');
-  const view = cubeView($('.cu-canvas'), me.cube, { fingers: true, onTurn: m => play(m) });
+  const view = cubeView($('.cu-canvas'), me.cube, { fingers: true, onTurn: m => play(m),
+    pin: pinned, middle: () => !pin, onMiddle: () => { sfx.oops(); now(t('cuMidFree')); }, mark: t('cuF') });
   paintPad(view);
   const now = x => { $('[data-now]').textContent = x; };
   // the model is turned at once, the picture follows
@@ -258,6 +290,13 @@ function freePlay(H) {
     paintPad(view);
     if (ok && me.mixed && !view.busy && isSolved(view.cube)) { me.mixed = false; me.played = []; sfx.win(); now(`🎉 ${t('cuSolved', { n: N })}`); speak(t('cuSolved', { n: N })); }
   }
+  // yellow on top and green in front again; these turns can be undone like the others
+  async function home() {
+    const w = homeTurns(me.cube);
+    me.played.push(...w);
+    await Promise.all(w.map(m => turn(m)));
+    if (root.isConnected) paintPad(view);
+  }
   root.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
@@ -268,6 +307,8 @@ function freePlay(H) {
     if (d.cu === 'back') { sfx.tap(); look(!back); return; }
     if (d.cu === 'reset') { sfx.tap(); me.cube = newCube(N); me.played = []; me.mixed = false; view.set(me.cube); paintPad(view); now(t('cuDrag')); return; }
     if (view.busy) return;
+    if (d.cu === 'home') { sfx.tap(); look(false); now(t(N % 2 ? 'cuHomeNow' : 'cuViewNow')); home(); return; }
+    if (d.cu === 'pin') { now(setPin(b, view)); if (pin) home(); return; }
     if (d.cu === 'help') {
       if (isSolved(me.cube)) { now(t('chDoneAlready')); return; }
       if (!lookAt(me.cube).held) { sfx.oops(); now(t('cuHelpHold')); return; }

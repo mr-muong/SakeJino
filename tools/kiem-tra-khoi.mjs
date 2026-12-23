@@ -1,5 +1,5 @@
 // Checks the turning cube (js/talent/cube.js) and every lesson of its course. Run: node tools/kiem-tra-khoi.mjs
-import { newCube, copyCube, run, inverse, simplify, scramble, isSolved, GOALS, nameOf, parseMove, applyMove, petals, whiteEdges, whiteCorners, cubies } from '../js/talent/cube.js';
+import { newCube, copyCube, run, inverse, simplify, scramble, isSolved, GOALS, nameOf, parseMove, applyMove, petals, whiteEdges, whiteCorners, cubies, homeTurns } from '../js/talent/cube.js';
 import { BELTS, CUBE_LEVELS } from '../js/talent/cube-levels.js';
 import { solve, newPlan, planLeft, look, STAGE_GOALS, fromFaces, toFaces, wrongPieces } from '../js/talent/cube-solve.js';
 const REACH = { ...GOALS, ...STAGE_GOALS };
@@ -34,7 +34,7 @@ for (const l of CUBE_LEVELS) {
     const there = cubies(run(newCube(3), inverse(l.set || ''))).filter(x => x.length === { centre: 1, edge: 2, corner: 3 }[l.what] && !(l.without && x.some(s => s.c === l.without)) && !(l.top && x[0].p[1] !== 2)).length;
     ok(l.set ? there === l.n : there >= l.n, `${l.key}: đủ khối để chạm (${there})`); continue;
   }
-  if (l.mixed) continue;
+  if (l.mixed || l.kind === 'race') continue;
   l.rounds.forEach((sol, i) => {
     if (l.kind === 'follow') { run(newCube(l.size), sol); ok(true, `${l.key} lượt ${i + 1}: xoay được`); return; }
     const end = run(newCube(l.size), l.from || ''), c = run(copyCube(end), inverse(sol)), goal = REACH[l.goal];
@@ -45,7 +45,7 @@ for (const l of CUBE_LEVELS) {
 }
 // in the corner lessons the cross stays done, and the corner stands above its home before the spell
 for (const k of ['3-2', '3-3', '3-4', '3-5']) { const l = CUBE_LEVELS.find(x => x.key === k); ok(l.rounds.every(sol => { const c = run(newCube(3), inverse(sol)); return whiteEdges(c) === 4 && whiteCorners(c) < 4; }), `${k}: dấu cộng còn nguyên lúc bắt đầu`); }
-for (const l of CUBE_LEVELS.filter(x => x.focus === 'two')) ok(l.rounds.every(sol => { const s = look(run(newCube(3), inverse(sol))); return s.wEdges === 4 && s.wCorners === 4 && s.middle < 4; }), `${l.key}: mặt trắng còn nguyên lúc bắt đầu`);
+for (const l of CUBE_LEVELS.filter(x => x.focus === 'two' && x.belt === 4)) ok(l.rounds.every(sol => { const s = look(run(newCube(3), inverse(sol))); return s.wEdges === 4 && s.wCorners === 4 && s.middle < 4; }), `${l.key}: mặt trắng còn nguyên lúc bắt đầu`);
 // every spell of a middle layer lesson brings one more edge home, never a yellow one down (4-7 lifts one out first)
 for (const k of ['4-3', '4-5', '4-6', '4-8']) {
   const l = CUBE_LEVELS.find(x => x.key === k);
@@ -57,6 +57,22 @@ for (const k of ['4-3', '4-5', '4-6', '4-8']) {
 }
 ok(look(run(newCube(3), inverse(CUBE_LEVELS.find(x => x.key === '4-8').rounds[0]))).middle === 0, '4-8: cả bốn cạnh đều chưa về');
 for (const l of CUBE_LEVELS.filter(x => x.belt === 5 && !x.mixed)) ok(l.rounds.every(sol => STAGE_GOALS.two(run(newCube(3), inverse(sol)))), `${l.key}: hai tầng dưới còn nguyên lúc bắt đầu`);
+// belt 6: only the pairs are missing; the short cross starts from the corner shape at the back left (or needs one top turn)
+for (const l of CUBE_LEVELS.filter(x => x.belt === 6 && x.goal === 'two')) ok(l.rounds.every(sol => { const s = look(run(newCube(3), inverse(sol))), k = l.key === '6-5' ? 2 : 1; return s.wEdges === 4 && s.wCorners === 4 - k && s.middle === 4 - k; }), `${l.key}: chỉ thiếu đúng đôi bạn cần đưa vào`);
+ok(CUBE_LEVELS.find(x => x.key === '6-6').rounds.every(sol => { const s = look(run(newCube(3), inverse(sol))); return s.middle === 4 && s.yEdgesUp === 2; }) && toFaces(run(newCube(3), inverse(CUBE_LEVELS.find(x => x.key === '6-6').rounds[0]))).U.replace(/[^Y]/g, '.')[1] === 'Y', '6-6: góc vuông vàng ở phía sau bên trái');
+// back in place: from any way of holding the cube, middle layers turned too, yellow comes on top and green in front
+for (const N of [3, 5, 7]) {
+  let good = true, most = 0;
+  for (let i = 0; i < 60; i++) {
+    const c = run(newCube(N), scramble(N)), k = (N + 1) / 2;
+    for (let j = 0; j < 6; j++) run(c, [['y', `${N}Rw`, `${N}Fw`, `${k}R`, `${k}U`, `${k}F`][Math.floor(Math.random() * 6)]]);
+    const w = homeTurns(c), was = isSolved(c); run(c, w); most = Math.max(most, w.length);
+    const mid = f => c.st.find(s => s.n.join() === f && s.p.filter(Boolean).length === 1).c;
+    if (mid('0,1,0') !== 'Y' || mid('0,0,1') !== 'G' || was !== isSolved(c)) good = false;
+  }
+  ok(good && most <= 4, `${N}×${N}: Về chỗ cũ đưa vàng lên trên, xanh lá ra trước (nhiều nhất ${most} lần quay)`);
+}
+ok(homeTurns(newCube(3)).length === 0 && homeTurns(newCube(4)).length === 0, 'khối đang đúng hướng thì không quay gì');
 // the pictures the lessons talk about
 const up = sol => { const f = toFaces(run(newCube(3), inverse(sol))); return { e: [1, 3, 5, 7].filter(i => f.U[i] === 'Y').join(''), k: [0, 2, 6, 8].filter(i => f.U[i] === 'Y').join(''), f }; };
 const of = k => CUBE_LEVELS.find(x => x.key === k).rounds.map(up);

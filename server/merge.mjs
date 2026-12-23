@@ -80,6 +80,12 @@ export function mergeProgress(server, client) {
   out.cards = mergeMap(s.cards, c.cards, (x, y) => (num(obj(y).at) && num(obj(y).at) < num(obj(x).at) ? y : x));
   out.cardsInit = maxNum(s.cardsInit, c.cardsInit);
   out.gameWins = mergeMap(s.gameWins, c.gameWins, (x, y) => [...new Set([...(Array.isArray(x) ? x : []), ...(Array.isArray(y) ? y : [])])].slice(-15));
+  // Turning cube times: the best of both, the newest 10 runs of both copies
+  out.cubeTimes = mergeMap(s.cubeTimes, c.cubeTimes, (x, y) => {
+    const runs = new Map();
+    for (const r of [x, y].flatMap(v => (Array.isArray(obj(v).runs) ? v.runs : []))) if (Array.isArray(r) && Number.isFinite(r[0]) && Number.isFinite(r[1])) runs.set(r[0], r[1]);
+    return { best: minNum(obj(x).best, obj(y).best), n: Math.max(maxNum(obj(x).n, obj(y).n), runs.size), runs: [...runs].sort((p, q) => q[0] - p[0]).slice(0, 10) };
+  });
   out.chests = [...new Set([...(Array.isArray(s.chests) ? s.chests : []), ...(Array.isArray(c.chests) ? c.chests : [])])]
     .filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().slice(-60);
   // The parents' gifts: one per id, the copy changed last (a deleted one stays as a mark so it does not come back)

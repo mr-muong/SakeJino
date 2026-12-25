@@ -154,5 +154,37 @@ const { allTopics } = await import('../js/school/index.js');
   }
 }
 console.log(`Excel: ${xn} lần thử.`);
+
+// PowerPoint (THIET-KE-POWERPOINT.md): every topic makes slides that stay on the slide, with well-formed parts, the right
+// answer marked, no answers in the file when she wants none, and the same slides each time
+const { buildDeck, TEMPLATES } = await import('../js/course-pptx.js');
+const { pptxParts } = await import('../js/pptx.js');
+const wellFormed = x => { const st = [], re = /<(\/?)([\w:]+)((?:\s+[\w:]+="[^"<]*")*)\s*(\/?)>|<\?[^>]*\?>|<|&(?!(?:amp|lt|gt|quot);)/g; let m;
+  while ((m = re.exec(x))) { if (m[0].startsWith('<?')) continue; if (!m[2]) return `ký tự lạ ở ${m.index}`; if (m[1]) { if (st.pop() !== m[2]) return `đóng sai </${m[2]}>`; } else if (!m[4]) st.push(m[2]); }
+  return st.length ? `chưa đóng <${st.pop()}>` : ''; };
+let pn = 0;
+const odd = { id: 't9', name: 'Chủ đề <b> & "lạ"', lessons: [{ id: 'l1', title: 'Dài', acts: [
+  { t: 'read', title: 'Dài', text: `${'Một câu khá dài để kiểm tra việc chia trang. '.repeat(60)}\n${'từ '.repeat(500)}`, qs: [{ q: 'a < b & c?', a: ['đúng'.repeat(30), 'sai'] }] },
+  { t: 'pairs', title: '', pairs: Array.from({ length: 24 }, (_, i) => [`vế trái khá là dài số ${i}`, 'x'.repeat(i * 4 + 1)]) }, { t: 'quiz', qs: [] }, { t: 'game', kind: 'mtable', p: {} }] }] };
+for (const [what, c, tp] of [...courseTemplates().flatMap(x => x.course.topics.map(tp => [x.id, x.course, tp])), ['mẫu', SAMPLE, SAMPLE.topics[0]], ['mọi loại', every, every.topics[1]], ['chữ lạ', every, odd]]) {
+  for (const answers of ['after', 'end', 'no']) {
+    pn++;
+    const where = `PowerPoint ${what} · ${tp.name} · ${answers}`, o = { answers, tpl: TEMPLATES[pn % TEMPLATES.length].id, max: pn % 2 ? 5 : 0 }, d = buildDeck(c, tp, o);
+    if (d.empty) { fail(where, 'không có slide'); continue; }
+    if (JSON.stringify(d.slides) !== JSON.stringify(buildDeck(c, tp, o).slides)) fail(where, 'hai lần ra khác nhau');
+    d.slides.forEach((s, i) => { for (const b of s.boxes) { const h = b.table ? b.table.rowH * b.table.rows.length : b.h;
+      if (!(b.x >= 0 && b.y >= 0 && b.x + b.w <= 960.5 && b.y + h <= 540.5 && b.size >= 9)) fail(where, `slide ${i + 1} · ${b.name}: ra ngoài slide hoặc chữ quá nhỏ (${b.size})`); } });
+    const marked = d.slides.filter(s => s.boxes.some(b => /^✓ /.test(b.paras?.[0] || ''))).length, asked = d.slides.filter(s => s.boxes.some(b => b.name === 'Number')).length;
+    if (answers === 'no' ? marked : marked * 2 !== asked) fail(where, `${asked} slide câu hỏi, ${marked} slide có đáp án`);
+    for (const [name, data] of pptxParts(d)) { const e = wellFormed(new TextDecoder().decode(data)); if (e) { fail(where, `${name}: ${e}`); break; } }
+  }
+}
+{ // the answer slide marks the right answer; the notes name its letter; the long text keeps every word
+  const d = buildDeck(every, { id: 'q', name: 'q', lessons: [{ id: 'q', title: 'q', acts: [OWN[0]] }] });
+  OWN[0].qs.forEach((q, i) => { const s = d.slides[3 + i * 2], m = s.boxes.find(b => /^✓ /.test(b.paras[0])).paras[0].slice(2); if (m.slice(3) !== q.a[0] || d.slides[2 + i * 2].notes !== `Đáp án: ${m}`) fail('PowerPoint đáp án', `${q.q}: ${m}`); });
+  const words = buildDeck(every, odd).slides.filter(s => s.label === 'Bài đọc').flatMap(s => s.boxes[1].paras).join(' ').split(/\s+/).length, want = odd.lessons[0].acts[0].text.trim().split(/\s+/).length;
+  if (words !== want) fail('PowerPoint bài đọc dài', `${words} từ, đúng ra ${want}`);
+}
+console.log(`PowerPoint: ${pn} lần thử.`);
 console.log(bad ? `${bad} lỗi / ${n} màn` : `Tất cả ${n} màn đều ổn: ${CATALOG.length} trò có sẵn, ${OWN.length} hoạt động mẫu, ${tl} bài của các chương trình mẫu.`);
 process.exit(bad ? 1 : 0);

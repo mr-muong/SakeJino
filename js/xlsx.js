@@ -8,9 +8,9 @@
 // ───── zip ─────
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 const crc32 = b => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
-const enc = s => new TextEncoder().encode(s);
+export const enc = s => new TextEncoder().encode(s);
 // files: [[name, Uint8Array, deflated?]] -> Uint8Array; an entry with its deflated bytes is stored compressed (method 8)
-function zip(files) {
+export function zip(files) {
   const parts = [], central = [];
   let off = 0;
   for (const [name, data, packed] of files) {
@@ -66,7 +66,7 @@ async function unzip(bytes) {   // -> Map(name -> Uint8Array)
 }
 
 // ───── write ─────
-const esc = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const esc = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 export const colName = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
 const STYLE = { head: 1, wrap: 2, bad: 3, bold: 4, meta: 5, note: 6 };
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -108,7 +108,10 @@ function sheetXml(sh) {
 export const writeXlsx = sheets => zip(parts(sheets));
 // the same file, compressed (about 1/6 of the size) where the browser can (CompressionStream); else as writeXlsx
 export async function packXlsx(sheets) {
-  const files = parts(sheets);
+  return packZip(parts(sheets));
+}
+// also used by js/pptx.js
+export async function packZip(files) {
   if (typeof CompressionStream === 'undefined') return zip(files);
   return zip(await Promise.all(files.map(async ([n, d]) => [n, d, await deflate(d)])));
 }
@@ -172,8 +175,8 @@ export async function readXlsx(input) {
 }
 
 // Save bytes as a file in the browser
-export function download(bytes, name) {
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+export function download(bytes, name, type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
+  const url = URL.createObjectURL(new Blob([bytes], { type }));
   const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }

@@ -2,6 +2,7 @@
 //   (none)            the class's courses, make a new one
 //   <course>          one course at a glance: every topic, lesson and activity; Excel; edit the whole or one topic
 //   <course>.~sua     edit the whole course: name, icon, colour, grade; its topics, their lessons and pinned tests
+//   <course>.~ppt[.<topic>]  one topic as a PowerPoint file (js/course-ppt.js)
 //   <course>.@<topic> edit one topic: its name, lessons and pinned tests
 //   <course>.<lesson> one lesson: title and its activities (ready-made games or the teacher's own content)
 //   <course>.<lesson>.thu  try the lesson as a kid would (nothing saved)
@@ -15,6 +16,7 @@ import { CATALOG, catalogOf, gameValues } from './school/course-kit.js';
 import { playCourseLesson, renderAsKidHome, renderAsKidCourse } from './school/course.js';
 import { topicsHtml, courseSize } from './course-view.js';
 import { excelHtml, importExcel, downloadCourse, downloadTopic, downloadSample, takeLessons } from './course-excel.js';
+import { pptxPage } from './course-ppt.js';
 import { ask } from './dialog.js';
 
 addText({
@@ -236,6 +238,7 @@ export function renderCoursePages(H, P, where = '') {
     if (!c) { H.go(R.courses); return; }
     if (!lid) return overviewPage(H, P, c);
     if (lid === '~sua') return coursePage(H, P, c);
+    if (lid === '~ppt') return pptxPage(H, P, c, mode);
     if (lid[0] === '@') { const tp = c.topics.find(x => x.id === lid.slice(1)); if (!tp) { H.go(`${R.courses}/${cid}`); return; } return coursePage(H, P, c, tp.id); }
     const tp = c.topics.find(x => x.lessons.some(l => l.id === lid)), l = tp?.lessons.find(x => x.id === lid);
     if (!l) { H.go(`${R.courses}/${cid}`); return; }
@@ -368,9 +371,10 @@ function overviewPage(H, P, c) {
     ${P.head({ back: R.courses, title: `${esc(c.icon)} ${esc(c.name)}`, sub: `${esc(tr(gradeName(c.grade)))} · ${t('tvSize', courseSize(c.topics))}${c.hidden ? ` · 🙈 ${t('ceHidden')}` : ''}` })}
     <div class="ce-vbar"><a class="pbtn primary" href="${R.courses}/~hs.${c.id}">👁 ${t('ceAsKid1')}</a><a class="pbtn" href="${R.courses}/${c.id}.~sua">✏️ ${t('ceEditAll')}</a></div>
     ${excelHtml('bar')}
+    ${c.topics.some(tp => tp.lessons.length) ? `<div class="xl-bar"><b>PowerPoint</b><a class="pbtn sm" href="${R.courses}/${c.id}.~ppt">⬇ ${t('ppTitle')}</a></div>` : ''}
     ${c.topics.length ? topicsHtml(c.topics, {
       play: l => `${R.courses}/${c.id}.${l.id}.xem`,
-      tools: tp => `<a class="pbtn sm" href="${R.courses}/${c.id}.@${tp.id}">✏️ ${t('ceEdit')}</a><button class="pbtn sm" data-tpxl="down" title="${t('xlTpDown')}">⬇ Excel</button><button class="pbtn sm" data-tpxl="up" title="${t('xlTpUp')}">⬆ Excel</button>`,
+      tools: tp => `<a class="pbtn sm" href="${R.courses}/${c.id}.@${tp.id}">✏️ ${t('ceEdit')}</a><button class="pbtn sm" data-tpxl="down" title="${t('xlTpDown')}">⬇ Excel</button><button class="pbtn sm" data-tpxl="up" title="${t('xlTpUp')}">⬆ Excel</button>${tp.lessons.length ? `<a class="pbtn sm" href="${R.courses}/${c.id}.~ppt.${tp.id}" title="${t('ppTip')}">⬇ PowerPoint</a>` : ''}`,
       lessonTools: l => `<a class="pbtn" href="${R.courses}/${c.id}.${l.id}">✏️ ${t('ceEdit')}</a>`,
       after: tp => ((tp.tests || []).length ? `<div class="tv-lesson ce-vtests"><small><b>${t('ceTests')}</b></small> ${tp.tests.map(id => `<span class="chip on">📝 ${esc(testName(id))}</span>`).join(' ')}</div>` : ''),
     }) : `<div class="plist"><p class="pempty">${t('tvNoTopics')}</p></div>`}

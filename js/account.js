@@ -160,6 +160,11 @@ export async function saveProfile(name, gender) {
   const r = await api('PUT', '/profile', { name, gender });
   Object.assign(acct.user, { name: r.name, gender: r.gender }); keep();
 }
+// the user guide has opened by itself: once per account
+export function seenGuide() {
+  delete acct.user.guideNew; keep();
+  api('POST', '/guide-seen', {}).catch(() => { /* offline: it may open once more */ });
+}
 // 'cô Lan', 'thầy Nam', 'mẹ Hoa', 'ba Minh'; no name: 'thầy cô' / 'ba mẹ'
 export function grownTitle(lang = 'vi') {
   const u = acct.user || {}, cls = u.role === 'class';

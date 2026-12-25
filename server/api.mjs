@@ -77,9 +77,10 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     moveAudio: db.prepare('UPDATE audio SET family_id = ? WHERE kid_id = ?'),
     renameKid: db.prepare('UPDATE kids SET name = ?, updated = ? WHERE id = ?'),
     dropFamily: db.prepare('DELETE FROM families WHERE id = ?'),
+    seenGuide: db.prepare('UPDATE families SET guide_seen = 1 WHERE id = ?'),
     setProfile: db.prepare('UPDATE families SET display_name = ?, gender = ? WHERE id = ?'),
     addSession: db.prepare('INSERT INTO sessions (token, family_id, created, expires, parent_until) VALUES (?, ?, ?, ?, ?)'),
-    session: db.prepare('SELECT s.*, f.username, f.role, f.max_kids, f.scan_quota, f.display_name, f.gender, f.must_change, f.student FROM sessions s JOIN families f ON f.id = s.family_id WHERE s.token = ? AND s.expires > ?'),
+    session: db.prepare('SELECT s.*, f.username, f.role, f.max_kids, f.scan_quota, f.display_name, f.gender, f.must_change, f.student, f.guide_seen FROM sessions s JOIN families f ON f.id = s.family_id WHERE s.token = ? AND s.expires > ?'),
     seen: db.prepare('UPDATE sessions SET seen = ? WHERE token = ?'),
     famSeen: db.prepare('UPDATE families SET seen = ? WHERE id = ?'),
     place: db.prepare('UPDATE sessions SET seen = ?, place = ? WHERE token = ?'),
@@ -203,7 +204,8 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     return k;
   }
   const kidView = k => ({ id: k.id, name: k.name, fullName: k.full_name || '', hero: k.hero, age: k.age, grade: k.grade, hasPin: !!k.pin, lock: lockOf(k), updated: k.updated, room: k.room_id ?? null });
-  const me = s => ({ user: { username: s.username, role: s.role, maxKids: maxKids(s), scanQuota: scanQuota(s), name: s.display_name || '', gender: s.gender || '', mustChange: !!s.must_change, student: !!s.student, ...(s.viewOnly ? { view: true } : {}) },
+  const me = s => ({ user: { username: s.username, role: s.role, maxKids: maxKids(s), scanQuota: scanQuota(s), name: s.display_name || '', gender: s.gender || '', mustChange: !!s.must_change, student: !!s.student,
+    ...(s.role === 'family' && !s.student && !s.viewOnly && !s.guide_seen ? { guideNew: true } : {}), ...(s.viewOnly ? { view: true } : {}) },
     parentUntil: s.parent_until, kids: q.kids.all(s.family_id).map(kidView), ...(s.role === 'class' ? { rooms: classes.roomList(s.family_id) } : {}) });
 
   // ── validation ──
@@ -403,6 +405,8 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
       q.dropOtherSessions.run(s.family_id, s.tokenHash); // other devices must log in again
       return { ok: true };
     },
+    // the user guide has opened by itself (js/guide.js): not again on any device
+    'POST /api/guide-seen': async req => { const s = auth(req); if (!s.viewOnly) q.seenGuide.run(s.family_id); return { ok: true }; },
     // the grown-up's name and gender, for the greeting ('Chào cô Lan', 'Chào mẹ Hoa')
     'PUT /api/profile': async req => {
       const s = auth(req); parent(s);

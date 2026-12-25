@@ -51,6 +51,10 @@ try {
   ok(k2.status === 200 && !k2.json.hasPin, 'tạo bé thứ hai không có mã');
   const me = await a('GET', '/api/me');
   ok(me.json.kids.length === 2 && me.json.user.username === 'nha-an', '/api/me liệt kê 2 bé');
+  ok(me.json.user.guideNew === true, 'hướng dẫn: tài khoản mới thì tự mở');
+  ok((await client()('POST', '/api/guide-seen', {})).status === 401, 'hướng dẫn: chưa đăng nhập thì không ghi được');
+  await a('POST', '/api/guide-seen', {});
+  ok((await a('GET', '/api/me')).json.user.guideNew === undefined, 'hướng dẫn: đã hiện một lần thì thôi');
 
   ok((await a('POST', `/api/kids/${k1.json.id}/enter`, { pin: '000' })).status === 401, 'sai mã hình không vào được');
   const enter = await a('POST', `/api/kids/${k1.json.id}/enter`, { pin: '125' });
@@ -316,6 +320,7 @@ try {
     const tc = client();
     ok((await tc('POST', '/api/register', { invite: ci.json.code, username: 'lop-3a', password: 'matkhau123' })).status === 200, 'lớp học: giáo viên đăng ký bằng mã mời giáo viên');
     const tme = (await tc('GET', '/api/me')).json.user;
+    ok(tme.guideNew === undefined, 'hướng dẫn: tài khoản lớp chưa có bài nên không tự mở');
     ok(tme.role === 'class' && tme.maxKids === 40 && tme.scanQuota === 60, 'lớp học: tài khoản lớp, 40 học sinh, 60 trang mỗi ngày');
     ok((await p2('GET', '/api/me')).json.user.scanQuota === 10 && (await d('GET', '/api/me')).json.user.scanQuota === null, 'hạn mức: gia đình 10 trang mỗi ngày, Dev không giới hạn');
     for (let i = 0; i < 5; i++) await tc('POST', '/api/kids', { name: `Học sinh ${i + 1}`, grade: 3 });

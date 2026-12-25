@@ -6,6 +6,7 @@ import { UNITS } from './words.js';
 import { ZONES, LEVELS, ISLANDS, levelById, levelsOfZone, zoneById } from './levels.js';
 import { state, save, recordWin, skipLevel, bump, totalStars, setStarFilter, addPlay, minutesLeft, addBonus, playToday, resetProgress, logResult } from './store.js';
 import { pickerHtml, readPicker, bindPickers, byLine, hintHtml, bindHints } from './speak-ui.js';
+import { guideWaits } from './guide.js';
 import { acct, init, login, register, registerClass, logout, isParent, unlockParent, changePassword, addKid, editKid, deleteKid, enterKid, leaveKid, resetKidOnServer, refresh, lockParent, isAdmin, isClass, grownTitle, changeKidPassword, setPlace, viewing, endView, speakLevels, parentPicked, classes } from './account.js';
 import { renderAdmin, ADMIN_TEXT } from './admin.js';
 import { renderTeacher } from './teacher/index.js';
@@ -798,6 +799,8 @@ const adminH = () => ({ app, toast, route, go, errText, requireLogout, modal, cl
 const lastLooked = () => { let id = null; try { id = +localStorage.getItem('dkp.pview'); } catch { /* private mode */ } return acct.kids.some(k => k.id === id) ? id : acct.kids[0]?.id; };
 let cornerTried = null;   // a child that could not be opened (offline): the corner shows the names instead of trying again
 function familyCorner(arg, parts) {
+  // the user guide opens by itself once per account (js/guide.js)
+  if (!arg && guideWaits()) { location.replace('#/ba-me/huong-dan'); return; }
   const cur = acct.kidId ?? lastLooked();
   if (arg === 'cai-dat') { location.replace(cur != null ? `#/ba-me/be/${cur}/hoc` : '#/ba-me'); return; }
   if (arg === 'gia-dinh') { location.replace(parts[2] === 'lop' && cur != null ? `#/ba-me/be/${cur}` : '#/ba-me/tai-khoan'); return; }

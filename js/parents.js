@@ -22,6 +22,7 @@ import { renderMyGrades } from './gradebook.js';
 import { gradeName, lessonById } from './school/index.js';
 import { ask } from './dialog.js';
 import { renderGiftsPage, giftRowSub, giftsToGive } from './gifts.js';
+import { renderGuide } from './guide.js';
 import { seasonParentHtml, refreshSeasonParent } from './season.js';
 
 export const PARENT_TEXT = {
@@ -60,7 +61,7 @@ export const PARENT_TEXT = {
   pLetPlay: ['Cho bé chơi', 'Let a child play'], pAddKidChip: ['Thêm bé', 'Add'],
   pAddFirst: ['Thêm bé đầu tiên', 'Add your first child'], pAddFirstSub: ['Tạo hồ sơ cho bé, rồi bấm "Cho bé chơi".', 'Make a profile for your child, then tap "Let a child play".'],
   pFamilyGroup: ['Gia đình', 'Family'], pAcctApp: ['Tài khoản & ứng dụng', 'Account & app'],
-  pAcctAppSub: ['Tên, mật khẩu, ngôn ngữ, sáng / tối, cài app', 'Name, password, language, light / dark, install'],
+  pAcctAppSub: ['Hướng dẫn sử dụng, mật khẩu, ngôn ngữ, cài app', 'User guide, password, language, install'],
   pPickKid: ['Bấm tên một bé ở trên để xem.', 'Tap a child\'s name above.'],
   pProgress: ['Tiến độ học tập', 'Progress'],
   pProgressSub: ['Học mà chơi · Năng khiếu', 'Learn & play · Talents'],
@@ -284,7 +285,7 @@ export function teacherStartHtml(kids, online) {
 
 // H: helpers from app.js { app, toast, route, go, requireLogout, starRow, zoneStars, schoolH, lessonsDone, install, switchKid }
 export function renderParentPage(H, sub, arg) {
-  const pages = { qua: h => renderGiftsPage(h, { head }), 'tien-do': progressPage, thi: testsPage, 'on-them': missPage, noi: speakPage, 'cai-dat': settingsPage, 'gia-dinh': familyPage, 'tai-khoan': accountPage, de: ownTestsPage, lop: studentPage, 'chuong-trinh': (h, arg) => renderCoursePages(h, { head, row, group, icon }, arg),
+  const pages = { 'huong-dan': (h, id) => renderGuide(h, { head, icon }, id), qua: h => renderGiftsPage(h, { head }), 'tien-do': progressPage, thi: testsPage, 'on-them': missPage, noi: speakPage, 'cai-dat': settingsPage, 'gia-dinh': familyPage, 'tai-khoan': accountPage, de: ownTestsPage, lop: studentPage, 'chuong-trinh': (h, arg) => renderCoursePages(h, { head, row, group, icon }, arg),
     'lop-hoc': (h, arg) => renderRoomPages(h, { head, row, group, icon }, arg), 'hoc-sinh': h => renderStudentsPage(h, { head, row, group, icon }), diem: h => renderMyGrades(h, { head, row, group, icon }) };
   (pages[sub] || hubPage)(H, arg);
   if (!pages[sub] && !isClass()) refreshSeasonParent(H.app);
@@ -658,6 +659,7 @@ function bindAccount(H) {
 // #/ba-me/tai-khoan: a family's account & app (THIET-KE-GOC-BA-ME.md)
 function accountPage(H) {
   H.app.innerHTML = `<div class="ppage">${head({ back: '#/ba-me', title: t('pAcctApp'), sub: esc(acct.user.username) })}
+  ${isFamily() ? group('', row({ href: '#/ba-me/huong-dan', ico: 'book', tint: 'blue', title: t('gdTitle'), sub: t('gdRowSub') })) : ''}
   ${viewGroup()}${accountSections(H)}</div>`;
   bindView(H); bindAccount(H);
 }

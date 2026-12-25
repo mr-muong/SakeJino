@@ -132,6 +132,7 @@ export function openDb(dataDir) {
   // 2026-12 accounts (THIET-KE-TO-CHUC.md): a teacher gives students their own accounts
   addCol('families', 'created_by', 'INTEGER');                      // the teacher who made this account (null = self-made)
   addCol('families', 'must_change', 'INTEGER NOT NULL DEFAULT 0');  // 1 = a temporary password: change it on first sign-in
+  addCol('families', 'guide_seen', 'INTEGER NOT NULL DEFAULT 0');   // 1 = the user guide has opened by itself once (THIET-KE-HUONG-DAN.md)
   addCol('kids', 'full_name', "TEXT NOT NULL DEFAULT ''");          // full name (kids.name stays the display name / nickname)
   // 2026-12-16 speaking level per child (THIET-KE-BAI-NOI.md section 7, server/speak-level.mjs): 1-4, null = the class's / site's
   addCol('kids', 'speak_level', 'INTEGER');                         // 1-4 named, 5 = custom (speak_pct)

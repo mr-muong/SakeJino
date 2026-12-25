@@ -115,6 +115,7 @@ try {
   // Static files and blocked folders
   ok((await fetch(base + '/server/api.mjs')).status === 404 && (await fetch(base + '/data/dkp.db')).status === 404, 'không tải được mã máy chủ và dữ liệu');
   ok((await fetch(base + '/')).status === 200, 'trang chủ vẫn chạy');
+  ok((await fetch(base + '/js/chua-co.js')).headers.get('cache-control') === 'no-store', 'tệp chưa có (404) thì không được lưu lại ở Cloudflare');
 
   // No lock-out: many wrong tries, then the right password still works at once
   const e = client(); let wrong = 0;

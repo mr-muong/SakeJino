@@ -110,7 +110,8 @@ export function start({ port = 5173, root, dataDir, host = '127.0.0.1', quiet = 
     res.end(req.method === 'HEAD' ? undefined : body);
   } catch {
     status = 404;
-    res.writeHead(404, { ...SECURITY, 'Content-Type': 'text/plain; charset=utf-8' });
+    // no-store: otherwise Cloudflare keeps the 404 of a new file asked for just before an update, and the page cannot start
+    res.writeHead(404, { ...SECURITY, 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Không tìm thấy · Not found');
   } finally {
     if (process.env.LOG) console.log(`${new Date().toISOString()} ${status} ${req.method} ${req.url} ${Date.now() - t0}ms`);

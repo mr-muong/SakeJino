@@ -6,6 +6,7 @@
 // Run:  node tools/tao-giong.mjs [--data <data folder>] [--seeds <n>] [--max <n>] [--list] [--workers 1] [--pause 1000]
 //   --data   the server's data folder (C:\DaoKhamPha\data on the mini PC; ./data here)
 //   --xuat <file>  write the missing texts as a list for tools/thu-giong (recording through Edge); makes nothing
+//   --bai-hoc      with --xuat: only what the school lessons read (no coding levels, cards, 'why' lines), grade 2 first
 //   --list   only count the texts, make nothing
 //   --check  how many are made already (per language) and how big the voice cache is; makes nothing
 import { readFileSync, readdirSync, existsSync, statSync, appendFileSync, writeFileSync } from 'node:fs';
@@ -37,12 +38,14 @@ const SEEDS = +arg('--seeds', PUZZLES);   // every puzzle a lesson can have
 const listOnly = process.argv.includes('--list');
 
 // texts, by how the page reads them: auto = speak() (language from the text), en = speakEn(), vi = speakVi()
-const jobs = new Map(), later = new Map();   // later: heard only after a mistake, made last
+const jobs = new Map(), later = new Map(), core = new Map();   // later: heard only after a mistake, made last
+let grade = 0;   // while a school lesson is being read: its grade; core = those texts -> the lowest grade that reads them
 const add = (text, kind = 'auto', lang = null, into = jobs) => {
   if (kind !== 'read' && !readable(text)) return;
   for (const j of speechJobs(text, kind, lang)) {
     const k = `${j.lang}|${j.speed}|${j.text.replace(/\s+/g, ' ').trim()}`;
     if (!into.has(k)) into.set(k, j);
+    if (grade && into === jobs && !(core.get(k) <= grade)) core.set(k, grade);
   }
 };
 // a text with {hero}, {item}…: once for each character a kid can pick
@@ -67,11 +70,13 @@ const level = (lv, lang = null) => {
 for (const z of ZONES) each(vi(z.intro), s => add(s));
 const SCHOOL = [...allLessons().flatMap(l => l.parts.map((_, k) => partOf(l, k))), ...allTopics().filter(tp => tp.review).flatMap(tp => reviewLessons(tp).map(reviewPart))];
 for (const def of [...LEVELS, ...SCHOOL]) {
+  grade = def.school ? def.grade || 9 : 0;
   if (!def.gen) { level(def); continue; }
   for (let seed = 1; seed <= SEEDS; seed++) {
     try { level(materialize(def, seed, { unit: def.unit ?? 0 })); } catch { break; }
   }
 }
+grade = 0;
 // 2) teaching scenes (Bíp explains a lesson)
 for (const steps of Object.values(TEACH)) for (const st of (Array.isArray(steps) ? steps : steps.steps || [])) {
   each(vi(st.say), s => add(s)); if (st.en) add(st.en, 'en');
@@ -132,7 +137,9 @@ let config = {};
 try { config = JSON.parse(readFileSync(join(dataDir, 'config.json'), 'utf8')); } catch { /* defaults */ }
 const tts = createTts({ dataDir, config, quiet: true, noPiper: true, idle: process.argv.includes('--check') || process.argv.includes('--xuat') });
 if (process.argv.includes('--xuat')) {
-  const miss = all.filter(j => !tts.has(j)).map(({ lang, speed, text }) => ({ lang, speed, text: text.replace(/\s+/g, ' ').trim() }));
+  const keyOf = j => `${j.lang}|${j.speed}|${j.text.replace(/\s+/g, ' ').trim()}`, only = process.argv.includes('--bai-hoc');
+  const want = only ? all.filter(j => core.has(keyOf(j))).sort((a, b) => core.get(keyOf(a)) - core.get(keyOf(b))) : all;
+  const miss = want.filter(j => !tts.has(j)).map(({ lang, speed, text }) => ({ lang, speed, text: text.replace(/\s+/g, ' ').trim() }));
   writeFileSync(resolve(arg('--xuat')), JSON.stringify(miss, null, 1));
   console.log(`Còn thiếu ${miss.length} câu, đã ghi ra ${resolve(arg('--xuat'))}`);
   tts.stop(); process.exit(0);

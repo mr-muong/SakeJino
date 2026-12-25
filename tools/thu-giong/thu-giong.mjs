@@ -9,6 +9,10 @@
 //   --max      at most this many texts
 //   --lo       texts per batch (each batch opens Edge again); a run that stopped goes on where it was
 //   --tat-loa  mute the speaker while recording
+//   --bai-hoc  with --data: only what the school lessons read, grade 2 first
+//   --moi-gio <n>, --moi-ngay <n>  slowly, over days: n texts, then a rest until an hour after that round began; at most
+//              so many a day (counted in <out>/nhip.json, so a new run the same day goes on counting). The speaker then stays
+//              muted between rounds and afterwards.
 //   --python   Python with PyAV: also writes .mp3 like the server's voice files
 // Files are named like the voice cache (server/tts.mjs fileOf).
 import http from 'node:http';
@@ -27,10 +31,11 @@ const TMP = join(tmpdir(), 'thu-giong'), RAW = join(TMP, 'loop.f32');
 const EDGE = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 if (!EDGE) { console.log('Không thấy Microsoft Edge.'); process.exit(2); }
 mkdirSync(OUT, { recursive: true }); mkdirSync(TMP, { recursive: true });
+const HOURLY = Math.max(0, +arg('--moi-gio', 0)), DAILY = Math.max(0, +arg('--moi-ngay', 0)) || 1e9, ROUND = +arg('--vong-phut', 60) * 60000;   // --vong-phut: a shorter round, for a test
 const VOICE = { vi: 'vi-VN-HoaiMyNeural', en: 'en-US-JennyNeural' };
 if (DATA) {
   if (!existsSync(PY)) { console.log(`Không thấy Python của giọng đọc: ${PY}`); process.exit(2); }
-  const r = spawnSync(process.execPath, [join(HERE, '..', 'tao-giong.mjs'), '--data', DATA, '--xuat', join(OUT, 'can-thu.json')], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [join(HERE, '..', 'tao-giong.mjs'), '--data', DATA, '--xuat', join(OUT, 'can-thu.json'), ...(process.argv.includes('--bai-hoc') ? ['--bai-hoc'] : [])], { encoding: 'utf8' });
   console.log(`${r.stdout || ''}${(r.stderr || '').slice(-600)}`.trim());
   if (r.status) process.exit(2);
 }
@@ -98,7 +103,7 @@ function batch(list) {
     });
     const maxSec = Math.min(900, Math.round(60 + list.reduce((s, j) => s + 4 + j.text.length * 0.15, 0)));
     const timer = setTimeout(() => { console.log('  hết giờ, dừng lô này'); stop(); }, (maxSec - 5) * 1000);
-    const rec = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(HERE, 'loopback.ps1'), '-Out', RAW, '-MaxSec', String(maxSec), ...(MUTE ? ['-Mute'] : [])], { windowsHide: true });
+    const rec = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(HERE, 'loopback.ps1'), '-Out', RAW, '-MaxSec', String(maxSec), ...(MUTE ? ['-Mute', ...(HOURLY ? ['-Keep'] : [])] : [])], { windowsHide: true });
     rec.stderr.on('data', d => console.log('  thu:', String(d).trim().slice(0, 400)));
     rec.stdout.on('data', d => {
       buf += d; let i;
@@ -125,13 +130,34 @@ function batch(list) {
 }
 
 const FLOOR = 0.003, results = existsSync(join(OUT, 'ket-qua.json')) ? JSON.parse(readFileSync(join(OUT, 'ket-qua.json'), 'utf8')) : {};
-const todo = jobs.filter(j => !existsSync(join(OUT, `${j.id}.wav`)) && !(DATA && existsSync(join(DATA, 'tts-cache', `${j.id}.mp3`))));
+const needed = j => !existsSync(join(OUT, `${j.id}.wav`)) && !(DATA && existsSync(join(DATA, 'tts-cache', `${j.id}.mp3`)));
+const todo = jobs.filter(needed);
 console.log(`${jobs.length} câu, còn ${todo.length} câu cần thu${MUTE ? ' (tắt loa)' : ''}.`);
 const t0 = Date.now();
-let silentLots = 0;
-for (let k = 0; k < todo.length; k += LOT) {
-  const list = todo.slice(k, k + LOT);
-  console.log(`Lô ${k / LOT + 1}: ${list.length} câu`);
+let silentLots = 0, lotNo = 0, quiet = 0;
+// the slow pace: texts recorded in this round and today
+const PACE = join(OUT, 'nhip.json'), clock = (d = new Date()) => d.toLocaleString('sv-SE').slice(0, 16), day = () => clock().slice(0, 10);
+let round = { at: Date.now(), n: 0 }, today = { day: day(), n: 0 };
+if (HOURLY) try { const p = JSON.parse(readFileSync(PACE, 'utf8')); if (p.day === day()) today = p; } catch { /* first run */ }
+async function pace() {
+  if (!HOURLY) return;
+  if (today.day !== day()) today = { day: day(), n: 0 };
+  let until = 0;
+  if (today.n >= DAILY) { const d = new Date(); d.setHours(24, 5, 0, 0); until = d.getTime(); }
+  else if (round.n >= HOURLY) until = Math.max(Date.now(), round.at + ROUND);
+  if (!until) return;
+  console.log(`${clock()}  nghỉ tới ${clock(new Date(until))} · hôm nay ${today.n} câu, còn ${todo.filter(needed).length} câu`);
+  while (Date.now() < until) await new Promise(r => setTimeout(r, Math.min(30000, until - Date.now())));
+  round = { at: Date.now(), n: 0 };
+  if (today.day !== day()) today = { day: day(), n: 0 };
+}
+for (let k = 0; k < todo.length;) {
+  await pace();
+  // what tools/tao-giong.mjs made meanwhile is left out
+  const list = [], size = HOURLY ? Math.min(LOT, HOURLY - round.n, DAILY - today.n) : LOT;
+  while (k < todo.length && list.length < size) { if (needed(todo[k])) list.push(todo[k]); k++; }
+  if (!list.length) break;
+  console.log(`Lô ${++lotNo}: ${list.length} câu`);
   const { sr, wall, all, marks } = await batch(list);
   let peakAll = 0; for (const v of all) peakAll = Math.max(peakAll, Math.abs(v));
   if (!marks.length) console.log('  không nhận được câu nào');
@@ -156,7 +182,13 @@ for (let k = 0; k < todo.length; k += LOT) {
   if (peakAll < 0.01) { console.log('  CẢ LÔ KHÔNG CÓ TIẾNG'); silentLots++; } else silentLots = 0;
   writeFileSync(join(OUT, 'ket-qua.json'), JSON.stringify(results, null, 1));
   if (PY && existsSync(PY)) toMp3();
-  if (silentLots >= 2) { console.log('Hai lô liền không có tiếng: dừng, lần sau chạy tiếp.'); break; }
+  if (HOURLY) { round.n += list.length; today.n += list.length; writeFileSync(PACE, JSON.stringify(today)); }
+  if (silentLots >= 2) {
+    // (a locked screen, someone signed in from another computer): the slow pace tries again next hour, 24 times at most
+    if (!HOURLY || ++quiet > 24) { console.log('Hai lô liền không có tiếng: dừng, lần sau chạy tiếp.'); break; }
+    console.log('Hai lô liền không có tiếng: đợi vòng sau thử lại.');
+    today.n -= Math.min(today.n, 2 * list.length); silentLots = 0; round.n = HOURLY; k = 0;
+  } else if (!silentLots) quiet = 0;
   await new Promise(r => setTimeout(r, 1500));   // let Edge close its profile
 }
 // a file another program holds for a moment (Windows: EBUSY / EPERM / EACCES): try again for about 3 s; false when it stays held

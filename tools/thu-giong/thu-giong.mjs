@@ -159,6 +159,13 @@ for (let k = 0; k < todo.length; k += LOT) {
   if (silentLots >= 2) { console.log('Hai lô liền không có tiếng: dừng, lần sau chạy tiếp.'); break; }
   await new Promise(r => setTimeout(r, 1500));   // let Edge close its profile
 }
+// a file another program holds for a moment (Windows: EBUSY / EPERM / EACCES): try again for about 3 s; false when it stays held
+function patient(work) {
+  for (let i = 0; i < 12; i++) {
+    try { work(); return true; } catch (e) { if (!/^(EBUSY|EPERM|EACCES)$/.test(e.code)) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250); }
+  }
+  return false;
+}
 // .mp3 like the server's; with --data each one then goes into the voice cache and the recording is removed
 function toMp3() {
   const code = `import av,sys,glob,os
@@ -179,14 +186,17 @@ for f in glob.glob(os.path.join(sys.argv[1],'*.wav')):
   if (r.status) console.log(`  mp3 lỗi: ${(r.stderr || '').slice(-400)}`.trim());
   if (!DATA) return;
   const cache = join(DATA, 'tts-cache'); mkdirSync(cache, { recursive: true });
-  let n = 0;
+  let n = 0, late = 0;
   for (const j of jobs) {
     const mp3 = join(OUT, `${j.id}.mp3`), to = join(cache, `${j.id}.mp3`);
     if (!existsSync(mp3)) continue;
-    if (!existsSync(to)) { copyFileSync(mp3, `${to}.part`); renameSync(`${to}.part`, to); n++; }
-    rmSync(mp3); rmSync(join(OUT, `${j.id}.wav`), { force: true });
+    // own temporary name: the server and tao-giong.mjs may be writing the same text at the same moment (<id>.mp3.part)
+    const part = `${to}.thu.part`;
+    const stored = patient(() => { if (!existsSync(to)) { copyFileSync(mp3, part); renameSync(part, to); n++; } });
+    if (!stored) { patient(() => rmSync(part, { force: true })); late++; continue; }   // stays in OUT, stored after the next lot
+    patient(() => { rmSync(mp3, { force: true }); rmSync(join(OUT, `${j.id}.wav`), { force: true }); });
   }
-  console.log(`  đưa vào kho giọng: ${n} câu`);
+  console.log(`  đưa vào kho giọng: ${n} câu${late ? `, ${late} câu đang bị giữ, để sau` : ''}`);
 }
 const rs = jobs.map(j => results[j.id]).filter(Boolean), good = rs.filter(r => r.res === 'ok' && !r.cut);
 console.log(`XONG: đạt ${good.length}/${jobs.length}, thử lại ${rs.filter(r => r.tries > 1).length} câu, ${Math.round((Date.now() - t0) / 1000)} giây.`);

@@ -68,6 +68,7 @@ export function start({ port = 5173, root, dataDir, host = '127.0.0.1', quiet = 
       const body = await readJson(req, 32768);
       if (Array.isArray(body.warm)) return json(202, { queued: tts.warmLater(body.warm, `f${fam}`) });   // read soon: make ahead
       const a = await tts.audio(body, `f${fam}`);
+      if (!a) { res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); return 204; }   // { ready: true }: not made yet
       res.writeHead(200, { 'Content-Type': a.type, 'Content-Length': a.bytes.length, 'X-Voice': a.voice, 'Cache-Control': 'private, max-age=86400' });
       res.end(a.bytes); return 200;
     } catch (e) { return json(e.status || 500, { error: e.status ? e.message : 'server' }); }

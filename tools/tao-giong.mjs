@@ -3,7 +3,7 @@
 // course templates (server/mau) and a few fixed lines, works out exactly what the page would send (sound.js speechJobs)
 // and asks the server voice (server/tts.mjs) to make what is missing. Texts already made are skipped, so running it again
 // is quick. The page's other texts are made the first time a kid hears them, as before.
-// Run:  node tools/tao-giong.mjs [--data <data folder>] [--seeds 12] [--max <n>] [--list] [--workers 1] [--pause 1000]
+// Run:  node tools/tao-giong.mjs [--data <data folder>] [--seeds <n>] [--max <n>] [--list] [--workers 1] [--pause 1000]
 //   --data   the server's data folder (C:\DaoKhamPha\data on the mini PC; ./data here)
 //   --xuat <file>  write the missing texts as a list for tools/thu-giong (recording through Edge); makes nothing
 //   --list   only count the texts, make nothing
@@ -12,48 +12,70 @@ import { readFileSync, readdirSync, existsSync, statSync, appendFileSync, writeF
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LEVELS, ZONES } from '../js/levels.js';
-import { materialize } from '../js/gen.js';
+import { materialize, PUZZLES } from '../js/gen.js';
+import { GAME_TEXT } from '../js/games/index.js';
+import { PASSAGES } from '../js/games/vread.js';
+import { READ_TEXTS } from '../js/games/read-texts.js';
+import { SPELL_SETS } from '../js/games/vspell.js';
+import { CHARACTERS } from '../js/characters.js';
 import { allLessons, partOf, allTopics, reviewLessons, reviewPart } from '../js/school/index.js';
 import { TEACH } from '../js/school/teach-lop2.js';
 import { allWords } from '../js/words.js';
 import { speechJobs } from '../js/sound.js';
-import { levelTexts, readable, viText } from '../js/speech-texts.js';
-import { t } from '../js/i18n.js';
+import { levelTexts, readable, viText, plain } from '../js/speech-texts.js';
+import { state } from '../js/store.js';
+import { t, fill, addText } from '../js/i18n.js';
 import { allCards } from '../js/cards.js';
 import { cubeTexts } from '../js/talent/cube-play.js';
 import { createTts } from '../server/tts.mjs';
 
+addText(GAME_TEXT);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const arg = (name, def) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : def; };
 const dataDir = resolve(arg('--data', join(HERE, '..', 'data')));
-const SEEDS = +arg('--seeds', 12);
+const SEEDS = +arg('--seeds', PUZZLES);   // every puzzle a lesson can have
 const listOnly = process.argv.includes('--list');
 
 // texts, by how the page reads them: auto = speak() (language from the text), en = speakEn(), vi = speakVi()
-const jobs = new Map();
-const add = (text, kind = 'auto', lang = null) => {
-  if (!readable(text)) return;
+const jobs = new Map(), later = new Map();   // later: heard only after a mistake, made last
+const add = (text, kind = 'auto', lang = null, into = jobs) => {
+  if (kind !== 'read' && !readable(text)) return;
   for (const j of speechJobs(text, kind, lang)) {
     const k = `${j.lang}|${j.speed}|${j.text.replace(/\s+/g, ' ').trim()}`;
-    if (!jobs.has(k)) jobs.set(k, j);
+    if (!into.has(k)) into.set(k, j);
   }
 };
+// a text with {hero}, {item}…: once for each character a kid can pick
+const each = (text, fn) => { if (typeof text !== 'string') return; if (/\{\w+\}/.test(text)) for (const c of CHARACTERS) fn(fill(text, c)); else fn(text); };
 const vi = viText;
+// a line of the page's own words: once for each character
+const says = (key, vars) => { for (const c of CHARACTERS) { state.hero = c.id; const s = t(key, vars); if (s !== key) add(s); } state.hero = CHARACTERS[0].id; };
 // a level, a lesson or a course: the same list the page sends when it opens one (js/speech-texts.js)
-const level = (lv, lang = null) => { for (const [text, kind, l] of levelTexts(lv, { lang })) add(text, kind, l); };
+const level = (lv, lang = null) => {
+  const whys = new Set((Array.isArray(lv?.rounds) ? lv.rounds : []).map(r => r?.why && plain(String(vi(r.why) ?? ''))).filter(Boolean));
+  const heroes = /\{\w+\}/.test(JSON.stringify([lv?.say, lv?.sayFix, lv?.hints, lv?.intro, lv?.title])) ? CHARACTERS : CHARACTERS.slice(0, 1);
+  for (const c of heroes) for (const [text, kind, l] of levelTexts(lv, { lang, fill: s => fill(s, c) })) add(text, kind, l, whys.has(text) ? later : jobs);
+  // the lines said when it is solved
+  if (lv?.pickWord) add(t('pickedAll', { W: lv.pickWord.toUpperCase() }));
+  if (lv?.price && lv.buy) add(t('paidMsg', { p: lv.price, thing: lv.buy.vi }));
+  if (lv?.kind === 'predict' && lv.board === 'hundred') add(t('predictNum', { n: lv.answer }));
+  if (lv?.kind === 'pyramid') add(t('pyrDone', { top: lv.rows.at(-1)[0] }));
+  if (lv?.kind === 'pattern' && lv.numbers) add(t('patNumDone', { k: lv.step }));
+};
 
 // 1) coding levels and zones
-for (const z of ZONES) add(vi(z.intro));
+for (const z of ZONES) each(vi(z.intro), s => add(s));
 const SCHOOL = [...allLessons().flatMap(l => l.parts.map((_, k) => partOf(l, k))), ...allTopics().filter(tp => tp.review).flatMap(tp => reviewLessons(tp).map(reviewPart))];
 for (const def of [...LEVELS, ...SCHOOL]) {
   if (!def.gen) { level(def); continue; }
   for (let seed = 1; seed <= SEEDS; seed++) {
-    try { level(materialize(def, seed, { unit: def.unit ?? seed % 9 })); } catch { break; }
+    try { level(materialize(def, seed, { unit: def.unit ?? 0 })); } catch { break; }
   }
 }
 // 2) teaching scenes (Bíp explains a lesson)
 for (const steps of Object.values(TEACH)) for (const st of (Array.isArray(steps) ? steps : steps.steps || [])) {
-  add(vi(st.say)); if (st.en) add(st.en, 'en');
+  each(vi(st.say), s => add(s)); if (st.en) add(st.en, 'en');
+  try { for (const m of String(st.show()).matchAll(/data-read="([^"]*)"/g)) add(plain(m[1]), 'vi'); } catch { /* a picture that needs the page */ }
 }
 // 3) the English words of the units (listening questions, word games, tests)
 for (const w of allWords()) add(w.en, 'en');
@@ -65,9 +87,32 @@ if (existsSync(mau)) for (const f of readdirSync(mau).filter(f => f.endsWith('.j
 // 5) fixed lines the page says often
 for (const k of ['winTitle', 'predictWrong', 'findWrong', 'reviewWin', 'timeUpMsg', 'examTimeUp', 'examTimeUpGo', 'artDone']) { const s = t(k); if (s && s !== k) add(s); }
 
+// ... and what the games answer: their own lines, and the ones written in their code (H.tr(['vi', 'en'])). A line with
+// a number or a word of the moment ('{n}') cannot be listed; the server makes it when a kid hears it.
+for (const v of Object.values(GAME_TEXT)) each(vi(v), s => add(s));
+const GAMES_DIR = join(HERE, '..', 'js', 'games');
+for (const f of readdirSync(GAMES_DIR)) for (const m of readFileSync(join(GAMES_DIR, f), 'utf8').matchAll(/(?:tr\(|\|\| )\['((?:[^'\\]|\\.)*)',/g)) each(m[1].replace(/\\'/g, "'"), s => add(s));
+// the passages, also as a test reads them (without the title)
+for (const g of [...PASSAGES, ...SCHOOL.map(d => d.gen?.passage).filter(Boolean)]) { add(`${g.title}.\n${g.text}`, 'read', 'vi'); add(g.text, 'read', 'vi'); }
+for (const x of Object.values(READ_TEXTS)) if (Array.isArray(x.text)) add(x.text.join(' '), 'read', 'en');
+for (const c of CHARACTERS) { add(`${vi(c.name)}!`); for (const x of Object.values(c.crash)) add(vi(x)); }
+says('goingRound');
+for (const x of Object.values(SPELL_SETS)) add(vi(x.rule));
+// lines with a small number in them, and every fixed line the games and the coding screen say (t('key') in their code)
+for (let n = 1; n <= 24; n++) for (const k of ['winMsg', 'paintDone', 'spelled', 'fixedMsg', 'winMore', 'fixMore']) says(k, { n });
+for (let n = 1; n <= 8; n++) for (const k of ['orderWrong', 'lettersWrong']) add(t(k, { n }));
+for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') add(t('xNo', { c }), 'auto', null, later);
+for (const w of allWords()) add(t('listenNo', { x: w.emoji, w: w.en.toUpperCase() }), 'auto', null, later);
+for (const m of readFileSync(join(GAMES_DIR, 'punct.js'), 'utf8').matchAll(/\['([^'\n]{25,}[.?])', '[A-Z]/g)) add(m[1], 'auto', null, later);   // why a mark is wrong
+for (let k = 2; k <= 6; k++) add(t('groupFull', { k }), 'auto', null, later);
+for (const w of ['pvH', 'pvT', 'pvO']) add(t('pvNo', { w: t(w).toLowerCase() }));
+for (const f of [...readdirSync(GAMES_DIR).map(f => join(GAMES_DIR, f)), join(HERE, '..', 'js', 'app.js')]) for (const line of readFileSync(f, 'utf8').split('\n'))
+  if (/\b(say|speak|win|winDialog)\(|rate = /.test(line)) for (const m of line.matchAll(/\bt\('(\w+)'/g)) says(m[1]);
+
 // 6) the collection cards and the turning cube
 for (const c of allCards()) add(`${vi(c.name)}. ${vi(c.fact)}`);
 for (const s of cubeTexts()) add(s);
+for (const [k, j] of later) if (!jobs.has(k)) jobs.set(k, j);
 // 7) what the server had to read with Piper lately (server/tts.mjs noteMissed)
 let heard = 0;
 try {

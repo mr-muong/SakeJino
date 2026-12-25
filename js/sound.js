@@ -113,8 +113,11 @@ let server = null;   // null = not asked yet, then true / false
 let online = null;   // { vi: 'HoaiMy', en: 'Jenny' } when the server has natural voices
 let netDown = false; // the last call to the server failed for want of a connection
 const canFetch = typeof fetch !== 'undefined' && typeof location !== 'undefined' && /^https?:/.test(location.protocol);
-const ask = () => fetch('/api/tts', { cache: 'no-store' }).then(r => r.json()).then(j => { server = !!j.ok; online = j.online || null; return true; });
-const serverCheck = canFetch ? ask().catch(() => { server = false; }) : Promise.resolve();
+let lockedUntil = 0; // not signed in: the server refused; asked again a little later (the family may sign in meanwhile)
+// rejects only when there is no connection; a site without our server (no /api) simply has no server voice
+const ask = () => fetch('/api/tts', { cache: 'no-store' }).then(r => (r.ok ? r.json().catch(() => ({})) : {})).then(j => { server = !!j.ok; online = j.online || null; return true; });
+// One bad moment while the page opens must not leave the whole visit with the device's voice: keep asking
+const serverCheck = canFetch ? ask().catch(() => ask()).catch(() => lostNet()) : Promise.resolve();
 export const onlineVoice = lang => (online && !netDown ? online[lang] : null);
 export const serverReady = serverCheck;
 
@@ -126,14 +129,16 @@ function lostNet() {
   if (netDown) return;
   netDown = true;
   notice?.('offline');
-  // try again when the browser says it is online, and every 30 s
+  // try again when the browser says it is online, after 3 s, and every 5 s
   const again = () => ask().then(() => {
+    if (!netDown) return;
     netDown = false; clearInterval(probe); probe = null;
     window.removeEventListener('online', again);
     notice?.('back');
   }).catch(() => {});
   window.addEventListener('online', again);
-  probe = setInterval(again, 30000);
+  setTimeout(again, 3000);
+  probe = setInterval(again, 5000);
 }
 
 let player = null, playId = 0;
@@ -152,37 +157,65 @@ function unlockAudio() {
 }
 function stopServer() { playId++; if (player) { player.pause(); URL.revokeObjectURL(player.src); player = null; } }
 const ttsFetch = (text, lang, rate) => fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang, text, speed: rate }), signal: AbortSignal.timeout?.(20000) });
+// Natural voices already fetched on this page (key -> Blob, the newest KEEP): a tap on 🔊 or the next question speaks at
+// once. Piper's copies are not kept: the natural one may be there next time.
+const KEEP = 80, kept = new Map();
+function keep(k, blob) { kept.delete(k); kept.set(k, blob); if (kept.size > KEEP) kept.delete(kept.keys().next().value); }
+// What the page will read soon, fetched quietly two at a time; only voices the server has ready (204 = not yet)
+let soon = [], fetching = 0;
+function fetchSoon(items) {
+  soon = items.filter(x => !kept.has(`${x.lang}|${x.speed}|${x.text}`));   // a new lesson replaces the old one's list
+  const pump = () => {
+    while (fetching < 2 && soon.length && !netDown) {
+      const x = soon.shift(); fetching++;
+      fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...x, ready: true }) })
+        .then(async r => { if (r.status === 200) keep(`${x.lang}|${x.speed}|${x.text}`, await r.blob()); })
+        .catch(() => { soon = []; }).finally(() => { fetching--; pump(); });
+    }
+  };
+  pump();
+}
 // The next piece of a long reading is asked for while this one plays: no silence between pieces, and the server has
 // time to make it in the natural voice (it waits 2 s for that voice, then sends Piper's)
 const ahead = new Map();
 function prefetch(text, lang, rate) {
   const k = `${lang}|${rate}|${text}`;
-  if (ahead.has(k)) return;
+  if (ahead.has(k) || kept.has(k)) return;
   ahead.set(k, ttsFetch(text, lang, rate).catch(() => null));
   if (ahead.size > 6) ahead.delete(ahead.keys().next().value);
 }
 // fail(): the server could not read it (no connection, refused): the caller lets the device read instead
-async function sayServer(text, lang, rate, done, fail = done) {
+// rate: how the text is asked for (the voices made ahead have one speed each); tempo: played faster / slower than that
+// (the parents' speed setting, 'listen slowly'), so any speed uses the same ready voice
+async function sayServer(text, lang, { rate, tempo }, done, fail = done) {
   stopServer();
-  const id = playId;
-  let r;
-  try {
-    const k = `${lang}|${rate}|${text}`, early = ahead.get(k);
-    ahead.delete(k);
-    r = (early && await early) || await ttsFetch(text, lang, rate);
-  } catch {
-    if (id !== playId) return;
-    lostNet();
-    return fail?.();
+  const id = playId, k = `${lang}|${rate}|${text}`;
+  let r = null, blob = kept.get(k) || null;
+  if (!blob) {
+    try {
+      const early = ahead.get(k);
+      ahead.delete(k);
+      // a phone's connection drops for a moment when it changes network: one more try before the device's voice
+      r = (early && await early) || await ttsFetch(text, lang, rate).catch(e => { if (/Timeout|Abort/.test(e?.name)) throw e; return ttsFetch(text, lang, rate); });
+    } catch (e) {
+      if (id !== playId) return;
+      if (!/Timeout|Abort/.test(e?.name)) lostNet();   // slow is not offline: only this text goes to the device's voice
+      return fail?.();
+    }
   }
   try {
-    if (r.status === 401 || r.status === 503) server = false;   // not signed in / no voice on the server
+    if (r) {
+      if (r.status === 503) server = false;            // no voice on the server
+      if (r.status === 401) lockedUntil = Date.now() + 15000;   // not signed in (yet)
+      if (!r.ok) { if (id === playId) fail?.(); return; }
+      blob = await r.blob();
+      if (r.headers.get('X-Voice') !== 'Piper') keep(k, blob);
+    }
     if (id !== playId) return;
-    if (!r.ok) return fail?.();
-    const url = URL.createObjectURL(await r.blob());
-    if (id !== playId) { URL.revokeObjectURL(url); return; }
+    const url = URL.createObjectURL(blob);
     player = audioEl || new Audio();
     player.src = url;
+    player.defaultPlaybackRate = tempo; player.playbackRate = tempo;
     player.onended = () => { if (player?.src === url) { URL.revokeObjectURL(url); player = null; } done?.(); };
     await player.play();
   } catch { if (id === playId) fail?.(); }
@@ -198,28 +231,31 @@ export function hasVoice(lang = state.lang) {
 
 // done: called when this piece has been read (a sentence read in parts); without it, whatever was playing stops first
 let partsId = 0;
+// the speed the server's voice is made in: our usual ones (0.55 = 'listen slowly' is the 0.8 voice played slower)
+const served = (lang, base) => { const rate = lang === 'en' && base < 0.7 ? 0.8 : base; return { rate, tempo: userRate(lang, base) / rate }; };
 const userRate = (lang, rate) => rate * Math.min(1.4, Math.max(0.6, +pref[lang]?.rate || 1));
 // the natural voice by default ('' = best), or the server when the parents chose it
-const wantServer = lang => { const want = pref[lang]?.voice || ''; return server !== false && !netDown && (want === 'server' || (want === '' && (server === null || !!online))); };
+const wantServer = lang => { const want = pref[lang]?.voice || ''; return server !== false && !netDown && Date.now() >= lockedUntil && (want === 'server' || (want === '' && (server === null || !!online))); };
 function say(text, lang, rate, pitch = 1, done) {
   if (!done) partsId++;
+  const sv = served(lang, rate);
   rate = userRate(lang, rate);
   const serverFirst = () => wantServer(lang);
   if (serverFirst()) {
     if (synth && !done) synth.cancel();
     const mine = partsId;
-    const go = () => (mine !== partsId ? undefined : serverFirst() ? sayServer(text, lang, rate, done, () => sayDevice(text, lang, rate, pitch, done, true)) : sayDevice(text, lang, rate, pitch, done));
+    const go = () => (mine !== partsId ? undefined : serverFirst() ? sayServer(text, lang, sv, done, () => sayDevice(text, lang, rate, pitch, done, sv, true)) : sayDevice(text, lang, rate, pitch, done, sv));
     if (server === null) serverCheck.then(go); else go();
     return true;
   }
-  return sayDevice(text, lang, rate, pitch, done);
+  return sayDevice(text, lang, rate, pitch, done, sv);
 }
 // fromServer: the server just failed for this text, do not send it back there
-function sayDevice(text, lang, rate, pitch, done, fromServer = false) {
+function sayDevice(text, lang, rate, pitch, done, sv, fromServer = false) {
   const v = voiceFor(lang);
   const viaServer = () => {
     if (synth && !done) synth.cancel();
-    if (server === null) serverCheck.then(() => (server ? sayServer(text, lang, rate, done) : done?.())); else sayServer(text, lang, rate, done);
+    if (server === null) serverCheck.then(() => (server ? sayServer(text, lang, sv, done) : done?.())); else sayServer(text, lang, sv, done);
   };
   // No voice of this language on the device: our server reads it. An empty list (Android, Linux, or Chrome before the
   // list has loaded) with no server: still try with the language tag, the system may have a voice. iOS hides voices.
@@ -242,7 +278,7 @@ function sayDevice(text, lang, rate, pitch, done, fromServer = false) {
     if (server === false || netDown || fromServer) return void done?.();
     if (synth.speaking && !IOS) return;   // a desktop voice that is slow to start
     synth.cancel();
-    if (server === null) serverCheck.then(() => (server ? sayServer(text, lang, rate, done) : done?.())); else sayServer(text, lang, rate, done);
+    if (server === null) serverCheck.then(() => (server ? sayServer(text, lang, sv, done) : done?.())); else sayServer(text, lang, sv, done);
   }, 2000);
   synth.speak(u);
   return true;
@@ -265,7 +301,7 @@ function chain(parts) {
     if (i >= parts.length) return void idle(id);
     const pt = parts[i], nx = parts[i + 1];
     ok = say(pt.text, pt.lang, pt.rate, pt.pitch, () => next(i + 1)) && ok;
-    if (nx && server === true && canFetch && wantServer(nx.lang)) prefetch(nx.text, nx.lang, userRate(nx.lang, nx.rate));
+    if (nx && server === true && canFetch && wantServer(nx.lang)) prefetch(nx.text, nx.lang, served(nx.lang, nx.rate).rate);
   };
   next(0);
   return ok;
@@ -354,8 +390,11 @@ let hint = null;
 export function setSpeechLang(lang) { hint = lang || null; }
 export function speak(text, { force = false, cut = false } = {}) {
   if (!state.voice && !force) return false;
-  const clean = text.replace(/[↑→↓←]/g, ''), lang = textLang(clean, hint || state.lang);
-  const parts = (lang === 'vi' && splitQuoted(clean)) || [{ text: clean, lang }];
+  // an array: read one after another as separate texts ('Tuyệt vời!' + the lesson's own line), each made once
+  const parts = (Array.isArray(text) ? text : [text]).filter(Boolean).flatMap(s => {
+    const clean = s.replace(/[↑→↓←]/g, ''), lang = textLang(clean, hint || state.lang);
+    return (lang === 'vi' && splitQuoted(clean)) || [{ text: clean, lang }];
+  });
   return read(parts.map(p => part(p.text, p.lang, p.lang === 'vi' ? 0.95 : 0.9, p.lang === 'vi' ? 1.1 : 1)), force, cut);
 }
 
@@ -454,8 +493,9 @@ export function speakVi(text, { force = false } = {}) {
 // usual speed: [{ text, lang, speed }]. Used by tools/tao-giong.mjs to make the voice of every lesson ahead of time.
 export function speechJobs(text, kind = 'auto', lang = null, ui = 'vi') {
   text = String(text || '');
-  if (kind === 'en') return [{ text, lang: 'en', speed: 0.8 }];
-  if (kind === 'vi') return [{ text, lang: 'vi', speed: 0.9 }];
+  if (kind === 'en') return [{ text: noMarks(text), lang: 'en', speed: 0.8 }];
+  if (kind === 'vi') return [{ text: noMarks(text), lang: 'vi', speed: 0.9 }];
+  if (kind === 'read') return textParts(text, lang || ui).map(p => ({ text: noMarks(p.text), lang: p.lang, speed: p.lang === 'vi' ? 0.95 : 0.85 }));
   const was = hint; hint = lang;
   try {
     const clean = noMarks(text.replace(/[↑→↓←]/g, '')), l = textLang(clean, hint || ui);
@@ -474,14 +514,16 @@ export function warmSpeech(list) {
 }
 function warmItems(jobs) {
   if (!state.voice || server !== true || !online || netDown) return;
-  const items = [];
+  const items = [], near = [];   // near: the first ones, fetched to this device now
   for (const j of jobs) {
     if ((pref[j.lang]?.voice || '') !== '') continue;   // parents chose another voice for this language
-    const speed = Math.round(j.speed * Math.min(1.4, Math.max(0.6, +pref[j.lang]?.rate || 1)) * 20) / 20;
+    const speed = j.speed;
     const k = `${j.lang}|${speed}|${j.text}`;
+    if (near.length < 24 && !near.some(x => x.lang === j.lang && x.speed === speed && x.text === j.text)) near.push({ lang: j.lang, text: j.text, speed });
     if (warmSent.has(k) || items.length >= 60) continue;
     warmSent.add(k); items.push({ lang: j.lang, text: j.text, speed });
   }
+  fetchSoon(near);
   if (items.length) fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ warm: items }) }).catch(() => {});
 }
 

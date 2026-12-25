@@ -13,19 +13,19 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { readFile, writeFile, rename } from 'node:fs/promises';
-import { join, resolve, dirname } from 'node:path';
+import { join, resolve, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MAX_TEXT = 600;            // characters; longer texts are refused (a passage is read in parts by the page)
 const MAX_MISSED = 1000;         // texts remembered as heard in Piper's voice
-const MAX_FILES = 8000;          // cache size: the oldest files go when there are more
+const MAX_FILES = 40000;         // cache size: the oldest files go when there are more (the voices made ahead are over 10 000)
 const PER_MIN = 60;              // new texts per minute per visitor (cached ones are free)
 const TIMEOUT_MS = 30000;
 const ONLINE_TIMEOUT_MS = 30000;   // the online voice keeps working in the background: give it time
 const ONLINE_REST_MS = 60000;    // after two failures in a row of the online voice, Piper alone for a minute
-const QUICK_MS = 2000;           // a new text: wait this long for the online voice, then Piper reads it this time (the
+const QUICK_MS = 1000;           // a new text: wait this long for the online voice, then Piper reads it this time (the
                                  // online voice goes on making it in the background, ready for the next time)
 const NAMES = { 'vi-VN-HoaiMyNeural': 'HoaiMy', 'vi-VN-NamMinhNeural': 'NamMinh', 'en-US-JennyNeural': 'Jenny', 'en-US-AnaNeural': 'Ana',
   'en-US-AvaNeural': 'Ava', 'en-US-AriaNeural': 'Aria', 'en-US-GuyNeural': 'Guy', 'en-US-AndrewNeural': 'Andrew', 'en-GB-SoniaNeural': 'Sonia' };
@@ -47,6 +47,8 @@ export function createTts({ dataDir, config = {}, quiet = false, noPiper = false
   const ok = piper || !!engine;
   const cache = join(dataDir, 'tts-cache');
   if (ok) mkdirSync(cache, { recursive: true });
+  // The test copy (dev.sakejino.com) has its own data folder: it also reads the voices made for the real site
+  const main = join(base, '..', 'data', 'tts-cache'), shared = resolve(main) !== resolve(cache) && existsSync(main) ? main : null;
   if (!quiet) console.log(ok ? `Server voice: ${engine ? `${engine} (${online.vi}, ${online.en})` : 'online off'}${piper ? ' + Piper' : ''} in ${base}` : `Server voice: off (no Piper or edge-tts in ${base})`);
 
   let seq = 0, made = 0, restUntil = 0, fails = 0, lastError = '';
@@ -113,6 +115,7 @@ export function createTts({ dataDir, config = {}, quiet = false, noPiper = false
     if (!h || h[0] !== m) { hits.set(who, [m, 1]); if (hits.size > 5000) hits.clear(); return true; }
     return ++h[1] <= PER_MIN;
   }
+  const thereOf = file => (existsSync(file) ? file : shared && existsSync(join(shared, basename(file))) ? join(shared, basename(file)) : null);
   const fileOf = (key, ext) => join(cache, `${createHash('sha256').update(key).digest('hex').slice(0, 32)}.${ext}`);
 
   // Texts a kid heard in Piper's voice because the natural one was not there: kept in <data>/tts-thieu.json so
@@ -133,7 +136,8 @@ export function createTts({ dataDir, config = {}, quiet = false, noPiper = false
 
   // Returns { bytes, type, voice } for { lang, text, speed }, making it first when needed. Throws { status } on bad input.
   // The online voice first; Piper when it fails (no internet, the service refused) or when it is off.
-  async function audio({ lang, text, speed = 1 }, who = '') {
+  // ready: only a natural voice that is there already, else null (a page fetching what it will read soon)
+  async function audio({ lang, text, speed = 1, ready = false }, who = '') {
     if (!ok) throw Object.assign(new Error('off'), { status: 503 });
     if (piper && !workers.piper) start('piper');   // (started with the server; again here if one stopped)
     if (engine === 'edge' && !workers.edge) start('edge');
@@ -143,22 +147,25 @@ export function createTts({ dataDir, config = {}, quiet = false, noPiper = false
     const onlineFile = engine && fileOf(`${online[lang]}|${speed}|${text}`, 'mp3');
     const piperFile = piper && fileOf(`${lang}|${speed}|${text}`, 'wav');
     const send = async (file, kind) => ({ bytes: await readFile(file), type: kind === 'piper' ? 'audio/wav' : 'audio/mpeg', voice: kind === 'piper' ? 'Piper' : NAMES[online[lang]] || online[lang] });
-    if (onlineFile && existsSync(onlineFile)) return send(onlineFile, engine);
+    const there = onlineFile && thereOf(onlineFile);
+    if (there) return send(there, engine);
+    if (ready) return null;
     const tryOnline = onlineFile && Date.now() >= restUntil;
     const piperReads = () => { if (onlineFile) noteMissed(lang, text, speed); return send(piperFile, 'piper'); };
     if (!tryOnline && piperFile && existsSync(piperFile)) return piperReads();
     // only Piper's copy so far (made while the online voice was slow or away): send it, and make the natural one for next time
     if (tryOnline && piperFile && existsSync(piperFile)) { makeOnline(lang, text, speed, onlineFile); return piperReads(); }
     if (!allow(who)) throw Object.assign(new Error('busy'), { status: 429 });
+    let piperJob = null;
     if (tryOnline) {
       const job = makeOnline(lang, text, speed, onlineFile);
-      // Piper there too: wait a little for the online voice, then Piper reads it this time
+      // Piper there too: it starts at once, so its voice is ready when the online one is late
+      if (piperFile) piperJob = ask('piper', { lang, text, out: piperFile, speed }, TIMEOUT_MS);
       const won = await Promise.race([job, ...(piperFile ? [new Promise(r => setTimeout(() => r('slow'), QUICK_MS))] : [])]);
       if (won === true) return send(onlineFile, engine);
       if (!piperFile) throw Object.assign(new Error('online'), { status: 502 });
-      if (existsSync(piperFile)) return piperReads();
     }
-    const res = await ask('piper', { lang, text, out: piperFile, speed }, TIMEOUT_MS);
+    const res = await (piperJob || ask('piper', { lang, text, out: piperFile, speed }, TIMEOUT_MS));
     if (!res.ok) throw Object.assign(new Error(res.error || 'tts'), { status: 500 });
     if (++made % 200 === 0) trim();
     return piperReads();
@@ -202,7 +209,7 @@ export function createTts({ dataDir, config = {}, quiet = false, noPiper = false
       if (!['vi', 'en'].includes(lang) || !text || text.length > MAX_TEXT) continue;
       const speed = Math.round(Math.max(0.5, Math.min(1.5, +it.speed || 1)) * 20) / 20;
       const file = fileOf(`${online[lang]}|${speed}|${text}`, 'mp3');
-      if (existsSync(file) || making.has(file) || warmQueue.some(q => q.file === file)) continue;
+      if (thereOf(file) || making.has(file) || warmQueue.some(q => q.file === file)) continue;
       if (!allow(`w${who}`) || warmQueue.length >= 400) break;   // its own count: a kid's own requests are not held back
       warmQueue.push({ lang, text, speed, file }); n++;
     }

@@ -16,6 +16,14 @@ import { MINI_GENS } from './games/index.js';
 
 export const HUNDRED_LABELS = { right: '+1', left: '−1', down: '+10', up: '−10' };
 
+// How many puzzles each generated lesson has (seeds 1..PUZZLES). A fixed number, so the voice of every question can be
+// made ahead (tools/tao-giong.mjs); a new puzzle is never the one just played.
+export const PUZZLES = 12;
+export function nextSeed(last = 0, rnd = Math.random) {
+  const s = 1 + Math.floor(rnd() * (last ? PUZZLES - 1 : PUZZLES));
+  return last && s >= last ? s + 1 : s;
+}
+
 // Small seeded random generator (mulberry32) so a seed always gives the same level.
 export function rng(seed) {
   let a = seed >>> 0;

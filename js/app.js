@@ -1,6 +1,6 @@
 // Đảo Khám Phá — điều hướng và giao diện.
 import { DIRS, PADS, EVENTS, TURNS, VARS, PENS, parseGrid, simulate, countBlocks, starsFor, parBlocks, referenceSolution, describe, key, fixStars, fixCount, editDistance, endPoint } from './engine.js';
-import { materialize } from './gen.js';
+import { materialize, nextSeed } from './gen.js';
 import { MINI_KINDS, renderGame, GAME_ICONS, GAME_TEXT } from './games/index.js';
 import { UNITS } from './words.js';
 import { ZONES, LEVELS, ISLANDS, levelById, levelsOfZone, zoneById } from './levels.js';
@@ -12,7 +12,7 @@ import { renderTeacher } from './teacher/index.js';
 import { R, setPaths, teacherHash, roomHash } from './adult/paths.js';
 import { t, tr, fill, AGES, THEMES, addText, ageLook } from './i18n.js';
 import { CHARACTERS, characterById } from './characters.js';
-import { levelTexts } from './speech-texts.js';
+import { levelTexts, eqSay } from './speech-texts.js';
 import { sfx, speak, speakEn, speakVi, stopSpeaking, leavePage, later, warmSpeech, hasVoice, onMissingVoice, onVoiceNotice } from './sound.js';
 import * as art from './art.js';
 import { renderArt, isArtLevel } from './talent/art.js';
@@ -1041,9 +1041,9 @@ function deleteCustom(id) {
 }
 
 // Generated levels keep their puzzle until it is solved or the child asks for a new one.
-const genSeeds = {};
+const genSeeds = {}, lastSeeds = {};
 function seedFor(id, fresh = false) {
-  if (fresh || !genSeeds[id]) genSeeds[id] = 1 + Math.floor(Math.random() * 1e9);
+  if (fresh || !genSeeds[id]) genSeeds[id] = lastSeeds[id] = nextSeed(lastSeeds[id]);
   return genSeeds[id];
 }
 function newPuzzle(id) { seedFor(id, true); sfx.tap(); route(); }
@@ -1128,7 +1128,7 @@ function winDialog(def, stars, blocks, html, sayText, onAgain) {
   if (def.custom) { // a level the kid made: solving a challenge level earns the zone level it came from
     const c = myLevels().find(x => x.id === def.cid);
     if (c?.from && levelById(c.from)) recordWin(c.from, Math.min(stars, c.stars || 3), 0);
-    sfx.win(); speak(`${t('winTitle')} ${sayText}`);
+    sfx.win(); speak([t('winTitle'), ...[].concat(sayText)]);
     setTimeout(() => {
       modal(`<div class="win"><div class="win-bip">${art.hero('happy')}</div><h2>${t('winTitle')}</h2>
         <div class="big-stars">${starRow(stars)}</div>${html}
@@ -1146,7 +1146,7 @@ function winDialog(def, stars, blocks, html, sayText, onAgain) {
   sfx.win();
   const i = list.indexOf(def);
   const next = nextOf(def);
-  speak(`${t('winTitle')} ${sayText}`);
+  speak([t('winTitle'), ...[].concat(sayText)]);
   setTimeout(() => {
     modal(`<div class="win">
       <div class="win-bip">${art.hero('happy')}</div>
@@ -1259,7 +1259,7 @@ const gameHelpers = () => ({
 function renderLevel(def) {
   if (!def.custom && !levelOpen(def)) { location.hash = `#/vung/${def.zone}`; return; }
   const lv = materialize(def, seedFor(def.id), { unit: state.enUnit });
-  warmSpeech(levelTexts(lv, { ui: state.lang }));   // the server makes this level's voice while the kid starts
+  warmSpeech(levelTexts(lv, { ui: state.lang, fill }));   // the server makes this level's voice while the kid starts
   if (lv.kind === 'predict') return renderPredict(def, lv);
   if (lv.kind === 'findbug') return renderFindBug(def, lv);
   if (MINI_KINDS.has(lv.kind)) { cleanup = renderGame(def, lv, gameHelpers()); return; }
@@ -1748,7 +1748,9 @@ function renderLevel(def) {
       top = `<p class="equation">${lv.equation}</p>${lv.kind === 'times' ? `<p class="muted">${lv.expr}</p>` : ''}`;
       if (!fixing) msg = `${t('reachedNum', { n: lv.goal, b: sim.blocks })} ${rate}`;
     }
-    winDialog(def, stars, sim.blocks, `${top}<p>${msg}</p>`, `${lv.equation ? lv.equation.replace('−', 'trừ').replace('×', 'nhân') + '. ' : ''}${msg}`, () => {
+    winDialog(def, stars, sim.blocks, `${top}<p>${msg}</p>`, 
+      // read in pieces that come back in other levels (their voice is made ahead): the sum or the praise, then the stars' line
+      [lv.equation && !fixing ? eqSay(lv.equation) : msg.slice(0, msg.length - rate.length).trim(), rate], () => {
       g.program = fixing ? structuredClone(lv.bugged) : []; g.fn = lv.buggedFn ? structuredClone(lv.buggedFn) : []; g.target = null; edited();
     });
   }
@@ -1897,7 +1899,7 @@ function renderPredict(def, lv) {
       robot.classList.add('happy');
       const where = lv.board === 'hundred' ? t('predictNum', { n: lv.answer }) : '';
       const eq = lv.board === 'hundred' ? `<p class="equation">${lv.expr || `${lv.start} → ${lv.answer}`}</p>` : '';
-      winDialog(def, stars, countBlocks(lv.program), `${eq}<p>${t('predictRight')} ${where}</p>`, `${t('predictRight')} ${where}`, () => {});
+      winDialog(def, stars, countBlocks(lv.program), `${eq}<p>${t('predictRight')} ${where}</p>`, [t('predictRight'), where], () => {});
       return;
     }
     predictMiss[def.id] = (predictMiss[def.id] || 0) + 1;

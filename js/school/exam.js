@@ -381,7 +381,7 @@ export function renderExam(H, id, view) {
     bindExamParents(H, H.app);
     seenMarks(id);
     $('[data-act="start"]').onclick = () => {
-      warmSpeech([...test.questions.filter(q => q.speak).map(q => [q.speak, 'en', null]), ...(test.passage ? [[test.passage, 'vi', null]] : [])]);
+      warmSpeech([...test.questions.filter(q => q.speak).map(q => [q.speak, 'en', null]), ...test.questions.filter(q => q.passage).map(q => [q.passage, 'read', q.passageLang === 'en' ? 'en' : 'vi']), ...(test.passage ? [[test.passage, 'read', test.passageLang === 'en' ? 'en' : 'vi']] : [])]);
       run = { id, e, test, i: 0, ans: [], marks: {}, ph: {}, start: Date.now(), min, over: false, done: false };
       sfx.tap(); question(H);
     };

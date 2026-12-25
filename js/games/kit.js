@@ -102,7 +102,7 @@ export function frame(def, lv, H, body, { hintCount = 2, dragHelp = true } = {})
   if (sayNow !== lastSay.text || Date.now() - lastSay.at > 180000) H.later(() => H.speak(sayNow), 400);
   lastSay = { text: sayNow, at: Date.now() };
   const game = $('.game');
-  const say = (text, cls = 'bad', voice = true) => { fb.className = `feedback ${cls}`; fb.innerHTML = text; if (voice) H.speak(fb.textContent); };
+  const say = (text, cls = 'bad', voice = true) => { fb.className = `feedback ${cls}`; fb.innerHTML = text; if (voice) H.speak(Array.isArray(voice) ? voice : fb.textContent); };   // voice: true, false, or the lines to read
   const nope = el => { H.sfx.oops(); el?.classList.remove('nope'); void el?.offsetWidth; el?.classList.add('nope'); };
   return { game, fb, say, nope };
 }

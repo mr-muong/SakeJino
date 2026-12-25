@@ -6,7 +6,7 @@ import { cubeIcon } from '../talent/cube-view.js';
 import { GRADES, gradeById, subjectOf, topicsOf, topicById, lessonById, reviewPart, partOf, reviewLessons } from './index.js';
 import { state, recordWin } from '../store.js';
 import { levelById } from '../levels.js';
-import { t, tr, addText } from '../i18n.js';
+import { t, tr, fill, addText } from '../i18n.js';
 import { materialize } from '../gen.js';
 import { renderGame } from '../games/index.js';
 import * as art from '../art.js';
@@ -183,7 +183,7 @@ let lessonRun = null;
 
 function play(H, def, onWin) {
   const lv = materialize(def, H.seedFor(def.id), { unit: def.unit ?? state.enUnit });
-  warmSpeech(levelTexts(lv, { ui: state.lang }));
+  warmSpeech(levelTexts(lv, { ui: state.lang, fill }));
   const helpers = { ...H.gameHelpers(), win: (d, st, n, html, sayText) => onWin(st, html, sayText) };
   H.setCleanup(renderGame(def, lv, helpers));
 }
@@ -220,7 +220,7 @@ export function renderLesson(H, id) {
     const st = Math.max(1, Math.round(lessonRun.stars.reduce((a, b) => a + b, 0) / lessonRun.stars.length));
     lessonRun = null;
     recordWin(l.id, st, 0);
-    sfx.win(); speak(`${t('winTitle')} ${sayText || ''}`);
+    sfx.win(); speak([t('winTitle'), ...[].concat(sayText || [])]);
     const next = tp.lessons[tp.lessons.indexOf(l) + 1];
     setTimeout(() => {
       H.modal(`<div class="win"><div class="win-bip">${art.hero('happy')}</div><h2>${t('winTitle')}</h2>

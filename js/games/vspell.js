@@ -28,7 +28,7 @@ export function vspell(def, lv, H) {
     const rd = lv.rounds[R.i], pick = rd.options[+el.dataset.drag];
     if (pick !== rd.answer) {
       mistakes++; H.logResult('v', rd.full, false); nope(tgt);
-      say(`${H.tr(['Chưa đúng: viết là', 'Not quite: it is spelled'])} <b>${esc(rd.answer)}</b>. ${H.tr(SPELL_SETS[rd.set].rule)}`);
+      say(`${H.tr(['Chưa đúng: viết là', 'Not quite: it is spelled'])} <b>${esc(rd.answer)}</b>. ${H.tr(SPELL_SETS[rd.set].rule)}`, 'bad', [`${H.tr(['Chưa đúng: viết là', 'Not quite: it is spelled'])} ${rd.answer}.`, H.tr(SPELL_SETS[rd.set].rule)]);
       return;
     }
     H.logResult('v', rd.full, true); H.sfx.collect(); busy = true;

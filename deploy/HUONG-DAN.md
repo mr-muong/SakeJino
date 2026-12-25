@@ -117,10 +117,21 @@ Script cài gói `faster-whisper` vào cùng `C:\DaoKhamPha\tts\.venv`, tải m�
 ### Giọng tự nhiên HoaiMy / Jenny (cần Internet)
 
 **Giọng làm sẵn:** sau mỗi lần cập nhật, `cap-nhat.ps1` chạy nền `tools\tao-giong.mjs`. Script này tạo trước giọng
-HoaiMy / Jenny cho khoảng 3.600 câu của các bài (lời giới thiệu, gợi ý, từ vựng, cảnh Bíp dạy) và chỉ làm câu còn thiếu.
+HoaiMy / Jenny cho khoảng 4.100 câu (lời giới thiệu, gợi ý, từ vựng, cảnh Bíp dạy, thẻ sưu tập, khối Rubik) và chỉ làm câu còn thiếu.
 Lần đầu chạy mất khoảng 1–2 giờ, những lần sau vài giây. Nhật ký: `C:\DaoKhamPha\logs\tao-giong.log`. Chạy tay:
 `node C:\DaoKhamPha\repo\tools\tao-giong.mjs --data C:\DaoKhamPha\data`. Ngoài ra, khi bé mở một bài, trang báo
 trước cho máy chủ các câu của bài đó để máy chủ làm sẵn.
+
+Câu nào bé phải nghe bằng Piper thì máy chủ ghi vào `C:\DaoKhamPha\data\tts-thieu.json`; lần chạy `tao-giong.mjs` sau sẽ làm câu đó.
+
+**Thu qua Microsoft Edge** (khi `edge-tts` bị từ chối nhiều): Edge đọc từng câu, công cụ thu lại tiếng máy phát ra (không dùng
+micro) rồi đưa thẳng vào kho giọng. Đăng nhập Windows trên mini PC, không khoá màn hình, không mở nhạc / video, rồi chạy:
+
+```powershell
+node C:\DaoKhamPha\repo\tools\thu-giong\thu-giong.mjs --data C:\DaoKhamPha\data --tat-loa
+```
+
+Khoảng 6 giây một câu, chỉ thu câu còn thiếu, dừng giữa chừng thì lần sau chạy tiếp. `--tat-loa` tắt tiếng loa trong lúc thu.
 
 Khi có mạng, máy chủ đọc bằng giọng tự nhiên của Microsoft: **HoaiMy** (tiếng Việt) và **Jenny** (tiếng Anh).
 Gọi được thì dùng giọng này, không được thì Piper đọc thay. Thiết bị mất mạng thì trang báo và đọc bằng giọng của

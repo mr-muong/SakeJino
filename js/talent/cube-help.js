@@ -1,14 +1,14 @@
 // 'Giúp con với': the child paints the six faces of the real cube, then Bíp shows how to finish it, turn by turn.
 // The painted cube and the place in the steps stay on this device (localStorage) so a reload does not lose them.
 import { t, addText } from '../i18n.js';
-import { sfx, speak, stopSpeaking } from '../sound.js';
+import { sfx, speak, speakEach, stopSpeaking } from '../sound.js';
 import * as art from '../art.js';
 import { ask } from '../dialog.js';
 import { COLORS, copyCube, run, inverse, isSolved } from './cube.js';
 import { solve, fromFaces, wrongPieces, SIDES, CENTRE, STAGES, PAINTS } from './cube-solve.js';
 import { cubeView } from './cube-view.js';
 
-addText({
+const TEXTS = {
   chTitle: ['Giúp con với', 'Help me'],
   chF: ['Cầm khối sao cho ô tâm vàng ở trên, ô tâm xanh lá ở trước mặt con. Tô mặt xanh lá.', 'Hold the cube with the yellow centre on top and the green centre in front. Paint the green face.'],
   chR: ['Quay cả khối sang trái một lần, ô tâm cam tới trước mặt con. Vàng vẫn ở trên.', 'Turn the whole cube to the left once: the orange centre is in front. Yellow stays on top.'],
@@ -37,7 +37,10 @@ addText({
   chwright: ['Đưa cạnh này xuống bên phải.', 'Send this edge down to the right.'], chwleft: ['Đưa cạnh này xuống bên trái.', 'Send this edge down to the left.'],
   chwycross: ['Làm dấu cộng vàng ở mặt trên.', 'Make the yellow cross on top.'], chwyface: ['Đọc bài con cá cho tới khi mặt trên vàng hết.', 'Say the fish spell until the top is all yellow.'],
   chwycorners: ['Đổi chỗ các góc vàng.', 'Swap the yellow corners.'], chwyedges: ['Đổi chỗ ba cạnh cuối cùng.', 'Move the last three edges.'],
-});
+};
+addText(TEXTS);
+// the lines this page reads aloud (tools/tao-giong.mjs makes their voice ahead of time)
+export const helpTexts = () => Object.keys(TEXTS).filter(k => /^ch(w\w+|[ULFRBD]|Paint|Start|Win)$/.test(k)).map(k => t(k));
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -154,12 +157,13 @@ function guide(H, kit, me, steps) {
     $('[data-arrow]').textContent = kit.arrow(x.m); $('[data-move]').textContent = kit.words(x.m);
     $('[data-ch="prev"]').disabled = me.at === 0;
     view.light(x.m);
-    if (say) speak(!was || was.why !== x.why || was.stage !== x.stage ? `${t(`chw${x.why}`)} ${kit.words(x.m)}` : kit.words(x.m));
+    // (the reason and the turn as two pieces: both come from short lists, so their voice is made ahead)
+    if (say) speakEach([...(!was || was.why !== x.why || was.stage !== x.stage ? [t(`chw${x.why}`)] : []), kit.words(x.m)]);
   };
   $('.cu-guide').onclick = async e => {
     const b = e.target.closest('[data-ch]'); if (!b || over) return;
     const act = b.dataset.ch;
-    if (act === 'say') { stopSpeaking(); speak(`${t(`chw${list[me.at].why}`)} ${kit.words(list[me.at].m)}`, { force: true }); return; }
+    if (act === 'say') { stopSpeaking(); speakEach([t(`chw${list[me.at].why}`), kit.words(list[me.at].m)], { force: true }); return; }
     if (act === 'clear') {
       if (!(await ask(t('chClearAsk')))) return;
       const n = blank(); keep(n); paint(H, kit, n); return;
@@ -183,5 +187,5 @@ function guide(H, kit, me, steps) {
     $$('a', m).forEach(a => a.addEventListener('click', () => H.closeModal()));
   }
   show(false);
-  speak(me.at ? kit.words(list[me.at].m) : `${t('chStart')} ${kit.words(list[0].m)}`);
+  speakEach([...(me.at ? [] : [t('chStart')]), kit.words(list[me.at].m)]);
 }

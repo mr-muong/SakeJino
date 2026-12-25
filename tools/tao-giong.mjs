@@ -5,9 +5,10 @@
 // is quick. The page's other texts are made the first time a kid hears them, as before.
 // Run:  node tools/tao-giong.mjs [--data <data folder>] [--seeds 12] [--max <n>] [--list] [--workers 1] [--pause 1000]
 //   --data   the server's data folder (C:\DaoKhamPha\data on the mini PC; ./data here)
+//   --xuat <file>  write the missing texts as a list for tools/thu-giong (recording through Edge); makes nothing
 //   --list   only count the texts, make nothing
 //   --check  how many are made already (per language) and how big the voice cache is; makes nothing
-import { readFileSync, readdirSync, existsSync, statSync, appendFileSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync, appendFileSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LEVELS, ZONES } from '../js/levels.js';
@@ -18,6 +19,8 @@ import { allWords } from '../js/words.js';
 import { speechJobs } from '../js/sound.js';
 import { levelTexts, readable, viText } from '../js/speech-texts.js';
 import { t } from '../js/i18n.js';
+import { allCards } from '../js/cards.js';
+import { cubeTexts } from '../js/talent/cube-play.js';
 import { createTts } from '../server/tts.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -62,14 +65,33 @@ if (existsSync(mau)) for (const f of readdirSync(mau).filter(f => f.endsWith('.j
 // 5) fixed lines the page says often
 for (const k of ['winTitle', 'predictWrong', 'findWrong', 'reviewWin', 'timeUpMsg', 'examTimeUp', 'examTimeUpGo', 'artDone']) { const s = t(k); if (s && s !== k) add(s); }
 
+// 6) the collection cards and the turning cube
+for (const c of allCards()) add(`${vi(c.name)}. ${vi(c.fact)}`);
+for (const s of cubeTexts()) add(s);
+// 7) what the server had to read with Piper lately (server/tts.mjs noteMissed)
+let heard = 0;
+try {
+  for (const k of Object.keys(JSON.parse(readFileSync(join(dataDir, 'tts-thieu.json'), 'utf8')))) {
+    const m = k.match(/^(vi|en)\|([\d.]+)\|([\s\S]+)$/);
+    if (m && !jobs.has(k)) { jobs.set(k, { lang: m[1], speed: +m[2], text: m[3] }); heard++; }
+  }
+} catch { /* none yet */ }
+
 const all = [...jobs.values()].slice(0, +arg('--max', 1e9));   // --max: only the first texts (a quick try)
 const by = all.reduce((a, j) => { a[j.lang] = (a[j.lang] || 0) + 1; return a; }, {});
 console.log(`${all.length} câu cần có giọng (tiếng Việt ${by.vi || 0}, tiếng Anh ${by.en || 0}).`);
+if (heard) console.log(`Trong đó ${heard} câu bé đã phải nghe bằng giọng Piper.`);
 if (listOnly) { if (process.argv.includes("--show")) for (const j of all.filter((_, k) => k % Math.ceil(all.length / 40) === 0)) console.log(`  ${j.lang} ${j.speed} | ${j.text.slice(0, 90)}`); process.exit(0); }
 
 let config = {};
 try { config = JSON.parse(readFileSync(join(dataDir, 'config.json'), 'utf8')); } catch { /* defaults */ }
-const tts = createTts({ dataDir, config, quiet: true, noPiper: true, idle: process.argv.includes('--check') });
+const tts = createTts({ dataDir, config, quiet: true, noPiper: true, idle: process.argv.includes('--check') || process.argv.includes('--xuat') });
+if (process.argv.includes('--xuat')) {
+  const miss = all.filter(j => !tts.has(j)).map(({ lang, speed, text }) => ({ lang, speed, text: text.replace(/\s+/g, ' ').trim() }));
+  writeFileSync(resolve(arg('--xuat')), JSON.stringify(miss, null, 1));
+  console.log(`Còn thiếu ${miss.length} câu, đã ghi ra ${resolve(arg('--xuat'))}`);
+  tts.stop(); process.exit(0);
+}
 if (process.argv.includes('--check')) {
   const done = { vi: 0, en: 0 };
   for (const j of all) if (tts.has(j)) done[j.lang]++;

@@ -10,7 +10,7 @@ import { newCube, copyCube, run, inverse, simplify, scramble, isSolved, homeTurn
 import { BELTS, CUBE_LEVELS, cubeLevel } from './cube-levels.js';
 import { cubeView, cubeIcon } from './cube-view.js';
 import { newPlan, planLeft, look as lookAt, toFaces, STAGE_GOALS } from './cube-solve.js';
-import { renderHelp, helpWith, helpStarted } from './cube-help.js';
+import { renderHelp, helpWith, helpStarted, helpTexts } from './cube-help.js';
 import { renderRace } from './cube-race.js';
 
 addText({
@@ -63,6 +63,9 @@ const wordsOf = m => {
   const f = faceOf(m), depth = parseInt(m, 10) || 1;
   return `${t(`cu${f.toUpperCase()}`)}${depth > 1 ? ` (${t('cuLayer').toLowerCase()} ${depth})` : ''} ${t(WAYS[f][/'$/.test(m) ? 1 : 0][1])}`;
 };
+// every line the cube pages read aloud, for tools/tao-giong.mjs
+export const cubeTexts = () => [...CUBE_LEVELS.map(l => tr(l.say)), ...Object.keys(WAYS).flatMap(f => [f, `${f}'`]).map(wordsOf),
+  ...[2, 3, 4, 5, 6, 7].map(n => t('cuSolved', { n })), ...helpTexts()];
 const pad = whole => `<div class="cu-pad">${['L', 'U', 'R', 'D', 'F', 'B', ...(whole ? ['y'] : [])].map(f => `<div class="cu-face ${f === 'y' ? 'whole' : ''}" data-side="${f}">
   <b>${t(`cu${f.toUpperCase()}`)}</b><span>${[f, `${f}'`].map((m, i) => `<button class="cu-turn" data-turn="${m}" aria-label="${wordsOf(m)}">${WAYS[f][i][0]}</button>`).join('')}</span></div>`).join('')}</div>`;
 const paintPad = view => $$('.cu-face').forEach(x => { const col = x.dataset.side === 'y' ? null : view.sideColor(x.dataset.side); x.style.setProperty('--fc', col || '#8a93a6'); });

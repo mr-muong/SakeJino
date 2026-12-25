@@ -11,7 +11,7 @@
 // Each text is made once and kept in <data>/tts-cache (.mp3 online voice, .wav Piper); later requests send the file.
 // Two Python workers: Piper (one text at a time, CPU) and edge (several texts at once, network).
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +19,7 @@ import { createHash } from 'node:crypto';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MAX_TEXT = 600;            // characters; longer texts are refused (a passage is read in parts by the page)
+const MAX_MISSED = 1000;         // texts remembered as heard in Piper's voice
 const MAX_FILES = 8000;          // cache size: the oldest files go when there are more
 const PER_MIN = 60;              // new texts per minute per visitor (cached ones are free)
 const TIMEOUT_MS = 30000;
@@ -114,6 +115,22 @@ export function createTts({ dataDir, config = {}, quiet = false, noPiper = false
   }
   const fileOf = (key, ext) => join(cache, `${createHash('sha256').update(key).digest('hex').slice(0, 32)}.${ext}`);
 
+  // Texts a kid heard in Piper's voice because the natural one was not there: kept in <data>/tts-thieu.json so
+  // tools/tao-giong.mjs makes them next time ({ '<lang>|<speed>|<text>': times heard }, the newest MAX_MISSED).
+  const missFile = join(dataDir, 'tts-thieu.json');
+  let missed = null, missTimer = 0;
+  function saveMissed() {
+    clearTimeout(missTimer); missTimer = 0;
+    try { writeFileSync(missFile, JSON.stringify(Object.fromEntries(missed), null, 1)); } catch { /* disk full, or the folder is gone */ }
+  }
+  function noteMissed(lang, text, speed) {
+    if (!missed) { try { missed = new Map(Object.entries(JSON.parse(readFileSync(missFile, 'utf8')))); } catch { missed = new Map(); } }
+    const k = `${lang}|${speed}|${text}`, n = (missed.get(k) || 0) + 1;
+    missed.delete(k); missed.set(k, n);
+    if (missed.size > MAX_MISSED) missed.delete(missed.keys().next().value);
+    if (!missTimer) { missTimer = setTimeout(saveMissed, 5000); missTimer.unref?.(); }
+  }
+
   // Returns { bytes, type, voice } for { lang, text, speed }, making it first when needed. Throws { status } on bad input.
   // The online voice first; Piper when it fails (no internet, the service refused) or when it is off.
   async function audio({ lang, text, speed = 1 }, who = '') {
@@ -128,9 +145,10 @@ export function createTts({ dataDir, config = {}, quiet = false, noPiper = false
     const send = async (file, kind) => ({ bytes: await readFile(file), type: kind === 'piper' ? 'audio/wav' : 'audio/mpeg', voice: kind === 'piper' ? 'Piper' : NAMES[online[lang]] || online[lang] });
     if (onlineFile && existsSync(onlineFile)) return send(onlineFile, engine);
     const tryOnline = onlineFile && Date.now() >= restUntil;
-    if (!tryOnline && piperFile && existsSync(piperFile)) return send(piperFile, 'piper');
+    const piperReads = () => { if (onlineFile) noteMissed(lang, text, speed); return send(piperFile, 'piper'); };
+    if (!tryOnline && piperFile && existsSync(piperFile)) return piperReads();
     // only Piper's copy so far (made while the online voice was slow or away): send it, and make the natural one for next time
-    if (tryOnline && piperFile && existsSync(piperFile)) { makeOnline(lang, text, speed, onlineFile); return send(piperFile, 'piper'); }
+    if (tryOnline && piperFile && existsSync(piperFile)) { makeOnline(lang, text, speed, onlineFile); return piperReads(); }
     if (!allow(who)) throw Object.assign(new Error('busy'), { status: 429 });
     if (tryOnline) {
       const job = makeOnline(lang, text, speed, onlineFile);
@@ -138,12 +156,12 @@ export function createTts({ dataDir, config = {}, quiet = false, noPiper = false
       const won = await Promise.race([job, ...(piperFile ? [new Promise(r => setTimeout(() => r('slow'), QUICK_MS))] : [])]);
       if (won === true) return send(onlineFile, engine);
       if (!piperFile) throw Object.assign(new Error('online'), { status: 502 });
-      if (existsSync(piperFile)) return send(piperFile, 'piper');
+      if (existsSync(piperFile)) return piperReads();
     }
     const res = await ask('piper', { lang, text, out: piperFile, speed }, TIMEOUT_MS);
     if (!res.ok) throw Object.assign(new Error(res.error || 'tts'), { status: 500 });
     if (++made % 200 === 0) trim();
-    return send(piperFile, 'piper');
+    return piperReads();
   }
 
   // Makes the online voice's file (once, however many ask for it at the same time); resolves true / false
@@ -232,5 +250,5 @@ export function createTts({ dataDir, config = {}, quiet = false, noPiper = false
   }
   // the admin asks the online voice again now, instead of after its rest
   const retry = () => { restUntil = 0; fails = 0; };
-  return { ok, info, details, retry, audio, warm, warmLater, has, engine, lastError: () => lastError, stop: () => Object.values(workers).forEach(w => w.proc.kill()) };
+  return { ok, info, details, retry, audio, warm, warmLater, has, engine, lastError: () => lastError, stop: () => { if (missTimer) saveMissed(); Object.values(workers).forEach(w => w.proc.kill()); } };
 }

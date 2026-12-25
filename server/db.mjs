@@ -156,8 +156,19 @@ export function openDb(dataDir) {
       OR NOT EXISTS (SELECT 1 FROM class_links l WHERE l.family_id = families.id AND l.created - families.created BETWEEN 0 AND 10000))`);
     db.exec("INSERT INTO settings (key, value) VALUES ('studentFix1', '1')");
   }
+  // 2026-12-25: the number of a deleted account or kid is never given out again. SQLite reuses the highest one, and a new
+  // family would then meet what the old one left: progress on a device, a season prize, a column in a grade book.
+  for (const t of ['families', 'kids']) {
+    db.exec(`CREATE TRIGGER IF NOT EXISTS ${t}_gone AFTER DELETE ON ${t} BEGIN
+      INSERT OR IGNORE INTO settings (key, value) VALUES ('lastId.${t}', '0');
+      UPDATE settings SET value = CAST(OLD.id AS TEXT) WHERE key = 'lastId.${t}' AND CAST(value AS INTEGER) < OLD.id;
+    END`);
+  }
   return db;
 }
+// SQL for the id of a new row in families / kids: above every id ever used
+export const newId = t => `(SELECT 1 + MAX(COALESCE((SELECT MAX(id) FROM ${t}), 0),
+  COALESCE((SELECT CAST(value AS INTEGER) FROM settings WHERE key = 'lastId.${t}'), 0)))`;
 
 // Server settings in <data>/config.json. The invite code is made on first start if missing.
 export function loadConfig(dataDir) {

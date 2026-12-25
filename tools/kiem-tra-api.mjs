@@ -1,6 +1,6 @@
 // Account API test: starts the real server on a free port with an empty temporary data folder.
 // Run: node tools/kiem-tra-api.mjs
-import { mkdtempSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -890,6 +890,31 @@ try {
     const lid2 = live.json.seasons.find(x => x.name === 'Mùa đang chạy').id;
     ok((await ad('POST', `/api/admin/seasons/${lid2}/publish`, {})).status === 400, 'mùa thi đua: chưa kết thúc thì chưa công bố được');
     ok((await ad('DELETE', `/api/admin/seasons/${lid2}`)).status === 200, 'mùa thi đua: xóa mùa chưa công bố');
+    // delete a family account
+    const dbx = openDb(dataDir);
+    const inv = (await ad('POST', '/api/admin/invites', { kind: 'family', maxUses: 5 })).json.code;
+    const fx = client(), reg = u => fx('POST', '/api/register', { invite: inv, username: u, password: 'mat-khau-xoa-1' });
+    await reg('nha-xoa');
+    const xk = (await fx('POST', '/api/kids', { name: 'Bé Xóa', grade: 2 })).json.id;
+    const famOf = async u => (await ad('GET', '/api/admin')).json.families.find(f => f.username === u);
+    const xf = await famOf('nha-xoa'), before = (await ad('GET', '/api/admin')).json.families.length;
+    const has = (t, col, v) => dbx.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE ${col} = ?`).get(v).n;
+    dbx.prepare('INSERT INTO photos (id, kid_id, family_id, exam_id, att, q, bytes, created) VALUES (?, ?, ?, ?, 1, 1, 3, ?)').run('anhxoa', xk, xf.id, 'x', T);
+    writeFileSync(join(dataDir, 'photos', 'anhxoa.jpg'), 'abc');
+    const addT = (id, share) => dbx.prepare("INSERT INTO library (id, grade, subject, term, name, data, family_id, created, updated, share) VALUES (?, 2, 'toan', 1, 'x', '{\"questions\":[]}', ?, 1, 1, ?)").run(id, xf.id, share);
+    addT('lb-xoa-rieng', ''); addT('lb-xoa-chung', 'ok');
+    dbx.prepare("INSERT INTO assignments (family_id, exam_id, title, grade, created) VALUES (?, 'x', 'x', 2, 1)").run(xf.id);
+    const url = `/api/admin/families/${xf.id}`;
+    ok((await fa('DELETE', url, { confirm: 'nha-xoa' })).status === 403, 'xóa tài khoản: gia đình khác không xóa được');
+    ok((await ad('DELETE', url, { confirm: 'nha-khac' })).json.error === 'confirm_name' && (await fx('GET', '/api/me')).status === 200, 'xóa tài khoản: gõ sai tên thì không xóa gì');
+    ok((await ad('DELETE', url, { confirm: 'nha-xoa' })).status === 200 && !(await famOf('nha-xoa')) && (await ad('GET', '/api/admin')).json.families.length === before - 1, 'xóa tài khoản: chỉ mất đúng gia đình đó');
+    ok(!has('kids', 'family_id', xf.id) && !has('sessions', 'family_id', xf.id) && !has('photos', 'kid_id', xk) && !has('assignments', 'family_id', xf.id) && !existsSync(join(dataDir, 'photos', 'anhxoa.jpg')), 'xóa tài khoản: bé, máy đăng nhập, ảnh và bài giao đi theo');
+    ok(!has('library', 'id', 'lb-xoa-rieng') && dbx.prepare("SELECT family_id AS f FROM library WHERE id = 'lb-xoa-chung'").get().f === null, 'xóa tài khoản: đề riêng mất, đề đã duyệt dùng chung còn lại');
+    ok((await fx('GET', '/api/me')).status === 401 && (await fx('POST', '/api/login', { username: 'nha-xoa', password: 'mat-khau-xoa-1' })).status === 401, 'xóa tài khoản: máy đang mở bị đăng xuất, không vào lại được');
+    ok((await reg('nha-xoa')).status === 200 && (await famOf('nha-xoa')).id > xf.id && (await fx('POST', '/api/kids', { name: 'Bé Mới', grade: 2 })).json.id > xk, 'xóa tài khoản: đăng ký lại cùng tên được, không dùng lại số cũ');
+    const cls = (await ad('GET', '/api/admin')).json.families.find(f => f.role === 'class');
+    if (cls) ok((await ad('DELETE', `/api/admin/families/${cls.id}`, { confirm: cls.username })).json.error === 'not_family_account', 'xóa tài khoản: tài khoản giáo viên không xóa ở đây');
+    dbx.close();
   }
 } finally {
   await new Promise(r => server.close(r));

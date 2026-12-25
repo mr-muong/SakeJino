@@ -97,3 +97,9 @@ Bố cục giống khu giáo viên: thanh điều hướng bên trái trên máy
 
 ## Không làm trong đợt này
 - Khung đề (test frames) chưa có khung chung. Mỗi tài khoản vẫn giữ khung đề riêng.
+
+## Xóa tài khoản gia đình (2026-12-25)
+- Trang một tài khoản (`#/quan-tri/tk/<id>`) có nhóm đỏ "Xóa tài khoản", cho gia đình và học sinh; tài khoản giáo viên chưa xóa được ở đây.
+- Phải gõ lại tên đăng nhập; máy chủ kiểm tra lần nữa (`DELETE /api/admin/families/<id>` với `{ confirm }`).
+- Mất hẳn: hồ sơ bé, tiến độ, ảnh, bản thu, bài giao, điểm trong sổ của cô, đề riêng. Đề đã duyệt dùng chung thì ở lại, không còn tên người gửi.
+- Số của tài khoản và bé đã xóa không dùng lại (trigger `*_gone`, `newId` trong server/db.mjs).

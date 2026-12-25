@@ -12,7 +12,7 @@ import { sharedAdminHtml, bindSharedAdmin, tplFilterHtml, tplLibHtml } from './s
 import { renderTplView, playTplLesson } from './admin-tpl.js';
 import { renderSeasons } from './admin-season.js';
 import { shell } from './adult/shell.js';
-import { ask } from './dialog.js';
+import { ask, askText } from './dialog.js';
 
 export const ADMIN_TEXT = {
   ...IMPORT_TEXT,
@@ -141,6 +141,12 @@ export const ADMIN_TEXT = {
   aUnlock: ['Mở khóa', 'Unlock'],
   aLockConfirm: ['Khóa "{u}"? Mọi máy của gia đình này bị đăng xuất và không đăng nhập lại được cho tới khi mở khóa.',
     'Lock "{u}"? Every device of this family is signed out and cannot sign in until unlocked.'],
+  aDelAcct: ['Xóa tài khoản', 'Delete account'],
+  aDelNote: ['Xóa hẳn tài khoản này: hồ sơ các bé, tiến độ, điểm thi, ảnh bài làm, bản thu âm và đề đã nhập. Không lấy lại được. Chỉ muốn tạm ngưng thì dùng "Khóa tài khoản".',
+    'Deletes this account for good: child profiles, progress, test marks, photos, recordings and its own tests. This cannot be undone. To stop it for a while, use "Lock account".'],
+  aDelAsk: ['Xóa hẳn "{u}" ({n} bé)? Không lấy lại được.\nGõ lại tên đăng nhập để xác nhận:', 'Delete "{u}" ({n} kids) for good? This cannot be undone.\nType the username to confirm:'],
+  aDelWrong: ['Tên gõ chưa đúng, chưa xóa gì.', 'The name does not match. Nothing was deleted.'],
+  aDelDone: ['Đã xóa tài khoản {u}.', 'Account {u} deleted.'],
   aResetPw: ['Đặt lại mật khẩu', 'Reset password'],
   aResetConfirm: ['Tạo mật khẩu tạm cho "{u}"? Mật khẩu cũ hết dùng được, mọi máy phải đăng nhập lại.',
     'Make a temporary password for "{u}"? The old one stops working and every device signs in again.'],
@@ -429,7 +435,9 @@ function detailHtml(f) {
     <section class="pgroup"><h2>${t('aActions')}</h2><div class="plist pad a-btns">
       <button class="pbtn" data-a="lock">${icon('lock', 16)} ${f.locked ? t('aUnlock') : t('aLock')}</button>
       <button class="pbtn" data-a="resetpw">${icon('key', 16)} ${t('aResetPw')}</button>
-      ${isCls ? `<button class="pbtn" data-a="demo">📦 ${t('dmMake')}</button>` : ''}</div></section></div>`;
+      ${isCls ? `<button class="pbtn" data-a="demo">📦 ${t('dmMake')}</button>` : ''}</div></section>
+    ${f.role === 'family' ? `<section class="pgroup danger"><h2>${t('aDelAcct')}</h2><div class="plist pad"><small>${t('aDelNote')}</small>
+      <button class="pbtn danger" data-a="delacct">${t('aDelAcct')}</button></div></section>` : ''}</div>`;
 }
 // a kid of an account, with 'view as kid'; user / fam: the student's own account (opens its page)
 function kidRow(k, user, fam) {
@@ -709,6 +717,14 @@ function bindAll(H, load, sub, arg) {
     const sc = $('[data-a="scan"]', box);
     if (sc) sc.onchange = () => act(() => admin.family(f.id, { scanQuota: sc.value === '' ? null : +sc.value }), t('aSaved'));
     $('[data-a="lock"]', box).onclick = async () => { if (f.locked || (await ask(t('aLockConfirm', { u: f.username })))) act(() => admin.family(f.id, { locked: !f.locked })); };
+    const del = $('[data-a="delacct"]', box);
+    if (del) del.onclick = async () => {
+      const typed = await askText(t('aDelAsk', { u: f.username, n: kidsOf(f) }), '', { ok: t('aDelAcct'), danger: true, max: 60 });
+      if (typed == null) return;
+      if (typed.trim().toLowerCase() !== f.username.toLowerCase()) return H.toast(t('aDelWrong'));
+      const back = `#/quan-tri/nguoi-dung/${tabOf(f)}`;
+      try { data = await admin.removeFamily(f.id, typed.trim()); H.toast(t('aDelDone', { u: f.username })); location.replace(back); } catch (e) { fail(e); }
+    };
     const dm = $('[data-a="demo"]', box);
     if (dm) dm.onclick = () => makeDemo(H, f.id, f.username, () => load());
     $('[data-a="resetpw"]', box).onclick = async () => {

@@ -357,6 +357,13 @@ export function createLibrary({ db, dataDir, config, now, auth, admin, parent, f
     return !!r && !r.hidden && (shared(r) || r.family_id === familyId);
   };
   // the admin page: tests waiting for approval
+  // the account is deleted: its own tests go (with their pictures); a test the admin approved for everyone stays, without an owner
+  handle.dropFamily = familyId => {
+    db.prepare("UPDATE library SET family_id = NULL WHERE family_id = ? AND share = 'ok'").run(familyId);
+    const own = q.mine.all(familyId);
+    for (const t of ['library', 'test_frames', 'scan_jobs']) db.prepare(`DELETE FROM ${t} WHERE family_id = ?`).run(familyId);
+    for (const r of own) rmSync(imgDir(r.id), { recursive: true, force: true });
+  };
   handle.requests = () => q.asked.all().map(row).map(({ questions, ...t }) => ({ ...t, questions: questions.length }));
   return handle;
 }

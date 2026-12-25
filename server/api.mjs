@@ -5,6 +5,7 @@
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { statSync, readdirSync, statfsSync } from 'node:fs';
 import { join } from 'node:path';
+import { newId } from './db.mjs';
 import { mergeProgress } from './merge.mjs';
 import { createLibrary } from './library.mjs';
 import { createPhotos, PHOTO_MB } from './photos.mjs';
@@ -64,10 +65,10 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
 
   const q = {
     familyByName: db.prepare('SELECT * FROM families WHERE username = ?'),
-    addFamily: db.prepare('INSERT INTO families (username, pass, created) VALUES (?, ?, ?)'),
+    addFamily: db.prepare(`INSERT INTO families (id, username, pass, created) VALUES (${newId('families')}, ?, ?, ?)`),
     setPass: db.prepare('UPDATE families SET pass = ?, must_change = 0 WHERE id = ?'),
     // accounts a teacher makes for students (THIET-KE-TO-CHUC.md)
-    addManaged: db.prepare("INSERT INTO families (username, pass, created, role, created_by, must_change, student) VALUES (?, ?, ?, 'family', ?, 1, 1)"),
+    addManaged: db.prepare(`INSERT INTO families (id, username, pass, created, role, created_by, must_change, student) VALUES (${newId('families')}, ?, ?, ?, 'family', ?, 1, 1)`),
     tempPass: db.prepare('UPDATE families SET pass = ?, must_change = 1 WHERE id = ?'),
     familyById: db.prepare('SELECT * FROM families WHERE id = ?'),
     dropAllSessions: db.prepare('DELETE FROM sessions WHERE family_id = ?'),
@@ -77,6 +78,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     moveAudio: db.prepare('UPDATE audio SET family_id = ? WHERE kid_id = ?'),
     renameKid: db.prepare('UPDATE kids SET name = ?, updated = ? WHERE id = ?'),
     dropFamily: db.prepare('DELETE FROM families WHERE id = ?'),
+    dropAssigns: db.prepare('DELETE FROM assignments WHERE family_id = ?'),
     seenGuide: db.prepare('UPDATE families SET guide_seen = 1 WHERE id = ?'),
     setProfile: db.prepare('UPDATE families SET display_name = ?, gender = ? WHERE id = ?'),
     addSession: db.prepare('INSERT INTO sessions (token, family_id, created, expires, parent_until) VALUES (?, ?, ?, ?, ?)'),
@@ -101,7 +103,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     setMax: db.prepare('UPDATE families SET max_kids = ? WHERE id = ?'),
     setLocked: db.prepare('UPDATE families SET locked = ? WHERE id = ?'),
     dropFamilySessions: db.prepare('DELETE FROM sessions WHERE family_id = ?'),
-    addFamilyInv: db.prepare('INSERT INTO families (username, pass, created, invite_id, role) VALUES (?, ?, ?, ?, ?)'),
+    addFamilyInv: db.prepare(`INSERT INTO families (id, username, pass, created, invite_id, role) VALUES (${newId('families')}, ?, ?, ?, ?, ?)`),
     setStudent: db.prepare('UPDATE families SET student = 1 WHERE id = ?'),
     setScan: db.prepare('UPDATE families SET scan_quota = ? WHERE id = ?'),
     assigns: db.prepare('SELECT * FROM assignments WHERE family_id = ? AND removed = 0 ORDER BY created DESC'),
@@ -124,7 +126,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     kids: db.prepare('SELECT id, name, full_name, hero, age, grade, pin, updated, room_id FROM kids WHERE family_id = ? ORDER BY id'),
     kid: db.prepare('SELECT * FROM kids WHERE id = ? AND family_id = ?'),
     countKids: db.prepare('SELECT COUNT(*) AS n FROM kids WHERE family_id = ?'),
-    addKid: db.prepare('INSERT INTO kids (family_id, name, hero, age, grade, data, updated, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
+    addKid: db.prepare(`INSERT INTO kids (id, family_id, name, hero, age, grade, data, updated, created) VALUES (${newId('kids')}, ?, ?, ?, ?, ?, ?, ?, ?)`),
     setPin: db.prepare('UPDATE kids SET pin = ? WHERE id = ?'),
     editKid: db.prepare('UPDATE kids SET name = ?, hero = ?, age = ?, grade = ?, updated = ? WHERE id = ?'),
     saveKid: db.prepare('UPDATE kids SET data = ?, hero = ?, age = ?, updated = ? WHERE id = ?'),
@@ -551,6 +553,23 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
         q.setLocked.run(b.locked ? 1 : 0, id);
         if (b.locked) q.dropFamilySessions.run(id);    // every device of that family is signed out now
       }
+      return overview();
+    }
+    // delete a family's (or a student's) account for good: profiles, progress, photos, recordings, its own tests. The admin
+    // types the username again (checked here too). Teacher accounts are not deleted here: classes and students hang on them.
+    if (!action && req.method === 'DELETE') {
+      if (f.role !== 'family') fail(400, 'not_family_account');
+      if (String((await body(req)).confirm || '').trim().toLowerCase() !== f.username.toLowerCase()) fail(400, 'confirm_name');
+      const kids = q.kids.all(id);
+      db.exec('BEGIN');
+      try {
+        for (const k of kids) { classes.dropKid(k.id); db.prepare('DELETE FROM grades WHERE kid_id = ?').run(k.id); }
+        q.dropAssigns.run(id);
+        library.dropFamily(id);
+        q.dropFamily.run(id);   // its kids and sessions go with it
+        db.exec('COMMIT');
+      } catch (e) { db.exec('ROLLBACK'); throw e; }
+      for (const k of kids) { photos.dropKid(k.id); audio.dropKid(k.id); }   // rows and files
       return overview();
     }
     // a new password for a parent who forgot theirs: shown once to the admin, every device signs in again

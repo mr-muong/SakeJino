@@ -246,6 +246,7 @@ export const admin = {
   overview: () => api('GET', '/admin'),
   settings: body => api('POST', '/admin/settings', body),
   family: (id, body) => api('PATCH', `/admin/families/${id}`, body),
+  removeFamily: (id, confirm) => api('DELETE', `/admin/families/${id}`, { confirm }),
   resetPassword: id => api('POST', `/admin/families/${id}/password`, {}),
   invite: body => api('POST', '/admin/invites', body),
   revoke: id => api('DELETE', `/admin/invites/${id}`),

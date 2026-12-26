@@ -55,6 +55,7 @@ function applyMe(me) {
   acct.user = me.user;
   acct.kids = me.kids;
   acct.rooms = me.rooms || [];   // a teacher's classes (short list: name, grade, students, courses)
+  acct.loose = me.loose || 0;    // accounts the teacher made that are in no class
   acct.parentUntil = me.parentUntil || 0;
   if (!acct.kids.some(k => k.id === acct.kidId)) acct.kidId = null;
   keep();
@@ -338,6 +339,8 @@ export const rooms = {
   save: (id, body) => api('PUT', `/rooms/${id}`, body),
   newCode: id => api('POST', `/rooms/${id}/code`, {}),
   remove: id => api('DELETE', `/rooms/${id}`),
+  restore: id => api('POST', `/rooms/${id}/restore`, {}),   // a deleted class comes back
+  // class 0 below: accounts the teacher made that are in no class
   // accounts the teacher gives students (THIET-KE-TO-CHUC.md): each answer carries a temporary password, shown once
   addStudents: (id, students) => api('POST', `/rooms/${id}/students`, { students }),
   resetPassword: (id, kid) => api('POST', `/rooms/${id}/students/${kid}/password`, {}),

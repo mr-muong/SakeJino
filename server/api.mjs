@@ -208,7 +208,7 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
   const kidView = k => ({ id: k.id, name: k.name, fullName: k.full_name || '', hero: k.hero, age: k.age, grade: k.grade, hasPin: !!k.pin, lock: lockOf(k), updated: k.updated, room: k.room_id ?? null });
   const me = s => ({ user: { username: s.username, role: s.role, maxKids: maxKids(s), scanQuota: scanQuota(s), name: s.display_name || '', gender: s.gender || '', mustChange: !!s.must_change, student: !!s.student,
     ...(s.role === 'family' && !s.student && !s.viewOnly && !s.guide_seen ? { guideNew: true } : {}), ...(s.viewOnly ? { view: true } : {}) },
-    parentUntil: s.parent_until, kids: q.kids.all(s.family_id).map(kidView), ...(s.role === 'class' ? { rooms: classes.roomList(s.family_id) } : {}) });
+    parentUntil: s.parent_until, kids: q.kids.all(s.family_id).map(kidView), ...(s.role === 'class' ? { rooms: classes.roomList(s.family_id), loose: classes.looseCount(s.family_id) } : {}) });
 
   // ── validation ──
   const username = v => { const u = String(v || '').trim().toLowerCase(); if (!/^[a-z0-9._-]{3,32}$/.test(u)) fail(400, 'bad_username'); return u; };
@@ -725,8 +725,8 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     // one student of the class: change the names (accounts the teacher made), or delete that account
     mm = p.match(/^\/api\/rooms\/(\d+)\/students\/(\d+)$/);
     if (mm && (m === 'PATCH' || m === 'DELETE')) {
-      const s = auth(req); classes.myRoom(s, mm[1]);
-      const l = classes.link(s, mm[2]);
+      const s = auth(req);
+      const l = +mm[1] ? classes.myRoom(s, mm[1]) && classes.link(s, mm[2]) : classes.looseLink(s, mm[2]);   // class 0: in no class
       const fam = l && q.familyById.get(l.family_id);
       if (!fam) fail(404, 'no_kid');
       if (fam.created_by !== s.family_id) fail(403, 'not_managed');
@@ -743,8 +743,8 @@ export function createApi({ db, config, dataDir = null, status = () => ({}), now
     }
     mm = p.match(/^\/api\/rooms\/(\d+)\/students\/(\d+)\/password$/);
     if (mm && m === 'POST') {
-      const s = auth(req); classes.myRoom(s, mm[1]);
-      const l = classes.link(s, mm[2]);
+      const s = auth(req);
+      const l = +mm[1] ? classes.myRoom(s, mm[1]) && classes.link(s, mm[2]) : classes.looseLink(s, mm[2]);   // class 0: in no class
       const fam = l && q.familyById.get(l.family_id);
       if (!fam) fail(404, 'no_kid');
       if (fam.created_by !== s.family_id) fail(403, 'not_managed');   // only accounts this teacher made

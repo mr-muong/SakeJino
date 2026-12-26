@@ -723,6 +723,32 @@ try {
     const del = await tc('DELETE', `/api/rooms/${rmB.json.room.id}`);
     ok(del.json.rooms.length === 1 && !(await (await fetch(base + '/api/courses', { headers: { cookie: svCookie } })).json()).courses.length, 'lớp học: xoá lớp thì sinh viên rời lớp, không còn thấy môn');
     ok((await tc('GET', '/api/me')).json.kids.find(k => k.id === nb.json.id).room === null, 'lớp học: xoá lớp thì hồ sơ của cô còn lại, không thuộc lớp nào');
+    { // a deleted class is kept: it can come back with its students, subjects and grade books
+      const gone = (await tc('GET', '/api/rooms')).json, B = rmB.json.room.id, svId = svMe.kids[0].id;
+      ok(gone.gone.length === 1 && gone.gone[0].id === B && gone.gone[0].students === 2, 'lớp đã xoá: còn trong danh sách, đếm đúng học sinh trở lại được');
+      ok((await p2('POST', `/api/rooms/${B}/restore`)).status === 403 && (await tc('POST', '/api/rooms/999999/restore')).status === 404 && (await tc('PUT', `/api/rooms/${B}`, { name: 'x' })).status === 404, 'lớp đã xoá: gia đình không khôi phục được, lớp đã xoá không sửa được');
+      const rs = await tc('POST', `/api/rooms/${B}/restore`), again = rs.json.rooms?.find(r => r.id === B);
+      ok(rs.status === 200 && rs.json.back === 2 && rs.json.left === 0 && !rs.json.gone.length && again.linked.some(l => l.id === svId) && again.own.includes(nb.json.id), 'lớp đã xoá: khôi phục thì học sinh trở lại');
+      ok((await tc('POST', `/api/rooms/${B}/restore`)).status === 404, 'lớp đã xoá: khôi phục hai lần thì bị từ chối');
+      // a class with given accounts, a subject and a grade book
+      const rC = (await tc('POST', '/api/rooms', { name: 'Lớp sẽ xoá', grade: 3, courses: [cid] })).json.room.id;
+      const [x1, x2, x3] = (await tc('POST', `/api/rooms/${rC}/students`, { students: ['Đỗ Một', 'Đỗ Hai', 'Đỗ Ba'].map(fullName => ({ fullName })) })).json.students;
+      await tc('POST', `/api/rooms/${rC}/books`, { name: 'Sổ', frame: 'chung' });
+      ok((await tc('GET', '/api/rooms')).json.rooms.find(r => r.id === rC).books === 1, 'danh sách lớp: có số sổ điểm');
+      const d2 = (await tc('DELETE', `/api/rooms/${rC}`)).json;
+      ok(d2.loose.length === 3 && d2.loose.every(k => k.managed && k.username && k.family_id === undefined) && (await tc('GET', '/api/me')).json.loose === 3, 'xoá lớp: học sinh do cô cấp thành "chưa xếp lớp"');
+      const rp = await tc('POST', `/api/rooms/0/students/${x1.kid}/password`), rn = await tc('PATCH', `/api/rooms/0/students/${x1.kid}`, { name: 'Mốt' });
+      ok(rp.status === 200 && rp.json.password !== x1.password && rn.json.name === 'Mốt', 'chưa xếp lớp: cô đặt lại mật khẩu, sửa tên được');
+      ok((await tc('PATCH', `/api/rooms/0/students/${svId}`, { name: 'x' })).status === 404 && (await p2('DELETE', `/api/rooms/0/students/${x1.kid}`)).status === 403
+        && (await p2('POST', '/api/rooms/0/move', { to: rid, kids: [x1.kid] })).status === 403, 'chưa xếp lớp: không đụng được em đang có lớp hay em của người khác');
+      const m0 = await tc('POST', '/api/rooms/0/move', { to: rid, kids: [x2.kid, x2.kid, svId, 999999] });
+      ok(m0.json.moved === 1 && m0.json.rooms.find(r => r.id === rid).linked.some(l => l.id === x2.kid), 'chưa xếp lớp: xếp vào lớp, em khác bị bỏ qua');
+      ok((await tc('DELETE', `/api/rooms/0/students/${x3.kid}`)).status === 200 && (await tc('GET', '/api/rooms')).json.loose.length === 1, 'chưa xếp lớp: xoá tài khoản do cô cấp');
+      const bk = (await tc('POST', `/api/rooms/${rC}/restore`)).json, rc = bk.rooms.find(r => r.id === rC);
+      ok(bk.back === 1 && !bk.loose.length && rc.linked.length === 1 && rc.linked[0].id === x1.kid && rc.courses.join() === cid && rc.books === 1, 'khôi phục: môn và sổ điểm còn đủ; em đã sang lớp khác hay đã xoá thì không trở lại');
+      await tc('DELETE', `/api/rooms/${rid}/students/${x2.kid}`); await tc('DELETE', `/api/rooms/${rC}/students/${x1.kid}`);
+      await tc('DELETE', `/api/rooms/${rC}`); await tc('DELETE', `/api/rooms/${B}`);
+    }
     await tc('DELETE', `/api/kids/${na.json.id}`); await tc('DELETE', `/api/kids/${nb.json.id}`);
     // delete a subject: out of the store and of every class that used it
     const cp2 = await tc('POST', '/api/courses/mine', { copy: cid });

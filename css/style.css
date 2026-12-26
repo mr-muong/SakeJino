@@ -2212,7 +2212,24 @@ html[data-mode="dark"] .gb-mine tr.grp td { background: #1d2a55; } html[data-mod
   .co-nav a span { max-width: 100%; overflow-wrap: break-word; }
   .co-main { padding-bottom: 80px; }
   .co-table th:nth-child(3), .co-table td:nth-child(3) { display: none; }
+  /* the classes on a phone: name, a line of facts, then the two buttons */
+  .co-rooms thead { display: none; }
+  .co-rooms tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 12px 14px; border-top: 1px solid var(--p-line2); }
+  .co-rooms tbody tr:first-child { border-top: 0; }
+  .co-rooms td { border: 0; padding: 0; font-size: 14px; color: var(--muted); }
+  .co-rooms td:first-child { flex: 1 0 100%; font-size: 16px; color: var(--ink); overflow-wrap: anywhere; }
+  .co-rooms td[data-l]::before { content: attr(data-l) ': '; }
+  .co-rooms td.co-act { flex: 1 0 100%; text-align: left; padding-top: 6px; }
+  .co-rooms .co-act .pbtn { min-height: 40px; }
 }
+.co-act { text-align: right; white-space: nowrap; } .co-act .pbtn + .pbtn { margin-left: 6px; } .co-act .pbtn.danger { width: auto; }
+.co-gone summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--muted); padding: 8px 2px; }
+.rm-box .rm-f { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.rm-box .rm-f b { font-weight: 600; }
+.rm-box .rm-f small { color: var(--muted); font-size: 13px; }
+.rm-box .rm-f input, .rm-box .rm-f select { font: inherit; font-size: 16px; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); width: 100%; }
+.rm-box .rm-ck { display: flex; align-items: center; gap: 10px; font-size: 14px; } .rm-box .rm-ck input { width: 22px; height: 22px; flex: none; }
+.rm-what { margin: 0; padding-left: 18px; font-size: 14px; display: grid; gap: 4px; }
 .co-nav a { position: relative; }
 .co-badge { margin-left: auto; min-width: 20px; padding: 1px 6px; border-radius: 10px; background: #e8590c; color: #fff; font-size: 12px; font-style: normal; text-align: center; }
 @media (max-width: 760px) { .co-badge { position: absolute; top: 2px; right: 18%; margin: 0; } }

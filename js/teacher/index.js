@@ -7,10 +7,10 @@
 // The pages of a class, a course, a test and a grade book are the shared ones (rooms.js, course-edit.js, gradebook.js,
 // admin-import.js); they draw into the main column of this area and take their links from adult/paths.js.
 import { makeDemo } from './demo.js';
-import { acct, assign, shared, saveProfile, changePassword, grownTitle, refreshMe } from '../account.js';
+import { acct, assign, rooms as roomsApi, shared, saveProfile, changePassword, grownTitle, refreshMe } from '../account.js';
 import { t, tr, addText } from '../i18n.js';
 import { icon, head, row, group, ownTestsPage, renderParentPage, viewGroup, bindView } from '../parents.js';
-import { renderRoomPages, renderStudentsPage } from '../rooms.js';
+import { deleteRoom, editRoom, renderRoomPages, renderStudentsPage } from '../rooms.js';
 import { renderCoursePages } from '../course-edit.js';
 import { renderFrames, renderBook } from '../gradebook.js';
 import { gradeName } from '../school/index.js';
@@ -40,6 +40,12 @@ addText({
   coCode: ['Mã {c}', 'Code {c}'],
   coRoomsSub: ['Mỗi lớp có mã riêng; bấm vào lớp để quản lý học sinh, môn, bài giao, sổ điểm', 'Each class has its own code; open one to manage it'],
   coColName: ['Lớp', 'Class'], coColGrade: ['Khối', 'Grade'], coColCode: ['Mã lớp', 'Code'], coColKids: ['Học sinh', 'Students'], coColCourses: ['Môn', 'Courses'],
+  coEdit: ['Sửa', 'Edit'], coDel: ['Xoá', 'Delete'],
+  coGone: ['Lớp đã xoá ({n})', 'Deleted classes ({n})'],
+  coGoneSub: ['{g} · {s} học sinh · {b} sổ điểm · xoá ngày {d}', '{g} · {s} students · {b} grade books · deleted {d}'],
+  coBack: ['Khôi phục', 'Restore'],
+  coBackDone: ['Đã khôi phục lớp, {n} học sinh trở lại.', 'Class restored, {n} students are back.'],
+  coBackSome: ['Đã khôi phục lớp, {n} học sinh trở lại; {l} em chưa vào lại được vì đã đủ số học sinh hoặc số lớp.', 'Class restored, {n} students are back; {l} could not return (no places left).'],
   coLibCourses: ['Môn học', 'Courses'],
   coLibTests: ['Bài thi', 'Tests'],
   coLibCourseFrames: ['Khung giáo trình', 'Course frames'],
@@ -108,8 +114,8 @@ async function overview(H) {
     for (const x of p.list) if (x.status !== 'ask' && now - x.updated < 14 * 864e5)
       items.push([t('coProp', { n: esc(x.name), s: t(`shSt_${x.status}`) }), x.kind === 'frame' ? R.frames : R.courses, x.status === 'no' ? 'grey' : 'green']);
   } catch { /* offline: no list */ }
-  const loose = (acct.kids || []).filter(k => !rooms.some(r => r.id === k.room)).length;
-  if (loose && rooms.length) items.push([t('coLoose', { n: loose }), R.students, 'orange']);
+  const loose = (acct.kids || []).filter(k => !rooms.some(r => r.id === k.room)).length + (acct.loose || 0);
+  if (loose && (rooms.length || acct.loose)) items.push([t('coLoose', { n: loose }), R.students, 'orange']);
   const box = $('.co-todo');
   if (box) box.innerHTML = items.length ? items.map(([text, href, tint]) => `<a class="prow" href="${href}"><span class="prow-ico tint-${tint}">${icon('warn', 18)}</span>
     <span class="prow-t"><b>${text}</b></span><span class="pbadge">${t('coSee')}</span></a>`).join('') : `<p class="pempty">${t('coTodoNone')}</p>`;
@@ -118,16 +124,49 @@ const roomCards = rooms => (rooms.length ? `<div class="co-cards">${rooms.map(r 
     <b>${esc(r.name)}</b><small>${t('coRoomCard', { g: esc(tr(gradeName(r.grade))), s: r.students || 0, c: r.courses || 0 })}</small>
     <code>${t('coCode', { c: esc(r.code || '') })}</code></a>`).join('')}</div>` : `<p class="pnote-s">${t('coNoRoom')}</p>`);
 
-// ── the classes ──
+// ── the classes: open, edit, delete; deleted ones can come back ──
+let goneOpen = false;
 function roomsPage(H) {
-  const rooms = acct.rooms || [];
-  H.app.innerHTML = `<div class="ppage co-page">
+  let full = null;   // rooms.list(): what the boxes need (students, grade books) and the deleted classes
+  const draw = () => {
+    const list = acct.rooms || [], gone = full?.gone || [];
+    H.app.innerHTML = `<div class="ppage co-page">
     ${coHead({ back: '', title: t('coNavRooms'), sub: t('coRoomsSub'), right: `<a class="pbtn primary" href="${R.rooms}/moi">${icon('plus', 16)} ${t('coNewRoom')}</a>` })}
-    ${rooms.length ? `<section class="pgroup"><div class="plist"><table class="co-table"><thead><tr><th>${t('coColName')}</th><th>${t('coColGrade')}</th><th>${t('coColCode')}</th><th>${t('coColKids')}</th><th>${t('coColCourses')}</th></tr></thead>
-      <tbody>${rooms.map(r => `<tr data-href="${R.rooms}/${r.id}"><td><a href="${R.rooms}/${r.id}"><b>${esc(r.name)}</b></a></td><td>${esc(tr(gradeName(r.grade)))}</td>
-        <td><code>${esc(r.code || '')}</code></td><td>${r.students || 0}</td><td>${r.courses || 0}</td></tr>`).join('')}</tbody></table></div></section>`
-      : `<p class="pnote-s">${t('coNoRoom')}</p>`}</div>`;
-  H.app.querySelectorAll('tr[data-href]').forEach(tr2 => tr2.onclick = e => { if (!e.target.closest('a')) H.go(tr2.dataset.href); });
+    ${list.length ? `<section class="pgroup"><div class="plist"><table class="co-table co-rooms"><thead><tr><th>${t('coColName')}</th><th>${t('coColGrade')}</th><th>${t('coColCode')}</th><th>${t('coColKids')}</th><th>${t('coColCourses')}</th><th></th></tr></thead>
+      <tbody>${list.map(r => `<tr data-href="${R.rooms}/${r.id}"><td><a href="${R.rooms}/${r.id}"><b>${esc(r.name)}</b></a></td><td>${esc(tr(gradeName(r.grade)))}</td>
+        <td><code>${esc(r.code || '')}</code></td><td data-l="${t('coColKids')}">${r.students || 0}</td><td data-l="${t('coColCourses')}">${r.courses || 0}</td>
+        <td class="co-act"><button class="pbtn sm" data-edit="${r.id}" aria-label="${t('coEdit')}: ${esc(r.name)}">${icon('pen', 14)} ${t('coEdit')}</button>
+          <button class="pbtn sm danger" data-del="${r.id}" aria-label="${t('coDel')}: ${esc(r.name)}">${icon('close', 14)} ${t('coDel')}</button></td></tr>`).join('')}</tbody></table></div></section>`
+      : `<p class="pnote-s">${t('coNoRoom')}</p>`}
+    ${gone.length ? `<details class="pgroup co-gone" ${goneOpen ? 'open' : ''}><summary>${t('coGone', { n: gone.length })}</summary><div class="plist">${gone.map(r => `<div class="pset"><span class="prow-t"><b>${esc(r.name)}</b>
+        <small>${t('coGoneSub', { g: esc(tr(gradeName(r.grade))), s: r.students, b: r.books, d: new Date(r.at).toLocaleDateString('vi-VN') })}</small></span>
+        <button class="pbtn sm" data-back="${r.id}" aria-label="${t('coBack')}: ${esc(r.name)}">${t('coBack')}</button></div>`).join('')}</div></details>` : ''}</div>`;
+    const d = $('.co-gone', H.app); if (d) d.ontoggle = () => { goneOpen = d.open; };
+  };
+  const fail = e => (e.code === 'parent' ? H.route() : H.toast(H.errText(e)));
+  const here = () => location.hash === R.rooms;
+  const load = async () => { full = await roomsApi.list(); if (here()) draw(); };
+  draw();
+  load().catch(fail);
+  H.app.onclick = async e => {
+    const b = e.target.closest('button');
+    if (!b) { const row2 = !e.target.closest('a') && e.target.closest('tr[data-href]'); if (row2) H.go(row2.dataset.href); return; }
+    const { edit, del, back } = b.dataset;
+    if (!edit && !del && !back) return;
+    b.disabled = true;
+    try {
+      if (back) {
+        const r = await roomsApi.restore(+back); full = r; await refreshMe();
+        H.toast(t(r.left ? 'coBackSome' : 'coBackDone', { n: r.back, l: r.left }));
+        if (here()) draw();
+        return;
+      }
+      await load();   // the numbers in the question are of now
+      const r = full.rooms.find(x => x.id === +(edit || del));
+      if (r && await (edit ? editRoom : deleteRoom)(H, P, r)) await load();
+    } catch (er) { fail(er); }
+    b.disabled = false;
+  };
 }
 
 // ── the library: subjects, tests (with mixed tests), course frames, grade-book frames (one tab bar above the shared pages) ──

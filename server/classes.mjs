@@ -42,8 +42,20 @@ export function createClasses({ db, now, auth, parent, fail, body, pause, maxKid
     roomOwn: st('SELECT COUNT(*) AS n FROM kids WHERE room_id = ?'),
     ownStudents: st('SELECT id, name, grade, hero, age, room_id AS room FROM kids WHERE family_id = ? ORDER BY name'),
     endRoom: st('UPDATE class_links SET removed = ? WHERE room_id = ? AND removed = 0'),
-    freeKids: st('UPDATE kids SET room_id = NULL WHERE room_id = ?'),
-    setKidRoom: st('UPDATE kids SET room_id = ? WHERE id = ?'),
+    freeKids: st('UPDATE kids SET left_room = room_id, room_id = NULL WHERE room_id = ?'),
+    setKidRoom: st('UPDATE kids SET room_id = ?, left_room = NULL WHERE id = ?'),
+    // deleted classes: kept with their subjects and grade books, so that the teacher can take one back
+    gone: st('SELECT * FROM classrooms WHERE teacher_id = ? AND removed > 0 ORDER BY removed DESC LIMIT 20'),
+    goneOne: st('SELECT * FROM classrooms WHERE id = ? AND teacher_id = ? AND removed > 0'),
+    // its students who can come back: they left with the class (same moment) and are in no other class of this teacher since
+    goneLinks: st(`SELECT l.id, l.kid_id FROM class_links l JOIN kids k ON k.id = l.kid_id WHERE l.room_id = ? AND l.removed = ?
+      AND NOT EXISTS (SELECT 1 FROM class_links x WHERE x.kid_id = l.kid_id AND x.class_id = l.class_id AND x.removed = 0)`),
+    goneKids: st('SELECT id FROM kids WHERE left_room = ? AND family_id = ? AND room_id IS NULL'),
+    backLink: st('UPDATE class_links SET removed = 0 WHERE id = ?'),
+    // accounts the teacher made whose student is in none of the teacher's classes now
+    loose: st(`SELECT k.id, k.name, k.full_name AS fullName, k.grade, k.hero, k.age, k.family_id, sf.username, 1 AS managed, sf.must_change AS fresh
+      FROM kids k JOIN families sf ON sf.id = k.family_id WHERE sf.created_by = ? AND NOT EXISTS
+      (SELECT 1 FROM class_links l WHERE l.kid_id = k.id AND l.class_id = sf.created_by AND l.removed = 0) ORDER BY k.name`),
     codeTaken: st('SELECT 1 FROM classrooms WHERE code = ?'),
     // which course ids the kids of an account play: a family's linked kids by their class, a teacher's own students by theirs
     linkRooms: st('SELECT kid_id AS kid, room_id AS room FROM class_links WHERE family_id = ? AND removed = 0 AND room_id IS NOT NULL'),
@@ -86,11 +98,18 @@ export function createClasses({ db, now, auth, parent, fail, body, pause, maxKid
     st('UPDATE class_links SET room_id = ? WHERE class_id = ? AND room_id IS NULL').run(room, f.id);
   }
 
+  // grade books of a class (server/grades.mjs makes the table after this file)
+  let books = null;
+  const bookCount = id => (books = books || st('SELECT COUNT(*) AS n FROM gradebooks WHERE room_id = ? AND removed = 0')).get(id).n;
+  const looseOf = teacherId => q.loose.all(teacherId).map(({ family_id, ...k }) => k);
+  const goneOf = teacherId => q.gone.all(teacherId).map(r => ({ id: r.id, name: r.name, grade: r.grade, at: r.removed,
+    students: q.goneLinks.all(r.id, r.removed).length + q.goneKids.all(r.id, teacherId).length, books: bookCount(r.id) }));
+  const allOf = teacherId => ({ rooms: roomsOf(teacherId), loose: looseOf(teacherId), gone: goneOf(teacherId) });
   // a teacher's class with what the pages show: own students, linked students, courses
   function roomView(r, linkedAll, own) {
     return { id: r.id, name: r.name, grade: r.grade, code: r.code, signup: !!r.signup, maxStudents: r.max_students,
       courses: q.roomCourses.all(r.id).map(c => c.id),
-      own: own.filter(k => k.room === r.id).map(k => k.id),
+      own: own.filter(k => k.room === r.id).map(k => k.id), books: bookCount(r.id),
       linked: linkedAll.filter(l => l.room === r.id) };
   }
   function roomsOf(teacherId) {
@@ -133,7 +152,7 @@ export function createClasses({ db, now, auth, parent, fail, body, pause, maxKid
     // the teacher's classes (each: code, own students, linked students, courses)
     if (p === '/api/rooms' && m === 'GET') {
       const s = auth(req); isClass(s); parent(s);
-      return { json: { rooms: roomsOf(s.family_id) } };
+      return { json: allOf(s.family_id) };
     }
     if (p === '/api/rooms' && m === 'POST') {
       const s = auth(req); isClass(s); parent(s);
@@ -150,13 +169,20 @@ export function createClasses({ db, now, auth, parent, fail, body, pause, maxKid
     const mv = /^\/api\/rooms\/(\d+)\/move$/.exec(p);
     if (mv && m === 'POST') {
       const s = auth(req); isClass(s); parent(s);
-      const from = myRoom(s, mv[1]), b = await body(req);
+      const b = await body(req), from = +mv[1] ? myRoom(s, mv[1]) : { id: 0 };   // 0: accounts the teacher made that are in no class
       const to = myRoom(s, b.to);
       if (to.id === from.id) fail(400, 'same_room');
       const ids = Array.isArray(b.kids) ? b.kids.map(Number).filter(Number.isInteger).slice(0, 200) : [];
       if (!ids.length) fail(400, 'bad_list');
       let moved = 0;
-      for (const id of ids) {
+      if (!from.id) {
+        const free = new Map(q.loose.all(s.family_id).map(k => [k.id, k]));
+        for (const id of new Set(ids)) {
+          if (!free.has(id)) continue;
+          checkRoom(to);
+          q.add.run(s.family_id, id, free.get(id).family_id, now(), to.id); moved++;
+        }
+      } else for (const id of ids) {
         const l = q.activeRoom.get(from.id, id);
         const k = !l && q.kid.get(id);
         const ownHere = k && k.family_id === s.family_id && k.room_id === from.id;
@@ -185,12 +211,26 @@ export function createClasses({ db, now, auth, parent, fail, body, pause, maxKid
       q.roomCode.run(newCode(), r.id);
       return { json: { room: roomsOf(s.family_id).find(x => x.id === r.id) } };
     }
-    if (rm && m === 'DELETE' && !rm[2]) {   // the class ends: linked children leave it, own profiles stay in the account
+    if (rm && m === 'DELETE' && !rm[2]) {   // the class ends: its students leave it; class, subjects and grade books are kept for a restore
       const s = auth(req); isClass(s); parent(s);
       const r = myRoom(s, rm[1]), t = now();
-      q.dropRoom.run(t, r.id); q.endRoom.run(t, r.id); q.freeKids.run(r.id); q.clearCourses.run(r.id);
+      q.dropRoom.run(t, r.id); q.endRoom.run(t, r.id); q.freeKids.run(r.id);
       changed();
-      return { json: { rooms: roomsOf(s.family_id) } };
+      return { json: allOf(s.family_id) };
+    }
+    const back = /^\/api\/rooms\/(\d+)\/restore$/.exec(p);
+    if (back && m === 'POST') {   // a deleted class comes back, with the students who are in no other class since
+      const s = auth(req); isClass(s); parent(s);
+      const r = q.goneOne.get(+back[1], s.family_id);
+      if (!r) fail(404, 'not_found');
+      if (q.roomCount.get(s.family_id).n >= MAX_ROOMS) fail(400, 'too_many_rooms');
+      let room = maxKids(q.family.get(s.family_id)) - q.own.get(s.family_id).n - q.count.get(s.family_id).n, left = 0;   // places left in the account
+      const links = q.goneLinks.all(r.id, r.removed), own = q.goneKids.all(r.id, s.family_id);
+      q.dropRoom.run(0, r.id);
+      for (const k of own) q.setKidRoom.run(r.id, k.id);
+      for (const l of links) { if (room > 0 && q.ofKid.get(l.kid_id).n < MAX_CLASSES) { q.backLink.run(l.id); room--; } else left++; }
+      changed();
+      return { json: { ...allOf(s.family_id), back: own.length + links.length - left, left } };
     }
     // the old one-class page (before classes): the first class
     if (p === '/api/class' && m === 'GET') {
@@ -286,5 +326,8 @@ export function createClasses({ db, now, auth, parent, fail, body, pause, maxKid
     ...ownInRoom.all(teacherId, +roomId).map(k => ({ id: k.id, name: k.name, fullName: k.fullName || '', username: '' })),
   ];
   handle.link = (s, kidId) => q.active.get(s.family_id, +kidId);
+  // the same for /api/rooms/0/…: an account this teacher made whose student is in no class
+  handle.looseLink = (s, kidId) => { isClass(s); parent(s); const k = q.loose.all(s.family_id).find(x => x.id === +kidId); return k ? { kid_id: k.id, family_id: k.family_id } : null; };
+  handle.looseCount = teacherId => q.loose.all(teacherId).length;
   return handle;
 }

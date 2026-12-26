@@ -59,9 +59,19 @@ addText({
   rmFromNone: ['chưa xếp lớp', 'no class'],
   rmUnlinkAsk: ['Cho học sinh này rời lớp? Kết quả của em vẫn còn trong tài khoản của em.', 'Let this student leave the class? Their results stay in their own account.'],
   rmDelete: ['Xoá lớp', 'Delete the class'],
-  rmDeleteNote: ['Học sinh nối vào sẽ rời lớp; hồ sơ học trên máy này còn lại (chưa xếp lớp). Môn học vẫn còn trong kho của cô.',
-    'Linked students leave; profiles on this device stay (no class). Subjects stay in your store.'],
+  rmDeleteNote: ['Học sinh rời lớp, tài khoản và kết quả của các em vẫn còn. Lớp nằm ở mục "Lớp đã xoá" của trang Lớp học, khôi phục được.',
+    'Its students leave it; their accounts and results stay. The class goes to "Deleted classes" on the Classes page and can be restored.'],
   rmDeleteAsk: ['Xoá lớp {name}?', 'Delete class {name}?'],
+  rmDelKids: ['{n} học sinh sẽ rời lớp. Tài khoản và kết quả của các em vẫn còn.', '{n} students leave the class. Their accounts and results stay.'],
+  rmDelGiven: ['{n} em do cô cấp tài khoản sẽ nằm ở trang Học sinh, mục "Chưa xếp lớp".', '{n} students with an account from you go to "In no class" on the Students page.'],
+  rmDelBooks: ['{n} sổ điểm được cất cùng lớp.', '{n} grade books are put away with it.'],
+  rmDelCourses: ['Môn học vẫn còn trong kho của cô.', 'The subjects stay in your library.'],
+  rmDelBack: ['Khôi phục được ở mục "Lớp đã xoá".', 'You can restore it under "Deleted classes".'],
+  rmDelType: ['Gõ tên lớp để xác nhận', 'Type the class name to confirm'],
+  rmDelWrong: ['Tên lớp chưa đúng.', 'The name does not match.'],
+  rmDeleted: ['Đã xoá lớp {name}.', 'Class {name} deleted.'],
+  rmEdit: ['Sửa lớp', 'Edit the class'],
+  rmNoName: ['Nhập tên lớp.', 'Type the class name.'],
   rmClasses: ['Lớp của tôi', 'My classes'],
   rmPick: ['Môn học cho lớp', 'Subjects for the class'],
   rmPickSub: ['Chọn môn của cô hoặc khung mẫu (khung mẫu tạo một bản riêng để cô sửa). Đổi lại được ở trang lớp.', 'Pick your subjects or a ready-made course (a template makes your own copy to edit). You can change it on the class page.'],
@@ -200,6 +210,58 @@ export function renderRoomPages(H, P, arg) {
   return roomPage(H, P, +arg);
 }
 
+// ───── edit and delete a class: the same boxes on the list of classes and inside a class ─────
+// r: a class of rooms.list(); they resolve to true when something changed
+export function editRoom(H, P, r) {
+  return new Promise(done => {
+    const w = H.modal(`<form class="pgate rm-box"><div class="pg-head"><span class="pg-ico">${P.icon('pen', 22)}</span><div><h2>${t('rmEdit')}</h2></div></div>
+      <label class="rm-f"><b>${t('rmName')}</b><input id="re-name" maxlength="40" autocomplete="off" value="${esc(r.name)}"></label>
+      <label class="rm-f"><b>${t('rmGrade')}</b>${gradeSel('re-grade', r.grade)}</label>
+      <label class="rm-f"><b>${t('rmMax')}</b><small>${t('rmMaxSub')}</small><input id="re-max" type="number" min="0" max="200" inputmode="numeric" value="${r.maxStudents}"></label>
+      <label class="rm-ck"><input id="re-signup" type="checkbox" ${r.signup ? 'checked' : ''}><span>${t('rmSignup')}</span></label>
+      <p class="gate-err" aria-live="polite"></p>
+      <div class="pg-btns"><button type="button" class="pbtn" data-m="no">${t('back')}</button><button class="pbtn primary">${t('rmSave')}</button></div></form>`, { cls: 'adult-modal', onClose: () => done(false) });
+    const err = m => { $('.gate-err', w).textContent = m; };
+    $('[data-m="no"]', w).onclick = () => H.closeModal();
+    $('form', w).onsubmit = async e => {
+      e.preventDefault();
+      const name = $('#re-name', w).value.trim(), btn = $('.pbtn.primary', w);
+      if (!name) { err(t('rmNoName')); $('#re-name', w).focus(); return; }
+      btn.disabled = true;
+      try {
+        await rooms.save(r.id, { name, grade: +$('#re-grade', w).value, maxStudents: Math.max(0, +$('#re-max', w).value || 0), signup: $('#re-signup', w).checked });
+        await refreshMe(); done(true); H.closeModal(); H.toast(t('rmSaved'));
+      } catch (er) { btn.disabled = false; if (er.code === 'parent') { H.closeModal(); H.route(); return; } err(H.errText(er)); }
+    };
+  });
+}
+const sameName = (a, b) => { const n = x => String(x).normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase(); return n(a) === n(b); };
+export async function deleteRoom(H, P, r) {
+  const kids = r.linked.length + r.own.length, given = r.linked.filter(l => l.managed).length;
+  const go = async () => { await rooms.remove(r.id); await refreshMe(); H.toast(t('rmDeleted', { name: r.name })); };
+  if (!kids && !r.books) {   // an empty class: one question is enough
+    if (!(await ask(`${t('rmDeleteAsk', { name: r.name })}\n${t('rmDelBack')}`, { ok: t('rmDelete'), danger: true }))) return false;
+    try { await go(); return true; } catch (er) { failTo(H)(er); return false; }
+  }
+  return new Promise(done => {
+    const w = H.modal(`<form class="pgate rm-box"><div class="pg-head"><span class="pg-ico">${P.icon('warn', 22)}</span><div><h2>${t('rmDeleteAsk', { name: esc(r.name) })}</h2></div></div>
+      <ul class="rm-what">${[kids && t('rmDelKids', { n: kids }), given && t('rmDelGiven', { n: given }), r.books && t('rmDelBooks', { n: r.books }), t('rmDelCourses'), t('rmDelBack')].filter(Boolean).map(x => `<li>${x}</li>`).join('')}</ul>
+      <label class="rm-f"><b>${t('rmDelType')}</b><input id="rd-name" maxlength="60" autocomplete="off" placeholder="${esc(r.name)}"></label>
+      <p class="gate-err" aria-live="polite"></p>
+      <div class="pg-btns"><button type="button" class="pbtn" data-m="no">${t('back')}</button><button class="pbtn danger">${t('rmDelete')}</button></div></form>`, { cls: 'adult-modal', onClose: () => done(false) });
+    const err = m => { $('.gate-err', w).textContent = m; };
+    $('[data-m="no"]', w).onclick = () => H.closeModal();
+    $('form', w).onsubmit = async e => {
+      e.preventDefault();
+      const btn = $('.pbtn.danger', w);
+      if (!sameName($('#rd-name', w).value, r.name)) { err(t('rmDelWrong')); $('#rd-name', w).focus(); return; }
+      btn.disabled = true;
+      try { await go(); done(true); H.closeModal(); }
+      catch (er) { btn.disabled = false; if (er.code === 'parent') { H.closeModal(); H.route(); return; } err(H.errText(er)); }
+    };
+  });
+}
+
 const pickRows = (list, tpls) => `${list.length ? `<p class="pnote-s rm-note"><b>${t('rmMineH')}</b></p>` : ''}
   ${list.map(c => `<label class="pset"><span class="prow-t"><b>${esc(c.icon)} ${esc(c.name)}</b><small>${esc(tr(gradeName(c.grade)))} · ${t('rmTopics', { n: c.topics.length })}</small></span>
     <input type="checkbox" class="sw" data-pick="${esc(c.id)}" role="switch"></label>`).join('')}
@@ -244,8 +306,8 @@ async function newPage(H, P) {
 async function roomPage(H, P, id, all = false) {
   const HASH = all ? R.students : `${R.rooms}/${id}`;
   H.app.innerHTML = `<div class="ppage rm-page">${P.head({ back: all ? R.home : R.rooms, title: '…' })}<p class="pempty">…</p></div>`;
-  let room, mine, tpls = [], allRooms = [];
-  try { [allRooms, mine, tpls] = await Promise.all([rooms.list().then(r => r.rooms), all ? [] : courses.mine().then(r => r.courses),
+  let room, mine, tpls = [], allRooms = [], loose = [];   // loose: accounts the teacher made that are in no class
+  try { [allRooms, mine, tpls] = await Promise.all([rooms.list().then(r => { loose = r.loose || []; return r.rooms; }), all ? [] : courses.mine().then(r => r.courses),
     all ? [] : courses.templates().then(r => r.templates).catch(() => [])]); }
   catch (e) { return failTo(H)(e); }
   room = allRooms.find(x => x.id === id);
@@ -280,7 +342,7 @@ async function roomPage(H, P, id, all = false) {
   const blank = () => ({ fullName: '', name: '', username: '', error: '' });
   let news = [blank()];                  // new lines at the end of the grid
   const here = () => all ? location.hash === HASH : location.hash.startsWith(HASH);
-  const reload = async () => { await refreshMe(); allRooms = (await rooms.list()).rooms; room = allRooms.find(x => x.id === id) || room; };
+  const reload = async () => { await refreshMe(); const r = await rooms.list(); allRooms = r.rooms; loose = r.loose || []; room = allRooms.find(x => x.id === id) || room; };
 
   // the lines: accounts in the class (given by the teacher or their own), then old profiles of the teacher's account
   // (a student in two classes is two lines in 'all')
@@ -292,6 +354,7 @@ async function roomPage(H, P, id, all = false) {
     return [
     ...rs.flatMap(r => r.linked.map(s => ({ key: `l${r.id}.${s.id}`, id: s.id, room: r.id, link: s.link, kind: s.managed ? 'managed' : 'self', name: s.name, fullName: s.fullName || '',
       username: s.username, fresh: !!s.fresh }))),
+    ...(all && (filt === 'all' || filt === 'none') ? loose : []).map(s => ({ key: `l0.${s.id}`, id: s.id, room: null, kind: 'managed', loose: true, name: s.name, fullName: s.fullName || '', username: s.username, fresh: !!s.fresh })),
     ...own.map(k => ({ key: `o${k.id}`, id: k.id, room: live.has(k.room) ? k.room : null, kind: 'old', name: k.name, fullName: k.fullName || '', username: '', fresh: false })),
   ].sort((a, b) => (a.fullName || a.name).split(' ').pop().localeCompare((b.fullName || b.name).split(' ').pop(), 'vi') || (a.fullName || a.name).localeCompare(b.fullName || b.name, 'vi'));
   };
@@ -299,14 +362,14 @@ async function roomPage(H, P, id, all = false) {
   const spk = new Map();
   let spkRoom, spkSite = null;
   const loadSpeak = () => {
-    const ids = [...new Set(lines().map(l => l.id))];
+    const ids = [...new Set(lines().filter(l => !l.loose).map(l => l.id))];
     if (!ids.length && all) return;
     speakLevels.get(ids, all ? 0 : id).then(r => {
       spk.clear(); r.kids.forEach(v => spk.set(v.kid, v)); spkSite = r.site; if (!all) spkRoom = r.room;
       if (here() && (all || tab === 'hs' || tab === 'cai-dat')) draw();
     }).catch(() => {});
   };
-  const slCell = l => { const v = spk.get(l.id); return `<td class="rg-sl">${v ? `${pickerHtml(l.id, v.level ? { level: v.level, pct: v.pct } : null, v.inherit)}${v.hint ? ` <span class="sl-up" title="${esc(t(v.hint === 'up' ? 'slHintUp' : 'slHintDown', { name: l.name, l: '' }))}">${v.hint === 'up' ? '🎉' : '🤗'}</span>` : ''}` : '…'}</td>`; };
+  const slCell = l => { if (l.loose) return '<td class="rg-sl">—</td>'; const v = spk.get(l.id); return `<td class="rg-sl">${v ? `${pickerHtml(l.id, v.level ? { level: v.level, pct: v.pct } : null, v.inherit)}${v.hint ? ` <span class="sl-up" title="${esc(t(v.hint === 'up' ? 'slHintUp' : 'slHintDown', { name: l.name, l: '' }))}">${v.hint === 'up' ? '🎉' : '🤗'}</span>` : ''}` : '…'}</td>`; };
   const slHints = ls => [...new Map(ls.map(l => [l.id, l])).values()].map(l => hintHtml(spk.get(l.id), l.name)).join('');
   const editable = l => l.kind !== 'self';
   const val = (l, f) => edits.get(l.key)?.[f] ?? l[f];
@@ -326,11 +389,11 @@ async function roomPage(H, P, id, all = false) {
       ${slCell(l)}
       <td>${badge(l)}</td>
       <td class="rg-a">
-        ${l.kind === 'old' && !l.room ? `<button class="pbtn primary sm" data-one="move">${t('rgPlace')}</button>` : l.kind === 'old' ? `<button class="pbtn primary sm" data-one="give" title="${t('saGive')}">${t('saGive')}</button>` : `<a class="pbtn sm" href="${R.kid}/${l.id}" title="${t('pTests')}">${P.icon('chart', 14)}</a>`}
+        ${!l.room ? `<button class="pbtn primary sm" data-one="move">${t('rgPlace')}</button>` : l.kind === 'old' ? `<button class="pbtn primary sm" data-one="give" title="${t('saGive')}">${t('saGive')}</button>` : `<a class="pbtn sm" href="${R.kid}/${l.id}" title="${t('pTests')}">${P.icon('chart', 14)}</a>`}
         ${l.kind === 'old' ? `<a class="pbtn sm" href="#/be/${l.id}" title="${t('editKid')}">${P.icon('pen', 14)}</a>` : ''}
         ${l.kind === 'managed' ? `<button class="pbtn sm" data-one="reset" title="${t('saReset')}">${P.icon('key', 14)}</button>` : ''}
-        ${l.room ? `<button class="pbtn sm" data-one="move" title="${t('rgMove')}" aria-label="${t('rgMove')}">${P.icon('next', 14)}</button>
-        <button class="pbtn sm danger" data-one="remove" title="${t(l.kind === 'managed' ? 'rgDelete' : 'rgLeave')}">${P.icon('close', 14)}</button>` : ''}
+        ${l.room ? `<button class="pbtn sm" data-one="move" title="${t('rgMove')}" aria-label="${t('rgMove')}">${P.icon('next', 14)}</button>` : ''}
+        ${l.room || l.loose ? `<button class="pbtn sm danger" data-one="remove" title="${t(l.kind === 'managed' ? 'rgDelete' : 'rgLeave')}">${P.icon('close', 14)}</button>` : ''}
       </td></tr>`;
   };
   const newHtml = (r, i) => `<tr class="rg-new" data-new="${i}">
@@ -530,7 +593,7 @@ async function roomPage(H, P, id, all = false) {
   const reset = async list => {
     if (!(await ask(list.length === 1 ? t('saResetAsk', { name: list[0].name }) : t('rgResetAsk', { n: list.length })))) return;
     const made = [];
-    for (const l of list) { try { made.push(await rooms.resetPassword(l.room, l.id)); sel.delete(l.key); } catch (er) { H.toast(`${l.name}: ${H.errText(er)}`); } }
+    for (const l of list) { try { made.push(await rooms.resetPassword(l.room || 0, l.id)); sel.delete(l.key); } catch (er) { H.toast(`${l.name}: ${H.errText(er)}`); } }
     await reload();
     if (made.length) slips = made; draw();
   };
@@ -540,7 +603,7 @@ async function roomPage(H, P, id, all = false) {
     if (!(await ask(ask))) return;
     for (const l of list) {
       try {
-        if (l.kind === 'managed') await rooms.removeStudent(l.room, l.id);
+        if (l.kind === 'managed') await rooms.removeStudent(l.room || 0, l.id);
         else if (l.kind === 'self') await classes.leave(l.link);
         else await editKid(l.id, { room: null });
         sel.delete(l.key); edits.delete(l.key);
@@ -565,7 +628,9 @@ async function roomPage(H, P, id, all = false) {
       btn.disabled = true;
       try {
         let moved = 0;
-        for (const l of list.filter(x => !x.room)) { await editKid(l.id, { room: to }); moved++; }
+        const free = list.filter(x => x.loose).map(x => x.id);
+        if (free.length) moved += (await rooms.move(0, to, free)).moved;
+        for (const l of list.filter(x => !x.room && !x.loose)) { await editKid(l.id, { room: to }); moved++; }
         const from = [...new Set(list.filter(x => x.room && x.room !== to).map(x => x.room))];
         for (const f of from) moved += (await rooms.move(f, to, list.filter(x => x.room === f).map(x => x.id))).moved;
         const r = { moved };
@@ -585,7 +650,7 @@ async function roomPage(H, P, id, all = false) {
         if (!l) { edits.delete(key); continue; }
         const body = { ...(ed.fullName !== undefined ? { fullName: ed.fullName.trim() } : {}), ...(ed.name !== undefined ? { name: ed.name.trim() } : {}) };
         try {
-          if (l.kind === 'managed') await rooms.editStudent(l.room, l.id, body); else await editKid(l.id, body);
+          if (l.kind === 'managed') await rooms.editStudent(l.room || 0, l.id, body); else await editKid(l.id, body);
           edits.delete(key);
         } catch (er) { H.toast(`${l.name}: ${H.errText(er)}`); }
       }
@@ -658,8 +723,8 @@ async function roomPage(H, P, id, all = false) {
     if (act === 'copy') { try { await navigator.clipboard.writeText(room.code); H.toast(t('rmCopied')); } catch { H.toast(room.code); } return; }
     if (act === 'code') { if (!(await ask(t('rmNewCodeAsk')))) return; try { room = (await rooms.newCode(id)).room; draw(); } catch (er) { failTo(H)(er); } return; }
     if (act === 'delete') {
-      if (!(await ask(t('rmDeleteAsk', { name: room.name })))) return;
-      try { await rooms.remove(id); await refreshMe(); H.go(R.rooms); } catch (er) { failTo(H)(er); }
+      try { await reload(); } catch (er) { return failTo(H)(er); }   // the numbers in the question are of now
+      if (await deleteRoom(H, P, room)) H.go(R.rooms);
     }
   };
 }

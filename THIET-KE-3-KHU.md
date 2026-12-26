@@ -18,7 +18,9 @@ Trước đây tài khoản cô giáo dùng chung Góc Ba Mẹ (`#/ba-me/...`), 
 - `#/co`: **Tổng quan**.
   - Việc cần làm: bài sắp hết hạn, học sinh chưa có lớp, đề xuất khung đã có kết quả.
   - Thẻ các lớp và nút "＋ Lớp mới".
-- `#/co/lop`: danh sách lớp.
+- `#/co/lop`: danh sách lớp. Mỗi hàng có **Sửa** (tên, khối, số học sinh tối đa, tự đăng ký) và **Xoá**.
+  - Xoá: lớp có học sinh hoặc sổ điểm thì phải gõ tên lớp. Học sinh rời lớp; em do cô cấp tài khoản nằm ở trang Học sinh, mục "Chưa xếp lớp" (đường API: lớp số 0).
+  - **Lớp đã xoá** (gấp lại ở cuối trang, 20 lớp gần nhất): Khôi phục đưa về môn, sổ điểm và các em chưa sang lớp khác của cô.
   - `#/co/lop/<id>`: trang một lớp, 5 tab **Học sinh · Môn học · Bài giao · Sổ điểm · Cài đặt**.
   - `#/co/lop/<id>.<sổ>`: một sổ điểm.
   - `#/co/lop/moi`: tạo lớp mới.

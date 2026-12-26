@@ -39,7 +39,7 @@ xếp câu mỗi hoạt động (5 / 10 / tất cả), chữ hướng dẫn trê
 7 mẫu của mình (mặc định **Cam và xanh lá** theo file mẫu; Trời xanh, Bảng lớp, Trang vở, Vườn lá, Đơn giản, Nền tối), phẳng. Không đưa mẫu trên mạng vào trang:
 Slidesgo cấm cho tải bản sửa được; SlidesCarnival chỉ cho file đã điền nội dung và phải giữ ghi công; Microsoft và Canva chưa rõ.
 **Nền của trường:** cô chọn một ảnh, hoặc một file .pptx của trường để lấy ảnh nền. Ảnh chỉ nằm trong trình duyệt khi trang đang mở, không gửi lên máy chủ;
-có ô "Chừa góc trái trên cho logo".
+có ô "Chừa góc trái trên cho logo". Màu chữ tự đổi theo ảnh nền sáng hay tối (`suit` trong `js/pptx-kit.js`).
 
 **Kỹ thuật**
 - `js/pptx.js`: ghi file .pptx, không dùng thư viện (chung bộ nén với `js/xlsx.js`): ô, hình tròn, viền, hiệu ứng, liên kết giữa các slide, slide ẩn, ảnh nền

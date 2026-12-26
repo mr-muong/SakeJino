@@ -8901,7 +8901,7 @@
         "t": "read",
         "title": "Dialogue",
         "emoji": "💬",
-        "text": "A: Hi! You look tired. Are you alright?\nB: Not really. The lessons are so difficult and final exams are coming.\nA: I agree. What do you do in your free time to reduce stress?\nB: I love walking in the park. I also like listening to music. What about you?\nA: I love playing video games and surfing the Internet.\nB: Oh, the same as my friend. He also likes going swimming.\nA: Really? That's interesting. Does he read books or watch TV?\nB: No. He hates watching TV and reading books. But he has an unusual hobby.\nA: What is it? Does he play a musical instrument?\nB: No. He loves cutting faces into fruit and vegetables.\nA: Fruit and vegetables?! That is so creative!\nB: Yes! He cuts funny faces and animal shapes into them too.\nA: Wow! Does he take photos of it?\nB: Yes! He loves taking photos and chatting online with friends about his hobby.\nA: Wow! That's funny. We have so many things to do to relax.\nB: That's right! Now let's learn some vocabulary on Quizlet before class.\nA: Good idea. It is fun and easy for",
+        "text": "A: Hi! You look tired. Are you alright?\nB: Not really. The lessons are so difficult and final exams are coming.\nA: I agree. What do you do in your free time to reduce stress?\nB: I love walking in the park. I also like listening to music. What about you?\nA: I love playing video games and surfing the Internet.\nB: Oh, the same as my friend. He also likes going swimming.\nA: Really? That's interesting. Does he read books or watch TV?\nB: No. He hates watching TV and reading books. But he has an unusual hobby.\nA: What is it? Does he play a musical instrument?\nB: No. He loves cutting faces into fruit and vegetables.\nA: Fruit and vegetables?! That is so creative!\nB: Yes! He cuts funny faces and animal shapes into them too.\nA: Wow! Does he take photos of it?\nB: Yes! He loves taking photos and chatting online with friends about his hobby.\nA: Wow! That's funny. We have so many things to do to relax.\nB: That's right! Now let's learn some vocabulary on Quizlet before class.\nA: Good idea. It is fun and easy for learning new words.",
         "lang": "en",
         "qs": [
          {
@@ -8968,7 +8968,7 @@
          "B: Yes! He loves taking photos and chatting online with friends about his hobby.",
          "A: Wow! That's funny. We have so many things to do to relax.",
          "B: That's right! Now let's learn some vocabulary on Quizlet before class.",
-         "A: Good idea. It is fun and easy for"
+         "A: Good idea. It is fun and easy for learning new words."
         ]
        }
       ]
@@ -10666,7 +10666,7 @@
         "mode": "words",
         "lang": "en",
         "list": [
-         "Do you like shopping",
+         "Do you like shopping?",
          "What do you usually buy?",
          "How much is your phone?",
          "How much is your T-shirt?",

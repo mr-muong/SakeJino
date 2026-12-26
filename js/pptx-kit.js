@@ -18,6 +18,22 @@ export const TEMPLATES = [
   T('toi', ['Nền tối', 'Dark'], ['#edf0ff', '#171b33', '#9ef0ff', '#1f2544', '#9ef0ff', '#171b33', '#ffd27a', '#edf0ff', '#262c50', '#373252'], [{ x: 0, y: 534, w: 960, h: 6, color: 'accent' }], { y: 510, h: 22, color: 'head' }),
 ];
 
+// ───── on the school's own background the texts must suit the picture, not the template's own background ─────
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const blend = (a, b, k) => `#${rgb(a).map((v, i) => Math.round(v * (1 - k) + rgb(b)[i] * k).toString(16).padStart(2, '0')).join('')}`;
+export const light = c => { const [r, g, b] = c.map(v => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };   // 0 black … 1 white
+const DARK = 0.18;   // below it white text reads better than black
+const ONLIGHT = {   // the two dark templates on a light picture
+  bang: { ink: '#24483d', bg: '#ffffff', head: '#1d6b4c', card: '#ffffff', accent: '#1d6b4c', on: '#ffffff', two: '#8f5a00', deep: '#24483d', t1: '#e3f2e9', t2: '#fdf0d0' },
+  toi: { ink: '#171b33', bg: '#ffffff', head: '#2b4fae', card: '#ffffff', accent: '#2b4fae', on: '#ffffff', two: '#8f5a00', deep: '#171b33', t1: '#e4eafc', t2: '#fdeed6' },
+};
+export function suit(th, dark) {
+  if (dark === light(rgb(th.bg)) < DARK) return th;
+  if (!dark) return { ...th, ...ONLIGHT[th.id] };
+  const bg = '#1c2130', up = c => blend(c, '#ffffff', 0.6);
+  return { ...th, ink: '#f5f7fb', bg, head: up(th.accent), card: '#262c3e', accent: up(th.accent), on: bg, two: up(th.two), deep: '#f5f7fb', t1: blend(bg, th.accent, 0.25), t2: blend(bg, th.two, 0.25) };
+}
+
 // ───── how wide and high a text gets (an estimate, on the safe side) ─────
 const width1 = ch => (/[iljtfrI.,:;'!|()\[\] ]/.test(ch) ? 0.31 : /[mwMW@%—…]/.test(ch) ? 0.88 : /[A-Z&]/.test(ch) ? 0.7 : ch.charCodeAt(0) > 0x2000 ? 1.1 : 0.557);
 const wide = (s, size, bold) => { let w = 0; for (const ch of String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '')) w += width1(ch); return w * size * (bold ? 1.13 : 1.02); };

@@ -157,7 +157,7 @@ console.log(`Excel: ${xn} lần thử.`);
 
 // PowerPoint (THIET-KE-POWERPOINT.md): every topic makes slides that stay on the slide, with well-formed parts, the right
 // answer marked, no answers in the file when she wants none, games whose clicks and links lead somewhere, the same slides each time
-const { buildDeck, GAMES, TEMPLATES, plain } = await import('../js/course-pptx.js');
+const { buildDeck, GAMES, guessText, TEMPLATES, plain } = await import('../js/course-pptx.js');
 const { pptxParts } = await import('../js/pptx.js');
 const wellFormed = x => { const st = [], re = /<(\/?)([\w:]+)((?:\s+[\w:]+="[^"<]*")*)\s*(\/?)>|<\?[^>]*\?>|<|&(?!(?:amp|lt|gt|quot);)/g; let m;
   while ((m = re.exec(x))) { if (m[0].startsWith('<?')) continue; if (!m[2]) return `ký tự lạ ở ${m.index}`; if (m[1]) { if (st.pop() !== m[2]) return `đóng sai </${m[2]}>`; } else if (!m[4]) st.push(m[2]); }
@@ -211,6 +211,21 @@ for (const [what, c, tp] of [...courseTemplates().flatMap(x => x.course.topics.m
       if (how === 'Choose the correct answer:' && (!quiz.has(`${ask[0]}|${a.slice(3)}`) || !ask.slice(1).join('     ').includes(a))) fail(where, `bảng điểm: ${ask[0]} → ${a}`);
       if (how === 'Put the words in order:' && !sents.has(a)) fail(where, `bảng điểm: ${a}`); }
   }
+}
+{ // every template reads well on its own background, on a light and on a dark school picture
+  const { light } = await import('../js/pptx-kit.js');
+  const lum = h => light([1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))), ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  const c = courseTemplates()[0].course;
+  for (const tpl of TEMPLATES) for (const bg of [null, { dark: false }, { dark: true }]) {
+    const th = buildDeck(c, c.topics[0], { tpl: tpl.id, bg }).theme, back = bg ? (bg.dark ? '#2e2e2e' : '#e6e6e6') : th.bg;
+    for (const [a, b, min] of [['ink', back, 4.5], ['head', back, 3], ['ink', th.card, 4.5], ['ink', th.t1, 4.5], ['ink', th.t2, 4.5], ['on', th.accent, 3.5], ['on', th.two, 3.5], ['on', th.deep, 4.5], ['accent', th.card, 3], ['two', th.card, 3]])
+      if (ratio(th[a], b) < min) fail(`PowerPoint mẫu ${tpl.id}`, `${bg ? (bg.dark ? 'nền tối' : 'nền sáng') : 'nền riêng'}: ${a} trên ${b} khó đọc (${ratio(th[a], b).toFixed(1)})`);
+  }
+}
+{ // speaking lines are English: they do not turn the slides of an English topic Vietnamese
+  const say = { t: 'speak', mode: 'say', title: '', lines: [{ s: 'Hello', vi: 'Xin chào' }] }, tp = acts => ({ id: 'g', name: 'g', lessons: [{ id: 'g', title: 'g', acts }] });
+  if (guessText({ topics: [] }, tp([say, say, { t: 'order', mode: 'words', lang: 'en', list: ['I am here.'] }])) !== 'en') fail('PowerPoint chữ trên slide', 'chủ đề luyện nói bị đoán là tiếng Việt');
+  if (guessText({ topics: [] }, tp([{ t: 'read', lang: 'vi', text: 'Bài đọc' }, { t: 'order', mode: 'words', lang: 'vi', list: ['Em đi học.'] }])) !== 'vi') fail('PowerPoint chữ trên slide', 'chủ đề tiếng Việt bị đoán là tiếng Anh');
 }
 console.log(`PowerPoint: ${pn} lần thử.`);
 console.log(bad ? `${bad} lỗi / ${n} màn` : `Tất cả ${n} màn đều ổn: ${CATALOG.length} trò có sẵn, ${OWN.length} hoạt động mẫu, ${tl} bài của các chương trình mẫu.`);

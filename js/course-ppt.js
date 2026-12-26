@@ -7,6 +7,7 @@ import { t, tr, addText } from './i18n.js';
 import { download, unzip } from './xlsx.js';
 import { packPptx, PPTX_TYPE } from './pptx.js';
 import { buildDeck, GAMES, guessText, TEMPLATES } from './course-pptx.js';
+import { light } from './pptx-kit.js';
 
 addText({
   ppTitle: ['Xuất PowerPoint', 'PowerPoint'],
@@ -19,7 +20,7 @@ addText({
   ppClick: ['Bấm chuột mới hiện, ngay trên slide', 'On the same slide, shown on click'],
   ppAfter: ['Slide riêng, ngay sau câu hỏi', 'On their own slide, after the question'],
   ppEnd: ['Gom vào cuối file', 'All at the end'],
-  ppNo: ['Không kèm đáp án', 'No answer slides'],
+  ppNo: ['Không có đáp án trên slide bài học', 'No answers on the lesson slides'],
   ppMax: ['Số câu trắc nghiệm, xếp câu mỗi hoạt động', 'Questions or sentences of an activity'],
   ppMaxN: ['Tối đa {n} câu', 'Up to {n}'],
   ppMaxAll: ['Tất cả', 'All'],
@@ -97,6 +98,16 @@ async function bgOfPptx(bytes) {
   const best = Object.keys(count).sort((a, b) => count[b] - count[a])[0];   // most of the first slides use it (a cover may have its own)
   return best ? new Blob([files.get(best)], { type: /\.png$/i.test(best) ? 'image/png' : /\.svg$/i.test(best) ? 'image/svg+xml' : 'image/jpeg' }) : null;
 }
+// is the picture dark where the slide's texts go?
+function isDark(img) {
+  try {
+    const cv = document.createElement('canvas'); cv.width = 32; cv.height = 18;
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 32, 18); g.drawImage(img, 0, 0, 32, 18);
+    const d = g.getImageData(0, 0, 32, 18).data; let sum = 0;
+    for (let i = 0; i < d.length; i += 4) sum += light([d[i], d[i + 1], d[i + 2]]);
+    return sum / (d.length / 4) < 0.18;
+  } catch { return false; }
+}
 // a picture ready for the file: PNG or JPEG as it is when it is small enough, else drawn again at slide size
 async function bgPicture(file) {
   const blob = /\.pptx$/i.test(file.name) ? await bgOfPptx(new Uint8Array(await file.arrayBuffer())) : file;
@@ -111,15 +122,16 @@ async function bgPicture(file) {
       const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(img, 0, 0, W, H);
       out = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.9));
     }
-    return { bytes: new Uint8Array(await out.arrayBuffer()), type: out.type, w: W, h: H, url: URL.createObjectURL(out) };
+    return { bytes: new Uint8Array(await out.arrayBuffer()), type: out.type, w: W, h: H, dark: isDark(img), url: URL.createObjectURL(out) };
   } finally { URL.revokeObjectURL(url); }
 }
 
-let keep = { tpl: TEMPLATES[0].id, answers: 'click', max: 5, notes: true, off: [], logo: true, bg: null, text: '' };   // her last choices, while the site is open
+let keep = { tpl: TEMPLATES[0].id, answers: 'click', max: 5, notes: true, off: [], logo: true, bg: null, text: '', textOf: '' };   // her last choices, while the site is open
 
 export function pptxPage(H, P, c, topicId) {
   const usable = c.topics.filter(tp => tp.lessons.length), tp = usable.find(x => x.id === topicId) || usable[0];
   if (!tp) { H.go(`${R.courses}/${c.id}`); return; }
+  if (keep.textOf !== c.id) { keep.text = ''; keep.textOf = c.id; }   // another subject may be in another language
   const on = new Set(tp.lessons.map(l => l.id));
   let deck = null, all = false;
   const sel = (key, list) => `<select data-pp="${key}">${list.map(([v, name]) => `<option value="${v}" ${String(keep[key]) === String(v) ? 'selected' : ''}>${name}</option>`).join('')}</select>`;

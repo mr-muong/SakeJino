@@ -2,7 +2,7 @@
 // (960 × 540 points); the page's preview (js/course-ppt.js) and the file (js/pptx.js) draw the same boxes.
 // Every activity is laid out once, with its answers in place: boxes marked rev: n are the answers (shown at click n),
 // boxes marked gone are what an answer replaces. How the teacher wants the answers decides what becomes of them.
-import { BOTTOM, box, chunk, clean, dot, fill, fit, heading, heightOf, isPic, letter, LINE_SOFT, mix, plain, rows, sizeFor, strong, talkOf, TEMPLATES, TOP, W, X } from './pptx-kit.js';
+import { BOTTOM, box, chunk, clean, dot, fill, fit, heading, heightOf, isPic, letter, LINE_SOFT, mix, plain, rows, sizeFor, strong, suit, talkOf, TEMPLATES, TOP, W, X } from './pptx-kit.js';
 import { gameSlides, GAMES, mixed, pickGames } from './pptx-games.js';
 export { TEMPLATES, GAMES };
 
@@ -130,17 +130,17 @@ function actSlides(a, at, seed, max) {
 }
 const PIC = { quiz: '❓', pairs: '🧩', order: '🔤', groups: '🗂', speak: '💬', read: '📖' };
 const picOf = l => { const a = (l.acts || []).find(x => PIC[x.t]); return a ? (a.t === 'read' && isPic(clean(a.emoji)) ? clean(a.emoji) : PIC[a.t]) : '📖'; };
-// English on the slides when most of the sentences of the topic (or, without any, of the course) are English
+// English on the slides when most of the sentences (speaking lines are always English) of the topic (or, without any, of the course) are English
 const sentences = tps => tps.flatMap(tp => tp.lessons.flatMap(l => (l.acts || []).filter(a => a.t === 'order' || a.t === 'speak')));
-export const guessText = (c, tp) => { let list = sentences([tp]); if (!list.length) list = sentences(c.topics || []); return list.length && list.filter(a => a.lang === 'en').length * 2 >= list.length ? 'en' : 'vi'; };
+export const guessText = (c, tp) => { let list = sentences([tp]); if (!list.length) list = sentences(c.topics || []); return list.length && list.filter(a => a.t === 'speak' || a.lang === 'en').length * 2 >= list.length ? 'en' : 'vi'; };
 
 // opts: { lessons: [ids], tpl: template id, answers: 'click' (on the same slide) | 'after' | 'end' | 'no', notes: true, max: questions or
 //   sentences of an activity (0: all), games: [ids of GAMES], text: 'vi' | 'en' on the slides, lang: 'vi' | 'en' in the notes,
-//   bg: { bytes, type, w, h } the school's own background, logo: true (keep its top left corner free) }
+//   bg: { bytes, type, w, h, dark: the picture is dark } the school's own background, logo: true (keep its top left corner free) }
 // -> { title, theme, slides: [{ label, boxes, notes, cover, main, trig, noClick, hidden, key, game }], skipped: activities not in
 //      the file (games that make their own questions), have: { game: number of questions found }, pick: { game: … }, empty }
 export function buildDeck(c, tp, { lessons = null, tpl = TEMPLATES[0].id, answers = 'click', notes = true, max = 0, games = GAMES, text = guessText(c, tp), lang = 'vi', bg = null, logo = true } = {}) {
-  const S = SAY[text] || SAY.vi, B = LABEL[lang] || LABEL.vi, theme = TEMPLATES.find(x => x.id === tpl) || TEMPLATES[0], left = bg && logo ? 214 : X, seed = String(tp.id);
+  const S = SAY[text] || SAY.vi, B = LABEL[lang] || LABEL.vi, tplOf = TEMPLATES.find(x => x.id === tpl) || TEMPLATES[0], theme = bg ? suit(tplOf, !!bg.dark) : tplOf, left = bg && logo ? 214 : X, seed = String(tp.id);
   const ls = tp.lessons.filter(l => !lessons || lessons.includes(l.id));
   const english = guessText(c, tp) === 'en';   // the lessons teach English, whatever the language of the instructions
   const { pick, have } = pickGames(ls, { english, max, text: SAY[text] ? text : 'vi', seed });

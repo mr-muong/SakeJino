@@ -156,8 +156,8 @@ const { allTopics } = await import('../js/school/index.js');
 console.log(`Excel: ${xn} lần thử.`);
 
 // PowerPoint (THIET-KE-POWERPOINT.md): every topic makes slides that stay on the slide, with well-formed parts, the right
-// answer marked, no answers in the file when she wants none, and the same slides each time
-const { buildDeck, TEMPLATES } = await import('../js/course-pptx.js');
+// answer marked, no answers in the file when she wants none, games whose clicks and links lead somewhere, the same slides each time
+const { buildDeck, GAMES, TEMPLATES, plain } = await import('../js/course-pptx.js');
 const { pptxParts } = await import('../js/pptx.js');
 const wellFormed = x => { const st = [], re = /<(\/?)([\w:]+)((?:\s+[\w:]+="[^"<]*")*)\s*(\/?)>|<\?[^>]*\?>|<|&(?!(?:amp|lt|gt|quot);)/g; let m;
   while ((m = re.exec(x))) { if (m[0].startsWith('<?')) continue; if (!m[2]) return `ký tự lạ ở ${m.index}`; if (m[1]) { if (st.pop() !== m[2]) return `đóng sai </${m[2]}>`; } else if (!m[4]) st.push(m[2]); }
@@ -167,23 +167,50 @@ const odd = { id: 't9', name: 'Chủ đề <b> & "lạ"', lessons: [{ id: 'l1', 
   { t: 'read', title: 'Dài', text: `${'Một câu khá dài để kiểm tra việc chia trang. '.repeat(60)}\n${'từ '.repeat(500)}`, qs: [{ q: 'a < b & c?', a: ['đúng'.repeat(30), 'sai'] }] },
   { t: 'pairs', title: '', pairs: Array.from({ length: 24 }, (_, i) => [`vế trái khá là dài số ${i}`, 'x'.repeat(i * 4 + 1)]) }, { t: 'quiz', qs: [] }, { t: 'game', kind: 'mtable', p: {} }] }] };
 for (const [what, c, tp] of [...courseTemplates().flatMap(x => x.course.topics.map(tp => [x.id, x.course, tp])), ['mẫu', SAMPLE, SAMPLE.topics[0]], ['mọi loại', every, every.topics[1]], ['chữ lạ', every, odd]]) {
-  for (const answers of ['after', 'end', 'no']) {
+  for (const answers of ['click', 'after', 'end', 'no']) {
     pn++;
-    const where = `PowerPoint ${what} · ${tp.name} · ${answers}`, o = { answers, tpl: TEMPLATES[pn % TEMPLATES.length].id, max: pn % 2 ? 5 : 0 }, d = buildDeck(c, tp, o);
+    const bg = pn % 3 ? null : { bytes: new Uint8Array([1, 2, 3]), type: 'image/png', w: 1600, h: 1000 };
+    const where = `PowerPoint ${what} · ${tp.name} · ${answers}`, o = { answers, tpl: TEMPLATES[pn % TEMPLATES.length].id, max: pn % 2 ? 5 : 0, bg, ...(answers === 'no' ? { games: [] } : {}) }, d = buildDeck(c, tp, o);
     if (d.empty) { fail(where, 'không có slide'); continue; }
     if (JSON.stringify(d.slides) !== JSON.stringify(buildDeck(c, tp, o).slides)) fail(where, 'hai lần ra khác nhau');
-    d.slides.forEach((s, i) => { for (const b of s.boxes) { const h = b.table ? b.table.rowH * b.table.rows.length : b.h;
-      if (!(b.x >= 0 && b.y >= 0 && b.x + b.w <= 960.5 && b.y + h <= 540.5 && b.size >= 9)) fail(where, `slide ${i + 1} · ${b.name}: ra ngoài slide hoặc chữ quá nhỏ (${b.size})`); } });
-    const marked = d.slides.filter(s => s.boxes.some(b => /^✓ /.test(b.paras?.[0] || ''))).length, asked = d.slides.filter(s => s.boxes.some(b => b.name === 'Number')).length;
-    if (answers === 'no' ? marked : marked * 2 !== asked) fail(where, `${asked} slide câu hỏi, ${marked} slide có đáp án`);
-    for (const [name, data] of pptxParts(d)) { const e = wellFormed(new TextDecoder().decode(data)); if (e) { fail(where, `${name}: ${e}`); break; } }
+    const keys = new Set(d.slides.map(s => s.key).filter(Boolean));
+    d.slides.forEach((s, i) => {
+      const at = `slide ${i + 1}`, hidden = new Set(s.boxes.map((x, k) => (x.hide ? k : -1)).filter(k => k >= 0)), clicks = [...(s.main || []), ...(s.trig || []).flatMap(t => t[1])].flat();
+      for (const b of s.boxes) {
+        if (!(b.x >= 0 && b.y >= 0 && b.x + b.w <= 960.5 && b.y + b.h <= 540.5 && b.size >= 9)) fail(where, `${at} · ${b.name}: ra ngoài slide hoặc chữ quá nhỏ (${b.size})`);
+        if (b.jump && b.jump !== 'next' && !keys.has(b.jump)) fail(where, `${at} · ${b.name}: liên kết tới slide không có (${b.jump})`);
+        for (const x of [b.fill, b.color, b.line && b.line.color].filter(Boolean)) if (!d.theme[x]) fail(where, `${at} · ${b.name}: không có màu ${x}`);
+      }
+      if (clicks.some(e => !s.boxes[e[0]]) || (s.trig || []).some(t => !s.boxes[t[0]])) fail(where, `${at}: hiệu ứng trỏ tới ô không có`);
+      for (const k of hidden) if (!clicks.some(e => e[0] === k && e[1] === 'in')) fail(where, `${at} · ${s.boxes[k].name}: ẩn mà không có lần bấm nào hiện ra`);
+      if (s.trig && !s.boxes.some(b => b.jump === 'next')) fail(where, `${at}: trò chơi không có nút qua slide`);
+      if (s.hidden && !d.slides.some(x => x.boxes.some(b => b.jump === s.key))) fail(where, `${at}: slide ẩn không mở được`);
+      if (answers === 'no' && s.boxes.some(b => /^(Correct|Key|Answer|Order|In group)/.test(b.name) && !/Nghe|Đọc|Listen|Read/.test(s.boxes[1].paras.map(plain).join(''))) && !(tp.lessons.some(l => l.acts.some(a => a.t === 'speak')) && s.label === 'Luyện nói')) fail(where, `${at}: còn đáp án`);
+    });
+    for (const id of GAMES) if (d.pick[id] && o.games === undefined && !d.slides.some(s => s.game && !s.hidden)) fail(where, `thiếu trò ${id}`);
+    for (const [name, data] of pptxParts(d)) { if (/\.png$/.test(name)) continue; const e = wellFormed(new TextDecoder().decode(data)); if (e) { fail(where, `${name}: ${e}`); break; } }
   }
 }
-{ // the answer slide marks the right answer; the notes name its letter; the long text keeps every word
-  const d = buildDeck(every, { id: 'q', name: 'q', lessons: [{ id: 'q', title: 'q', acts: [OWN[0]] }] });
-  OWN[0].qs.forEach((q, i) => { const s = d.slides[3 + i * 2], m = s.boxes.find(b => /^✓ /.test(b.paras[0])).paras[0].slice(2); if (m.slice(3) !== q.a[0] || d.slides[2 + i * 2].notes !== `Đáp án: ${m}`) fail('PowerPoint đáp án', `${q.q}: ${m}`); });
-  const words = buildDeck(every, odd).slides.filter(s => s.label === 'Bài đọc').flatMap(s => s.boxes[1].paras).join(' ').split(/\s+/).length, want = odd.lessons[0].acts[0].text.trim().split(/\s+/).length;
+{ // the right answer is the one marked, in the lesson and in the notes; the long text keeps every word
+  const d = buildDeck(every, { id: 'q', name: 'q', lessons: [{ id: 'q', title: 'q', acts: [OWN[0]] }] }, { answers: 'after', games: [], text: 'vi' });
+  OWN[0].qs.forEach((q, i) => { const s = d.slides[3 + i * 2], m = s.boxes.find(b => /^Correct/.test(b.name)).paras[0]; if (m.slice(3) !== q.a[0] || d.slides[2 + i * 2].notes !== `Đáp án: ${m}`) fail('PowerPoint đáp án', `${q.q}: ${m}`); });
+  const words = buildDeck(every, odd).slides.filter(s => s.label === 'Bài đọc').flatMap(s => s.boxes[2].paras.map(plain)).join(' ').split(/\s+/).length, want = odd.lessons[0].acts[0].text.trim().split(/\s+/).length;
   if (words !== want) fail('PowerPoint bài đọc dài', `${words} từ, đúng ra ${want}`);
+}
+{ // the games against the lessons they come from
+  const c = courseTemplates()[0].course, norm = x => x.replace(/\u00a0/g, ' ');
+  for (const tp of c.topics) {
+    const where = `Trò PowerPoint · ${tp.name}`, d = buildDeck(c, tp, { max: 5, text: 'en' }), acts = tp.lessons.flatMap(l => l.acts), pairs = new Map(acts.filter(a => a.t === 'pairs').flatMap(a => a.pairs).map(p => p.map(x => x.replace(/\s+/g, ' ').trim()))), quiz = new Set(acts.flatMap(a => a.qs || []).map(q => `${q.q.replace(/\s+/g, ' ').trim()}|${q.a[0].trim()}`));
+    const sents = new Set(acts.filter(a => a.t === 'order').flatMap(a => a.list.map(x => x.trim()))), text = (s, name) => norm(s.boxes.filter(b => b.name === name).flatMap(b => b.paras.map(plain)).join(' '));
+    const game = name => d.slides.find(s => s.game && !s.hidden && text(s, 'Title') === name);
+    let s = game('FLIP THE CARDS'); if (s) for (let k = 1; s.boxes.some(b => b.name === `Card ${k}`); k++) if (pairs.get(text(s, `Word ${k}`)) !== text(s, `Card ${k}`)) fail(where, `lật thẻ ${k}`);
+    s = game('MEMORY MATCH'); if (s) { const m = s.notes.match(/\d+–\d+(?= )/g) || []; if (m.length < 4) fail(where, 'tìm cặp thiếu cặp'); for (const x of m) { const [a, b] = x.split('–'); if (pairs.get(text(s, `Face ${a}`)) !== text(s, `Face ${b}`)) fail(where, `tìm cặp ${x}`); } }
+    s = game('SENTENCE CHEF'); if (s) for (let k = 1; s.boxes.some(b => b.name === `Answer ${k}`); k++) { const a = text(s, `Answer ${k}`), bag = x => x.replace(/[.!?/]/g, ' ').split(/\s+/).filter(Boolean).sort().join(' '); if (!sents.has(a) || bag(a) !== bag(text(s, `Mixed words ${k}`))) fail(where, `xếp câu ${k}: ${a}`); }
+    s = game('WHO SAID IT?'); if (s) { const talk = acts.filter(a => a.t === 'read').map(a => a.text.replace(/[ \t]+/g, ' ')).join('\n'); const names = new Set(); for (let k = 1; s.boxes.some(b => b.name === `Line ${k}`); k++) { const who = text(s, `Name ${k}`); names.add(who); if (!talk.includes(`${who}: ${text(s, `Line ${k}`).slice(3)}`)) fail(where, `ai nói ${k}`); } if (names.size < 2) fail(where, 'ai nói: chỉ có một người'); }
+    for (const q of d.slides.filter(x => x.hidden)) { const a = text(q, 'Answer'), how = text(q, 'Subtitle'), ask = q.boxes.find(b => b.name === 'Question').paras.map(norm);
+      if (how === 'Choose the correct answer:' && (!quiz.has(`${ask[0]}|${a.slice(3)}`) || !ask.slice(1).join('     ').includes(a))) fail(where, `bảng điểm: ${ask[0]} → ${a}`);
+      if (how === 'Put the words in order:' && !sents.has(a)) fail(where, `bảng điểm: ${a}`); }
+  }
 }
 console.log(`PowerPoint: ${pn} lần thử.`);
 console.log(bad ? `${bad} lỗi / ${n} màn` : `Tất cả ${n} màn đều ổn: ${CATALOG.length} trò có sẵn, ${OWN.length} hoạt động mẫu, ${tl} bài của các chương trình mẫu.`);

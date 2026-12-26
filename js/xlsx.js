@@ -44,7 +44,8 @@ async function inflate(data) {
   const s = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
   return new Uint8Array(await new Response(s).arrayBuffer());
 }
-async function unzip(bytes) {   // -> Map(name -> Uint8Array)
+// want: the names to read (js/course-ppt.js also reads pictures)
+export async function unzip(bytes, want = /\.(xml|rels)$/) {   // -> Map(name -> Uint8Array)
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let e = bytes.length - 22;
   while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
@@ -59,7 +60,7 @@ async function unzip(bytes) {   // -> Map(name -> Uint8Array)
     const name = dec.decode(bytes.subarray(p + 46, p + 46 + nl));
     const start = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true);
     const raw = bytes.subarray(start, start + csize);
-    if (/\.(xml|rels)$/.test(name)) out.set(name, method === 8 ? await inflate(raw) : method === 0 ? raw.slice() : null);
+    if (want.test(name)) out.set(name, method === 8 ? await inflate(raw) : method === 0 ? raw.slice() : null);
     p += 46 + nl + xl + cl;
   }
   return out;
